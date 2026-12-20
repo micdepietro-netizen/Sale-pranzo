@@ -1,0 +1,37 @@
+plugins { id 'com.android.application' }
+
+// Firma: i dati della chiave stanno in android/keystore.properties (non salvato su GitHub).
+def ksFile = rootProject.file('keystore.properties')
+def ks = new Properties()
+if (ksFile.exists()) ksFile.withInputStream { ks.load(it) }
+
+android {
+  namespace 'it.ristorante.simulatoresale'
+  compileSdk 34
+  defaultConfig {
+    applicationId 'it.ristorante.simulatoresale'
+    minSdk 24
+    targetSdk 34
+    versionCode 11
+    versionName '2.0'
+  }
+  signingConfigs {
+    release {
+      if (ksFile.exists()) {
+        storeFile rootProject.file(ks['storeFile'])
+        storePassword ks['storePassword']
+        keyAlias ks['keyAlias']
+        keyPassword ks['keyPassword']
+      }
+    }
+  }
+  buildTypes { release { minifyEnabled false; if (ksFile.exists()) signingConfig signingConfigs.release } }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+// L'app e' la pagina index.html nella cartella principale: la copio negli asset a ogni build.
+def copyWebApp = tasks.register('copyWebApp', Copy) {
+  from rootProject.file('../index.html')
+  into 'src/main/assets'
+}
+preBuild.dependsOn copyWebApp

@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulatore sale da pranzo</title>
+<meta name="claude:search" content="Simulatore per disporre tavoli componibili da 80x80 cm in linea, a L o a U (ferro di cavallo), con o senza capotavola, in tre sale da pranzo disegnate in scala: Saletta, Rettangolare e Quadrata. Si inseriscono le prenotazioni e il programma crea e piazza un tavolo per ogni gruppo controllando i passaggi tra le sedie e la corsia dagli ingressi; i tavoli si trascinano, si allungano e si ruotano. Una seconda vista simula la serata nel tempo con grafico di occupazione e barre per tavolo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#191919);--ink:light-dark(#1d1a1a,#efebea);--muted:light-dark(#625b5a,#a8a09e);
+--line:light-dark(#e6e0de,#34302f);--panel:light-dark(#f6f2f1,#211f1f);
+--wine:light-dark(#7a1f2b,#57141e);--wine-ink:#fff6f2;--acc:#e9a420;
+--floor:light-dark(#ffffff,#262323);--wall:light-dark(#2b2626,#bdb5b2);--hat:light-dark(#d9d2cf,#4a4442);
+--r0:light-dark(#257de0,#338ced);--r1:light-dark(#f47230,#e76624);--r2:light-dark(#00b894,#00a888);
+--bad:#dc3c3d;--good:light-dark(#0b7a20,#0aac23)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Josefin Sans",Inter,sans-serif;line-height:1.05;margin:0}
+header{background:var(--wine);color:var(--wine-ink)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+header .wrap{padding-top:22px;padding-bottom:0}
+h1{font-size:clamp(30px,4.4vw,46px)}
+.sub{margin:8px 0 14px;opacity:.88;max-width:70ch}
+.kpis{display:flex;flex-wrap:wrap;gap:8px 28px;padding-bottom:16px}
+.kpi b{display:block;font:700 28px/1.1 "Josefin Sans",sans-serif}
+.kpi span{font-size:13px;opacity:.85}
+.kpi i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:0}
+nav{display:flex;gap:4px}
+nav button{background:transparent;color:var(--wine-ink);border:0;border-radius:8px 8px 0 0;padding:12px 18px;font:600 16px Inter,sans-serif;min-height:44px;cursor:pointer;opacity:.85}
+nav button[aria-selected=true]{background:var(--bg);color:var(--ink);opacity:1}
+main{padding:18px 0 40px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+@media(max-width:1000px){.grid{grid-template-columns:minmax(0,1fr)}}
+.zw{overflow:auto;border-radius:10px;max-height:80vh;-webkit-overflow-scrolling:touch}
+.zbar{display:flex;gap:6px;align-items:center;margin:0 0 6px}.zbar .b{min-width:44px;padding:6px 12px}.zbar output{min-width:56px;text-align:center;font-weight:600}
+.plan{width:100%;height:auto;display:block;background:var(--panel);border-radius:10px;touch-action:pan-x pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
+.plan.edit{touch-action:none}
+#printView{display:none}
+@media print{:root{color-scheme:light}@page{size:A4 landscape;margin:10mm}body>*:not(#printView){display:none!important}body{background:#fff;color:#000}#printView{display:block}#printView h1{font-size:20pt;margin:0 0 4mm}#printView .pv-sum{font-size:10pt;margin:0 0 3mm}#printView svg{width:100%;height:auto;max-height:165mm;background:#fff}.pv-page{break-after:page}#printView table{font-size:9.5pt;width:100%}#printView td,#printView th{padding:3px 6px;border-bottom:1px solid #ccc}}
+.side{display:grid;gap:14px}
+.box{background:var(--panel);border-radius:10px;padding:14px 16px}
+.box h3{font-size:19px;margin-bottom:10px}
+label.f{display:grid;grid-template-columns:1fr 150px;align-items:center;gap:10px;margin:6px 0;font-size:15px}
+label.f.s{grid-template-columns:minmax(0,1fr);gap:4px}
+label.c{display:flex;gap:10px;align-items:center;margin:6px 0;font-size:15px;min-height:32px}
+input,select{font:16px Inter,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 8px;min-height:40px;width:100%}
+input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--wine)}
+input[type=range]{padding:0;border:0;background:transparent;accent-color:var(--wine)}
+button.b{font:600 15px Inter,sans-serif;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:10px 14px;min-height:44px;cursor:pointer}
+button.p{background:var(--wine);color:var(--wine-ink);border-color:var(--wine)}
+button:focus-visible,input:focus-visible,select:focus-visible,.plan:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.msgs{list-style:none;margin:0;padding:0;font-size:14px;display:grid;gap:6px}
+.msgs li{display:flex;gap:8px;align-items:flex-start}
+.ic{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font:700 13px Inter;color:#fff;background:var(--bad);margin-top:1px}
+.ic.ok{background:var(--good)}
+.note{font-size:13px;color:var(--muted);margin:6px 0 0}
+.rooms{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+@media(max-width:600px){.rooms{grid-template-columns:minmax(0,1fr)}}
+.rm{border-top:4px solid;padding:8px 0 0}
+.rm b{font:700 22px "Josefin Sans",sans-serif}
+.rm div{font-size:14px;color:var(--muted)}
+.hide{display:none!important}
+.tstrip{display:flex;gap:10px;align-items:center;margin:12px 0 4px;flex-wrap:wrap}
+.tstrip output{font:700 26px "Josefin Sans",sans-serif;min-width:80px}
+.tstrip input{flex:1;min-width:180px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 20px;margin:4px 0 18px}
+.stats b{display:block;font:700 30px/1.1 "Josefin Sans",sans-serif}
+.stats span{font-size:13px;color:var(--muted)}
+h2{font-size:26px;margin:26px 0 8px}
+.chart{position:relative}
+.chart svg{display:block;width:100%;height:260px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;margin:4px 0}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:4px}
+.tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;box-shadow:0 4px 14px rgb(0 0 0/.14);white-space:nowrap}
+.tip i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+.gantt{font-size:13px}
+.gr{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:center;min-height:22px}
+.gr .tr{position:relative;height:18px;background:var(--panel);border-radius:3px}
+.gr .bar{position:absolute;top:2px;bottom:2px;border-radius:4px;color:#111;font-size:11px;font-weight:600;line-height:14px;padding-left:4px;overflow:hidden;white-space:nowrap;border-right:2px solid var(--bg)}
+.gr .now{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--ink)}
+.ticks{position:relative;height:18px;color:var(--muted);font-size:12px}
+.ticks span{position:absolute;transform:translateX(-50%)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;font-weight:600;color:var(--muted);padding:6px 4px;border-bottom:1px solid var(--line)}
+td{padding:3px 4px;border-bottom:1px solid var(--line)}
+td input,td select{min-height:36px;padding:4px 6px}
+td.o{font-size:13px;white-space:nowrap}
+.lost{color:var(--bad);font-weight:600}
+textarea{width:100%;min-height:110px;font:13px ui-monospace,monospace;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px}
+details{margin-top:10px}summary{cursor:pointer;font-weight:600;min-height:32px}
+.busy{font-size:14px;color:var(--muted)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header><div class="wrap">
+<h1>Simulatore sale da pranzo</h1>
+<p class="sub">Saletta, Rettangolare e Quadrata in scala 1:100. Tavoli da 80 × 80 cm componibili, con o senza capotavola. Il programma controlla 60 cm di passaggio tra le sedie e una corsia di 90 cm dagli ingressi.</p>
+<div class="kpis" id="kpis"></div>
+<nav role="tablist"><button role="tab" id="tab-layout" aria-selected="true">Pianta e prenotazioni</button><button role="tab" id="tab-sim" aria-selected="false">Serata nel tempo</button></nav>
+</div></header>
+
+<main class="wrap">
+<section id="v-layout">
+<div class="grid">
+<div>
+<div class="zbar"><button class="b" data-zoom="plan" data-d="-1" aria-label="Riduci la pianta">−</button><output id="zv-plan">100%</output><button class="b" data-zoom="plan" data-d="1" aria-label="Ingrandisci la pianta">+</button><button class="b" data-zoom="plan" data-d="0">Adatta</button></div>
+<div class="zw" id="zw-plan"><svg class="plan" id="plan" tabindex="0" aria-label="Pianta delle tre sale con i tavoli"></svg></div>
+<p class="note">Trascina un tavolo per spostarlo (scatto di 5 cm). Sul telefono tocca prima il tavolo per selezionarlo, poi trascinalo; tocca un punto vuoto per tornare a scorrere la pagina. Toccalo per cambiarne forma (in linea, a L, a U), moduli, rotazione e capotavola. Con un tavolo selezionato: frecce per spostarlo, R per ruotarlo, Canc per eliminarlo.</p>
+<div class="rooms" id="rooms"></div>
+</div>
+<div class="side">
+<div class="box">
+<h3>Disponi i tavoli</h3>
+<label class="f s">Tavoli delle prenotazioni<select id="p-comfort"><option value="compatto">Con capotavola (meno moduli)</option><option value="comodo">Senza capotavola (più spazio)</option></select></label>
+<label class="f s">Ordine di riempimento<select id="s-order"></select></label>
+<div class="row" style="margin-top:8px">
+<button class="b p" id="pack">Disponi automaticamente</button>
+<button class="b" id="fill">Capienza massima</button>
+<button class="b" id="print">Stampa disposizione</button>
+<button class="b" id="festa">Festa in Quadrata: 4 file da 20</button>
+</div>
+<p class="busy" id="busy"></p>
+<label class="c"><input type="checkbox" id="p-rows"> Quadrata a file orizzontali (prima scelta per i tavoli grandi)</label>
+<label class="c"><input type="checkbox" id="p-merge"> Saletta e Rettangolare come sala unica</label>
+<label class="c"><input type="checkbox" id="p-doors"> Porte tra Rettangolare e Quadrata aperte</label>
+<p class="note">«Disponi automaticamente» sistema i tavoli dell'elenco sotto la pianta. Lascia al loro posto i tavoli fissati e non usa le zone libere. Per segnare una zona libera, premi «Zona libera» e trascina sulla pianta. Per cancellarne una, toccala con il tasto attivo.</p>
+<div class="row" style="margin-top:6px">
+<button class="b" id="add" aria-pressed="false">Aggiungi tavolo</button>
+<button class="b" id="zone" aria-pressed="false">Zona libera</button>
+<button class="b" id="undo">Annulla</button>
+<button class="b" id="clear">Svuota</button>
+</div>
+</div>
+<div class="box hide" id="selbox">
+<h3 id="selt">Tavolo</h3>
+<label class="f">Forma<select id="selsh"><option value="I">In linea</option><option value="L">A L</option><option value="U">A U (ferro di cavallo)</option></select></label>
+<div class="row" style="align-items:center;margin:6px 0"><span style="min-width:96px">Lato lungo</span><button class="b" id="kminus" aria-label="Togli un modulo dal lato lungo">−</button><span id="kval" style="min-width:90px;text-align:center"></span><button class="b" id="kplus" aria-label="Aggiungi un modulo al lato lungo">+</button></div>
+<div class="row" style="align-items:center;margin:6px 0" id="armrow"><span style="min-width:96px" id="armlab">Braccio</span><button class="b" id="aminus" aria-label="Togli un modulo dal braccio">−</button><span id="aval" style="min-width:90px;text-align:center"></span><button class="b" id="aplus" aria-label="Aggiungi un modulo al braccio">+</button></div>
+<div class="row"><button class="b" id="rot">Ruota</button><button class="b" id="mir">Specchia</button></div>
+<label class="c"><input type="checkbox" id="hd0"> Capotavola alla prima estremità</label>
+<label class="c"><input type="checkbox" id="hd1"> Capotavola alla seconda estremità</label>
+<label class="c" id="innrow"><input type="checkbox" id="inn"> Sedie anche sul lato interno</label>
+<label class="f">Prenotazione<select id="selp"></select></label>
+<label class="c"><input type="checkbox" id="lock"> Fisso: la disposizione automatica non lo sposta</label>
+<button class="b" id="del" style="margin-top:6px">Elimina tavolo</button>
+</div>
+<div class="box">
+<h3>Serate salvate</h3>
+<label class="f">Nome<input id="scName" value="31/12"></label>
+<div class="row"><button class="b" id="scSave">Salva pianta ed elenco</button></div>
+<label class="f" style="margin-top:8px">Salvate<select id="scList"></select></label>
+<div class="row"><button class="b" id="scLoad">Apri</button><button class="b" id="scDel">Elimina</button></div>
+<p class="note" id="syncSt">Restano salvate in questo browser. Nell'app Android puoi condividerle tra telefoni e tablet con un file su OneDrive.</p>
+<div class="row hide" id="syncBtns"><button class="b" id="syncLink">Collega file esistente</button><button class="b" id="syncNew">Crea nuovo file</button><button class="b" id="syncNow">Sincronizza ora</button><button class="b" id="syncOff">Scollega</button></div>
+</div>
+<div class="box">
+<h3>Controlli</h3>
+<ul class="msgs" id="msgs"></ul>
+<label class="c" style="margin-top:10px"><input type="checkbox" id="showAisle" checked> Mostra le zone di passaggio</label>
+<label class="c"><input type="checkbox" id="showDim"> Mostra le distanze tra i tavoli (cm)</label>
+<p class="note"><span style="color:var(--acc)">■</span> percorribile con 90 cm liberi · <span style="opacity:.6">■</span> percorribile con 60 cm</p>
+</div>
+<div class="box">
+<h3>Spazi minimi</h3>
+<label class="f">Profondità sedia occupata (cm)<input type="number" id="p-chair" min="30" max="80" step="5"></label>
+<label class="f">Passaggio tra le sedie (cm)<input type="number" id="p-seat" min="20" max="150" step="5"></label>
+<label class="f">Passaggio sul lato (cm)<input type="number" id="p-side" min="20" max="150" step="5"></label>
+<label class="f">Spazio dietro le sedie contro il muro (cm)<input type="number" id="p-wallc" min="0" max="100" step="5"></label>
+<label class="f">Corsia dagli ingressi (cm)<input type="number" id="p-main" min="60" max="180" step="5"></label>
+<label class="c"><input type="checkbox" id="p-party"> Usa le regole da festa</label>
+<label class="f">Festa: passaggio tra le file (cm)<input type="number" id="p-frow" min="20" max="150" step="5"></label>
+<label class="f">Festa: passaggio ai lati (cm)<input type="number" id="p-fside" min="20" max="150" step="5"></label>
+<p class="note">Le regole da festa valgono quando la casella è attiva, anche per «Disponi automaticamente». Il pulsante della festa le attiva, «Capienza massima» le spegne. Con queste regole non si controlla la corsia di 90 cm.</p>
+<label class="c"><input type="checkbox" id="p-wall"> Capienza massima: ammetti tavoli addossati alla parete</label>
+<details><summary>Copia o incolla la disposizione</summary>
+<div class="row" style="margin:8px 0"><button class="b" id="copyL">Copia</button><button class="b" id="pasteL">Carica dal testo</button></div>
+<textarea id="ltext" aria-label="Disposizione in formato testo"></textarea>
+</details>
+</div>
+</div>
+</div>
+
+<h2>Tavoli da disporre</h2>
+<p class="note">Una riga per prenotazione: persone, forma, capotavola, sala e su quanti tavoli dividerla (ad esempio 40 persone su 2 tavoli da 20). Con la forma «Automatica» l'app sceglie tra in linea, a L e a U. Se un gruppo non entra in un tavolo solo, l'app lo divide da sola. I tavoli di una stessa prenotazione restano sempre nella stessa sala. «Disponi automaticamente» crea i tavoli e li sistema. «Elenco dai tavoli in pianta» ricava le righe dai tavoli che hai già messo sulla pianta.</p>
+<p class="note" id="resnote"></p>
+<div class="row" style="margin:8px 0"><label class="f" style="min-width:260px;margin:0">Ordina per<select id="resSort"><option value="">Come inseriti</option><option value="ora">Orario di arrivo</option><option value="nome">Nome</option><option value="persone">Numero di persone</option><option value="sala">Sala occupata</option></select></label>
+<button class="b" id="addRes">Aggiungi tavolo all'elenco</button><button class="b" id="fromPlan">Elenco dai tavoli in pianta</button><button class="b" id="copyR">Copia CSV</button></div>
+<div class="scroll"><table class="stack" id="resTable"><thead><tr><th>Nome</th><th>Ora</th><th>Persone</th><th>Durata min</th><th>Sala</th><th>Forma</th><th>Capotavola</th><th>Tavoli</th><th>Tavolo assegnato</th><th></th></tr></thead><tbody></tbody></table></div>
+<details><summary>Incolla prenotazioni (CSV: nome;ora;persone;durata;sala S/R/Q;forma A/I/L/U;capotavola si/no;tavoli)</summary>
+<textarea id="rtext" aria-label="Prenotazioni in formato CSV"></textarea>
+<button class="b" id="pasteR" style="margin-top:8px">Carica dal testo</button>
+</details>
+<details><summary>Genera prenotazioni casuali</summary>
+<label class="f">Gruppi<input type="number" id="g-n" min="1" max="200"></label>
+<label class="f">Arrivi<select id="g-mode"><option value="turni">Due turni (19:30 e 21:30)</option><option value="continuo">Continui 19:15–22:00</option></select></label>
+<label class="f">% coppie<input type="number" id="g-m0" min="0" max="100"></label>
+<label class="f">% gruppi da 3–4<input type="number" id="g-m1" min="0" max="100"></label>
+<label class="f">% gruppi da 5–8<input type="number" id="g-m2" min="0" max="100"></label>
+<label class="f">% gruppi da 9–16<input type="number" id="g-m3" min="0" max="100"></label>
+<label class="f">Variante casuale<input type="number" id="g-seed" min="1" max="9999"></label>
+<button class="b" id="gen" style="margin-top:8px">Genera e sostituisci</button>
+</details>
+</section>
+
+<section id="v-sim" class="hide">
+<div class="grid">
+<div>
+<div class="tstrip"><button class="b p" id="play" aria-label="Avvia animazione">▶</button><output id="clock">19:00</output><input type="range" id="tslider" aria-label="Ora della serata"></div>
+<div class="zbar"><button class="b" data-zoom="plan2" data-d="-1" aria-label="Riduci la pianta">−</button><output id="zv-plan2">100%</output><button class="b" data-zoom="plan2" data-d="1" aria-label="Ingrandisci la pianta">+</button><button class="b" data-zoom="plan2" data-d="0">Adatta</button></div>
+<div class="zw" id="zw-plan2"><svg class="plan" id="plan2" aria-label="Pianta con i tavoli occupati all'ora scelta"></svg></div>
+<p class="note" id="nowtxt"></p>
+</div>
+<div class="side">
+<div class="box">
+<h3>Serata</h3>
+<label class="f">Apertura<input type="time" id="s-open"></label>
+<label class="f">Ultimo ingresso<input type="time" id="s-last"></label>
+<label class="f">Chiusura<input type="time" id="s-close"></label>
+<label class="f">Riassetto tavolo (min)<input type="number" id="s-reset" min="0" max="60" step="5"></label>
+<label class="f">Attesa massima (min)<input type="number" id="s-wait" min="0" max="90" step="5"></label>
+<p class="note">I tavoli restano quelli della pianta. Chi ha un tavolo assegnato si siede lì. Gli altri gruppi prendono il tavolo libero più piccolo che basta.</p>
+</div>
+</div>
+</div>
+<div class="stats" id="stats"></div>
+<h2>Occupazione dei tavoli per sala</h2>
+<div class="legend" id="legend"></div>
+<div class="chart" id="chart"><svg id="occ" aria-label="Percentuale di tavoli occupati nel tempo per sala"></svg><div class="tip hide" id="tip"></div></div>
+<details><summary>Tabella ogni 30 minuti</summary><div class="scroll"><table id="occTable"></table></div></details>
+<h2>Tavoli nel tempo</h2>
+<p class="note">Ogni barra è un gruppo seduto, con il numero di persone.</p>
+<div class="gantt" id="gantt"></div>
+</section>
+</main>
+
+<div id="printView"></div>
+<script>
+{
+const G=5,W=480,H=320,N=W*H,INF=1e20;
+const mqOf=R=>(R.w*R.h/1e4).toFixed(2).replace('.',',');
+const ROOMS=[
+ {k:'S',name:'Saletta',x:75,y:75,w:892,h:440,lab:[75,30,'start']},
+ {k:'R',name:'Rettangolare',x:997,y:75,w:1346,h:565,lab:[997,30,'start']},
+ {k:'Q',name:'Quadrata',x:1457,y:640,w:886,h:921,lab:[1417,1550,'end']}];
+ROOMS.forEach(R=>R.mq=mqOf(R));
+const RN=r=>r>=0?ROOMS[r].name:'?';
+const LINKS=[[967,157,30,275]];
+const OBST=[[997,575,262,65],[1349,607,120,33],[1472,570,28,70],[1887,570,28,70],
+ [1457,640,150,36],[1844,640,101,36],[2182,640,161,36],
+ [1457,640,51.5,51.5],[2291.5,640,51.5,51.5],[1457,1509.5,51.5,51.5],[2291.5,1509.5,51.5,51.5]];
+const RQ=[[1607,628,237,24],[1945,628,237,24]];
+const EXEMPT=[1349,555,994,100];
+const DOORS=[
+ {name:'Rettangolare',apron:[1259,640,90,160],seed:[1259,690,90,20],gap:[1259,630,90,45],lab:[1235,760,'end'],arrow:'M1304 745 v-50 m-18 18 l18 -18 l18 18',reach:[0,1]},
+ {name:'Quadrata',apron:[1297,945,160,270],seed:[1347,945,20,270],gap:[1422,945,45,270],lab:[1287,1060,'end'],arrow:'M1307 1080 h50 m-18 -18 l18 18 l-18 18',reach:[2]}];
+const GAPS=[[962,157,40,275],[1607,610,237,60],[1945,610,237,60]];
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- raster ---------- */
+function cells(r,fn){const i0=Math.max(0,Math.round(r[0]/G)),i1=Math.min(W,Math.round((r[0]+r[2])/G)),j0=Math.max(0,Math.round(r[1]/G)),j1=Math.min(H,Math.round((r[1]+r[3])/G));for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++)fn(j*W+i)}
+function prefix(mask){const P=new Int32Array((W+1)*(H+1));for(let j=0;j<H;j++){let s=0;for(let i=0;i<W;i++){s+=mask[j*W+i]?1:0;P[(j+1)*(W+1)+i+1]=P[j*(W+1)+i+1]+s}}return P}
+function sumR(P,r){const i0=Math.round(r[0]/G),i1=Math.round((r[0]+r[2])/G),j0=Math.round(r[1]/G),j1=Math.round((r[1]+r[3])/G);if(i0<0||j0<0||i1>W||j1>H)return 1e9;return P[j1*(W+1)+i1]-P[j0*(W+1)+i1]-P[j1*(W+1)+i0]+P[j0*(W+1)+i0]}
+let free,roomM,seeds,notRoom,PNR;
+function zmask(){const m=new Uint8Array(N);(S.zones||[]).forEach(z=>cells(z,c=>m[c]=1));return m}
+function build(){
+ free=new Uint8Array(N);roomM=new Int8Array(N).fill(-1);
+ ROOMS.forEach((R,k)=>cells([R.x,R.y,R.w,R.h],c=>{free[c]=1;roomM[c]=k}));
+ LINKS.forEach(r=>cells(r,c=>free[c]=1));
+ DOORS.forEach(d=>cells(d.apron,c=>free[c]=1));
+ OBST.concat(S.p.doors?[]:RQ).forEach(r=>cells(r,c=>{free[c]=0;roomM[c]=-1}));
+ seeds=DOORS.map(d=>{const a=[];cells(d.seed,c=>a.push(c));return a});
+ const lk=new Uint8Array(N);LINKS.forEach(r=>cells(r,c=>lk[c]=1));
+ notRoom=ROOMS.map((_,k)=>{const m=new Uint8Array(N);const ks=S.p.merge&&k<2?[0,1]:[k];for(let c=0;c<N;c++)m[c]=ks.includes(roomM[c])||(S.p.merge&&k<2&&lk[c])?0:1;return m});
+ PNR=notRoom.map(prefix)}
+
+const M=Math.max(W,H),fA=new Float64Array(M),dA=new Float64Array(M),vA=new Int32Array(M),zA=new Float64Array(M+1);
+function dt(n){let k=0;vA[0]=0;zA[0]=-Infinity;zA[1]=Infinity;for(let q=1;q<n;q++){let s;for(;;){const p=vA[k];s=((fA[q]+q*q)-(fA[p]+p*p))/(2*q-2*p);if(s<=zA[k]&&k>0)k--;else break}k++;vA[k]=q;zA[k]=s;zA[k+1]=Infinity}k=0;for(let q=0;q<n;q++){while(zA[k+1]<q)k++;dA[q]=(q-vA[k])**2+fA[vA[k]]}}
+function edt(block){const o=new Float64Array(N);for(let x=0;x<W;x++){for(let y=0;y<H;y++)fA[y]=block[y*W+x]?0:INF;dt(H);for(let y=0;y<H;y++)o[y*W+x]=dA[y]}for(let y=0;y<H;y++){const b=y*W;for(let x=0;x<W;x++)fA[x]=o[b+x];dt(W);for(let x=0;x<W;x++)o[b+x]=dA[x]}return o}
+function flood(pass,sd){const m=new Uint8Array(N),q=new Int32Array(N);let h=0,t=0;const add=c=>{if(pass[c]&&!m[c]){m[c]=1;q[t++]=c}};for(const list of sd)for(const c of list)add(c);while(h<t){const c=q[h++],x=c%W;if(x>0)add(c-1);if(x<W-1)add(c+1);if(c>=W)add(c-W);if(c<N-W)add(c+W)}return m}
+
+/* ---------- state ---------- */
+const MINE=[4,10,9,8,6,5,3,4,10,3,10,10,10,16,7,6,6];
+const durOf=p=>p<=4?120:p<=8?150:180;
+const DEF={zones:[[75,75,210,440]],scen:{},p:{chair:45,seat:45,side:35,wallc:30,fwallc:0,dims:true,main:90,wall:true,doors:false,comfort:'compatto',rows:true,merge:false,party:false,frow:45,fside:30},
+ sim:{open:'19:30',last:'22:30',close:'23:30',reset:10,wait:20,order:'QRS'},
+ gen:{n:30,mode:'turni',m:[35,40,18,7],seed:7},tables:[],res:MINE.map((p,i)=>({id:i+1,n:'Gruppo '+(i+1),t:'20:30',p,d:durOf(p),r:''})),nid:MINE.length+1};
+let autoSplit=[];
+let S=JSON.parse(JSON.stringify(DEF)),hist=[],sel=-1,addMode=false,A=null,SIM=null,tNow=0,tab='layout',unplaced=[];
+const KEY='simSale2';
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(snap()))}catch(e){}};
+const snap=()=>({ver:S.ver,p:S.p,sim:S.sim,gen:S.gen,tables:S.tables,res:S.res,nid:S.nid,zones:S.zones,scen:S.scen,scenDel:S.scenDel,tab});
+const resById=id=>S.res.find(r=>r.id===id);
+
+/* ---------- geometry ---------- */
+const SHC={};
+function shape(t){const sh=t.sh||'I',k=Math.max(sh==='U'?2:1,t.k),a=sh==='I'?0:Math.max(1,t.a||1),key=[sh,k,a,t.rot||0,t.mir?1:0].join();if(SHC[key])return SHC[key];
+ let c=[];for(let i=0;i<k;i++)c.push([i,0]);
+ if(sh==='L')for(let j=1;j<=a;j++)c.push([k-1,j]);
+ if(sh==='U'){for(let j=1;j<=a;j++)c.push([0,j]);for(let j=1;j<=a;j++)c.push([k-1,j])}
+ if(t.mir)c=c.map(([i,j])=>[-i,j]);
+ for(let r=0;r<(t.rot||0);r++)c=c.map(([i,j])=>[-j,i]);
+ const mi=Math.min(...c.map(q=>q[0])),mj=Math.min(...c.map(q=>q[1]));c=c.map(([i,j])=>[i-mi,j-mj]);
+ const w=Math.max(...c.map(q=>q[0]))+1,h=Math.max(...c.map(q=>q[1]))+1,set=new Set(c.map(q=>q.join(','))),has=(i,j)=>set.has(i+','+j);
+ const D=[[0,-1],[1,0],[0,1],[-1,0]],ends=[];
+ c.forEach(([i,j],n)=>{const nb=D.map(([dx,dy],d)=>has(i+dx,j+dy)?d:-1).filter(d=>d>=0);if(nb.length===1)ends.push([n,(nb[0]+2)%4])});
+ if(c.length===1){const r=(t.rot||0)%2;ends.push([0,r?0:3],[0,r?2:1])}
+ const edges=[];c.forEach(([i,j],n)=>D.forEach(([dx,dy],d)=>{const ni=i+dx,nj=j+dy;if(has(ni,nj))return;const hi=ends.findIndex(e=>e[0]===n&&e[1]===d);edges.push({i,j,d,head:hi,inner:hi<0&&ni>=0&&nj>=0&&ni<w&&nj<h})}));
+ return SHC[key]={c,w,h,edges,k,a,n:c.length}}
+const tw=t=>shape(t).w*80,th=t=>shape(t).h*80;
+const tr=t=>[t.x,t.y,tw(t),th(t)];
+const mods=t=>shape(t).c.map(([i,j])=>[t.x+80*i,t.y+80*j,80,80]);
+function plan(t,c){const s=shape(t),out=[],ms=mods(t);
+ for(const e of s.edges){if(e.head>=0&&!t.h[e.head])continue;if(e.inner&&t.in===0)continue;
+  const x=t.x+80*e.i,y=t.y+80*e.j,z=e.d===0?[x,y-c,80,c,0]:e.d===1?[x+80,y,c,80,1]:e.d===2?[x,y+80,80,c,2]:[x-c,y,c,80,3];
+  if(ms.some(m=>inter(z,m)>0)||out.some(o=>inter(z,o)>0))continue;out.push(z)}
+ return out}
+const anyInter=(A1,B1)=>A1.some(a=>B1.some(b=>inter(a,b)>0));
+const anyTouch=(A1,B1)=>A1.some(a=>B1.some(b=>touch(a,b)));
+const inter=(a,b)=>Math.max(0,Math.min(a[0]+a[2],b[0]+b[2])-Math.max(a[0],b[0]))*Math.max(0,Math.min(a[1]+a[3],b[1]+b[3])-Math.max(a[1],b[1]));
+const rdist=(a,b)=>Math.hypot(Math.max(0,a[0]-b[0]-b[2],b[0]-a[0]-a[2]),Math.max(0,a[1]-b[1]-b[3],b[1]-a[1]-a[3]));
+const touch=(a,b)=>{const dx=Math.max(a[0]-b[0]-b[2],b[0]-a[0]-a[2]),dy=Math.max(a[1]-b[1]-b[3],b[1]-a[1]-a[3]);return(dx===0&&dy<0)||(dy===0&&dx<0)};
+function bbox(fp){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const r of fp){x0=Math.min(x0,r[0]);y0=Math.min(y0,r[1]);x1=Math.max(x1,r[0]+r[2]);y1=Math.max(y1,r[1]+r[3])}return[x0,y0,x1-x0,y1-y0]}
+const GAP=()=>S.p.party?S.p.frow:S.p.seat,ACC=()=>S.p.party?S.p.fside:(S.p.side||S.p.seat);
+const WALLC=()=>S.p.wallc||0;
+const grow=(z,m)=>[z[0]-m,z[1]-m,z[2]+2*m,z[3]+2*m];
+const back=(z,m)=>z[4]===0?[z[0],z[1]-m,z[2],m]:z[4]===2?[z[0],z[1]+z[3],z[2],m]:z[4]===3?[z[0]-m,z[1],m,z[3]]:[z[0]+z[2],z[1],m,z[3]];
+const wallBad=(z,r,m)=>{if(!m)return false;const b=back(z,m);if(inter(b,EXEMPT)>0)return false;return sumR(PNR[r],b)>0};
+function fpDist(a,b,ba,bb){if(ba&&bb){const d=rdist(ba,bb);if(d>=GAP())return d}let m=Infinity;for(const x of a)for(const y of b){const d=rdist(x,y);if(d<m)m=d}return m}
+function roomOf(t){const cx=t.x+tw(t)/2,cy=t.y+th(t)/2;const r=ROOMS.findIndex(R=>cx>=R.x&&cx<R.x+R.w&&cy>=R.y&&cy<R.y+R.h);if(r<0&&S.p.merge&&LINKS.some(L=>cx>=L[0]&&cx<L[0]+L[2]&&cy>=L[1]&&cy<L[1]+L[3]))return 1;return r}
+const sameRoom=r=>S.p.merge&&r<2&&r>=0?0:r;
+function geom(ts){
+ const c=S.p.chair,MS=ts.map(mods),BB=ts.map(tr);
+ const g=ts.map((t,i)=>({r:roomOf(t),ch:[],n:0,m:MS[i]}));
+ ts.forEach((t,i)=>{const pl=plan(t,c);g[i].plan=pl.length;
+  for(const z of pl){if(g[i].r<0||sumR(PNR[g[i].r],z)>0)continue;if(ts.some((u,j)=>j!==i&&rdist(z,BB[j])<=0&&MS[j].some(m=>inter(z,m)>0)))continue;g[i].ch.push(z)}
+  g[i].n=g[i].ch.length;g[i].fp=[...MS[i],...g[i].ch];g[i].bb=bbox(g[i].fp)});
+ const par=ts.map((_,i)=>i),f=i=>par[i]===i?i:(par[i]=f(par[i]));
+ for(let i=0;i<ts.length;i++)for(let j=i+1;j<ts.length;j++)if(rdist(BB[i],BB[j])<=0&&anyTouch(MS[i],MS[j])&&!anyInter(MS[i],MS[j]))par[f(i)]=f(j);
+ g.forEach((x,i)=>x.grp=f(i));
+ const ord=ts.map((t,i)=>i).sort((a,b)=>(g[a].r-g[b].r)||(ts[a].y-ts[b].y)||(ts[a].x-ts[b].x));const cnt=[0,0,0];
+ ord.forEach(i=>{const r=g[i].r;g[i].id=r<0?'?':ROOMS[r].k+(++cnt[r])});
+ return g}
+
+/* ---------- analysis ---------- */
+function analyze(ts,light){
+ const g=geom(ts),V=ts.map(()=>[]),msgs=[];
+ ts.forEach((t,i)=>{if(g[i].r<0||g[i].m.some(m=>sumR(PNR[g[i].r],m)>0))V[i].push('Fuori sala o sopra un muro');
+  if((S.zones||[]).some(z=>g[i].fp.some(r=>inter(r,z)>0)))V[i].push('Occupa una zona da lasciare libera');
+  });
+ const wc=WALLC();if(wc)ts.forEach((t,i)=>{if(g[i].r>=0&&g[i].ch.some(z=>wallBad(z,g[i].r,wc)))V[i].push(`Sedie a meno di ${wc} cm dal muro: dietro non si passa`)});
+ const byP={};ts.forEach((t,i)=>{if(t.p!=null)(byP[t.p]=byP[t.p]||[]).push(i)});
+ Object.entries(byP).forEach(([id,ids])=>{const rs=resById(+id);if(!rs)return;
+  if(new Set(ids.map(i=>sameRoom(g[i].r))).size>1)ids.forEach(i=>V[i].push(`I tavoli di ${rs.n} sono in sale diverse`));const tot=ids.reduce((s,i)=>s+g[i].n,0);if(tot<rs.p)ids.forEach(i=>V[i].push(`${rs.n}: servono ${rs.p} posti, ce ne sono ${tot}${ids.length>1?` su ${ids.length} tavoli`:''}`))});
+ for(let i=0;i<ts.length;i++)for(let j=i+1;j<ts.length;j++){
+  if(inter(tr(ts[i]),tr(ts[j]))>0&&anyInter(g[i].m,g[j].m)){V[i].push('Sovrapposto a '+g[j].id);V[j].push('Sovrapposto a '+g[i].id);continue}
+  if(g[i].grp===g[j].grp)continue;
+  const d=fpDist(g[i].fp,g[j].fp,g[i].bb,g[j].bb);
+  if(d<GAP()-.01){const m=Math.max(0,Math.round(d));V[i].push(`Solo ${m} cm di passaggio verso ${g[j].id}`);V[j].push(`Solo ${m} cm di passaggio verso ${g[i].id}`)}}
+ if(light)return{g,V,msgs};
+ const bl=new Uint8Array(N);for(let c=0;c<N;c++)bl[c]=free[c]?0:1;
+ g.forEach(x=>x.fp.forEach(r=>cells(r,c=>bl[c]=1)));
+ const d=edt(bl),rm=(S.p.main/2/G)**2,ra=(ACC()/2/G)**2;
+ const pm=new Uint8Array(N),pa=new Uint8Array(N);for(let c=0;c<N;c++){if(!bl[c]){pm[c]=d[c]>=rm;pa[c]=d[c]>=ra}}
+ const mainAll=flood(pm,seeds);
+ if(!S.p.party)DOORS.forEach((D,k)=>{if(!seeds[k].some(c=>pm[c])){msgs.push(`Ingresso ${D.name}: meno di ${S.p.main} cm liberi`);return}
+  const m=flood(pm,[seeds[k]]);D.reach.forEach(r=>{const R=ROOMS[r];let ok=false;cells([R.x,R.y,R.w,R.h],c=>{if(m[c])ok=true});if(!ok)msgs.push(`La corsia da ${S.p.main} cm dall'ingresso ${D.name} non arriva in ${R.name}`)})});
+ const acc=flood(pa,seeds);
+ const grps={};g.forEach((x,i)=>(grps[x.grp]=grps[x.grp]||[]).push(i));
+ const e=ACC()/2+10;
+ Object.values(grps).forEach(ids=>{const b=bbox(ids.flatMap(i=>g[i].fp));
+  let ok=false;cells([b[0]-e,b[1]-e,b[2]+2*e,b[3]+2*e],c=>{if(acc[c])ok=true});
+  if(!ok)ids.forEach(i=>V[i].push(`Non raggiungibile con un passaggio da ${ACC()} cm`))});
+ return{g,V,msgs,main:mainAll,acc}}
+const nViol=a=>a.V.reduce((s,v)=>s+v.length,0)+a.msgs.length;
+
+/* ---------- aisle reservation ---------- */
+function reserve(lam){
+ const bl=new Uint8Array(N);for(let c=0;c<N;c++)bl[c]=free[c]?0:1;
+ const MW=S.p.party?Math.max(S.p.frow,S.p.fside):S.p.main,d=edt(bl),rm=(MW/2/G)**2,path=new Uint8Array(N);
+ const nb=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[1,-1,1.414],[-1,1,1.414],[-1,-1,1.414]];
+ const route=(sd,tx,ty)=>{
+  const cost=new Float64Array(N).fill(Infinity),prev=new Int32Array(N).fill(-1),hc=[],hi=[];
+  const push=(c,i)=>{hc.push(c);hi.push(i);let k=hc.length-1;while(k>0){const p=(k-1)>>1;if(hc[p]<=hc[k])break;[hc[p],hc[k]]=[hc[k],hc[p]];[hi[p],hi[k]]=[hi[k],hi[p]];k=p}};
+  const pop=()=>{const c=hc[0],i=hi[0],lc=hc.pop(),li=hi.pop();if(hc.length){hc[0]=lc;hi[0]=li;let k=0;for(;;){const l=2*k+1,r=l+1;let m=k;if(l<hc.length&&hc[l]<hc[m])m=l;if(r<hc.length&&hc[r]<hc[m])m=r;if(m===k)break;[hc[m],hc[k]]=[hc[k],hc[m]];[hi[m],hi[k]]=[hi[k],hi[m]];k=m}}return[c,i]};
+  for(const c of sd)if(d[c]>=rm){cost[c]=0;push(0,c)}
+  const tgt=Math.round(ty/G)*W+Math.round(tx/G);
+  while(hc.length){const[cc,c]=pop();if(cc>cost[c])continue;if(c===tgt)break;const x=c%W,y=(c-x)/W;
+   for(const[dx,dy,w]of nb){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=W||ny>=H)continue;const n=ny*W+nx;if(d[n]<rm)continue;
+    const nc=cc+w*(1+lam*Math.max(0,1-Math.sqrt(d[n])*G/260));if(nc<cost[n]){cost[n]=nc;prev[n]=c;push(nc,n)}}}
+  if(cost[tgt]<Infinity)for(let c=tgt;c>=0;c=prev[c])path[c]=1;
+  for(const c of sd)path[c]=1};
+ route(seeds[0],1010,295);
+ for(const c of seeds[1])path[c]=1;
+ const pd=edt(path),res=new Uint8Array(N),rr=((MW/2+6)/G)**2;
+ for(let c=0;c<N;c++)res[c]=pd[c]<rr?1:0;
+ return res}
+
+/* ---------- placement ---------- */
+// finds first valid position for table spec t in room r, scanning in order ord
+function findPos(t,r,PB,fps,ord,wallOk,accept,PO,yOnly){
+ const R=ROOMS[r],w=tw(t),h=th(t),c=S.p.chair,xs=[],ys=[],t0={...t,x:0,y:0},relM=mods(t0),relZ=plan(t0,c);
+ for(let x=R.x;x<=R.x+R.w-w;x+=5)xs.push(x);if(yOnly)ys.push(...yOnly.filter(y=>y>=R.y&&y<=R.y+R.h-h));else for(let y=R.y;y<=R.y+R.h-h;y+=5)ys.push(y);
+ if(ord&1)xs.reverse();if(ord&2)ys.reverse();
+ const o=ord&4?xs:ys,inn=ord&4?ys:xs;
+ for(const a of o)for(const b of inn){
+  const x=ord&4?a:b,y=ord&4?b:a,u={...t,x,y};
+  const ms=relM.map(m=>[m[0]+x,m[1]+y,80,80]);if(ms.some(m=>sumR(PB,m)||(PO&&sumR(PO,m))))continue;
+  const fp=[...ms];let ok=true,n=0;
+  for(const z0 of relZ){const z=[z0[0]+x,z0[1]+y,z0[2],z0[3],z0[4]];if(!sumR(PB,z)&&!wallBad(z,r,WALLC())){fp.push(z);n++}else if(!wallOk||!sumR(PNR[r],flushStrip(u,z))){ok=false;break}}
+  if(!ok||(wallOk&&n<2))continue;
+  if(PO&&fp.some(q=>sumR(PO,q)))continue;
+  const bb=bbox(fp);
+  if(fps.some(f=>fpDist(f[0],fp,f[1],bb)<GAP()))continue;
+  if(accept&&!accept(u,fp,bb))continue;
+  return[u,fp,bb]}
+ return null}
+function flushStrip(u,z){const s=z[4],T=tr(u);return s===0?[z[0],T[1]-5,z[2],5]:s===2?[z[0],T[1]+T[3],z[2],5]:s===3?[T[0]-5,z[1],5,z[3]]:[T[0]+T[2],z[1],5,z[3]]}
+const SPC={};
+function specFor(r){
+ const p=+r.p,sh=r.sh||'A',cap=r.cap||(S.p.comfort==='comodo'?'no':'auto'),c=S.p.chair,key=[p,sh,cap,c].join();if(SPC[key])return SPC[key];
+ const Hs=cap==='si'?[[1,1]]:cap==='no'?[[0,0]]:[[0,0],[1,0],[1,1]];
+ const one=(sh,lim)=>{const all=[];
+  for(let k=sh==='U'?2:1;k<=14;k++)for(const a of sh==='I'?[0]:[1,2,3,4,5,6,7,8])for(const h of Hs){
+   const t={x:0,y:0,sh,k,a,rot:0,mir:0,h,in:1},n=plan(t,c).length;if(n<p)continue;
+   all.push({sc:[shape(t).n,n-p,h[0]+h[1],sh==='U'?Math.abs(k-a-1):-k],t})}
+  all.sort((x,y)=>lt(x.sc,y.sc)?-1:lt(y.sc,x.sc)?1:0);return all.slice(0,lim)};
+ let all=sh==='A'?[...one('I',5),...one('L',4),...one('U',3)]:one(sh,10);
+ if(sh==='A'){const R={I:0,L:1,U:2};all.sort((x,y)=>(x.sc[0]-y.sc[0])||(x.sc[1]-y.sc[1])||(R[x.t.sh]-R[y.t.sh]))}
+ const out=all.map(({t})=>({sh:t.sh,k:t.k,a:t.a,h:[...t.h],in:1}));
+ return SPC[key]=out.length?out:[{sh:'I',k:Math.ceil(p/2),a:0,h:[0,0],in:1}]}
+const lt=(a,b)=>{for(let i=0;i<a.length;i++)if(a[i]!==b[i])return a[i]<b[i];return false};
+function orients(sp){return sp.sh==='I'?(sp.k>1?[[0,0],[1,0]]:[[0,0]]):sp.sh==='L'?[[0,0],[1,0],[2,0],[3,0],[0,1],[1,1],[2,1],[3,1]]:[[0,0],[1,0],[2,0],[3,0]]}
+function rowsY(){const Q=ROOMS[2],c=S.p.chair,fh=80+2*c,gap=GAP(),top=Q.y+36+WALLC(),bot=Q.y+Q.h-WALLC(),av=bot-top,n=Math.max(1,Math.floor((av+gap)/(fh+gap))),tot=n*fh+(n-1)*gap,off=(av-tot)/2;
+ return Array.from({length:n},(_,i)=>Math.round((top+off+c+i*(fh+gap))/5)*5)}
+const orderIdx=()=>S.sim.order.split('').map(k=>ROOMS.findIndex(R=>R.k===k));
+const tick=()=>new Promise(r=>setTimeout(r,0));
+
+async function packParties(){
+ const busy=$('busy');busy.textContent='Calcolo in corso…';$('pack').disabled=true;await tick();
+ const split=(p,n)=>Array.from({length:n},(_,k)=>Math.floor(p/n)+(k<p%n?1:0));
+ const parties=S.res.filter(r=>+r.p>0).map(r=>({id:r.id,r,p:+r.p,tv:Math.max(1,Math.min(+r.p,+r.tv||1)),room:ROOMS.findIndex(R=>R.k===r.r)}))
+  .sort((a,b)=>Math.ceil(b.p/b.tv)-Math.ceil(a.p/a.tv)||b.p-a.p);
+ const locked=S.tables.filter(t=>t.lock),lockIds=new Set(locked.map(t=>t.p).filter(x=>x!=null)),lg=geom(locked);
+ const todo=parties.filter(q=>!lockIds.has(q.id)),Z=zmask();
+ let best=null;
+ let step=0;const total=8;
+ const orders=[todo];
+ outer:for(const[mp,go]of [[26,0],[20,0]])for(const lam of [4,0]){
+  const res=reserve(lam);
+  const PB=ROOMS.map((_,r)=>{const m=new Uint8Array(N);for(let c=0;c<N;c++)m[c]=notRoom[r][c]||res[c]||Z[c];return prefix(m)});
+  for(const ord of [0,4]){
+   const ts=locked.map(t=>({...t,h:[...t.h]})),fps=lg.map(x=>[x.fp,x.bb]),miss=[],auto=[];
+   const occ=new Uint8Array(N);fps.forEach(f=>f[0].forEach(q=>cells(q,c=>occ[c]=1)));
+   const mkPO=()=>{if(!occ.some(v=>v))return null;const d=edt(occ),lim=((GAP()-5)/G)**2,m=new Uint8Array(N);for(let c=0;c<N;c++)m[c]=d[c]<lim?1:0;return prefix(m)};
+   let PO=mkPO();
+   const rebuild=()=>{occ.fill(0);fps.forEach(f=>f[0].forEach(z=>cells(z,c=>occ[c]=1)));PO=mkPO()};
+   const place=async q=>{
+    const rooms=q.room>=0?[q.room]:orderIdx();
+    const n1=Math.max(q.tv,Math.ceil(q.p/mp));
+    const nMax=Math.max(n1,Math.min(n1+3,Math.floor(q.p/6)));
+    for(let n=n1;n<=nMax;n++){
+     const parts=split(q.p,n),pspecs=parts.map(pp=>specFor({...q.r,p:pp}));
+     for(const r of rooms){
+      const n0=ts.length;let ok=true;
+      for(const[k,pp]of parts.entries()){let got=null;
+       if(r===2&&S.p.rows){const RY=rowsY();
+        for(const sp of pspecs[k].filter(x=>x.sh==='I')){const f=findPos({...sp,h:[...sp.h],rot:0,mir:0,p:q.id,pp},r,PB[r],fps,0,false,null,PO,RY);if(f){got=f;break}}}
+       if(!got)for(const sp of pspecs[k]){let cand=null;
+        for(const[rot,mir]of orients(sp)){const f=findPos({...sp,h:[...sp.h],rot,mir,p:q.id,pp},r,PB[r],fps,ord,false,null,PO);
+         if(f&&(!cand||(ord&4?(f[0].x-cand[0].x||f[0].y-cand[0].y):(f[0].y-cand[0].y||f[0].x-cand[0].x))<0))cand=f}
+        if(cand){got=cand;break}}
+       if(!got){ok=false;break}
+       ts.push(got[0]);fps.push([got[1],got[2]]);got[1].forEach(z=>cells(z,c=>occ[c]=1));PO=mkPO()}
+      if(ok){const i=auto.findIndex(x=>x[0]===q.id);if(i>=0)auto.splice(i,1);if(n>q.tv)auto.push([q.id,n]);return true}
+      ts.length=n0;fps.length=n0;rebuild();
+      await tick()}}
+    return false};
+   for(const q of orders[go])if(!await place(q))miss.push(q.id);
+   // swap pass: make room for a missing group by re-placing one placed group after it
+   for(const mid of [...miss]){
+    const q=todo.find(x=>x.id===mid);if(!q)continue;
+    const placedIds=[...new Set(ts.filter(t=>!t.lock&&t.p!=null).map(t=>t.p))];
+    for(const gid of placedIds){
+     const g2=todo.find(x=>x.id===gid);if(!g2)continue;
+     const sTs=ts.slice(),sF=fps.slice(),sA=auto.slice();
+     for(let j=ts.length-1;j>=0;j--)if(ts[j].p===gid){ts.splice(j,1);fps.splice(j,1)}
+     rebuild();
+     if(await place(q)&&await place(g2)){miss.splice(miss.indexOf(mid),1);break}
+     ts.length=0;ts.push(...sTs);fps.length=0;fps.push(...sF);auto.length=0;auto.push(...sA);rebuild()}}
+   // repair unreachable tables
+   let a=analyze(ts);
+   for(let round=0;round<3&&a.V.some(v=>v.length);round++){
+    const bad=ts.map((t,i)=>a.V[i].length&&!t.lock?i:-1).filter(i=>i>=0);if(!bad.length)break;
+    for(const i of bad){const t=ts[i];const rest=ts.filter((_,j)=>j!==i),ra=analyze(rest);
+     const rfps=rest.map((u,j)=>[ra.g[j].fp,ra.g[j].bb]);const e=ACC()/2+10;
+     const accept=(u,fp,bb)=>{let ok=false;cells([bb[0]-e,bb[1]-e,bb[2]+2*e,bb[3]+2*e],c=>{if(ra.acc[c])ok=true});return ok};
+     const q=parties.find(p=>p.id===t.p),rooms=roomOf(t)>=0?[roomOf(t)]:orderIdx();let got=null;
+     for(const r of rooms){for(const[rot,mir]of orients(t)){const f=findPos({...t,rot,mir},r,PB[r],rfps,ord,false,accept);if(f){got=f;break}}if(got)break}
+     if(got){ts[i]=got[0]}else{const id=t.p;for(let j=ts.length-1;j>=0;j--)if(ts[j].p===id&&!ts[j].lock)ts.splice(j,1);if(!miss.includes(id))miss.push(id)}
+     break}
+    a=analyze(ts)}
+   const placed=[...new Set(ts.map(t=>t.p).filter(x=>x!=null&&!miss.includes(x)))].reduce((s,id)=>s+(+resById(id)?.p||0),0),score=placed*100-nViol(a)-auto.reduce((t,[id,n])=>t+3*(n-(todo.find(x=>x.id===id)?.tv||1)),0);
+   const au=auto.filter(([id])=>!miss.includes(id));
+   if(!best||score>best.score)best={score,ts,miss,auto:au};
+   busy.textContent=`Calcolo in corso… ${Math.round(100*(++step)/total)}%`;await tick();
+   if(!miss.length&&!nViol(a))break outer}}
+ pushHist();S.tables=best.ts;unplaced=best.miss;autoSplit=best.auto;sel=-1;busy.textContent='';$('pack').disabled=false;refresh()}
+
+async function fillMax(){
+ S.p.party=false;$('p-party').checked=false;
+ const busy=$('busy');busy.textContent='Calcolo in corso…';$('fill').disabled=true;await tick();
+ let best=null,bs=-1;
+ for(const lam of [0,4]){
+  const res=reserve(lam);let all=[];
+  for(let r=0;r<3;r++){
+   const Z=zmask(),m=new Uint8Array(N);for(let c=0;c<N;c++)m[c]=notRoom[r][c]||res[c]||Z[c];const PB=prefix(m);let rb=[],rs=-1;
+   for(const wall of S.p.wall?[true,false]:[false])for(let o=0;o<8;o++){
+    const ts=[],fps=[];let f;
+    while((f=findPos(newT(),r,PB,fps,o,wall))){ts.push(f[0]);fps.push([f[1],f[2]])}
+    const p=prune(ts),s=seatsOf(p);if(s>rs){rs=s;rb=p}}
+   all=all.concat(rb);await tick()}
+  all=prune(all);const s=seatsOf(all);if(s>bs){bs=s;best=all}}
+ pushHist();S.tables=best;unplaced=[];sel=-1;busy.textContent='';$('fill').disabled=false;refresh()}
+function seatsOf(ts){return geom(ts).reduce((s,x)=>s+x.n,0)}
+function prune(ts){for(let it=0;it<40;it++){const a=analyze(ts);const bad=[];a.V.forEach((v,i)=>v.length&&bad.push(i));if(!bad.length)return ts;const rm=bad[bad.length-1];ts=ts.filter((_,i)=>i!==rm)}return ts}
+const FX=()=>{const Q=ROOMS[2];return Math.round((Q.x+(Q.w-720)/2)/5)*5};
+const newT=()=>({x:0,y:0,sh:'I',k:1,a:0,rot:0,mir:0,h:[1,1],in:1,p:null});
+function festa(){pushHist();S.p.party=true;$('p-party').checked=true;S.tables=S.tables.filter(t=>roomOf(t)!==2).concat(rowsY().map(y=>({...newT(),x:FX(),y,k:9})));unplaced=[];sel=-1;refresh()}
+
+/* ---------- history ---------- */
+function pushHist(){hist.push(JSON.stringify(S.tables));if(hist.length>60)hist.shift();$('undo').disabled=false}
+$('undo').onclick=()=>{if(!hist.length)return;S.tables=JSON.parse(hist.pop());sel=-1;$('undo').disabled=!hist.length;refresh()};
+
+/* ---------- drawing ---------- */
+const rc=r=>`x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}"`;
+function staticSvg(id){id='hat'+id;let s=`<defs><pattern id="${id}" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="14" height="14" style="fill:var(--hat)"/><line x1="0" y1="0" x2="0" y2="14" style="stroke:var(--wall)" stroke-width="3"/></pattern></defs>`;
+ ROOMS.forEach(R=>s+=`<rect ${rc([R.x-25,R.y-25,R.w+50,R.h+50])} fill="url(#${id})" style="stroke:var(--wall)" stroke-width="3"/>`);
+ ROOMS.forEach(R=>s+=`<rect ${rc([R.x,R.y,R.w,R.h])} style="fill:var(--floor)"/>`);
+ GAPS.concat(DOORS.map(d=>d.gap)).forEach(r=>s+=`<rect ${rc(r)} style="fill:var(--floor)"/>`);
+ OBST.forEach(r=>s+=`<rect ${rc(r)} fill="url(#${id})" style="stroke:var(--wall)" stroke-width="3"/>`);
+ RQ.forEach(r=>s+=S.p.doors?`<path d="M${r[0]} ${r[1]+12} q${r[2]/2} 60 ${r[2]} 0" fill="none" style="stroke:var(--muted)" stroke-width="4" stroke-dasharray="10 8"/>`:`<rect ${rc(r)} style="fill:var(--wall)"/><text x="${r[0]+r[2]/2}" y="${r[1]-14}" text-anchor="middle" font-size="28" style="fill:var(--muted)">porta chiusa</text>`);
+ DOORS.forEach(D=>{s+=`<text x="${D.lab[0]}" y="${D.lab[1]}" text-anchor="${D.lab[2]}" font-size="32" style="fill:var(--muted)"><tspan x="${D.lab[0]}">ingresso</tspan><tspan x="${D.lab[0]}" dy="36">${D.name}</tspan></text><path d="${D.arrow}" fill="none" style="stroke:var(--muted)" stroke-width="5"/>`});
+ s+=`<rect x="75" y="545" width="892" height="390" rx="14" fill="none" style="stroke:var(--line)" stroke-width="4" stroke-dasharray="14 10"/><text x="520" y="745" text-anchor="middle" font-size="34" style="fill:var(--muted)">pizzeria e bar (produzione)</text>`;
+ s+=`<g transform="translate(150 1430)" style="fill:var(--muted)"><rect width="500" height="10" style="fill:var(--wall)"/>${[0,1,2,3,4,5].map(i=>`<rect x="${i*100-2}" y="-14" width="4" height="24" style="fill:var(--wall)"/>`).join('')}<text y="-30" font-size="34">0</text><text x="500" y="-30" font-size="34" text-anchor="middle">5 m</text><text y="60" font-size="30">Misure rilevate in sala</text></g>`;
+ s+=ROOMS.map((R,k)=>`<text x="${R.lab[0]}" y="${R.lab[1]}" text-anchor="${R.lab[2]}" font-size="42" font-weight="700" style="fill:var(--r${k});font-family:'Josefin Sans',sans-serif">${R.name} · ${R.mq} m²</text>`).join('');
+ return s}
+let ovURL='';
+function overlay(a){if(!a||!a.main)return'';const cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d'),im=x.createImageData(W,H);
+ for(let c=0;c<N;c++){if(a.main[c]){im.data[c*4]=233;im.data[c*4+1]=164;im.data[c*4+2]=32;im.data[c*4+3]=80}else if(a.acc[c]){im.data[c*4]=150;im.data[c*4+1]=140;im.data[c*4+2]=135;im.data[c*4+3]=45}}
+ x.putImageData(im,0,0);return cv.toDataURL()}
+function chairSvg(z){const s=z[4],r=s===0?[z[0]+20,z[1]+z[3]-36,40,28]:s===2?[z[0]+20,z[1]+8,40,28]:s===3?[z[0]+z[2]-36,z[1]+20,28,40]:[z[0]+8,z[1]+20,28,40];return`<rect ${rc(r)} rx="7" style="fill:var(--panel);stroke:var(--wall)" stroke-width="3"/>`}
+function labPos(t){const s=shape(t),c0=s.c[0],c1=s.c[s.k-1],cx=t.x+40+40*(c0[0]+c1[0]),cy=t.y+40+40*(c0[1]+c1[1]),vert=c0[0]===c1[0]&&s.k>1;return{cx,cy,rot:vert?` transform="rotate(-90 ${cx} ${cy})"`:'',big:s.k>1}}
+function tableLabel(t,g,extra){const rs=t.p!=null&&resById(t.p);const{cx,cy,rot,big}=labPos(t);
+ const same=rs?S.tables.filter(u=>u.p===t.p):[],ix=same.indexOf(t);
+ const l1=g.id+(rs?(same.length>1?` · ${t.pp?t.pp+'/':''}${g.n} posti`:` · ${rs.p}/${g.n}`):` · ${g.n} posti`)+(t.lock?' · fisso':''),l2=rs?rs.n+(same.length>1?` ${ix+1}/${same.length}`:''):'';
+ const fs=big?26:22;
+ return`<text x="${cx}" y="${cy+(l2&&big?-4:8)}" text-anchor="middle" font-size="${fs}" font-weight="600" style="fill:${extra||'var(--ink)'};pointer-events:none"${rot}>${esc(big?l1:g.id)}${l2&&big?`<tspan x="${cx}" dy="${fs+2}" font-weight="400">${esc(l2)}</tspan>`:''}</text>`}
+function zonesSvg(){return(S.zones||[]).map((z,i)=>`<g data-z="${i}"><rect ${rc(z)} style="fill:color-mix(in srgb,var(--muted) 14%,transparent);stroke:var(--muted)" stroke-width="4" stroke-dasharray="16 10"/><text x="${z[0]+z[2]/2}" y="${z[1]+z[3]/2+10}" text-anchor="middle" font-size="30" style="fill:var(--muted);pointer-events:none">zona libera</text></g>`).join('')+(zdrag?`<rect ${rc(zdrag.r)} style="fill:color-mix(in srgb,var(--acc) 25%,transparent);stroke:var(--acc)" stroke-width="4"/>`:'')}
+function near(a,b){const ax=a[0]+a[2],ay=a[1]+a[3],bx=b[0]+b[2],by=b[1]+b[3];let x1,x2,y1,y2;
+ if(ax<=b[0]){x1=ax;x2=b[0]}else if(bx<=a[0]){x1=a[0];x2=bx}else x1=x2=(Math.max(a[0],b[0])+Math.min(ax,bx))/2;
+ if(ay<=b[1]){y1=ay;y2=b[1]}else if(by<=a[1]){y1=a[1];y2=by}else y1=y2=(Math.max(a[1],b[1])+Math.min(ay,by))/2;
+ return[x1,y1,x2,y2,Math.hypot(x2-x1,y2-y1)]}
+function dimsSvg(g){let s='';const L=[];
+ for(let i=0;i<g.length;i++)for(let j=i+1;j<g.length;j++){if(g[i].grp===g[j].grp||g[i].r!==g[j].r)continue;if(rdist(g[i].bb,g[j].bb)>=180)continue;
+  let best=null;for(const a of g[i].fp)for(const b of g[j].fp){const p=near(a,b);if(!best||p[4]<best[4])best=p}
+  if(best&&best[4]>0)L.push([...best,GAP()])}
+ g.forEach(x=>{if(x.r<0)return;const R=ROOMS[x.r],b=x.bb;
+  [[b[0]-R.x,[R.x,b[1]+b[3]/2,b[0],b[1]+b[3]/2]],[R.x+R.w-b[0]-b[2],[b[0]+b[2],b[1]+b[3]/2,R.x+R.w,b[1]+b[3]/2]],[b[1]-R.y,[b[0]+b[2]/2,R.y,b[0]+b[2]/2,b[1]]],[R.y+R.h-b[1]-b[3],[b[0]+b[2]/2,b[1]+b[3],b[0]+b[2]/2,R.y+R.h]]]
+   .forEach(([d,c])=>{if(d>=5&&d<130)L.push([...c,d,0])})});
+ for(const[x1,y1,x2,y2,d,need]of L){const bad=need&&d<need-0.5,col=bad?'var(--bad)':'var(--ink)',mx=(x1+x2)/2,my=(y1+y2)/2;
+  s+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" style="stroke:${col}" stroke-width="3" stroke-dasharray="${need?'':'8 6'}"/><text x="${mx}" y="${my+9}" text-anchor="middle" font-size="26" font-weight="700" style="fill:${col};stroke:var(--floor);stroke-width:7;paint-order:stroke;pointer-events:none">${Math.round(d)}</text>`}
+ return s}
+function drawPlan(){
+ const svg=$('plan'),c=S.p.chair;let s=staticSvg('h1');
+ if($('showAisle').checked&&ovURL)s+=`<image href="${ovURL}" x="0" y="0" width="2400" height="1600" preserveAspectRatio="none" style="image-rendering:pixelated"/>`;
+ s+=zonesSvg();
+ S.tables.forEach((t,i)=>{const g=A.g[i],bad=A.V[i].length>0;
+  if(i===sel)g.ch.forEach(z=>s+=`<rect ${rc(z)} fill="none" style="stroke:var(--muted)" stroke-dasharray="6 6" stroke-width="2"/>`);
+  g.ch.forEach(z=>s+=chairSvg(z));
+  const fl=bad?'color-mix(in srgb,var(--bad) 22%,var(--floor))':t.p!=null?`color-mix(in srgb,var(--r${Math.max(0,g.r)}) 22%,var(--floor))`:'var(--floor)',sk=bad?'var(--bad)':i===sel?'var(--acc)':'var(--wall)';
+  s+=`<g data-i="${i}" style="cursor:grab">`+g.m.map(m=>`<rect ${rc(m)} style="fill:${fl};stroke:${sk}" stroke-width="${bad||i===sel?6:3}"/>`).join('');
+  s+=tableLabel(t,g)+'</g>'});
+ if(S.p.dims!==false)s+=dimsSvg(A.g);
+ svg.setAttribute('viewBox','40 -20 2345 1630');svg.innerHTML=s}
+function drawPlan2(){
+ const svg=$('plan2');let s=staticSvg('h2')+(S.zones||[]).map(z=>`<rect ${rc(z)} style="fill:none;stroke:var(--muted)" stroke-width="4" stroke-dasharray="16 10"/>`).join('');const g=A.g;
+ S.tables.forEach((t,i)=>{g[i].ch.forEach(z=>s+=chairSvg(z));
+  let fill='var(--floor)',lab=null;
+  if(SIM){const u=SIM.use[i]?.find(u=>tNow>=u.s&&tNow<u.e+SIM.reset);
+   if(u&&tNow<u.e){fill=`var(--r${g[i].r})`;lab=`${u.p} · ${S.res[u.k]?.n||''}`}else if(u){fill='var(--hat)';lab='riassetto'}}
+  const{cx,cy,rot,big}=labPos(t);
+  s+=g[i].m.map(m=>`<rect ${rc(m)} style="fill:${fill};stroke:var(--wall)" stroke-width="3"/>`).join('')+`<text x="${cx}" y="${cy+9}" text-anchor="middle" font-size="${t.k>2?26:t.k>1?20:24}" font-weight="700" style="fill:${fill.startsWith('var(--r')?'#111':'var(--ink)'}"${rot}>${esc(lab?(big?lab:lab.split(' ')[0]):g[i].id)}</text>`});
+ svg.setAttribute('viewBox','40 -20 2345 1630');svg.innerHTML=s}
+
+/* ---------- panels ---------- */
+function kpis(){
+ const g=A.g,tot=g.reduce((s,x)=>s+x.n,0),mods=S.tables.reduce((s,t)=>s+shape(t).n,0),pren=S.res.reduce((s,r)=>s+(+r.p||0),0);
+ const per=ROOMS.map((R,k)=>{const ts=g.filter(x=>x.r===k);return{n:ts.length,c:ts.reduce((s,x)=>s+x.n,0)}});
+ $('kpis').innerHTML=`<div class="kpi"><b>${S.tables.length}</b><span>tavoli · ${mods} moduli 80 × 80</span></div><div class="kpi"><b>${tot}</b><span>coperti in pianta</span></div><div class="kpi"><b>${pren}</b><span>persone prenotate</span></div>`+per.map((p,k)=>`<div class="kpi"><b>${p.c}</b><span><i style="background:var(--r${k})"></i>${ROOMS[k].name} · ${p.n} tavoli</span></div>`).join('');
+ $('rooms').innerHTML=ROOMS.map((R,k)=>`<div class="rm" style="border-color:var(--r${k})"><b>${R.name}</b><div>${(R.w/100).toFixed(2).replace('.',',')} × ${(R.h/100).toFixed(2).replace('.',',')} m misurati · ${R.mq} m²</div><div>${per[k].n} tavoli · ${per[k].c} coperti${per[k].c?` · ${(R.w*R.h/1e4/per[k].c).toFixed(1).replace('.',',')} m² a coperto`:''}</div></div>`).join('')}
+function msgs(){
+ const items=[];
+ unplaced.forEach(id=>{const r=resById(id);if(r)items.push([0,`Non c'è posto per ${r.n} (${r.p} persone)`])});
+ autoSplit.forEach(([id,n])=>{const r=resById(id);if(r&&S.tables.some(t=>t.p===id))items.push([1,`${r.n} (${r.p} persone) diviso in ${n} tavoli per farlo stare`])});
+ const assigned=new Set(S.tables.map(t=>t.p).filter(p=>p!=null));
+ const noT=S.res.filter(r=>!assigned.has(r.id)&&!unplaced.includes(r.id));
+ if(assigned.size&&noT.length)items.push([0,`Senza tavolo assegnato: ${noT.map(r=>r.n).join(', ')}`]);
+ A.msgs.forEach(m=>items.push([0,m]));
+ A.V.forEach((v,i)=>v.forEach(m=>items.push([0,`${A.g[i].id}: ${m}`])));
+ if(!items.length)items.push([1,S.p.party?`Regole da festa rispettate: almeno ${S.p.frow} cm tra le file, ${S.p.fside} cm per passare ai lati, ${S.p.wallc||0} cm dietro le sedie contro il muro, ogni tavolo raggiungibile.`:`Tutti i passaggi sono rispettati: corsia da ${S.p.main} cm dagli ingressi, ${S.p.seat} cm tra le sedie, ${S.p.wallc||0} cm dietro le sedie contro il muro, ogni tavolo raggiungibile.`]);
+ $('msgs').innerHTML=items.slice(0,16).map(([ok,m])=>`<li><span class="ic ${ok?'ok':''}" aria-hidden="true">${ok?'✓':'!'}</span><span>${esc(m)}</span></li>`).join('')+(items.length>16?`<li>…e altri ${items.length-16} avvisi</li>`:'')}
+function selPanel(){
+ const b=$('selbox');if(sel<0||!S.tables[sel]){b.classList.add('hide');return}
+ b.classList.remove('hide');const t=S.tables[sel],g=A.g[sel];
+ $('selt').textContent=`Tavolo ${g.id} · ${g.n} posti · ${shape(t).n} moduli`;
+ const sh=shape(t);$('selsh').value=t.sh||'I';
+ $('kval').textContent=`${sh.k} · ${sh.k*80} cm`;$('aval').textContent=`${sh.a} · ${sh.a*80} cm`;
+ $('armrow').classList.toggle('hide',sh.a===0);$('armlab').textContent=t.sh==='U'?'Bracci':'Braccio';
+ $('mir').classList.toggle('hide',t.sh!=='L');$('innrow').classList.toggle('hide',(t.sh||'I')==='I');
+ $('lock').checked=!!t.lock;$('hd0').checked=!!t.h[0];$('hd1').checked=!!t.h[1];$('inn').checked=t.in!==0;
+ $('selp').innerHTML='<option value="">Nessuna</option>'+S.res.map(r=>`<option value="${r.id}"${t.p===r.id?' selected':''}>${esc(r.n)} · ${r.p} p.</option>`).join('')}
+
+function refresh(light){
+ A=analyze(S.tables,light);
+ if(!light){ovURL=overlay(A);kpis();msgs();selPanel();runSim();resTable()}
+ drawPlan();syncEdit();save()}
+
+/* ---------- interaction ---------- */
+const svgPt=(svg,e)=>{const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse())};
+let drag=null,zdrag=null,zoneMode=false;
+const ZL=[1,1.5,2,2.5,3,4],zoomLv={plan:0,plan2:0};
+function setZoom(id,lv){const w=$('zw-'+id),sv=$(id);lv=Math.max(0,Math.min(ZL.length-1,lv));
+ const cx=(w.scrollLeft+w.clientWidth/2)/Math.max(1,w.scrollWidth),cy=(w.scrollTop+w.clientHeight/2)/Math.max(1,w.scrollHeight);
+ zoomLv[id]=lv;sv.style.width=(ZL[lv]*100)+'%';$('zv-'+id).textContent=Math.round(ZL[lv]*100)+'%';
+ w.scrollLeft=cx*w.scrollWidth-w.clientWidth/2;w.scrollTop=cy*w.scrollHeight-w.clientHeight/2}
+document.querySelectorAll('[data-zoom]').forEach(b=>b.onclick=()=>{const id=b.dataset.zoom,d=+b.dataset.d;setZoom(id,d?zoomLv[id]+d:0)});
+const syncEdit=()=>$('plan').classList.toggle('edit',sel>=0||addMode||zoneMode);
+$('plan').addEventListener('pointerdown',e=>{
+ const svg=$('plan'),p=svgPt(svg,e),gEl=e.target.closest('g[data-i]');
+ if(zoneMode){const zEl=e.target.closest('g[data-z]');if(zEl&&!gEl){S.zones.splice(+zEl.dataset.z,1);refresh();return}
+  const x=Math.round(p.x/5)*5,y=Math.round(p.y/5)*5;zdrag={x0:x,y0:y,r:[x,y,0,0]};svg.setPointerCapture(e.pointerId);return}
+ if(gEl&&e.pointerType!=='mouse'&&sel!==+gEl.dataset.i){sel=+gEl.dataset.i;refresh(true);selPanel();return}
+ if(gEl){const i=+gEl.dataset.i;sel=i;const t=S.tables[i];drag={i,dx:p.x-t.x,dy:p.y-t.y,orig:JSON.stringify(S.tables),moved:false};svg.setPointerCapture(e.pointerId);refresh(true);selPanel();return}
+ if(addMode){const t={...newT(),x:Math.round((p.x-40)/5)*5,y:Math.round((p.y-40)/5)*5};if(roomOf(t)<0)return;pushHist();S.tables.push(t);sel=S.tables.length-1;refresh();return}
+ if(sel>=0){sel=-1;refresh(true);selPanel()}});
+$('plan').addEventListener('pointermove',e=>{if(zdrag){const p=svgPt($('plan'),e),x=Math.round(p.x/5)*5,y=Math.round(p.y/5)*5;zdrag.r=[Math.min(x,zdrag.x0),Math.min(y,zdrag.y0),Math.abs(x-zdrag.x0),Math.abs(y-zdrag.y0)];drawPlan();return}
+ if(!drag)return;const p=svgPt($('plan'),e),t=S.tables[drag.i];
+ const nx=Math.round((p.x-drag.dx)/5)*5,ny=Math.round((p.y-drag.dy)/5)*5;if(nx!==t.x||ny!==t.y){t.x=nx;t.y=ny;drag.moved=true;refresh(true)}});
+const endDrag=()=>{if(zdrag){const r=zdrag.r;zdrag=null;if(r[2]>=40&&r[3]>=40)S.zones.push(r);refresh();return}
+ if(!drag)return;if(drag.moved){hist.push(drag.orig);$('undo').disabled=false}drag=null;refresh()};
+$('plan').addEventListener('pointerup',endDrag);$('plan').addEventListener('pointercancel',endDrag);
+$('plan').addEventListener('keydown',e=>{if(sel<0)return;const t=S.tables[sel],st=e.shiftKey?25:5;
+ const mv={ArrowLeft:[-st,0],ArrowRight:[st,0],ArrowUp:[0,-st],ArrowDown:[0,st]}[e.key];
+ if(mv){e.preventDefault();pushHist();t.x+=mv[0];t.y+=mv[1];refresh()}
+ else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();delSel()}
+ else if(e.key==='r'||e.key==='R'){rotSel()}
+ else if(e.key==='Escape'){sel=-1;refresh()}});
+function delSel(){if(sel<0)return;pushHist();S.tables.splice(sel,1);sel=-1;refresh()}
+function mod(fn){const t=S.tables[sel];if(!t)return;pushHist();const cx=t.x+tw(t)/2,cy=t.y+th(t)/2;fn(t);t.k=Math.max(t.sh==='U'?2:1,t.k);if(t.sh!=='I')t.a=Math.max(1,t.a||1);t.x=Math.round((cx-tw(t)/2)/5)*5;t.y=Math.round((cy-th(t)/2)/5)*5;refresh()}
+function rotSel(){mod(t=>t.rot=((t.rot||0)+1)%4)}
+$('del').onclick=delSel;$('rot').onclick=rotSel;$('mir').onclick=()=>mod(t=>t.mir=t.mir?0:1);
+$('kplus').onclick=()=>mod(t=>t.k=Math.min(14,t.k+1));
+$('kminus').onclick=()=>mod(t=>t.k=Math.max(1,t.k-1));
+$('aplus').onclick=()=>mod(t=>t.a=Math.min(10,(t.a||1)+1));
+$('aminus').onclick=()=>mod(t=>t.a=Math.max(1,(t.a||1)-1));
+$('selsh').onchange=e=>mod(t=>{t.sh=e.target.value;if(t.sh==='I')t.a=0;else{t.a=t.a||2;if(t.sh==='U')t.k=Math.max(3,t.k)}});
+[0,1].forEach(k=>$('hd'+k).onchange=e=>{const t=S.tables[sel];if(!t)return;pushHist();t.h[k]=e.target.checked?1:0;refresh()});
+$('inn').onchange=e=>{const t=S.tables[sel];if(!t)return;pushHist();t.in=e.target.checked?1:0;refresh()};
+$('selp').onchange=e=>{const t=S.tables[sel];if(!t)return;pushHist();const v=e.target.value?+e.target.value:null;t.p=v;delete t.pp;unplaced=unplaced.filter(id=>id!==v);refresh()};
+$('add').onclick=()=>{addMode=!addMode;$('add').setAttribute('aria-pressed',addMode);$('add').classList.toggle('p',addMode);$('add').textContent=addMode?'Tocca la pianta…':'Aggiungi tavolo';syncEdit()};
+$('pack').onclick=packParties;
+function buildPrint(){
+ const keep=sel,ov=$('showAisle').checked;sel=-1;$('showAisle').checked=false;drawPlan();
+ const svg=$('plan').outerHTML.replace(/hath1/g,'hatpr').replace('id="plan"','id="planPrint"').replace(' tabindex="0"','');
+ sel=keep;$('showAisle').checked=ov;drawPlan();
+ const g=A.g,SHN={I:'in linea',L:'a L',U:'a U'},tot=g.reduce((a,x)=>a+x.n,0),pren=S.res.reduce((a,r)=>a+(+r.p||0),0);
+ const idx=S.tables.map((_,i)=>i).sort((a,b)=>(g[a].r-g[b].r)||(+g[a].id.slice(1)-(+g[b].id.slice(1))));
+ const name=$('scName').value.trim(),d=new Date(),ds=`${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`;
+ const per=ROOMS.map((R,k)=>{const ts=g.filter(x=>x.r===k);return`${R.name}: ${ts.length} tavoli, ${ts.reduce((a,x)=>a+x.n,0)} posti`}).join(' · ');
+ const head=`<h1>Disposizione${name?' '+esc(name):''}</h1><p class="pv-sum">${S.tables.length} tavoli · ${tot} posti · ${pren} persone prenotate · ${per} · stampata il ${ds}</p>`;
+ const rows=idx.map(i=>{const t=S.tables[i],r=t.p!=null&&resById(t.p);return`<tr><td>${g[i].id}</td><td>${g[i].r>=0?ROOMS[g[i].r].name:''}</td><td>${SHN[t.sh||'I']} · ${shape(t).n} modul${shape(t).n>1?'i':'o'}</td><td>${g[i].n}</td><td>${r?esc(r.n):''}</td><td>${r?r.p:''}</td><td>${r?esc(r.t):''}</td><td>${A.V[i].length?esc(A.V[i][0]):''}</td></tr>`}).join('');
+ $('printView').innerHTML=`<div class="pv-page">${head}${svg}</div><div>${head}<table><thead><tr><th>Tavolo</th><th>Sala</th><th>Forma</th><th>Posti</th><th>Prenotazione</th><th>Persone</th><th>Ora</th><th>Avviso</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+ return'Disposizione'+(name?' '+name:'')}
+$('print').onclick=async()=>{const title=buildPrint();
+ if(window.AndroidApp&&AndroidApp.print){AndroidApp.print(title);return}
+ const dl=window.claude?.use?await window.claude.use('downloads').catch(()=>null):null;
+ if(dl){const css=`:root{--ink:#1d1a1a;--muted:#625b5a;--line:#e6e0de;--panel:#f6f2f1;--floor:#fff;--wall:#2b2626;--hat:#d9d2cf;--acc:#e9a420;--bad:#dc3c3d;--r0:#257de0;--r1:#f47230;--r2:#00b894}body{font:14px/1.4 Inter,Arial,sans-serif;color:#000;margin:0;padding:10mm}@page{size:A4 landscape;margin:10mm}h1{font-size:20pt;margin:0 0 4mm}.pv-sum{margin:0 0 3mm}svg{width:100%;height:auto;max-height:165mm}.pv-page{break-after:page}table{border-collapse:collapse;width:100%;font-size:10pt}td,th{text-align:left;padding:3px 6px;border-bottom:1px solid #ccc}`;
+  const html=`<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${css}</style></head><body>${$('printView').innerHTML}<script>addEventListener('load',()=>setTimeout(()=>print(),300))<\/script></body></html>`;
+  try{await dl.save({filename:title.replace(/[\\/:*?"<>|]/g,'-')+'.html',data:html});$('busy').textContent='File salvato: aprilo nel browser, si apre la stampa (puoi anche salvare in PDF).'}
+  catch(e){$('busy').textContent=e&&e.code==='declined'?'Salvataggio annullato.':'Qui non posso salvare il file: usa l\'app Android per stampare.'}
+  return}
+ try{window.print()}catch(e){}
+ $('busy').textContent='Se non si apre la finestra di stampa, usa l\'app Android per stampare.'};
+$('zone').onclick=()=>{zoneMode=!zoneMode;if(zoneMode&&addMode)$('add').click();$('zone').setAttribute('aria-pressed',zoneMode);$('zone').classList.toggle('p',zoneMode);$('zone').textContent=zoneMode?'Trascina sulla pianta…':'Zona libera';syncEdit()};
+$('lock').onchange=e=>{const t=S.tables[sel];if(!t)return;t.lock=e.target.checked?1:0;refresh()};
+$('fromPlan').onclick=()=>{if(!S.tables.length)return;pushHist();const g=A.g,old=S.res;const nr=[];
+ S.tables.forEach((t,i)=>{const prev=t.p!=null&&old.find(r=>r.id===t.p);const cap=t.h[0]&&t.h[1]?'si':!t.h[0]&&!t.h[1]?'no':'';
+  const ex=prev&&nr.find(x=>x.id===prev.id);if(ex){ex.tv++;return}
+  const r={id:prev?prev.id:S.nid++,n:prev?prev.n:'Tavolo '+g[i].id,t:prev?prev.t:'20:30',p:prev?prev.p:g[i].n,d:prev?prev.d:durOf(g[i].n),r:g[i].r>=0?ROOMS[g[i].r].k:'',sh:t.sh||'I',cap,tv:1};
+  nr.push(r);t.p=r.id});
+ S.res=nr;unplaced=[];$('resnote').textContent='Elenco ricavato dai tavoli in pianta: le persone sono i posti di ogni tavolo. Correggile, poi premi «Disponi automaticamente».';refresh()};
+const fmtT=t=>{if(!t)return'';const d=new Date(t);return`${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
+function scList(){const v=$('scList').value;const ks=Object.keys(S.scen||{}).sort((a,b)=>(S.scen[b].savedAt||0)-(S.scen[a].savedAt||0));$('scList').innerHTML=ks.map(k=>`<option value="${esc(k)}">${esc(k)}${S.scen[k].savedAt?' · salvata il '+fmtT(S.scen[k].savedAt):''}</option>`).join('')||'<option value="">Nessuna</option>';if(v&&S.scen[v])$('scList').value=v}
+$('scSave').onclick=()=>{const n=$('scName').value.trim();if(!n)return;S.scen=S.scen||{};S.scenDel=S.scenDel||{};S.scen[n]=JSON.parse(JSON.stringify({tables:S.tables,res:S.res,zones:S.zones,doors:S.p.doors,party:S.p.party,merge:!!S.p.merge,savedAt:Date.now()}));delete S.scenDel[n];scList();$('scList').value=n;save();syncNow();$('scSave').textContent='Salvata';setTimeout(()=>$('scSave').textContent='Salva pianta ed elenco',1500)};
+/* ---------- shared saves (Android app, file chosen by the user) ---------- */
+const APP=window.AndroidApp&&AndroidApp.syncRead?AndroidApp:null;let syncBusy=false;
+const syncSt=t=>{$('syncSt').textContent=t};
+function stampOf(sv,dl,n){return Math.max(sv[n]?.savedAt||0,dl[n]||0)}
+function mergeRemote(R){const rs=R.serate||{},rd=R.deleted||{},ls=S.scen||(S.scen={}),ld=S.scenDel||(S.scenDel={});
+ new Set([...Object.keys(rs),...Object.keys(rd),...Object.keys(ls),...Object.keys(ld)]).forEach(n=>{
+  if(stampOf(rs,rd,n)>stampOf(ls,ld,n)){if((rd[n]||0)>=(rs[n]?.savedAt||0)){delete ls[n];ld[n]=rd[n]}else{ls[n]=rs[n];delete ld[n]}}})}
+function syncShow(){if(!APP)return;$('syncBtns').classList.remove('hide');const nm=APP.syncName();
+ ['syncNow','syncOff'].forEach(i=>$(i).classList.toggle('hide',!nm));if(!nm)syncSt('Serate salvate solo su questo dispositivo. Per averle anche sugli altri, collega un file nella cartella di OneDrive (lo stesso su tutti i dispositivi).')}
+function syncNow(){if(!APP||!APP.syncName()||syncBusy)return;syncBusy=true;syncSt('Sincronizzazione in corso…');APP.syncRead()}
+window.__sync={
+ onRead(txt){let R={};if(txt&&txt.trim()){try{R=JSON.parse(txt);if(!R||R.app!=='simulatore-sale')throw 0}catch(e){syncBusy=false;syncSt('Il file collegato non è un salvataggio del simulatore: non lo modifico. Scegline un altro o creane uno nuovo.');return}}
+  const before=JSON.stringify({s:R.serate||{},d:R.deleted||{}});mergeRemote(R);scList();save();
+  const out={app:'simulatore-sale',v:1,updated:Date.now(),serate:S.scen,deleted:S.scenDel||{}};
+  if(JSON.stringify({s:out.serate,d:out.deleted})!==before)APP.syncWrite(JSON.stringify(out));else this.onWritten()},
+ onWritten(){syncBusy=false;syncSt(`Serate condivise tramite «${APP.syncName()}». Ultima sincronizzazione: ${fmtT(Date.now())}.`)},
+ onError(m){syncBusy=false;syncSt(m)},
+ onLinked(name,created,persisted){syncShow();if(!name){syncSt('Nessun file scelto.');return}if(!persisted)syncSt('Attenzione: Android non ha concesso l\'accesso permanente al file, potrebbe servire ricollegarlo.');syncNow()},
+ onResume(){syncNow()}};
+if(APP){$('syncLink').onclick=()=>APP.syncPick(false);$('syncNew').onclick=()=>APP.syncPick(true);$('syncNow').onclick=()=>syncNow();$('syncOff').onclick=()=>{APP.syncUnlink();syncShow()}}
+$('scLoad').onclick=()=>{const d=S.scen&&S.scen[$('scList').value];if(!d)return;pushHist();const c=JSON.parse(JSON.stringify(d));S.tables=c.tables;S.res=c.res;S.zones=c.zones||[];S.p.doors=!!c.doors;S.p.party=!!c.party;S.p.merge=!!c.merge;$('p-doors').checked=S.p.doors;$('p-party').checked=S.p.party;$('p-merge').checked=S.p.merge;$('scName').value=$('scList').value;S.nid=Math.max(S.nid,...S.res.map(r=>r.id+1));build();sel=-1;unplaced=[];refresh()};
+$('scDel').onclick=()=>{const k=$('scList').value;if(!k||!S.scen[k])return;delete S.scen[k];S.scenDel=S.scenDel||{};S.scenDel[k]=Date.now();scList();save();syncNow()};$('fill').onclick=fillMax;$('festa').onclick=festa;
+$('clear').onclick=()=>{pushHist();S.tables=[];unplaced=[];sel=-1;refresh()};
+$('showAisle').onchange=()=>drawPlan();
+$('p-doors').onchange=e=>{S.p.doors=e.target.checked;build();refresh()};
+$('p-comfort').onchange=e=>{S.p.comfort=e.target.value;save()};
+[['chair','p-chair'],['seat','p-seat'],['side','p-side'],['main','p-main']].forEach(([k,id])=>$(id).onchange=e=>{const v=+e.target.value;if(v>0){S.p[k]=v;refresh()}});
+$('p-wall').onchange=e=>{S.p.wall=e.target.checked;save()};
+$('p-wallc').onchange=e=>{const v=+e.target.value;if(v>=0){S.p.wallc=v;refresh()}};
+$('showDim').onchange=e=>{S.p.dims=e.target.checked;drawPlan();save()};
+$('p-merge').onchange=e=>{S.p.merge=e.target.checked;build();refresh()};
+$('p-rows').onchange=e=>{S.p.rows=e.target.checked;save()};
+$('p-party').onchange=e=>{S.p.party=e.target.checked;refresh()};
+[['frow','p-frow'],['fside','p-fside']].forEach(([k,id])=>$(id).onchange=e=>{const v=+e.target.value;if(v>0){S.p[k]=v;refresh()}});
+$('copyL').onclick=async()=>{const txt=JSON.stringify(S.tables.map(t=>[t.x,t.y,t.k,t.rot||0,t.h[0],t.h[1],t.sh||'I',t.a||0,t.mir||0,t.in===0?0:1]));$('ltext').value=txt;try{await navigator.clipboard.writeText(txt);$('copyL').textContent='Copiato'}catch(e){$('copyL').textContent='Testo qui sotto'}};
+$('pasteL').onclick=()=>{try{const a=JSON.parse($('ltext').value);if(!Array.isArray(a))throw 0;pushHist();S.tables=a.map(v=>({x:Math.round(+v[0]/5)*5,y:Math.round(+v[1]/5)*5,k:Math.min(14,Math.max(1,+v[2]||1)),rot:(+v[3]||0)%4,h:[+!!+v[4],+!!+v[5]],sh:['I','L','U'].includes(v[6])?v[6]:'I',a:Math.min(10,Math.max(0,+v[7]||0)),mir:+!!+v[8],in:v[9]===0?0:1,p:null})).filter(t=>isFinite(t.x)&&isFinite(t.y));sel=-1;unplaced=[];refresh()}catch(e){$('ltext').value='Testo non valido: incolla quello ottenuto con «Copia».'}};
+
+/* ---------- simulation ---------- */
+const toM=s=>{const[h,m]=String(s).split(':').map(Number);return h*60+(m||0)};
+const hm=m=>{m=Math.round(m);return String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+function runSim(){
+ const g=A.g,sim=S.sim,open=toM(sim.open),last=toM(sim.last),cl0=Math.max(toM(sim.close)<open?toM(sim.close)+1440:toM(sim.close),last+30),reset=+sim.reset||0,wait=+sim.wait||0;
+ const maxD=Math.max(0,...S.res.map(r=>+r.d||0)),close=cl0+maxD,order=orderIdx();
+ const T=S.tables.map((t,i)=>({i,r:g[i].r,n:g[i].n,p:t.p,free:0,ok:g[i].r>=0&&g[i].n>0&&!A.V[i].some(v=>v.startsWith('Sovrapp')||v.startsWith('Fuori'))})).filter(t=>t.ok);
+ const use=S.tables.map(()=>[]);
+ const grs=S.res.map((r,k)=>({k,id:r.id,arr:Math.max(open,toM(r.t)),p:Math.max(1,+r.p||1),d:Math.max(15,+r.d||90),room:ROOMS.findIndex(R=>R.k===r.r)})).sort((a,b)=>a.arr-b.arr||a.k-b.k);
+ const out=S.res.map(()=>null);
+ const alloc=(q,t)=>{
+  const own=T.filter(x=>x.p===q.id);if(own.length&&own.every(x=>x.free<=t)&&own.reduce((s,x)=>s+x.n,0)>=q.p)return own;
+  const rooms=q.room>=0?[q.room]:order;let best=null;
+  for(const x of T)if(x.free<=t&&x.n>=q.p&&rooms.includes(x.r)&&(x.p==null||x.p===q.id||!grs.some(z=>z.id===x.p&&!out[z.k]))){const sc=(x.n-q.p)*10+rooms.indexOf(x.r)+(x.p!=null?5:0);if(!best||sc<best[0])best=[sc,x]}
+  return best&&[best[1]]};
+ const nT=ROOMS.map((_,k)=>T.filter(x=>x.r===k).length);
+ const occ=ROOMS.map(()=>[]),cov=[],waitL=[];let queue=[],gi=0;
+ for(let t=open;t<=close;t++){
+  while(gi<grs.length&&grs[gi].arr<=t)queue.push(grs[gi++]);
+  queue=queue.filter(q=>{
+   if(t>last){out[q.k]={lost:'oltre l\'ultimo ingresso'};return false}
+   const x=alloc(q,t);
+   if(x){const e=t+q.d;x.forEach(y=>{y.free=e+reset;use[y.i].push({s:t,e,p:x.length>1?y.n:q.p,k:q.k})});out[q.k]={s:t,e,w:t-q.arr,table:x.map(y=>g[y.i].id).join('+'),room:x[0].r};return false}
+   if(t-q.arr>=wait){out[q.k]={lost:`attesa oltre ${wait} min`};return false}
+   return true});
+  waitL.push(queue.reduce((s,q)=>s+q.p,0));
+  ROOMS.forEach((_,k)=>{let b=0;T.forEach(x=>{if(x.r===k&&use[x.i].some(u=>t>=u.s&&t<u.e))b++});occ[k].push(nT[k]?b/nT[k]*100:0)});
+  cov.push(S.res.reduce((s,r,k)=>{const o=out[k];return s+(o&&o.s!==undefined&&t>=o.s&&t<o.e?Math.max(1,+r.p||1):0)},0))}
+ let end=cl0;use.forEach(us=>us.forEach(u=>end=Math.max(end,u.e)));const cut=end-open+1;occ.forEach(a=>a.length=cut);cov.length=cut;waitL.length=cut;
+ SIM={open,close:end,last,reset,use,out,occ,cov,waitL,nT};
+ if(tNow<open||tNow>end)tNow=Math.min(end,open+60);
+ if(tab==='sim')simView()}
+
+function simView(){
+ if(!SIM)return;
+ const s=$('tslider');s.min=SIM.open;s.max=SIM.close;s.step=5;s.value=tNow;$('clock').textContent=hm(tNow);
+ const o=SIM.out,served=o.filter(x=>x&&x.s!==undefined),lost=o.filter(x=>x&&x.lost);
+ const pS=S.res.reduce((a,r,k)=>a+(o[k]&&o[k].s!==undefined?+r.p:0),0),pL=S.res.reduce((a,r,k)=>a+(o[k]&&o[k].lost?+r.p:0),0);
+ const peak=Math.max(0,...SIM.cov),pk=SIM.cov.indexOf(peak),posti=A.g.reduce((a,x)=>a+x.n,0);
+ const avgW=served.length?served.reduce((a,x)=>a+x.w,0)/served.length:0;
+ $('stats').innerHTML=[[`${served.length} / ${S.res.length}`,'gruppi serviti'],[pS,'persone servite'],[`${lost.length} · ${pL} p.`,'gruppi persi · persone'],[`${Math.round(avgW)} min`,'attesa media'],[peak?`${peak} alle ${hm(SIM.open+pk)}`:'0','picco di persone sedute'],[posti?(pS/posti).toFixed(2).replace('.',','):'–','rotazione (servite / posti)']]
+  .map(([b,t],i)=>`<div><b${i===2&&lost.length?' class="lost"':''}>${b}</b><span>${t}</span></div>`).join('');
+ drawPlan2();drawChart();drawGantt();
+ const i=tNow-SIM.open,sd=SIM.cov[i]||0,w=SIM.waitL[i]||0;
+ $('nowtxt').textContent=`Alle ${hm(tNow)}: ${sd} persone sedute${w?`, ${w} in attesa`:''}. Tavoli colorati = occupati, grigi = in riassetto.`}
+const occSvg=$('occ');
+function drawChart(){
+ if(!SIM||tab!=='sim')return;const w=occSvg.clientWidth||600,h=260,ml=40,mr=12,mt=12,mb=28,iw=w-ml-mr,ih=h-mt-mb,n=SIM.occ[0].length;
+ const X=i=>ml+i/Math.max(1,n-1)*iw,Y=v=>mt+ih-v/100*ih;
+ let s='';[0,25,50,75,100].forEach(v=>s+=`<line x1="${ml}" x2="${w-mr}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--line)"/><text x="${ml-6}" y="${Y(v)+4}" text-anchor="end" font-size="12" style="fill:var(--muted)">${v}%</text>`);
+ for(let m=Math.ceil(SIM.open/60)*60;m<=SIM.close;m+=60)s+=`<text x="${X(m-SIM.open)}" y="${h-8}" text-anchor="middle" font-size="12" style="fill:var(--muted)">${hm(m)}</text>`;
+ SIM.occ.forEach((a,k)=>{if(!SIM.nT[k])return;s+=`<path d="${a.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join('')}" fill="none" style="stroke:var(--r${k})" stroke-width="2" stroke-linejoin="round"/>`});
+ const xn=X(tNow-SIM.open);s+=`<line x1="${xn}" x2="${xn}" y1="${mt}" y2="${mt+ih}" style="stroke:var(--ink)" stroke-dasharray="3 3"/><line id="xh" class="hide" y1="${mt}" y2="${mt+ih}" style="stroke:var(--muted)"/>`;
+ occSvg.setAttribute('viewBox',`0 0 ${w} ${h}`);occSvg.innerHTML=s;occSvg._m={ml,iw,n,X};
+ $('legend').innerHTML=ROOMS.map((R,k)=>`<span><i style="background:var(--r${k})"></i>${R.name} (${SIM.nT[k]} tavoli)</span>`).join('');
+ let tb='<thead><tr><th>Ora</th>'+ROOMS.map(R=>`<th>${R.name}</th>`).join('')+'<th>Persone sedute</th><th>In attesa</th></tr></thead><tbody>';
+ for(let m=SIM.open;m<=SIM.close;m+=30){const i=m-SIM.open;tb+=`<tr><td>${hm(m)}</td>${SIM.occ.map(a=>`<td>${Math.round(a[i])}%</td>`).join('')}<td>${SIM.cov[i]}</td><td>${SIM.waitL[i]}</td></tr>`}
+ $('occTable').innerHTML=tb+'</tbody>'}
+const occRO=new ResizeObserver(()=>drawChart());occRO.observe(occSvg);
+occSvg.addEventListener('pointermove',e=>{const m=occSvg._m;if(!m||!SIM)return;const r=occSvg.getBoundingClientRect(),x=e.clientX-r.left;const i=Math.max(0,Math.min(m.n-1,Math.round((x-m.ml)/m.iw*(m.n-1))));
+ const xh=occSvg.querySelector('#xh');xh.classList.remove('hide');xh.setAttribute('x1',m.X(i));xh.setAttribute('x2',m.X(i));
+ const tip=$('tip');tip.classList.remove('hide');tip.innerHTML=`<b>${hm(SIM.open+i)}</b>`+ROOMS.map((R,k)=>SIM.nT[k]?`<div><i style="background:var(--r${k})"></i>${R.name}: ${Math.round(SIM.occ[k][i])}%</div>`:'').join('')+`<div>${SIM.cov[i]} persone sedute${SIM.waitL[i]?`, ${SIM.waitL[i]} in attesa`:''}</div>`;
+ tip.style.left=Math.min(r.width-tip.offsetWidth,Math.max(0,x+14))+'px';tip.style.top='10px'});
+occSvg.addEventListener('pointerleave',()=>{$('tip').classList.add('hide');occSvg.querySelector('#xh')?.classList.add('hide')});
+occSvg.addEventListener('click',e=>{const m=occSvg._m;if(!m)return;const r=occSvg.getBoundingClientRect();tNow=SIM.open+Math.max(0,Math.min(m.n-1,Math.round((e.clientX-r.left-m.ml)/m.iw*(m.n-1))));simView()});
+function drawGantt(){
+ const span=Math.max(1,SIM.close-SIM.open),P=m=>((m-SIM.open)/span*100).toFixed(2)+'%';
+ let s='<div class="gr"><span></span><div class="ticks">';
+ for(let m=Math.ceil(SIM.open/60)*60;m<=SIM.close;m+=60)s+=`<span style="left:${P(m)}">${hm(m)}</span>`;
+ s+='</div></div>';
+ const idx=S.tables.map((_,i)=>i).sort((a,b)=>(A.g[a].r-A.g[b].r)||(+A.g[a].id.slice(1)-(+A.g[b].id.slice(1))));
+ idx.forEach(i=>{const g=A.g[i];if(g.r<0)return;s+=`<div class="gr"><span>${g.id} · ${g.n}</span><div class="tr">`+SIM.use[i].map(u=>`<div class="bar" style="left:${P(u.s)};width:${P(SIM.open+u.e-u.s)};background:var(--r${g.r})" title="${esc(S.res[u.k]?.n||'')} · ${u.p} persone · ${hm(u.s)}–${hm(u.e)}">${u.p} · ${esc(S.res[u.k]?.n||'')}</div>`).join('')+`<div class="now" style="left:${P(tNow)}"></div></div></div>`});
+ $('gantt').innerHTML=s}
+
+/* ---------- reservations ---------- */
+function resTable(){
+ const tb=$('resTable').tBodies[0],o=SIM?SIM.out:[],aid=document.activeElement&&document.activeElement.id;
+ tb.innerHTML=S.res.map((r,k)=>{const tis=S.tables.map((t,i)=>t.p===r.id?i:-1).filter(i=>i>=0),ti=tis[0]??-1;
+  const SHN={I:'in linea',L:'a L',U:'a U'},es=tis.length>1?`${tis.map(i=>A.g[i].id).join(' + ')} · ${tis.length} tavoli · ${tis.reduce((s,i)=>s+A.g[i].n,0)} posti`:ti>=0?`${A.g[ti].id} · ${SHN[S.tables[ti].sh||'I']} · ${shape(S.tables[ti]).n} mod. · ${A.g[ti].n} posti`:unplaced.includes(r.id)?'<span class="lost">non c\'è posto</span>':(o[k]&&o[k].lost?`<span class="lost">perso: ${esc(o[k].lost)}</span>`:o[k]?`${esc(o[k].table)} alle ${hm(o[k].s)}`:'');
+  return`<tr><td><input id="rn${k}" value="${esc(r.n)}" aria-label="Nome"></td><td><input id="rt${k}" type="time" value="${esc(r.t)}" aria-label="Ora"></td><td><input id="rp${k}" type="number" min="1" max="60" value="${esc(r.p)}" aria-label="Persone"></td><td><input id="rd${k}" type="number" min="15" max="300" step="5" value="${esc(r.d)}" aria-label="Durata"></td><td><select id="rr${k}" aria-label="Sala">${['',...ROOMS.map(R=>R.k)].map(v=>`<option value="${v}"${r.r===v?' selected':''}>${v?ROOMS.find(R=>R.k===v).name:'Qualsiasi'}</option>`).join('')}</select></td><td><select id="rs${k}" aria-label="Forma del tavolo">${[['A','Automatica'],['I','In linea'],['L','A L'],['U','A U']].map(([v,l])=>`<option value="${v}"${(r.sh||'A')===v?' selected':''}>${l}</option>`).join('')}</select></td><td><select id="rc${k}" aria-label="Capotavola">${[['','Come impostato'],['si','Sì'],['no','No']].map(([v,l])=>`<option value="${v}"${(r.cap||'')===v?' selected':''}>${l}</option>`).join('')}</select></td><td><input id="rv${k}" type="number" min="1" max="6" value="${esc(r.tv||1)}" aria-label="Numero di tavoli"></td><td class="o">${es}</td><td><button class="b" data-del="${k}" aria-label="Elimina prenotazione">✕</button></td></tr>`}).join('');
+ if(aid&&$(aid))$(aid).focus()}
+$('resTable').addEventListener('change',e=>{const m=e.target.id.match(/^r([ntpdrscv])(\d+)$/);if(!m)return;const r=S.res[+m[2]];const key={s:'sh',c:'cap',v:'tv'}[m[1]]||m[1];r[key]='pdv'.includes(m[1])?+e.target.value:e.target.value;refresh()});
+$('resTable').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;const r=S.res.splice(+b.dataset.del,1)[0];S.tables.forEach(t=>{if(t.p===r.id)t.p=null});refresh()});
+function sortRes(k){if(!k)return;const roomIdx=r=>{const i=S.tables.findIndex(t=>t.p===r.id);return i>=0&&A?A.g[i].r:(r.r?'SRQ'.indexOf(r.r)+0.5:9)};
+ const f={ora:(a,b)=>String(a.t).localeCompare(String(b.t))||String(a.n).localeCompare(String(b.n),'it'),nome:(a,b)=>String(a.n).localeCompare(String(b.n),'it',{sensitivity:'base'}),persone:(a,b)=>(+b.p||0)-(+a.p||0),sala:(a,b)=>roomIdx(a)-roomIdx(b)||(+b.p||0)-(+a.p||0)}[k];
+ if(f)S.res.sort(f)}
+$('resSort').onchange=e=>{sortRes(e.target.value);refresh()};
+$('addRes').onclick=()=>{S.res.unshift({id:S.nid++,n:'Nuova',t:'20:30',p:2,d:120,r:'',sh:'A'});refresh();const f=$('rn0');if(f){f.focus();f.select();f.scrollIntoView({block:'center'})}};
+$('copyR').onclick=async()=>{const txt=S.res.map(r=>[r.n,r.t,r.p,r.d,r.r,r.sh||'A',r.cap||'',r.tv||1].join(';')).join('\n');$('rtext').value=txt;$('rtext').closest('details').open=true;try{await navigator.clipboard.writeText(txt);$('copyR').textContent='Copiato'}catch(e){}};
+$('pasteR').onclick=()=>{const rows=$('rtext').value.split(/\r?\n/).map(l=>l.split(/[;\t]/)).filter(a=>a.length>=3&&/\d/.test(a[1]));if(!rows.length)return;
+ S.res=rows.map(a=>{const p=+a[2]||2;const rr=(a[4]||'').trim().toUpperCase().slice(0,1);return{id:S.nid++,n:a[0].trim(),t:a[1].trim().padStart(5,'0'),p,d:+a[3]||durOf(p),r:['S','R','Q'].includes(rr)?rr:'',sh:['A','I','L','U'].includes((a[5]||'').trim().toUpperCase())?(a[5]||'').trim().toUpperCase():'A',cap:['si','no'].includes((a[6]||'').trim().toLowerCase())?(a[6]||'').trim().toLowerCase():'',tv:Math.max(1,Math.min(6,+a[7]||1))}});
+ S.tables.forEach(t=>t.p=null);unplaced=[];$('resnote').textContent='Prenotazioni caricate dal testo. Premi «Disponi per le prenotazioni» per assegnare i tavoli.';refresh()};
+const NAMES=['Rossi','Bianchi','Ferrari','Esposito','Romano','Colombo','Ricci','Marino','Greco','Bruno','Gallo','Conti','De Luca','Mancini','Costa','Giordano','Rizzo','Lombardi','Moretti','Barbieri','Fontana','Santoro','Mariani','Rinaldi','Caruso','Ferrara','Galli','Martini','Leone','Longo'];
+function generate(){
+ const G2=S.gen;let a=G2.seed>>>0||1;const rnd=()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+ const m=G2.m.map(v=>+v||0),tot=m.reduce((s,v)=>s+v,0)||1,res=[];
+ for(let i=0;i<G2.n;i++){const u=rnd()*tot;let p;
+  if(u<m[0])p=2;else if(u<m[0]+m[1])p=rnd()<.35?3:4;else if(u<m[0]+m[1]+m[2])p=5+Math.floor(rnd()*4);else p=9+Math.floor(rnd()*8);
+  let t;if(G2.mode==='turni'){const b=rnd()<.5?toM('19:30'):toM('21:30');t=b+Math.round(((rnd()+rnd())/2-.5)*60/15)*15}else t=toM('19:15')+Math.floor(rnd()*12)*15;
+  res.push({id:S.nid++,n:NAMES[i%NAMES.length]+(i>=NAMES.length?' '+(1+Math.floor(i/NAMES.length)):''),t:hm(t),p,d:Math.round(durOf(p)*(.8+.3*rnd())/5)*5,r:''})}
+ S.res=res.sort((x,y)=>x.t.localeCompare(y.t));S.tables.forEach(t=>t.p=null);unplaced=[];
+ $('resnote').textContent='Prenotazioni di esempio generate casualmente. Premi «Disponi per le prenotazioni» per assegnare i tavoli, oppure guarda la serata nel tempo.'}
+$('gen').onclick=()=>{S.gen={n:Math.max(1,+$('g-n').value||1),mode:$('g-mode').value,m:[0,1,2,3].map(k=>Math.max(0,+$('g-m'+k).value||0)),seed:+$('g-seed').value||1};generate();refresh()};
+['open','last','close','reset','wait'].forEach(k=>$('s-'+k).onchange=e=>{S.sim[k]=e.target.value;runSim();save()});
+$('s-order').innerHTML=['QRS','QSR','RQS','RSQ','SRQ','SQR'].map(v=>`<option value="${v}">${v.split('').map(k=>ROOMS.find(R=>R.k===k).name).join(', ')}</option>`).join('');
+$('s-order').onchange=e=>{S.sim.order=e.target.value;runSim();save()};
+$('tslider').oninput=e=>{tNow=+e.target.value;simView()};
+let timer=null;
+$('play').onclick=()=>{if(timer){clearInterval(timer);timer=null;$('play').textContent='▶';$('play').setAttribute('aria-label','Avvia animazione');return}
+ if(tNow>=SIM.close)tNow=SIM.open;$('play').textContent='❚❚';$('play').setAttribute('aria-label','Pausa');
+ timer=setInterval(()=>{tNow+=5;if(tNow>=SIM.close){tNow=SIM.close;clearInterval(timer);timer=null;$('play').textContent='▶';$('play').setAttribute('aria-label','Avvia animazione')}simView()},matchMedia('(prefers-reduced-motion:reduce)').matches?600:220)};
+function showTab(t){tab=t;$('tab-layout').setAttribute('aria-selected',t==='layout');$('tab-sim').setAttribute('aria-selected',t==='sim');$('v-layout').classList.toggle('hide',t!=='layout');$('v-sim').classList.toggle('hide',t!=='sim');if(t==='sim')simView();save()}
+$('tab-layout').onclick=()=>showTab('layout');$('tab-sim').onclick=()=>showTab('sim');
+
+function fillInputs(){
+ $('p-chair').value=S.p.chair;$('p-seat').value=S.p.seat;$('p-side').value=S.p.side||35;$('p-wallc').value=S.p.wallc||0;$('showDim').checked=S.p.dims!==false;$('p-main').value=S.p.main;$('p-wall').checked=S.p.wall;$('p-merge').checked=!!S.p.merge;$('p-rows').checked=S.p.rows!==false;$('p-party').checked=S.p.party;$('p-frow').value=S.p.frow;$('p-fside').value=S.p.fside;$('p-doors').checked=S.p.doors;$('p-comfort').value=S.p.comfort;
+ ['open','last','close','reset','wait','order'].forEach(k=>$('s-'+k).value=S.sim[k]);
+ $('g-n').value=S.gen.n;$('g-mode').value=S.gen.mode;S.gen.m.forEach((v,k)=>$('g-m'+k).value=v);$('g-seed').value=S.gen.seed}
+function start(d){
+ let st=d&&d.tables?d:null;
+ if(!st){try{st=JSON.parse(localStorage.getItem(KEY))}catch(e){}}
+ if(st&&Array.isArray(st.tables)&&Array.isArray(st.res)){S={...S,...st,p:{...DEF.p,...st.p},sim:{...DEF.sim,...st.sim},gen:{...DEF.gen,...st.gen}};S.tables.forEach(t=>{t.k=t.k||1;t.h=t.h||[1,1];if(t.rot===undefined){t.rot=t.v?1:0;delete t.v}t.sh=t.sh||'I';t.a=t.a||0;t.mir=t.mir||0;if(t.in===undefined)t.in=1})}
+ if((S.ver||0)<6){(S.zones||[]).forEach(z=>{if(z[0]===75&&z[1]===75&&z[2]===245)z[2]=210})}
+ if((S.ver||0)<5){if(!S.p.wallc)S.p.wallc=30;if(S.p.fwallc==null)S.p.fwallc=0}
+ if((S.ver||0)<4){if(S.p.seat===60)S.p.seat=45;if(!S.p.side)S.p.side=35;if(S.p.wallc==null)S.p.wallc=0;if(S.p.dims==null)S.p.dims=true;(S.zones||[]).forEach(z=>{if(z[0]===75&&z[1]===75&&z[3]===435)z[3]=440})}
+ if((S.ver||0)<3){const mg=l=>(l||[]).forEach(r=>{if(!r.sh||r.sh==='I')r.sh='A'});mg(S.res);Object.values(S.scen||{}).forEach(d=>mg(d.res))}
+ S.ver=6;
+ if(!Array.isArray(S.zones))S.zones=JSON.parse(JSON.stringify(DEF.zones));S.scen=S.scen||{};
+ S.scenDel=S.scenDel||{};
+ build();fillInputs();scList();syncShow();setTimeout(syncNow,500);$('undo').disabled=true;
+ $('resnote').textContent='Le tue 17 prenotazioni (127 persone), tutte alle 20:30 perché gli orari non erano indicati. Modifica nomi, orari e durate quando li sai.';
+ refresh();showTab(st&&st.tab||'layout');
+ if(!st)packParties();
+ window.claude?.hot?.snapshot?.(snap)}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>

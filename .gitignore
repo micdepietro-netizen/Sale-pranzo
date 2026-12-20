@@ -1,0 +1,17 @@
+# Android build output and local settings
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/assets/index.html
+
+# Signing key and its passwords: never commit
+android/keystore.properties
+*.keystore
+*.jks
+
+# Built packages and local copies
+*.apk
+*.aab
+*.zip
+local-only/
