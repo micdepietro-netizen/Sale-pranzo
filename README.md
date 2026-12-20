@@ -35,3 +35,12 @@ Servono Java 17, Gradle 8.x e l'Android SDK (piattaforma 34, build-tools 34).
 3. Aumenta `versionCode` e `versionName` in `android/app/build.gradle`.
 4. Da `android/`: `gradle assembleRelease`. La build copia `index.html` negli asset.
 5. L'APK è in `android/app/build/outputs/apk/release/app-release.apk`.
+
+## Serate condivise tra dispositivi (app Android)
+
+Le serate salvate si condividono tramite un file JSON scelto con il selettore di file di Android.
+
+- **OneDrive:** il selettore di Android non permette di creare file su OneDrive. Crea dal PC un file vuoto `serate-simulatore.json` nella cartella OneDrive, poi nell'app premi «Collega file esistente» e scegli quel file. Fai lo stesso su ogni dispositivo.
+- **Google Drive:** funziona anche «Crea nuovo file».
+
+Per cambiare posto: «Scollega», poi collega il nuovo file. L'app unisce le serate in base all'ora di salvataggio; le eliminazioni si propagano.

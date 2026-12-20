@@ -720,7 +720,7 @@ function mergeRemote(R){const rs=R.serate||{},rd=R.deleted||{},ls=S.scen||(S.sce
  new Set([...Object.keys(rs),...Object.keys(rd),...Object.keys(ls),...Object.keys(ld)]).forEach(n=>{
   if(stampOf(rs,rd,n)>stampOf(ls,ld,n)){if((rd[n]||0)>=(rs[n]?.savedAt||0)){delete ls[n];ld[n]=rd[n]}else{ls[n]=rs[n];delete ld[n]}}})}
 function syncShow(){if(!APP)return;$('syncBtns').classList.remove('hide');const nm=APP.syncName();
- ['syncNow','syncOff'].forEach(i=>$(i).classList.toggle('hide',!nm));if(!nm)syncSt('Serate salvate solo su questo dispositivo. Per averle anche sugli altri, collega un file nella cartella di OneDrive (lo stesso su tutti i dispositivi).')}
+ ['syncNow','syncOff'].forEach(i=>$(i).classList.toggle('hide',!nm));if(!nm)syncSt('Serate salvate solo su questo dispositivo. Per averle anche sugli altri: con OneDrive crea dal PC un file vuoto serate-simulatore.json nella cartella OneDrive, poi qui premi «Collega file esistente» e sceglilo (lo stesso su tutti i dispositivi). Con Google Drive puoi usare anche «Crea nuovo file».')}
 function syncNow(){if(!APP||!APP.syncName()||syncBusy)return;syncBusy=true;syncSt('Sincronizzazione in corso…');APP.syncRead()}
 window.__sync={
  onRead(txt){let R={};if(txt&&txt.trim()){try{R=JSON.parse(txt);if(!R||R.app!=='simulatore-sale')throw 0}catch(e){syncBusy=false;syncSt('Il file collegato non è un salvataggio del simulatore: non lo modifico. Scegline un altro o creane uno nuovo.');return}}
