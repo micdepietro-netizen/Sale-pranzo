@@ -1,13 +1,13 @@
 name: CI
 
-# Un tag vX.Y.Z fa anche la release: stessi controlli, poi APK firmato,
-# server, installer e pubblicazione su GitHub.
+# Pushing a vX.Y.Z tag on the last commit of a branch opens the pull request
+# towards main and runs the whole CI. Dependabot branches run it on every push.
+# Nothing else starts it: a commit without a tag has no "CI result".
+# The release is made by release.yml, after the merge.
 on:
   push:
-    branches: [main]
     tags: ["v*"]
-  pull_request:
-  workflow_dispatch:
+    branches: ["dependabot/**"]
 
 permissions:
   contents: read
@@ -17,375 +17,63 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # ---------- controlli in parallelo ----------
-
   version:
     name: Versione
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
     outputs:
       version: ${{ steps.v.outputs.version }}
       app-name: ${{ steps.v.outputs.name }}
       app-code: ${{ steps.v.outputs.code }}
-      release: ${{ steps.v.outputs.release }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: v
         name: Dal tag, o dal commit se non è una release
         run: |
-          {
-            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-              scripts/release-version.sh "$GITHUB_REF_NAME"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            info="$(scripts/release-version.sh "$GITHUB_REF_NAME")"
+            {
+              echo "$info"
               echo "version=$GITHUB_REF_NAME"
-              echo "release=true"
-            else
-              echo "version=${GITHUB_SHA::7}"
-              echo "release=false"
-            fi
-          } >>"$GITHUB_OUTPUT"
-
-  workflows:
-    name: Flussi e script
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - name: actionlint
-        run: |
-          go install github.com/rhysd/actionlint/cmd/actionlint@latest
-          "$(go env GOPATH)/bin/actionlint" -color
-      - name: shellcheck
-        run: shellcheck scripts/*.sh
-      - name: Prove degli script
-        run: for t in scripts/*_test.sh; do "$t"; done
-
-  go-lint:
-    name: Go · qualità
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-go@v7.1.0
-        with:
-          go-version-file: server/go.mod
-          cache-dependency-path: server/go.mod
-      - uses: golangci/golangci-lint-action@v10.0.0
-        with:
-          version: latest
-          working-directory: server
-
-  go-vuln:
-    name: Go · vulnerabilità
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-go@v7.1.0
-        with:
-          go-version-file: server/go.mod
-          cache-dependency-path: server/go.mod
-      - name: govulncheck
-        working-directory: server
-        run: |
-          go install golang.org/x/vuln/cmd/govulncheck@latest
-          "$(go env GOPATH)/bin/govulncheck" ./...
-
-  go-test:
-    name: Go · test e copertura
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-go@v7.1.0
-        with:
-          go-version-file: server/go.mod
-          cache-dependency-path: server/go.mod
-      - name: Test
-        working-directory: server
-        run: go test -race -coverprofile=coverage.out ./...
-      - name: Copertura minima 95%
-        working-directory: server
-        run: ../scripts/coverage-gate.sh coverage.out 95
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: go-coverage
-          path: server/coverage.out
-
-  web-lint:
-    name: Web · qualità
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: latest
-          cache: npm
-      - run: npm ci
-      - name: ESLint, Prettier, HTML
-        run: npm run lint
-
-  web-unit:
-    name: Web · test e copertura
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: latest
-          cache: npm
-      - run: npm ci
-      - name: Test dei moduli, copertura minima 95%
-        run: npm run test:unit
-
-  web-ui:
-    name: Web · pagina nel browser
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: latest
-          cache: npm
-      # Per la prova di due dispositivi con il server vero.
-      - uses: actions/setup-go@v7.1.0
-        with:
-          go-version-file: server/go.mod
-          cache-dependency-path: server/go.mod
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - name: Test della pagina, copertura minima 95%
-        run: npm run coverage:ui
-      - uses: actions/upload-artifact@v7.0.2
-        if: always()
-        with:
-          name: web-ui-coverage
-          path: coverage/ui/lcov.info
-
-  web-golden:
-    name: Web · casi reali
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: latest
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - name: Disposizione automatica uguale ai risultati registrati
-        run: npm run test:golden
-      - uses: actions/upload-artifact@v7.0.2
-        if: failure()
-        with:
-          name: web-golden-differences
-          path: web/tests/golden/results/*.actual.json
-
-  android-check:
-    name: Android · test e lint
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-java@v6.3.0
-        with:
-          distribution: temurin
-          java-version: "25"
-      - uses: android-actions/setup-android@v4.0.4
-      - uses: gradle/actions/setup-gradle@v6.5.0
-        with:
-          gradle-version: "9.9.4"
-      - name: Test e lint
-        working-directory: android
-        run: gradle --no-daemon testDebugUnitTest lintRelease
-      - uses: actions/upload-artifact@v7.0.2
-        if: always()
-        with:
-          name: android-reports
-          path: |
-            android/app/build/reports/
-            android/app/build/test-results/
-
-  # ---------- build, solo se i controlli sono passati ----------
-
-  web-build:
-    name: Web · build
-    needs: [web-lint, web-unit, web-ui, web-golden]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: latest
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: web-app
-          path: |
-            web/dist/index.html
-            web/dist/config.html
-
-  android-build:
-    name: Android · APK
-    needs: [version, android-check, web-build]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-java@v6.3.0
-        with:
-          distribution: temurin
-          java-version: "25"
-      - uses: android-actions/setup-android@v4.0.4
-      - uses: gradle/actions/setup-gradle@v6.5.0
-        with:
-          gradle-version: "9.9.4"
-      - uses: actions/download-artifact@v8.0.2
-        with:
-          name: web-app
-          path: web/dist
-      - name: Chiave di firma (solo release)
-        if: needs.version.outputs.release == 'true'
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: scripts/android-signing.sh android
-      - name: Build
-        working-directory: android
-        env:
-          APP_NAME: ${{ needs.version.outputs.app-name }}
-          APP_CODE: ${{ needs.version.outputs.app-code }}
-        run: |
-          if [[ -n "$APP_NAME" ]]; then
-            gradle --no-daemon assembleRelease -PappVersion="$APP_NAME" -PappVersionCode="$APP_CODE"
+            } >>"$GITHUB_OUTPUT"
           else
-            gradle --no-daemon assembleRelease
+            echo "version=${GITHUB_SHA::7}" >>"$GITHUB_OUTPUT"
           fi
-          mkdir -p ../dist
-          mv app/build/outputs/apk/release/app-release*.apk ../dist/simulatore-sale.apk
-      - name: Firma con la chiave del ristorante (solo release)
-        if: needs.version.outputs.release == 'true'
-        run: scripts/apk-cert-check.sh dist/simulatore-sale.apk android/release-cert.sha256
-      - name: Togli la chiave
-        if: always()
-        run: rm -f android/release.keystore android/keystore.properties
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: apk
-          path: dist/simulatore-sale.apk
-
-  go-build:
-    name: Go · build ${{ matrix.arch }}
-    needs: [version, go-lint, go-vuln, go-test, web-build, android-build]
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        arch: [amd64, arm64]
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-go@v7.1.0
-        with:
-          go-version-file: server/go.mod
-          cache-dependency-path: server/go.mod
-      - name: App web dentro il server
-        uses: actions/download-artifact@v8.0.2
-        with:
-          name: web-app
-          path: server/internal/web/assets
-      - name: APK dentro il server (solo release, firmato)
-        if: needs.version.outputs.release == 'true'
-        uses: actions/download-artifact@v8.0.2
-        with:
-          name: apk
-          path: server/internal/web/assets
-      - name: Build
-        working-directory: server
+      - name: Open or update the pull request
+        if: startsWith(github.ref, 'refs/tags/')
         env:
-          CGO_ENABLED: "0"
-          GOOS: linux
-          GOARCH: ${{ matrix.arch }}
-          VERSION: ${{ needs.version.outputs.version }}
-        run: go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "../dist/sale-pranzo-server-linux-${{ matrix.arch }}" ./cmd/sale-pranzo-server
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: server-linux-${{ matrix.arch }}
-          path: dist/sale-pranzo-server-linux-${{ matrix.arch }}
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/release-pr.sh "$GITHUB_REF_NAME"
 
-  installer-build:
-    name: Installer · build ${{ matrix.arch }}
-    needs: [version, go-build]
+  checks:
+    name: Checks
+    needs: [version]
+    uses: ./.github/workflows/checks.yml
+
+  build:
+    name: Build
+    needs: [version, checks]
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      app-name: ${{ needs.version.outputs.app-name }}
+      app-code: ${{ needs.version.outputs.app-code }}
+      release: false
+
+  # The only check that main requires. A skipped or cancelled job fails it too.
+  result:
+    name: CI result
+    needs: [version, checks, build]
+    if: always()
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        arch: [amd64, arm64]
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-go@v7.1.0
-        with:
-          go-version-file: server/go.mod
-          cache-dependency-path: server/go.mod
-      - uses: actions/download-artifact@v8.0.2
-        with:
-          name: server-linux-${{ matrix.arch }}
-          path: server/internal/install/payload/assets
-      - name: Build
-        working-directory: server
+      - name: Every job succeeded
         env:
-          CGO_ENABLED: "0"
-          GOOS: linux
-          GOARCH: ${{ matrix.arch }}
-          VERSION: ${{ needs.version.outputs.version }}
+          VERSION_RESULT: ${{ needs.version.result }}
+          CHECKS_RESULT: ${{ needs.checks.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
         run: |
-          mv "internal/install/payload/assets/sale-pranzo-server-linux-${{ matrix.arch }}" internal/install/payload/assets/sale-pranzo-server
-          go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "../dist/sale-pranzo-installer-linux-${{ matrix.arch }}" ./cmd/sale-pranzo-installer
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: installer-linux-${{ matrix.arch }}
-          path: dist/sale-pranzo-installer-linux-${{ matrix.arch }}
-
-  installer-e2e:
-    name: Installer · prova su Debian pulito
-    needs: [installer-build]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/download-artifact@v8.0.2
-        with:
-          name: installer-linux-amd64
-          path: dist
-      - name: Installa in un container Debian con systemd
-        run: |
-          chmod +x dist/sale-pranzo-installer-linux-amd64
-          scripts/installer-e2e.sh dist/sale-pranzo-installer-linux-amd64 debian:13
-
-  # ---------- release, solo per i tag vX.Y.Z ----------
-
-  release:
-    name: Release · pubblica
-    needs: [version, installer-e2e, android-build]
-    if: needs.version.outputs.release == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/download-artifact@v8.0.2
-        with:
-          pattern: "{installer-linux-*,apk}"
-          path: dist
-          merge-multiple: true
-      - name: Impronte dei file
-        working-directory: dist
-        run: |
-          sha256sum sale-pranzo-installer-linux-amd64 sale-pranzo-installer-linux-arm64 simulatore-sale.apk >SHA256SUMS
-          cat SHA256SUMS
-      - name: Note della release
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-          REPO: ${{ github.repository }}
-        run: scripts/release-notes.sh "$VERSION" "$REPO" >dist/NOTES.md
-      - uses: softprops/action-gh-release@v3.1.0
-        with:
-          name: Simulatore sale ${{ needs.version.outputs.version }}
-          body_path: dist/NOTES.md
-          generate_release_notes: true
-          fail_on_unmatched_files: true
-          files: |
-            dist/sale-pranzo-installer-linux-amd64
-            dist/sale-pranzo-installer-linux-arm64
-            dist/simulatore-sale.apk
-            dist/SHA256SUMS
+          echo "version: $VERSION_RESULT, checks: $CHECKS_RESULT, build: $BUILD_RESULT"
+          [[ "$VERSION_RESULT" == success && "$CHECKS_RESULT" == success && "$BUILD_RESULT" == success ]]
