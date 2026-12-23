@@ -160,10 +160,12 @@
   border-radius: 50%;
   background: var(--fill);
 }
-button:disabled {
+button:disabled,
+button[aria-disabled='true'] {
   cursor: default;
 }
-.panel button:disabled {
+.panel button:disabled,
+.panel button[aria-disabled='true'] {
   opacity: 0.4;
 }
 .sr-only {

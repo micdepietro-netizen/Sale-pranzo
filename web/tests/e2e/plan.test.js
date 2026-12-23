@@ -139,7 +139,7 @@ test('labels keep their size on screen when the rooms have more pixels', async (
   }
 });
 
-test('a one module table shows only its name, a long group name is shortened', async () => {
+test('a one module table shows its name and people, a long group name is shortened', async () => {
   const state = {
     tables: [
       { x: 1600, y: 800, k: 1, h: [1, 1], p: 1 },
@@ -151,7 +151,7 @@ test('a one module table shows only its name, a long group name is shortened', a
     ],
   };
   const { page, context, errors } = await openApp(browser, saved(state));
-  assert.equal(await table(page, 'Q1').textContent(), 'Q1');
+  assert.equal(await table(page, 'Q1').textContent(), 'Q14');
   assert.match(await table(page, 'Q2').textContent(), /Compag[^…]*…/);
   assert.deepEqual(errors, []);
   await context.close();
@@ -178,7 +178,8 @@ const spills = (page) =>
       for (const [, l, isLock] of parts) {
         if (!isLock) continue;
         for (const [name, b, lock] of parts) {
-          if (!lock && b.left < l.right && l.left < b.right && b.top < l.bottom && l.top < b.bottom) {
+          // The box of a text has room above the letters, for accents.
+          if (!lock && b.left < l.right && l.left < b.right && b.top + 0.2 * b.height < l.bottom && l.top < b.bottom) {
             out.push(`${table.dataset.table}: the lock covers ${name}`);
           }
         }
@@ -214,6 +215,47 @@ test('long names in capitals and locks stay inside their tables', async () => {
 });
 
 /** WCAG contrast of the name of a table on its inside, with the two colors. */
+test('one module tables: reserved, free, fixed and with spare seats', async () => {
+  const state = one(
+    [
+      at(1600, 900, { k: 1, p: 1 }),
+      at(1800, 900, { k: 1 }),
+      at(2000, 900, { k: 1, p: 2, lock: true }),
+      at(2200, 900, { k: 1, p: 3 }),
+    ],
+    [
+      { n: 'Verdi', p: 4 },
+      { n: 'Neri', p: 4 },
+      { n: 'Gialli', p: 3 },
+    ],
+  );
+  const small = { ...PHONE, viewport: { width: 360, height: 740 } };
+  for (const options of [PHONE, small, TABLET]) {
+    const { page, context, errors } = await openApp(browser, { ...options, ...state });
+    await page.evaluate(() => document.fonts.ready);
+    const texts = ['Q14', 'Q24', 'Q34fisso', 'Q43/4'];
+    for (const [i, text] of texts.entries()) assert.equal(await table(page, 'Q' + (i + 1)).textContent(), text);
+    assert.equal(await table(page, 'Q4').getAttribute('aria-label'), 'Q4, Gialli, 3 persone, 4 posti');
+    assert.equal(await table(page, 'Q2').getAttribute('aria-label'), 'Q2, 4 posti');
+    for (let i = 1; i <= 4; i++) {
+      const lines = table(page, 'Q' + i).locator('text');
+      assert.ok((await fontSize(lines.nth(1))) >= 9, `Q${i}: ${await fontSize(lines.nth(1))}`);
+      const [name, people] = await Promise.all([lines.nth(0).boundingBox(), lines.nth(1).boundingBox()]);
+      assert.ok(name.y + name.height / 2 < people.y, `Q${i}: the people are under the name`);
+      assert.ok(Math.abs(name.x + name.width / 2 - (people.x + people.width / 2)) < 1, `Q${i}: centered`);
+    }
+    assert.deepEqual(await spills(page), []);
+    // Seen all together on a phone, the number would be too small to read.
+    if (options !== TABLET) {
+      await page.getByRole('button', { name: 'Tutte', exact: true }).click();
+      await settled(page);
+      assert.equal(await fontSize(table(page, 'Q1').locator('text').nth(1)), 0);
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
 const colors = (page, id) =>
   table(page, id).evaluate((e) => {
     const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });

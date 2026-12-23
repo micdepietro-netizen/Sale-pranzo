@@ -4,7 +4,7 @@ import { Component } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { ENTRANCES, OBSTACLES, OPENINGS, ROOMS, RQ_DOORS } from '../../plan/rooms.js';
 import { MODULE } from '../../tables/shape.js';
-import { fitLabel, LOCK, momentText, tableText } from './labels.js';
+import { fitLabel, fitSingle, LOCK, momentText, tableText } from './labels.js';
 import { fontLoaded, textWidth } from './measure.js';
 import { longestRun, outline } from './outline.js';
 
@@ -136,13 +136,34 @@ function Count({ count, unit }) {
   );
 }
 
+/** The two lines of a table: the name, and under it the group or the people. */
+function Lines({ x, y, fit, children }) {
+  return (
+    <>
+      <text
+        x={x}
+        y={y}
+        dy={fit.group ? '-0.2em' : '0.35em'}
+        style={{ ...size(12.5, fit.name), ...(fit.group && nameShift(fit.second)) }}
+      >
+        {children}
+      </text>
+      {fit.group && (
+        <text x={x} y={y} dy="0.95em" class="group" style={groupSize(fit.second)}>
+          {fit.group}
+        </text>
+      )}
+    </>
+  );
+}
+
 function Label({ modules, run, text, fit }) {
   const [cx, cy] = middle(run);
   if (modules.length === 1) {
     return (
-      <text x={cx} y={cy} dy={text.locked ? '0.5em' : '0.35em'} class="id" style={size(12.5, fit.name)}>
-        {text.id}
-      </text>
+      <Lines x={cx} y={cy} fit={fit}>
+        <tspan class="id">{text.id}</tspan>
+      </Lines>
     );
   }
   const vertical = run.length > 1 && run[0][0] === run.at(-1)[0];
@@ -151,28 +172,18 @@ function Label({ modules, run, text, fit }) {
   const x = text.locked ? cx - LOCK / 2 : cx;
   return (
     <g transform={vertical ? `rotate(-90 ${cx} ${cy})` : undefined}>
-      <text
-        x={x}
-        y={cy}
-        dy={fit.group ? '-0.2em' : '0.35em'}
-        style={{ ...size(12.5, fit.name), ...(fit.group && nameShift(fit.second)) }}
-      >
+      <Lines x={x} y={cy} fit={fit}>
         <tspan class="id">{text.id}</tspan> <Count count={text.count} unit={fit.unit} />
-      </text>
-      {fit.group && (
-        <text x={x} y={cy} dy="0.95em" class="group" style={groupSize(fit.second)}>
-          {fit.group}
-        </text>
-      )}
+      </Lines>
       {text.locked && <Lock x={cx + half - LOCK} y={cy - 9} turn={vertical ? 90 : 0} />}
     </g>
   );
 }
 
 /** A small padlock, 16 by 18, upright also on a turned table. */
-function Lock({ x, y, turn }) {
+function Lock({ x, y, turn, scale = 1 }) {
   return (
-    <g class="lock" transform={`translate(${x} ${y}) rotate(${turn} 8 9)`}>
+    <g class="lock" transform={`translate(${x} ${y}) rotate(${turn} 8 9) scale(${scale})`}>
       <title>fisso</title>
       <rect x="1" y="8" width="14" height="10" rx="2.5" />
       <path d="M4 8V5.5a4 4 0 0 1 8 0V8" />
@@ -209,8 +220,8 @@ function TableView({ view, index }) {
       <path class="top" d={outline(modules, 12)} />
       <path class="joints" d={joints(modules, ...middle(run))} />
       <Label modules={modules} run={run} text={text} fit={fit} />
-      {/* On a single module the lock goes above the name. */}
-      {text.locked && modules.length === 1 && <Lock x={x + MODULE / 2 - 8} y={y + 3} turn={0} />}
+      {/* On a single module the lock goes in a corner. */}
+      {text.locked && modules.length === 1 && <Lock x={x + MODULE - 14} y={y + 4} turn={0} scale={0.75} />}
     </g>
   );
 }
@@ -219,10 +230,7 @@ function TableView({ view, index }) {
 function viewOf(t, g, tables, resById, on, moment) {
   const text = moment ? momentText(g, moment) : tableText(t, g, tables, resById);
   const length = longestRun(g.m).length * MODULE;
-  const fit =
-    g.m.length === 1
-      ? { name: Math.min(36, (MODULE - 8) / textWidth(text.id, 700)) }
-      : fitLabel(text, length, text.locked, textWidth);
+  const fit = g.m.length === 1 ? fitSingle(text, textWidth) : fitLabel(text, length, text.locked, textWidth);
   // Name and seats at 12.5 px, with 4 px of air on each side.
   const width = textWidth(text.id, 700) + textWidth(' ' + text.count, 500);
   fit.unit = ((length - (text.locked ? LOCK : 0)) / (12.5 * width + 8)).toFixed(3);
