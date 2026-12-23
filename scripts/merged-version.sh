@@ -7,7 +7,12 @@
 # Usage: merged-version.sh   (run inside the repository)
 set -euo pipefail
 
-git rev-parse --git-dir >/dev/null
+# A shallow clone hides the second parent: it would look like "no release".
+shallow="$(git rev-parse --is-shallow-repository)"
+if [[ "$shallow" == true ]]; then
+  echo "This is a shallow repository: the merged tag cannot be read. Check out with fetch-depth: 0." >&2
+  exit 1
+fi
 # Not a merge commit: nothing to release.
 git rev-parse --verify --quiet 'HEAD^2' >/dev/null || exit 0
 
