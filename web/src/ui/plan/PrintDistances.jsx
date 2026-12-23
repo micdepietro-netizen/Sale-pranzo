@@ -8,6 +8,8 @@ import { wordBoxes } from './PaperMarks.jsx';
 /** Size of the digits and height of the label around them. */
 const FONT = 27;
 const HIGH = 26;
+/** Air between two numbers, which side by side would read as one. */
+const AIR = 6;
 /** How far from its line a label may go: a problem must be written somewhere. */
 const NEAR = 40;
 const FAR = 900;
@@ -52,13 +54,14 @@ function written(geometry, settings, solid) {
     const width = textWidth(text, 700) * FONT + 6;
     const spot = place(at, width, taken, d.bad ? FAR : NEAR);
     if (!spot) return [];
-    taken.push(spot.box);
+    const [x, y, w, h] = spot.box;
+    taken.push([x - AIR, y - AIR, w + 2 * AIR, h + 2 * AIR]);
     return [{ ...d, ...spot, at, text, width }];
   });
 }
 
-/** Only a distance to a wall is about a single table. */
-const kind = ({ tables, bad }) => (tables.length === 1 ? 'wall' : bad ? 'short' : undefined);
+/** Short is a problem, red; only a distance to a wall is about a single table. */
+const kind = ({ tables, bad }) => [bad && 'short', tables.length === 1 && 'wall'].filter(Boolean).join(' ');
 
 export function PrintDistances({ geometry, settings, solid }) {
   const list = written(geometry, settings, solid);

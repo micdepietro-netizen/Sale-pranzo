@@ -9,6 +9,7 @@ before(async () => (browser = await launch()));
 after(() => browser.close());
 
 const noDialog = () => (window.print = () => (window.__printed = true));
+const claude = () => (window.claude = { use: async () => ({ save: async (file) => (window.__file = file) }) });
 const stampa = (page) => page.getByRole('button', { name: 'Stampa' });
 const title = (page) => page.getByRole('heading', { level: 1, includeHidden: true, name: /Disposizione/ });
 const printed = (page) => page.locator('#printView .table:visible');
@@ -257,7 +258,10 @@ function numbers() {
   ];
   const covered = [];
   pills.forEach((p, i) => {
-    if (pills.slice(i + 1).some((q) => over(p.box, q.box))) covered.push(p.n + ' on a number');
+    // Two numbers side by side read as one: "0" and "0" as "00".
+    const b = p.box;
+    const wide = { left: b.left - 1.5, right: b.right + 1.5, top: b.top - 1.5, bottom: b.bottom + 1.5 };
+    if (pills.slice(i + 1).some((q) => over(wide, q.box))) covered.push(p.n + ' on a number');
     const hit = others.find((e) => over(p.box, rect(e)));
     if (hit) covered.push(`${p.n} on ${hit.getAttribute('class') ?? hit.textContent}`);
   });
@@ -324,20 +328,185 @@ test('tables with a problem are printed red, the others in the color of their ro
   await context.close();
 });
 
-test('the road view does not change the print', async () => {
-  const { page, context } = await openApp(browser, { init: noDialog });
-  const view = () => page.locator('#printView').innerHTML();
-  await stampa(page).click();
-  const plain = await view();
-  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
-  const road = page.getByRole('button', { name: 'Mostra passaggi e distanze' });
-  await road.click();
-  assert.equal(await road.getAttribute('aria-pressed'), 'true');
-  await idle(page);
-  await stampa(page).click();
-  assert.equal(await view(), plain);
-  await context.close();
+test('the road view does not change the print, on the sheet or in the saved file', async () => {
+  for (const init of [noDialog, claude]) {
+    const { page, context } = await openApp(browser, { init });
+    /** What one press of Stampa makes: the print view, or the file. */
+    const sheet = async () => {
+      await stampa(page).click();
+      if (init === noDialog) {
+        const made = await page.locator('#printView').innerHTML();
+        await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+        return made;
+      }
+      await page.waitForFunction(() => window.__file);
+      return page.evaluate(() => {
+        const { data } = window.__file;
+        delete window.__file;
+        return data;
+      });
+    };
+    const plain = await sheet();
+    const road = page.getByRole('button', { name: 'Mostra passaggi e distanze' });
+    await road.click();
+    assert.equal(await road.getAttribute('aria-pressed'), 'true');
+    await page.locator('.plan .passages').waitFor({ state: 'attached' });
+    await idle(page);
+    // Printing builds no image: the passages are of the screen only.
+    await page.evaluate(() => {
+      window.__images = 0;
+      for (const [type, name] of [
+        [HTMLCanvasElement, 'toDataURL'],
+        [HTMLCanvasElement, 'toBlob'],
+        [window.OffscreenCanvas, 'convertToBlob'],
+      ]) {
+        const made = type.prototype[name];
+        type.prototype[name] = function (...args) {
+          window.__images++;
+          return made.apply(this, args);
+        };
+      }
+    });
+    const withRoad = await sheet();
+    assert.equal(withRoad, plain);
+    assert.doesNotMatch(withRoad, /<image|data:image/);
+    assert.equal(await page.evaluate(() => window.__images), 0);
+    await context.close();
+  }
 });
+
+/** A table of one module: chairs on all sides reach 45 cm out of it. */
+const at = (x, y, o) => ({ x, y, sh: 'I', k: 1, a: 0, rot: 0, mir: 0, h: [1, 1], in: 1, p: null, ...o });
+const only = (s, tables) => ((s.tables = tables), (s.res = []));
+const RED = 'rgb(196, 38, 58)';
+
+for (const [kind, tables, red] of [
+  ['chairs that touch', [at(1700, 1000), at(1870, 1000)], [0]],
+  ['two tables across the opening of the Saletta', [at(842, 250), at(1042, 250)], [0, 0, 30]],
+  ['chairs too close to a wall', [at(1512, 1000)], [10]],
+  ['chairs too close to a pillar', [at(1100, 440)], [10]],
+]) {
+  test('a red number on paper: ' + kind, async () => {
+    const { page, context } = await openApp(browser, { init: noDialog, device: { colorScheme: 'dark' } });
+    await restate(page, only, tables);
+    await stampa(page).click();
+    await onPaper(page);
+    const seen = await page.evaluate(numbers);
+    assert.deepEqual(
+      seen.short.sort((a, b) => a - b),
+      red,
+    );
+    assert.deepEqual(seen.covered, []);
+    const inks = await page
+      .locator('#printView .print-distances > g.short')
+      .evaluateAll((all) =>
+        all.flatMap((g) => [
+          getComputedStyle(g.querySelector('text')).fill,
+          getComputedStyle(g.querySelector('rect')).stroke,
+        ]),
+      );
+    assert.deepEqual([...new Set(inks)], [RED]);
+    const lines = await page
+      .locator('#printView .print-distances line.short')
+      .evaluateAll((all) => [...new Set(all.map((l) => getComputedStyle(l).stroke))]);
+    assert.deepEqual(lines, [RED]);
+    await context.close();
+  });
+}
+
+/** The marks of the problem tables of the plan, and what each one covers. */
+function marks() {
+  // The app's own plan is in the page too, and is not printed.
+  const root = document.querySelector('#printView') ?? document;
+  const all = (s) => [...root.querySelectorAll('svg ' + s)];
+  const list = all('.alarm');
+  const things = all('.table .chair, .table text, .table .lock, .print-distances rect, svg > g > g > text, .zone text');
+  return {
+    bad: all('.table.bad').length,
+    marks: list.map((mark) => {
+      const circle = mark.querySelector('circle');
+      const c = circle.getBoundingClientRect();
+      const [x, y, r] = [c.x + c.width / 2, c.y + c.height / 2, c.width / 2];
+      // The ring around it is half outside.
+      const reach = r * (1 + 0.75 / 7);
+      const near = (e) => {
+        const b = e.getBoundingClientRect();
+        return (
+          b.width &&
+          Math.hypot(x - Math.max(b.left, Math.min(x, b.right)), y - Math.max(b.top, Math.min(y, b.bottom))) <
+            reach - 0.3
+        );
+      };
+      const covered = things
+        .filter((e) => !e.closest('.alarm') && near(e))
+        .map((e) => e.getAttribute('class') ?? e.textContent);
+      for (const other of list) {
+        const o = other.querySelector('circle').getBoundingClientRect();
+        if (other !== mark && Math.hypot(x - o.x - o.width / 2, y - o.y - o.height / 2) < 2 * reach)
+          covered.push('mark');
+      }
+      return {
+        of: mark.dataset.of,
+        text: mark.textContent,
+        fill: getComputedStyle(circle).fill,
+        // Across, in millimeters on the sheet.
+        mm: Math.round(((c.width * 25.4) / 96) * 10) / 10,
+        covered,
+      };
+    }),
+  };
+}
+
+function marked({ bad, marks }) {
+  assert.ok(bad > 0);
+  assert.equal(marks.length, bad);
+  for (const m of marks) {
+    assert.deepEqual(m, { of: m.of, text: '!', fill: RED, mm: m.mm, covered: [] });
+    assert.ok(m.mm >= 3.5 && m.mm <= 7, `${m.of}: ${m.mm} mm`);
+  }
+}
+
+const single = { k: 1, h: [0, 0], lock: 1 };
+/** Fixed tables of one module and vertical or bent ones, too close to each other. */
+const locked = [
+  at(1600, 800, single),
+  at(1690, 800, single),
+  at(1600, 1100, { rot: 1, k: 3, lock: 1 }),
+  at(1650, 1100, { k: 3, sh: 'L', a: 2 }),
+];
+
+for (const [evening, change, arg] of [
+  ['tables too close', tooClose],
+  ['fixed, vertical and bent tables', only, locked],
+  ['40 tables', forty],
+]) {
+  test('the "!" of a problem table is on paper and covers nothing: ' + evening, async () => {
+    const { page, context } = await openApp(browser, { init: noDialog, device: { colorScheme: 'dark' } });
+    await restate(page, change, arg);
+    // The zoom of the screen is not the sheet's.
+    await page.mouse.move(600, 400);
+    await page.mouse.wheel(0, -600);
+    await idle(page);
+    await stampa(page).click();
+    await onPaper(page);
+    marked(await page.evaluate(marks));
+    await context.close();
+  });
+
+  test('the "!" of a problem table is in the saved file: ' + evening, async () => {
+    const { page, context } = await openApp(browser, { init: claude, device: { colorScheme: 'dark' } });
+    await restate(page, change, arg);
+    await stampa(page).click();
+    await page.getByText(/File salvato/).waitFor();
+    const alone = await context.newPage();
+    await alone.emulateMedia({ media: 'print' });
+    await alone.setViewportSize({ width: 1047, height: 718 });
+    await alone.setContent((await page.evaluate(() => window.__file.data)).replace(/<script>.*<\/script>/s, ''));
+    // The saved file has classes of its own, over the ones of the app.
+    marked(await alone.evaluate(marks));
+    await context.close();
+  });
+}
 
 test('the sheet counts one in the singular', async () => {
   const { page, context } = await openApp(browser, { init: noDialog });
@@ -413,8 +582,6 @@ test('the list of tables breaks between rows and repeats its headings', async ()
   assert.deepEqual(breaks, ['avoid', 'avoid']);
   await context.close();
 });
-
-const claude = () => (window.claude = { use: async () => ({ save: async (file) => (window.__file = file) }) });
 
 test('the saved file shares its looks and stays small', async () => {
   const { page, context } = await openApp(browser, { init: claude });

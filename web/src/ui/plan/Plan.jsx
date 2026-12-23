@@ -7,7 +7,8 @@ import { MODULE } from '../../tables/shape.js';
 import { fitLabel, fitSingle, LOCK, markCorner, pillSize, tableText } from './labels.js';
 import { fontLoaded, textWidth } from './measure.js';
 import { longestRun, outline } from './outline.js';
-import { PaperMarks } from './PaperMarks.jsx';
+import { paperAlarms } from './paperAlarms.js';
+import { PaperMarks, wordBoxes } from './PaperMarks.jsx';
 import { PrintDistances } from './PrintDistances.jsx';
 
 const FLOORS = ['saletta', 'rettangolare', 'quadrata'];
@@ -233,28 +234,34 @@ function Distances({ distances, selected, k }) {
 }
 
 /**
- * The "!" of the tables with a problem, over a corner no number touches, of one
- * size on screen. Above every table, so nothing covers it.
+ * The "!" of the tables with a problem. Above every table, so nothing covers it.
+ * On screen it is of one size at any zoom, over a corner no number touches.
  */
 function Alarms({ tables, geometry, problems, distances, k }) {
   return geometry.map((g, i) => {
     if (!problems[i]) return null;
     const { x, y, dx, dy } = markCorner(g.m, distances, k, { locked: !!tables[i].lock });
-    return (
-      <g
-        key={i}
-        class="alarm"
-        data-of={g.id}
-        aria-hidden="true"
-        style={{ transform: `translate(${x}px, ${y}px) scale(var(--u))` }}
-      >
-        <circle cx={dx} cy={dy} r="7" />
-        <text x={dx} y={dy} dy="0.35em">
-          !
-        </text>
-      </g>
-    );
+    const style = { transform: `translate(${x}px, ${y}px) scale(var(--u))` };
+    return <Alarm key={i} of={g.id} at={[dx, dy]} style={style} />;
   });
+}
+
+/** On paper the place is an attribute: the saved file copies no transform from a hidden view. */
+function PaperAlarms({ marks }) {
+  return marks.map(({ id, x, y }) => (
+    <Alarm key={id} of={id} at={[0, 0]} transform={`translate(${x} ${y}) scale(${PAPER.unit})`} />
+  ));
+}
+
+function Alarm({ of, at: [x, y], ...placed }) {
+  return (
+    <g class="alarm" data-of={of} aria-hidden="true" {...placed}>
+      <circle cx={x} cy={y} r="7" />
+      <text x={x} y={y} dy="0.35em">
+        !
+      </text>
+    </g>
+  );
 }
 
 /** What a screen reader says of a table. count is "10", "6/8" or "8 posti". */
@@ -392,6 +399,10 @@ export function Plan({
   const kept = useKeptFocus();
   const order = tables.map((_, i) => i);
   if (tables[selected]) order.push(...order.splice(selected, 1));
+  const views = tables.map((t, i) => viewOf(t, geometry[i], tables, resById, i === selected, problems[i], paper));
+  const chairs = paper ? geometry.flatMap((g) => g.ch.map(chair)) : [];
+  const words = paper ? [...zones.map(zoneWord), ...wordBoxes()] : [];
+  const marks = paper ? paperAlarms(views, [...chairs, ...words], PAPER.unit) : [];
   return (
     <svg
       class={`plan${far ? ' far' : ''}${road ? ' road' : ''}`}
@@ -420,26 +431,27 @@ export function Plan({
           )}
         </Building>
         <Zones zones={zones} paper={paper} />
-        {order.map((i) => {
-          const view = viewOf(tables[i], geometry[i], tables, resById, i === selected, problems[i], paper);
-          return <Table key={i} index={i} view={view} paper={paper} signature={JSON.stringify(view)} />;
-        })}
+        {order.map((i) => (
+          <Table key={i} index={i} view={views[i]} paper={paper} signature={JSON.stringify(views[i])} />
+        ))}
         {draft && (
           <g class="zone">
             <rect {...box(draft)} rx="14" />
           </g>
         )}
         {!paper && <Distances distances={distances} selected={selected} k={k} />}
-        <Alarms tables={tables} geometry={geometry} problems={problems} distances={distances} k={k} />
+        {!paper && <Alarms tables={tables} geometry={geometry} problems={problems} distances={distances} k={k} />}
         <Others others={others} tables={tables} geometry={geometry} />
         {paper && <PaperMarks />}
         {paper && (
           <PrintDistances
             geometry={geometry}
             settings={print}
-            solid={[...geometry.flatMap((g) => [...g.m, ...g.ch.map(chair)]), ...zones.map(zoneWord)]}
+            solid={[...geometry.flatMap((g) => g.m), ...chairs, ...zones.map(zoneWord), ...marks.map((m) => m.box)]}
           />
         )}
+        {/* Over the lines of the distances too. */}
+        {paper && <PaperAlarms marks={marks} />}
       </g>
     </svg>
   );
