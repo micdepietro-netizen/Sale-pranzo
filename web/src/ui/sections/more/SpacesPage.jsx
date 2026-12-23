@@ -62,7 +62,12 @@ function RoomSizes() {
           return (
             <div key={r.k} class={'room-size ' + CLASSES[i]}>
               <Row
-                text={r.name}
+                text={
+                  <>
+                    <i class="room-dot" aria-hidden="true" />
+                    {r.name}
+                  </>
+                }
                 note={
                   <>
                     {`${decimal(r.w / 100, 2)} × ${decimal(r.h / 100, 2)} m, ${r.mq} m²`}

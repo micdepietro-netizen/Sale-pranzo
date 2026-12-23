@@ -3,6 +3,7 @@ import { deleteEvening, eveningNames, loadEvening, saveEvening } from '../../sta
 import { ctx, rebuildFloor, remember } from '../context.js';
 import { deleteEvening as deleteShared, openEvening, saveEvening as saveShared } from '../live/connection.js';
 import { live } from '../live/state.js';
+import { busy } from '../view.js';
 import { select } from './tables.js';
 
 const clearResults = () => {
@@ -21,10 +22,12 @@ export async function save(name) {
   if (live.api) return saveShared(name);
   saveEvening(ctx.S, name);
   ctx.S.name = name;
+  ctx.S.opened = name;
   ctx.refresh();
 }
 
 export async function open(name) {
+  if (busy.peek()) return;
   if (live.api) {
     select(-1);
     clearResults();
@@ -35,12 +38,15 @@ export async function open(name) {
   remember();
   loadEvening(ctx.S, name);
   ctx.S.name = name;
+  ctx.S.opened = name;
   clearResults();
   rebuildFloor();
   ctx.refresh();
 }
 
 export async function remove(name) {
-  if (live.api) await deleteShared(name);
-  else if (deleteEvening(ctx.S, name)) ctx.refresh();
+  if (live.api) return deleteShared(name);
+  if (!deleteEvening(ctx.S, name)) return;
+  if (ctx.S.opened === name) delete ctx.S.opened;
+  ctx.refresh();
 }

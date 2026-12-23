@@ -2,41 +2,57 @@
 // onMore that side is at its limit: the button ignores the press but stays
 // enabled, so it keeps the keyboard focus. children replace the text on screen, which is then only announced.
 // With repeat a button kept pressed goes on, and onRelease tells when it stops.
+// Only one button repeats at a time, whatever the number of fingers.
 import { useEffect, useRef } from 'preact/hooks';
 import { Icon } from './Icon.jsx';
 
 const DELAY = 400;
-const EVERY = 100;
+const EVERY = 90;
+
+/** Stops the button held now, if any. */
+let release = () => {};
 
 function useRepeat(handlers) {
   const latest = useRef(handlers);
   latest.current = handlers;
-  const timer = useRef(0);
   const repeated = useRef(false);
-  const stop = useRef(() => {
-    clearTimeout(timer.current);
-    removeEventListener('pointerup', stop.current);
-    removeEventListener('pointercancel', stop.current);
-    if (repeated.current) latest.current.onRelease?.();
-  });
-  useEffect(() => stop.current, []);
+  const held = useRef(null);
+  useEffect(() => () => held.current?.(), []);
   return (side) => ({
     onPointerDown: (event) => {
+      release();
       repeated.current = false;
       if (event.button !== 0) return;
+      const { pointerId } = event;
+      let timer = 0;
+      const stop = () => {
+        if (held.current !== stop) return;
+        held.current = null;
+        clearTimeout(timer);
+        removeEventListener('pointerup', lifted);
+        removeEventListener('pointercancel', lifted);
+        removeEventListener('blur', stop);
+        document.removeEventListener('visibilitychange', stop);
+        if (repeated.current) latest.current.onRelease?.();
+      };
+      const lifted = (e) => e.pointerId === pointerId && stop();
       const again = () => {
         const step = latest.current[side];
-        if (!step) return stop.current();
+        if (!step) return stop();
         repeated.current = true;
         step();
-        timer.current = setTimeout(again, EVERY);
+        timer = setTimeout(again, EVERY);
       };
-      timer.current = setTimeout(again, DELAY);
+      timer = setTimeout(again, DELAY);
+      held.current = release = stop;
+      stop.lifted = lifted;
       // On the window, as the pointer may be released elsewhere.
-      addEventListener('pointerup', stop.current);
-      addEventListener('pointercancel', stop.current);
+      addEventListener('pointerup', lifted);
+      addEventListener('pointercancel', lifted);
+      addEventListener('blur', stop);
+      document.addEventListener('visibilitychange', stop);
     },
-    onPointerLeave: () => stop.current(),
+    onPointerLeave: (event) => held.current?.lifted(event),
     // A long touch would open the menu of the browser.
     onContextMenu: (event) => event.preventDefault(),
     onClick: (event) => {

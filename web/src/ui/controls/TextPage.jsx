@@ -6,7 +6,7 @@ import { Icon } from './Icon.jsx';
  * onLoad(text), if there, may return (or resolve to) the error to show; when
  * the text is good the caller closes the page. onClose is the way back.
  */
-export function TextPage({ title, text, onLoad, onClose }) {
+export function TextPage({ title, text, onLoad, onClose, busy }) {
   const area = useRef(null);
   const back = useRef(null);
   const [error, setError] = useState('');
@@ -56,7 +56,7 @@ export function TextPage({ title, text, onLoad, onClose }) {
           {copied ? 'Copiato' : 'Copia'}
         </button>
         {onLoad && (
-          <button type="button" class="act" onClick={load}>
+          <button type="button" class="act" onClick={load} disabled={busy}>
             Carica dal testo
           </button>
         )}

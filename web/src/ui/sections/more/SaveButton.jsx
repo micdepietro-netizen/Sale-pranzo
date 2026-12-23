@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { saveAs } from './evenings.js';
 
-export function SaveButton({ name, ...rest }) {
+export function SaveButton({ name, onSaved, ...rest }) {
   const [done, setDone] = useState(false);
   useEffect(() => {
     if (!done) return;
@@ -11,7 +11,10 @@ export function SaveButton({ name, ...rest }) {
   }, [done]);
   const onClick = async (event) => {
     event.preventDefault();
-    if (await saveAs(name)) setDone(true);
+    const saved = await saveAs(name);
+    if (!saved) return;
+    setDone(true);
+    onSaved?.(saved);
   };
   return (
     <button {...rest} onClick={onClick}>

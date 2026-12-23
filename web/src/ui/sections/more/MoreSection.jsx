@@ -1,13 +1,15 @@
 // Altro: a list of pages. A phone shows one of the two, a tablet both.
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { layoutToText } from '../../../state/layouttext.js';
+import { isOpen } from '../../../state/evenings.js';
 import { loadLayout } from '../../actions/layout.js';
 import { useGlass } from '../../controls/glass.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { Row } from '../../controls/Rows.jsx';
 import { TextPage } from '../../controls/TextPage.jsx';
 import { ctx, rev } from '../../context.js';
-import { page, section, wide } from '../../view.js';
+import { live } from '../../live/state.js';
+import { busy, page, section, wide } from '../../view.js';
 import { openName, problem, useEvenings, when } from './evenings.js';
 import { EveningsPage } from './EveningsPage.jsx';
 import { SaveButton } from './SaveButton.jsx';
@@ -26,11 +28,19 @@ const PAGES = {
 function LayoutText({ title }) {
   const load = (text) => {
     const error = loadLayout(text);
-    if (error) return error;
+    if (error !== undefined) return error;
     page.value = null;
     section.value = 'plan';
   };
-  return <TextPage title={title} text={layoutToText(ctx.S.tables)} onLoad={load} onClose={() => (page.value = null)} />;
+  return (
+    <TextPage
+      title={title}
+      text={layoutToText(ctx.S.tables)}
+      onLoad={load}
+      onClose={() => (page.value = null)}
+      busy={!!busy.value}
+    />
+  );
 }
 
 /** Shown beside the list on a tablet when no page is chosen. */
@@ -61,7 +71,8 @@ function List({ current }) {
   void rev.value;
   const evenings = useEvenings();
   const { name } = ctx.S;
-  const open = openName() === name ? evenings.find((e) => e.name === name) : undefined;
+  const shown = live.api ? openName() === name : isOpen(ctx.S);
+  const open = shown && evenings.find((e) => e.name === name);
   return (
     <>
       <h3 class="more-group">Serata aperta</h3>

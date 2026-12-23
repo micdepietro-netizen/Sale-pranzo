@@ -26,8 +26,9 @@ export async function autoArrange() {
   }
 }
 
-/** Puts the tables of the text on the plan. Returns the error to show, if any. */
+/** Puts the tables of the text on the plan. Returns the error to show, if any ('' while busy). */
 export function loadLayout(text) {
+  if (busy.peek()) return '';
   let tables;
   try {
     tables = layoutFromText(text);

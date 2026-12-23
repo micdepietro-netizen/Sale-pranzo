@@ -285,15 +285,21 @@ export function localChanged() {
 /** Apre una serata del server e la mostra. */
 export async function openEvening(name) {
   const view = await live.session.openSerata(name);
-  ctx.S.name = name;
+  nameShared(name);
   showRemote(view, null);
   sendPresence();
+}
+
+/** The plan is now the server's evening, not one saved on this device. */
+function nameShared(name) {
+  ctx.S.name = name;
+  delete ctx.S.opened;
 }
 
 /** Salva la pianta come serata del server e la apre per modificarla insieme. */
 export async function saveEvening(name) {
   const view = await live.session.saveAs(name, toDoc(ctx.S, newTableId));
-  ctx.S.name = name;
+  nameShared(name);
   showRemote(view, null);
   sendPresence();
 }

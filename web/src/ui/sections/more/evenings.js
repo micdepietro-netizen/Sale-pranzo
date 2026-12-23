@@ -42,11 +42,11 @@ export function when(ms, short = false) {
   return short ? `alle ${time}` : `oggi alle ${time}`;
 }
 
-/** False when nothing was saved: no name, or another evening to keep. */
+/** The name saved under; nothing when there is none, or another evening is kept. */
 export async function saveAs(typed) {
-  const name = typed.trim();
-  if (!name) return false;
-  if (name !== openName() && (await list()).some((e) => e.name === name)) {
+  const name = typed.replace(/\s+/g, ' ').trim();
+  if (!name) return;
+  if (name !== (live.api ? openName() : ctx.S.opened) && (await list()).some((e) => e.name === name)) {
     const yes = await ask(
       live.api
         ? {
@@ -60,7 +60,7 @@ export async function saveAs(typed) {
             action: 'Sostituisci',
           },
     );
-    if (!yes) return false;
+    if (!yes) return;
   }
-  return attempt(() => save(name));
+  if (await attempt(() => save(name))) return name;
 }

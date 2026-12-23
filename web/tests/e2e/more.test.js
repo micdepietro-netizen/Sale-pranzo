@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
 
-const { fingers, launch, openApp } = browserHelpers;
+const { APP, fingers, launch, openApp } = browserHelpers;
 
 const PHONE = { viewport: { width: 412, height: 892 }, device: { hasTouch: true, isMobile: true } };
 const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: true, isMobile: true } };
@@ -114,8 +114,9 @@ test('opening an evening brings its tables, and can be undone', async () => {
   await more(page)
     .getByRole('button', { name: /^Serate salvate/ })
     .click();
-  assert.ok(await rowOf(page, 'Vigilia').getByText('salvata il 20/12 alle 18:40').isVisible());
+  await rowOf(page, 'Vigilia').getByText('salvata il 20/12 alle 18:40').waitFor();
   await button(rowOf(page, 'Vigilia'), 'Apri').click();
+  await button(dialog(page), 'Apri').click();
   await rowOf(page, 'Vigilia').getByText('aperta').waitFor();
   assert.equal((await state(page)).tables.length, 2);
   assert.equal((await state(page)).p.doors, true);
@@ -426,4 +427,231 @@ test('the layout page closes with the back button, and on a tablet leaves the li
     assert.deepEqual(errors, []);
     await context.close();
   }
+});
+
+const isFocused = (locator) => locator.evaluate((e) => e === document.activeElement);
+
+test('an evening of the old app with the same name is not the open one', async () => {
+  const state0 = { tables: [at(1600, 800)], res: [], scen: { '31/12': evening(1e12, [at(700, 700), at(1600, 800)]) } };
+  const { page, context, errors } = await openMore(browser, saved(state0));
+  assert.ok(await page.getByText('non ancora salvata').isVisible());
+  await more(page)
+    .getByRole('button', { name: /^Serate salvate/ })
+    .click();
+  assert.ok(await button(rowOf(page, '31/12'), 'Apri').isVisible());
+  await button(saveForm(page), 'Salva').click();
+  await button(dialog(page), 'Annulla').click();
+  assert.equal((await state(page)).scen['31/12'].tables.length, 2);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('"Ripristina" appears when the open evening changes, asks, and brings it back', async () => {
+  const { page, context, errors } = await openMore(browser, PHONE, /^Serate salvate/);
+  await nameField(page).fill('  Cena   di  gala ');
+  await button(saveForm(page), 'Salva').click();
+  const row = rowOf(page, 'Cena di gala');
+  await row.getByText('aperta').waitFor();
+  assert.equal(await nameField(page).inputValue(), 'Cena di gala');
+  assert.equal(await button(row, 'Ripristina').count(), 0);
+  await page.reload();
+  await tab(page, 'Altro').click();
+  await more(page)
+    .getByRole('button', { name: /^Serate salvate/ })
+    .click();
+  await row.getByText('aperta').waitFor();
+
+  // One table less, as if moved on the plan.
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('simSale2'));
+    s.tables.pop();
+    localStorage.setItem('simSale2', JSON.stringify(s));
+  });
+  await page.reload();
+  await tab(page, 'Altro').click();
+  await more(page)
+    .getByRole('button', { name: /^Serate salvate/ })
+    .click();
+  assert.equal(await row.getByText('aperta').count(), 0);
+  await button(row, 'Ripristina').click();
+  await button(dialog(page), 'Annulla').click();
+  assert.equal((await state(page)).tables.length, 16);
+  await button(row, 'Ripristina').click();
+  await button(dialog(page), 'Ripristina').click();
+  await row.getByText('aperta').waitFor();
+  assert.equal((await state(page)).tables.length, 17);
+  await page.waitForFunction(() => document.activeElement.matches('li.evening'));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('"Apri" asks only when something is not saved', async () => {
+  const { page, context, errors } = await openMore(browser, {}, /^Serate salvate/);
+  await nameField(page).fill('A');
+  await button(saveForm(page), 'Salva').click();
+  await rowOf(page, 'A').getByText('aperta').waitFor();
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('simSale2'));
+    s.scen.B = { ...s.scen.A, tables: s.scen.A.tables.slice(0, 2), savedAt: 1 };
+    localStorage.setItem('simSale2', JSON.stringify(s));
+  });
+  const reopen = async () => {
+    await page.reload();
+    await tab(page, 'Altro').click();
+    await more(page)
+      .getByRole('button', { name: /^Serate salvate/ })
+      .click();
+  };
+  await reopen();
+  await button(rowOf(page, 'B'), 'Apri').click();
+  await rowOf(page, 'B').getByText('aperta').waitFor();
+  assert.equal(await dialog(page).count(), 0);
+  assert.ok(await isFocused(rowOf(page, 'B')));
+
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('simSale2'));
+    s.tables.pop();
+    localStorage.setItem('simSale2', JSON.stringify(s));
+  });
+  await reopen();
+  await button(rowOf(page, 'A'), 'Apri').click();
+  assert.ok(await dialog(page).getByText('Hai modifiche non salvate. Aprire lo stesso?').isVisible());
+  await button(dialog(page), 'Annulla').click();
+  assert.equal((await state(page)).tables.length, 1);
+  await button(rowOf(page, 'A'), 'Apri').click();
+  await button(dialog(page), 'Apri').click();
+  await rowOf(page, 'A').getByText('aperta').waitFor();
+  assert.equal((await state(page)).tables.length, 17);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('after the first start, with nothing touched, "Apri" opens at once', async () => {
+  const { page, context, errors } = await openMore(browser, {}, /^Serate salvate/);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('simSale2')).fresh);
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('simSale2'));
+    s.scen.B = { tables: [], res: [], zones: [], savedAt: 1 };
+    localStorage.setItem('simSale2', JSON.stringify(s));
+  });
+  await page.reload();
+  await tab(page, 'Altro').click();
+  await more(page)
+    .getByRole('button', { name: /^Serate salvate/ })
+    .click();
+  await button(rowOf(page, 'B'), 'Apri').click();
+  await rowOf(page, 'B').getByText('aperta').waitFor();
+  assert.equal(await dialog(page).count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('while the tables are being arranged, no evening opens and no text loads', async () => {
+  // The first opening arranges the sample groups; its first pause never ends.
+  const context = await browser.newContext(PHONE.device);
+  const page = await context.newPage();
+  await page.setViewportSize(PHONE.viewport);
+  await page.addInitScript(() => {
+    const later = window.setTimeout;
+    window.setTimeout = (run, ms, ...args) => (ms === 0 ? 0 : later(run, ms, ...args));
+  });
+  await page.goto('file://' + APP);
+  await page.locator('html[data-busy]').waitFor();
+  await tab(page, 'Altro').click();
+  await more(page)
+    .getByRole('button', { name: /^Copia o carica/ })
+    .click();
+  assert.ok(await button(page, 'Carica dal testo').isDisabled());
+  await page.evaluate(() => window.appBack());
+  await more(page)
+    .getByRole('button', { name: /^Serate salvate/ })
+    .click();
+  await nameField(page).fill('B');
+  await button(saveForm(page), 'Salva').click();
+  await nameField(page).fill('C');
+  await button(saveForm(page), 'Salva').click();
+  assert.ok(await button(rowOf(page, 'B'), 'Apri').isDisabled());
+  await context.close();
+});
+
+test('a text with something that is not a table leaves the plan alone', async () => {
+  const { page, context, errors } = await openMore(browser, PHONE, /^Copia o carica/);
+  for (const text of ['[1,2,3]', '["a"]', '[{"id":1,"n":"Rossi","p":4}]']) {
+    await layoutText(page).fill(text);
+    await button(page, 'Carica dal testo').click();
+    await page.getByText('Testo non valido: incolla quello ottenuto con «Copia».').waitFor();
+    assert.equal((await state(page)).tables.length, 17, text);
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+/** A pointer event of one finger on the button, without the others knowing. */
+const pointer = (locator, type, pointerId) =>
+  locator.dispatchEvent(type, { pointerId, button: 0, pointerType: 'touch', bubbles: true });
+
+test('a held button stops with a second finger, a cancel, or the app leaving', async () => {
+  const { page, context, errors } = await openMore(browser, PHONE, /^Spazi minimi/);
+  const b = plus(page, 'Tra le sedie');
+  const value = async () => Number((await group(page, 'Tra le sedie').textContent()).replace(/\D/g, ''));
+  const still = async (what) => {
+    const before = await value();
+    await page.waitForTimeout(600);
+    assert.equal(await value(), before, what);
+  };
+  await pointer(b, 'pointerdown', 1);
+  await pointer(b, 'pointerdown', 2);
+  await pointer(b, 'pointerup', 1);
+  await pointer(b, 'pointerup', 2);
+  await still('two overlapping taps');
+  for (const stop of [
+    () => pointer(b, 'pointercancel', 3),
+    () => page.evaluate(() => window.dispatchEvent(new Event('blur'))),
+    () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))),
+  ]) {
+    const before = await value();
+    await pointer(b, 'pointerdown', 3);
+    await page.waitForTimeout(600);
+    await stop();
+    assert.ok((await value()) > before, 'repeats while held');
+    await still(String(stop));
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('on a touch screen the dots take no room and no touches', async () => {
+  const { page, context } = await openMore(browser, { ...PHONE, ...withEvenings(['26/12']) }, /^Serate/);
+  const dots = button(page, 'Altre azioni per 26/12');
+  const [width, events] = await dots.evaluate((e) => [e.offsetWidth, getComputedStyle(e).pointerEvents]);
+  assert.ok(width <= 1 && events === 'none', `${width} ${events}`);
+  await context.close();
+});
+
+test('a swiped row keeps the name of the evening where it can be read', async () => {
+  const name = 'Cena di capodanno della ditta Rossi e figli';
+  const { page, context } = await openMore(browser, { ...PHONE, ...withEvenings([name]) }, /^Serate/);
+  const text = page.getByText(name, { exact: true });
+  const before = await text.boundingBox();
+  const touch = await fingers(page);
+  const from = { x: before.x + before.width * 0.9, y: before.y + before.height / 2 };
+  await touch.drag(from, { x: from.x - 150, y: from.y });
+  const remove = button(page, 'Elimina');
+  await remove.waitFor();
+  await page.waitForTimeout(300);
+  const after = await text.boundingBox();
+  assert.equal(after.x, before.x);
+  assert.ok(after.x + after.width <= (await remove.boundingBox()).x);
+  assert.equal(await button(rowOf(page, name), 'Apri').count(), 0);
+  await context.close();
+});
+
+test('each room has a dot of its color', async () => {
+  const { page, context } = await openMore(browser, PHONE, /^Spazi minimi/);
+  const colors = await page
+    .locator('.room-size .room-dot')
+    .evaluateAll((dots) => dots.map((d) => getComputedStyle(d).backgroundColor));
+  assert.equal(new Set(colors).size, 3, colors.join());
+  assert.ok(!colors.includes('rgba(0, 0, 0, 0)'));
+  await context.close();
 });
