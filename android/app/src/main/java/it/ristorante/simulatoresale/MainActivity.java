@@ -12,8 +12,10 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
+import android.view.Display;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceError;
@@ -23,6 +25,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.Toast;
 import androidx.activity.ComponentActivity;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.graphics.Insets;
@@ -44,27 +47,26 @@ public class MainActivity extends ComponentActivity {
   static final String COPY_PAGE = "file:///android_asset/index.html";
   /** Dopo quanto, se la pagina del server non arriva, si usa la copia. */
   static final long SERVER_TIMEOUT_MS = 12000;
-  /** A page that does not answer the back button within this time cannot keep the app open. */
+  /** After this time without an answer, the press counts as one that would leave the app. */
   static final long BACK_TIMEOUT_MS = 500;
-  /** From this smallest width on, the screen is a tablet. */
-  static final int TABLET_DP = 600;
   private static final String SETTINGS_OPEN = "settingsOpen";
 
   private final Handler main = new Handler(Looper.getMainLooper());
   private final Runnable serverTooSlow = this::useCopy;
   private final BackButton backButton = new BackButton();
   private Runnable noBackAnswer;
+  private Toast exitWarning;
   private WebView web;
   private FrameLayout frame;
   private SharedPreferences prefs;
   private Config config;
-  private boolean settingsOpen;
+  private final ShownPage page = new ShownPage();
 
   @SuppressLint("SetJavaScriptEnabled") // Il simulatore è una pagina web: senza JavaScript non funziona.
   @Override
   protected void onCreate(Bundle state) {
     super.onCreate(state);
-    lockOrientation(getResources().getConfiguration());
+    lockOrientation();
     prefs = getSharedPreferences("collegamento", MODE_PRIVATE);
     config = load();
     web = new WebView(this);
@@ -76,7 +78,7 @@ public class MainActivity extends ComponentActivity {
     web.addJavascriptInterface(new Bridge(), "AndroidApp");
     frame = insideSystemBars(web);
     setContentView(frame);
-    paint(getResources().getConfiguration());
+    paint();
     getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
       @Override
       public void handleOnBackPressed() {
@@ -84,7 +86,7 @@ public class MainActivity extends ComponentActivity {
       }
     });
     if (state != null && web.restoreState(state) != null) {
-      settingsOpen = state.getBoolean(SETTINGS_OPEN);
+      page.restored(state.getBoolean(SETTINGS_OPEN));
       return;
     }
     if (config.complete()) openSimulator();
@@ -115,8 +117,10 @@ public class MainActivity extends ComponentActivity {
    * page, light by day and dark by night, with icons that stand out on it.
    */
   @SuppressWarnings("deprecation") // The bar colors are set this way before Android 15.
-  private void paint(Configuration c) {
-    boolean night = (c.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+  private void paint() {
+    // From the same resources as the colors: dark only from Android 10, where
+    // the page can be told to be dark too.
+    boolean night = getResources().getBoolean(R.bool.night);
     int ground = getColor(R.color.ground);
     Window window = getWindow();
     window.setBackgroundDrawable(new ColorDrawable(ground));
@@ -140,11 +144,19 @@ public class MainActivity extends ComponentActivity {
    * itself shows "Gira il tablet".
    */
   @SuppressLint("SourceLockedOrientationActivity") // The owner wants each kind of screen one way only.
-  private void lockOrientation(Configuration c) {
-    setRequestedOrientation(
-        c.smallestScreenWidthDp >= TABLET_DP
-            ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+  private void lockOrientation() {
+    Display.Mode mode = display().getMode();
+    boolean tablet = Screen.tablet(
+        mode.getPhysicalWidth(), mode.getPhysicalHeight(), getResources().getDisplayMetrics().density);
+    int wanted = tablet
+        ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+    if (wanted != getRequestedOrientation()) setRequestedOrientation(wanted);
+  }
+
+  @SuppressWarnings("deprecation") // Activity.getDisplay exists only from Android 11.
+  private Display display() {
+    return Build.VERSION.SDK_INT >= 30 ? getDisplay() : getWindowManager().getDefaultDisplay();
   }
 
   /**
@@ -156,15 +168,15 @@ public class MainActivity extends ComponentActivity {
     super.onConfigurationChanged(c);
     // Resolved again for day or night: the WebView reads isLightTheme from it.
     getTheme().applyStyle(R.style.AppTheme, true);
-    lockOrientation(c);
-    paint(c);
+    lockOrientation();
+    paint();
   }
 
   @Override
   protected void onSaveInstanceState(Bundle out) {
     super.onSaveInstanceState(out);
     web.saveState(out);
-    out.putBoolean(SETTINGS_OPEN, settingsOpen);
+    out.putBoolean(SETTINGS_OPEN, page.settingsShown());
   }
 
   @Override
@@ -181,30 +193,46 @@ public class MainActivity extends ComponentActivity {
    * back to the plan. A second press waits for that answer.
    */
   private void back() {
-    if (settingsOpen) {
-      go(BackButton.step(true, config.complete(), web.canGoBack(), null));
+    long pressedAt = SystemClock.elapsedRealtime();
+    if (page.backIsForSettings()) {
+      go(BackButton.step(true, config.complete(), web.canGoBack(), null), pressedAt);
       return;
     }
     int question = backButton.ask();
     if (question == 0) return;
-    noBackAnswer = () -> answered(question, null);
+    noBackAnswer = () -> answered(question, null, pressedAt);
     main.postDelayed(noBackAnswer, BACK_TIMEOUT_MS);
-    web.evaluateJavascript("window.appBack?.()", answer -> answered(question, answer));
+    web.evaluateJavascript("window.appBack?.()", answer -> answered(question, answer, pressedAt));
   }
 
-  private void answered(int question, String answer) {
+  private void answered(int question, String answer, long pressedAt) {
     if (!backButton.take(question)) return;
     main.removeCallbacks(noBackAnswer);
-    go(BackButton.step(false, config.complete(), web.canGoBack(), answer));
+    go(BackButton.step(false, config.complete(), web.canGoBack(), answer), pressedAt);
   }
 
-  private void go(BackButton.Step step) {
-    switch (step) {
-      case LEAVE_SETTINGS -> openSimulator();
-      case PREVIOUS_PAGE -> web.goBack();
-      case CLOSE -> finish();
-      case STAY -> {}
+  private void go(BackButton.Step step, long pressedAt) {
+    if (exitWarning != null) exitWarning.cancel();
+    if (step == BackButton.Step.TO_BACKGROUND) {
+      leaveIfConfirmed(pressedAt);
+      return;
     }
+    backButton.handled();
+    if (step == BackButton.Step.LEAVE_SETTINGS) openSimulator();
+    else if (step == BackButton.Step.PREVIOUS_PAGE) web.goBack();
+  }
+
+  /**
+   * The app is never left by one press: the first one only warns. Leaving sends
+   * it to the background, so reopening finds everything as it was.
+   */
+  private void leaveIfConfirmed(long pressedAt) {
+    if (backButton.confirmExit(pressedAt)) {
+      moveTaskToBack(true);
+      return;
+    }
+    exitWarning = Toast.makeText(this, "Premi ancora per uscire", Toast.LENGTH_SHORT);
+    exitWarning.show();
   }
 
   private Config load() {
@@ -228,14 +256,14 @@ public class MainActivity extends ComponentActivity {
   }
 
   private void openSettings() {
-    settingsOpen = true;
+    page.load(true);
     backButton.forget();
     main.removeCallbacks(serverTooSlow);
     web.loadUrl(CONFIG_PAGE);
   }
 
   private void openSimulator() {
-    settingsOpen = false;
+    page.load(false);
     backButton.forget();
     main.removeCallbacks(serverTooSlow);
     main.postDelayed(serverTooSlow, SERVER_TIMEOUT_MS);
@@ -245,7 +273,7 @@ public class MainActivity extends ComponentActivity {
   /** Il server non risponde: si usa la copia nell'app, che si collega da sola quando può. */
   private void useCopy() {
     main.removeCallbacks(serverTooSlow);
-    if (settingsOpen || COPY_PAGE.equals(web.getUrl())) return;
+    if (page.settingsWanted() || COPY_PAGE.equals(web.getUrl())) return;
     backButton.forget();
     web.stopLoading();
     web.loadUrl(COPY_PAGE);
@@ -275,6 +303,11 @@ public class MainActivity extends ComponentActivity {
         // Nessuna app per aprirlo: si resta dove si è.
       }
       return true;
+    }
+
+    @Override
+    public void onPageCommitVisible(WebView v, String url) {
+      page.committed(CONFIG_PAGE.equals(url));
     }
 
     @Override

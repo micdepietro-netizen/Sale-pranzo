@@ -1,6 +1,6 @@
 package it.ristorante.simulatoresale;
 
-import static it.ristorante.simulatoresale.BackButton.Step.CLOSE;
+import static it.ristorante.simulatoresale.BackButton.Step.TO_BACKGROUND;
 import static it.ristorante.simulatoresale.BackButton.Step.LEAVE_SETTINGS;
 import static it.ristorante.simulatoresale.BackButton.Step.PREVIOUS_PAGE;
 import static it.ristorante.simulatoresale.BackButton.Step.STAY;
@@ -22,18 +22,18 @@ class BackButtonTest {
   }
 
   @Test
-  void closeWhenThePageHasNothingToClose() {
-    assertEquals(CLOSE, onSimulator("false"));
+  void toBackgroundWhenThePageHasNothingToClose() {
+    assertEquals(TO_BACKGROUND, onSimulator("false"));
   }
 
   @Test
-  void closeWithAnOldPage() {
-    assertEquals(CLOSE, onSimulator("null"));
+  void toBackgroundWithAnOldPage() {
+    assertEquals(TO_BACKGROUND, onSimulator("null"));
   }
 
   @Test
-  void closeWhenNoAnswerInTime() {
-    assertEquals(CLOSE, onSimulator(null));
+  void toBackgroundWhenNoAnswerInTime() {
+    assertEquals(TO_BACKGROUND, onSimulator(null));
   }
 
   @Test
@@ -45,7 +45,7 @@ class BackButtonTest {
   @Test
   void settingsWithoutOneBehaveAsBefore() {
     assertEquals(PREVIOUS_PAGE, BackButton.step(true, false, true, null));
-    assertEquals(CLOSE, BackButton.step(true, false, false, null));
+    assertEquals(TO_BACKGROUND, BackButton.step(true, false, false, null));
   }
 
   @Test
@@ -76,5 +76,50 @@ class BackButtonTest {
     b.forget();
     assertFalse(b.take(question));
     assertTrue(b.ask() > 0);
+  }
+
+  @Test
+  void theFirstPressThatWouldLeaveOnlyWarns() {
+    assertFalse(new BackButton().confirmExit(10_000));
+  }
+
+  @Test
+  void aSecondPressWithinThreeSecondsLeaves() {
+    BackButton b = new BackButton();
+    assertFalse(b.confirmExit(10_000));
+    assertTrue(b.confirmExit(13_000));
+  }
+
+  @Test
+  void aSecondPressAfterThreeSecondsWarnsAgain() {
+    BackButton b = new BackButton();
+    assertFalse(b.confirmExit(10_000));
+    assertFalse(b.confirmExit(13_001));
+    assertTrue(b.confirmExit(14_000));
+  }
+
+  @Test
+  void aPressHandledInBetweenCancelsTheWait() {
+    BackButton b = new BackButton();
+    assertFalse(b.confirmExit(10_000));
+    b.handled();
+    assertFalse(b.confirmExit(11_000));
+  }
+
+  @Test
+  void leavingAPageKeepsTheWarning() {
+    BackButton b = new BackButton();
+    assertFalse(b.confirmExit(10_000));
+    b.forget();
+    assertTrue(b.confirmExit(11_000));
+  }
+
+  @Test
+  void afterLeavingTheNextPressWarnsAgain() {
+    // The app stays alive in the background and may be reopened at once.
+    BackButton b = new BackButton();
+    assertFalse(b.confirmExit(10_000));
+    assertTrue(b.confirmExit(11_000));
+    assertFalse(b.confirmExit(12_000));
   }
 }
