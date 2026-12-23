@@ -2,6 +2,7 @@
 // else in the section knows about it, so another engine can feed the section.
 import { decimal, hhmm, toMinutes } from '../../../core/format.js';
 import { ROOMS } from '../../../plan/rooms.js';
+import { groupName, peopleText } from '../../plan/labels.js';
 import { summary } from '../../../sim/evening.js';
 
 const number = (id) => +id.slice(1);
@@ -25,7 +26,7 @@ export function eveningData(sim, tables, geometry, res) {
     .sort((a, b) => a.room - b.room || number(a.id) - number(b.id))
     .map((row) => ({
       ...row,
-      bars: sim.use[row.index].map((u) => ({ from: u.s, to: u.e, people: u.p, name: String(res[u.k]?.n || '') })),
+      bars: sim.use[row.index].map((u) => ({ from: u.s, to: u.e, people: u.p, name: groupName(res[u.k]?.n) })),
     }));
   return {
     from: sim.open,
@@ -54,14 +55,24 @@ export function momentAt(data, now) {
 
 const people = (list) => list.reduce((sum, r) => sum + Math.max(1, +r.p || 1), 0);
 
+/** The most lost groups named one by one. */
+const NAMED = 3;
+
 /** The groups left without a table, with when they arrived and why. */
 function lost(sim, res) {
   const groups = res.map((r, k) => ({ ...r, why: sim.out[k]?.lost })).filter((r) => r.why);
   if (!groups.length) return { label: 'Gruppi persi', value: 'nessuno' };
+  const lines = groups.map((r) => `${groupName(r.n)} alle ${hhmm(Math.max(sim.open, toMinutes(r.t)))}, ${r.why}`);
+  const rest = lines.length - NAMED;
+  if (rest > 0) lines.splice(NAMED, rest, rest === 1 ? 'e un altro' : `e altri ${rest}`);
   return {
     label: groups.length === 1 ? 'Gruppo perso' : 'Gruppi persi',
-    value: `${people(groups)} persone`,
-    note: groups.map((r) => `${r.n} alle ${hhmm(Math.max(sim.open, toMinutes(r.t)))}, ${r.why}`).join('\n'),
+    // A long value breaks after the groups, never between a number and its word.
+    value:
+      rest > 0
+        ? `${groups.length} gruppi, ${peopleText(people(groups)).replace(' ', '\u00a0')}`
+        : peopleText(people(groups)),
+    note: lines.join('\n'),
     problem: true,
   };
 }
@@ -74,7 +85,7 @@ export function numbers(sim, res, seats) {
     { label: 'Persone servite', value: String(total.peopleServed) },
     lost(sim, res),
     { label: 'Attesa media', value: `${Math.round(total.avgWait)} min` },
-    { label: 'Picco', value: `${total.peak} persone`, ...(total.peak && { note: 'alle ' + hhmm(total.peakAt) }) },
+    { label: 'Picco', value: peopleText(total.peak), ...(total.peak && { note: 'alle ' + hhmm(total.peakAt) }) },
     { label: 'Persone per posto', value: total.turnover === null ? '-' : decimal(total.turnover, 2) },
   ];
 }

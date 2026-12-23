@@ -17,8 +17,9 @@ const CLASSES = ['saletta', 'rettangolare', 'quadrata'];
 /**
  * series has, for each room, the people at every minute from `from` to `to`.
  * onChange gets a time on a step of 5 minutes, or one of the two ends.
+ * onHold says when a finger or a mouse takes the handle, and lets it go.
  */
-export function TimeChart({ series, from, to, now, onChange }) {
+export function TimeChart({ series, from, to, now, onChange, onHold }) {
   const [ref, { w, h }] = useBox();
   const frame = useRef(0);
   const wanted = useRef(null);
@@ -56,6 +57,7 @@ export function TimeChart({ series, from, to, now, onChange }) {
     if (e.button !== 0) return;
     e.preventDefault();
     ref.current.setPointerCapture(e.pointerId);
+    onHold?.(true);
     ref.current.focus({ preventScroll: true, focusVisible: false });
     change.current(timeAt(e));
   };
@@ -97,6 +99,7 @@ export function TimeChart({ series, from, to, now, onChange }) {
         ref={ref}
         onPointerDown={down}
         onPointerMove={move}
+        onLostPointerCapture={() => onHold?.(false)}
         onKeyDown={key}
       >
         {w > 0 && (

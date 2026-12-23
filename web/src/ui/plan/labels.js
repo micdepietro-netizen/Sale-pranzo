@@ -1,6 +1,10 @@
 // The text written on a table.
 import { MODULE } from '../../tables/shape.js';
 
+export const groupName = (name) => String(name ?? '').trim() || 'Senza nome';
+
+export const peopleText = (n) => `${n} ${+n === 1 ? 'persona' : 'persone'}`;
+
 /**
  * @returns {{id: string, count: string, group: string, part: string, locked: boolean}}
  * count is the people, or people/seats when they differ; part is "1/2" for a
@@ -16,7 +20,7 @@ export function tableText(t, g, tables, resById) {
   return {
     id: g.id,
     count,
-    group: res ? String(res.n) : '',
+    group: res ? groupName(res.n) : '',
     part: divided ? `${same.indexOf(t) + 1}/${same.length}` : '',
     locked: !!t.lock,
   };
@@ -36,11 +40,11 @@ export function momentText(g, { state, people, name }) {
       ...text,
       id: String(people),
       group: single ? '' : name,
-      say: `${g.id}, ${name}, ${people} ${people === 1 ? 'persona' : 'persone'}`,
+      say: `${g.id}, ${name}, ${peopleText(people)}`,
     };
   }
   if (state === 'reset') return { ...text, id: single ? g.id : 'riassetto', say: `${g.id}, riassetto` };
-  return { ...text, count: single ? '' : `${g.n} posti`, say: `${g.id}, ${g.n} posti, libero` };
+  return { ...text, count: single ? String(g.n) : `${g.n} posti`, say: `${g.id}, ${g.n} posti, libero` };
 }
 
 /** Largest font sizes on a table, in centimeters, and the smallest a group name is cut for. */

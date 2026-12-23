@@ -39,7 +39,7 @@ function Field({ label, type, max, value, onChange }) {
 }
 
 /** numbers: {label, value, note?, problem?}[]; sim has the five hours and times. */
-export function Summary({ numbers, sim, onSim, onHalfHours }) {
+export function Summary({ numbers, sim, onSim, linkRef, onHalfHours }) {
   return (
     <div class="summary">
       <h3>Com’è andata</h3>
@@ -60,7 +60,7 @@ export function Summary({ numbers, sim, onSim, onHalfHours }) {
           <Field key={f.key} {...f} value={sim[f.key]} onChange={(value) => onSim(f.key, value)} />
         ))}
       </ul>
-      <div class="summary-card">
+      <div class="summary-card" ref={linkRef}>
         <Row text="Tabella ogni 30 minuti" onClick={onHalfHours} />
       </div>
     </div>

@@ -321,3 +321,201 @@ test('with no reservations Serata says so and leads to Prenotazioni', async () =
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+/** The random example with long names, and every third group staying 15 minutes. */
+const longNames = () => ({
+  ...example,
+  res: example.res.map((r, i) => ({
+    ...r,
+    n: 'Associazione Culturale Amici del Borgo'.padEnd(40, 'x'),
+    ...(i % 3 === 0 && { d: 15 }),
+  })),
+});
+
+test('a long name never covers the people of a bar', async () => {
+  const { context, section } = await openEvening({ ...SMALL, state: longNames() });
+  await view(section, 'Tavoli');
+  const bars = await section.locator('.times .bar').evaluateAll((all) =>
+    all.map((bar) => {
+      const count = bar.querySelector('b');
+      const name = bar.querySelector('.who');
+      const [b, c, n] = [bar, count, name].map((e) => e.getBoundingClientRect());
+      const size = parseFloat(getComputedStyle(name).fontSize);
+      return {
+        bar: b.width,
+        whole: count.scrollWidth <= Math.ceil(c.width) && c.right <= b.right + 0.5,
+        fits: c.width >= count.scrollWidth - 1,
+        over: n.width > 0 && n.left < c.right,
+        room: n.width / size,
+        seen: getComputedStyle(name.firstElementChild).opacity !== '0',
+        dots: getComputedStyle(name.firstElementChild).textOverflow,
+      };
+    }),
+  );
+  assert.ok(
+    bars.some((b) => b.bar < 40),
+    'a short stay',
+  );
+  assert.ok(bars.some((b) => b.seen));
+  for (const b of bars) {
+    assert.ok(b.fits && (b.whole || b.bar < 16), JSON.stringify(b));
+    assert.ok(!b.over, JSON.stringify(b));
+    assert.equal(b.seen, b.room >= 2.75, JSON.stringify(b));
+    assert.equal(b.dots, 'ellipsis');
+  }
+  await context.close();
+});
+
+test('a group without a name is Senza nome, also on the plan of Pianta', async () => {
+  const state = { ...example, res: example.res.map((r) => (r.n === 'Santoro' ? { ...r, n: ' ' } : r)) };
+  const { page, context, section } = await openEvening({ ...PHONE, state });
+  await goTo(page, '21:35');
+  assert.equal(await table(section, 'Q1').getAttribute('aria-label'), 'Q1, Senza nome, 12 persone');
+  await view(section, 'Tavoli');
+  assert.match(await section.getByTitle(/^Senza nome · 12 persone/).innerText(), /^12\s*Senza nome/);
+  await context.close();
+});
+
+test('the half hour table takes the focus, and gives it back where Riepilogo was', async () => {
+  for (const [options, scroller] of [
+    [SMALL, '.evening-scroll'],
+    [{ ...TABLET, viewport: { width: 1280, height: 600 } }, '.evening-side-body'],
+  ]) {
+    const { page, context, section } = await openEvening(options);
+    await view(section, 'Riepilogo');
+    const open = section.getByRole('button', { name: 'Tabella ogni 30 minuti' });
+    const top = () => section.locator(scroller).evaluate((e) => e.scrollTop);
+    const focused = (locator) => locator.evaluate((e) => e === document.activeElement);
+    for (const close of [
+      () => section.getByRole('button', { name: 'Indietro' }).click(),
+      () => page.evaluate(() => window.appBack()),
+    ]) {
+      await open.scrollIntoViewIfNeeded();
+      const before = await top();
+      assert.ok(before > 0);
+      await open.click();
+      assert.ok(await focused(section.getByRole('button', { name: 'Indietro' })));
+      await close();
+      await open.waitFor();
+      assert.ok(await focused(open));
+      assert.equal(await top(), before);
+    }
+    await context.close();
+  }
+});
+
+test('holding the handle of the chart pauses play until it is let go', async () => {
+  const { page, context, section } = await openEvening({ ...PHONE, device: {} });
+  const box = await chart(page).boundingBox();
+  const hold = async () => {
+    await page.mouse.move(box.x + box.width / 3, box.y + box.height - 20);
+    await page.mouse.down();
+    await page.waitForTimeout(100);
+    const held = await time(page);
+    await page.waitForTimeout(700);
+    assert.equal(await time(page), held);
+    await page.mouse.up();
+    return held;
+  };
+  await section.getByRole('button', { name: 'Avvia animazione' }).click();
+  const held = await hold();
+  await page.waitForFunction((v) => document.querySelector('[role="slider"]').getAttribute('aria-valuetext') > v, held);
+  await section.getByRole('button', { name: 'Pausa' }).click();
+  const still = await hold();
+  await page.waitForTimeout(500);
+  assert.equal(await time(page), still);
+  await context.close();
+});
+
+const boxes = (locator) => locator.evaluateAll((all) => all.map((e) => e.getBoundingClientRect().toJSON()));
+const apart = (a, b) =>
+  a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5;
+
+test('at 200% text on a phone nothing at the top or in the legend is covered', async () => {
+  for (const options of [PHONE, SMALL]) {
+    const { page, context, section } = await openEvening(options);
+    await goTo(page, '21:35');
+    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+    const [capsule] = await boxes(section.locator('.evening-capsule span'));
+    const [views] = await boxes(section.locator('.evening-views'));
+    assert.ok(apart(capsule, views), JSON.stringify({ capsule, views }));
+    const legend = await boxes(section.locator('.time-legend li'));
+    const [card] = await boxes(section.locator('.evening-chart'));
+    legend.forEach((a, i) => {
+      assert.ok(a.left >= card.left && a.right <= card.right && a.top >= card.top, JSON.stringify(a));
+      for (const b of legend.slice(i + 1)) assert.ok(apart(a, b), JSON.stringify([a, b]));
+    });
+    const [slider] = await boxes(chart(page));
+    assert.ok(slider.height >= 44 && slider.bottom <= card.bottom);
+    const words = await section
+      .locator('.evening-views button')
+      .evaluateAll((all) => all.filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.textContent));
+    assert.deepEqual(words, []);
+    await view(section, 'Tavoli');
+    const axis = await boxes(section.locator('.times-axis > *'));
+    axis.sort((a, b) => a.left - b.left);
+    axis.slice(1).forEach((a, i) => assert.ok(apart(axis[i], a), JSON.stringify([axis[i], a])));
+    const [list] = await boxes(section.locator('.evening-scroll'));
+    assert.ok(list.top >= views.bottom - 0.5 && list.bottom <= card.top + 0.5, JSON.stringify([list, views, card]));
+    await context.close();
+  }
+});
+
+test('on a small phone the plan starts below the view switch', async () => {
+  const { context, section } = await openEvening(SMALL);
+  const [views] = await boxes(section.locator('.evening-views'));
+  const rooms = await boxes(section.locator('[data-table^="R"]'));
+  for (const r of rooms) assert.ok(r.top >= views.bottom, `${r.top} ${views.bottom}`);
+  const scale = await section
+    .locator('.plan > g')
+    .first()
+    .evaluate((g) => g.getScreenCTM().a);
+  assert.ok(scale >= 0.28 - 1e-6 && scale <= 0.3, `${scale}`);
+  await context.close();
+});
+
+test('the pills are as wide as their content, and the tablet legend starts at the left', async () => {
+  const { context, section } = await openEvening(TABLET);
+  await view(section, 'Riepilogo');
+  for (const name of ['Riassetto del tavolo, minuti', 'Attesa massima, minuti']) {
+    const [input] = await boxes(section.getByLabel(name));
+    assert.ok(input.width < 26, `${input.width}`);
+  }
+  const [first] = await boxes(section.locator('.time-legend li'));
+  const [legend] = await boxes(section.locator('.time-legend'));
+  assert.ok(first.left - legend.left < 1);
+  await context.close();
+});
+
+test('a free table of one module shows its seats under its name, as on Pianta', async () => {
+  const { page, context, section } = await openEvening(TABLET);
+  await chart(page).focus();
+  await page.keyboard.press('End');
+  const single = await section
+    .locator('[data-table]')
+    .evaluateAll((all) => all.map((t) => ({ id: t.dataset.table, label: t.getAttribute('aria-label') })));
+  const lines = (id) =>
+    table(section, id)
+      .locator('text')
+      .evaluateAll((all) =>
+        all.map((t) => [t.textContent.trim(), parseFloat(getComputedStyle(t).fontSize) * t.getScreenCTM().a]),
+      );
+  let found = 0;
+  for (const { id, label } of single) {
+    if (!label.endsWith(', 4 posti, libero')) continue;
+    const drawn = await lines(id);
+    if (drawn[0][0] !== id) continue;
+    assert.equal(drawn.length, 2);
+    assert.equal(drawn[1][0], '4');
+    assert.ok(drawn[1][1] === 0 || drawn[1][1] >= 9, `${drawn[1][1]}`);
+    found++;
+  }
+  assert.ok(found > 0);
+  await goTo(page, '21:35');
+  assert.equal(await table(section, 'R7').getAttribute('aria-label'), 'R7, riassetto');
+  assert.deepEqual(
+    (await lines('R7')).map(([text]) => text),
+    ['R7'],
+  );
+  await context.close();
+});

@@ -41,7 +41,7 @@
 
 /* The view switch of a phone: the chosen one in the color of the text. */
 .evening-views {
-  top: calc(var(--top) + 60px);
+  top: calc(var(--top) + 3.75rem);
   left: var(--left);
   right: var(--right);
   padding: 4px;
@@ -56,7 +56,8 @@
 .evening-views .segmented button {
   min-height: 44px;
   border-radius: 22px;
-  font-size: 0.84375rem;
+  /* Three words side by side, also with large text. */
+  font-size: min(0.84375rem, 5.6vw);
 }
 .evening-views .segmented [aria-checked='true'] {
   background: var(--text);
@@ -71,7 +72,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 116px;
+  height: 7.25rem;
   padding: 10px 14px 8px 10px;
   border-radius: 28px;
 }
@@ -104,8 +105,9 @@
 }
 .time-legend {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 4px 12px;
+  gap: 4px 6px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -114,6 +116,7 @@
   white-space: nowrap;
 }
 .wide .time-legend {
+  justify-content: flex-start;
   font-size: 0.84375rem;
   gap: 4px 20px;
 }
@@ -177,7 +180,7 @@
 .evening-scroll {
   --fade: 14px;
   position: absolute;
-  top: calc(var(--top) + 114px);
+  top: calc(var(--top) + 7.125rem);
   left: var(--left);
   right: var(--right);
   overflow-y: auto;
@@ -185,7 +188,7 @@
   mask-image: linear-gradient(transparent, black 6px, black calc(100% - var(--fade)), transparent);
 }
 .evening-scroll.tables {
-  bottom: calc(var(--bottom) + var(--bar-height) + 130px);
+  bottom: calc(var(--bottom) + var(--bar-height) + 14px + 7.25rem);
 }
 .evening-scroll.summary {
   --fade: 28px;
@@ -225,7 +228,7 @@
 }
 .times-axis {
   position: relative;
-  height: 20px;
+  height: 1.25rem;
   flex: none;
   color: var(--text-2);
   font-size: 0.6875rem;
@@ -236,7 +239,7 @@
   position: absolute;
   left: calc(var(--label) + (100% - var(--label)) * var(--at));
   transform: translateX(-50%);
-  line-height: 17px;
+  line-height: 1.0625rem;
   white-space: nowrap;
 }
 .times-axis b {
@@ -268,7 +271,7 @@
 }
 .times li {
   display: flex;
-  height: 26.4px;
+  height: 1.65rem;
   padding-bottom: 3px;
 }
 .wide .times li {
@@ -289,26 +292,50 @@
   border-radius: 8px;
   background: var(--fill);
 }
-.times li span {
+.times li .bar {
   position: absolute;
   top: 0;
   bottom: 0;
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding-left: 8px;
   overflow: hidden;
   border-radius: 8px;
   background: var(--room);
   color: var(--on-room);
   font-weight: 550;
   white-space: pre;
+  /* Read by the margin of the count. */
+  container-type: inline-size;
 }
-.times li span b {
+.times li .bar b {
+  flex: none;
+  margin-left: 8px;
   font-weight: 750;
 }
-.times li span.past,
-.times li span.next {
+@container (max-width: 2.25em) {
+  .times li .bar b {
+    margin-left: 1px;
+  }
+}
+.times .who {
+  flex: 1;
+  min-width: 0;
+  margin-left: 2px;
+  container-type: inline-size;
+}
+.times .who span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Under three letters and the dots, the name is only read aloud. */
+@container (max-width: 2.75em) {
+  .times .who:not(.brief) span {
+    opacity: 0;
+  }
+}
+.times li .bar.past,
+.times li .bar.next {
   background: color-mix(in srgb, var(--room) 24%, var(--card));
   color: var(--text);
 }
@@ -323,7 +350,7 @@
   pointer-events: none;
 }
 /* The line runs behind the groups, and shows between them. */
-.times li span {
+.times li .bar {
   z-index: 1;
 }
 .sr-only {
@@ -381,6 +408,10 @@
   white-space: nowrap;
 }
 .summary-card .problem strong {
+  /* Groups and people go on two lines before they squeeze the names. */
+  max-width: 45%;
+  white-space: normal;
+  text-align: right;
   color: var(--problem-text);
   font-size: 1rem;
   font-weight: 550;
@@ -409,7 +440,8 @@
   text-align: right;
 }
 .pill input[type='number'] {
-  width: 2.4em;
+  field-sizing: content;
+  min-width: 1ch;
   appearance: textfield;
 }
 .pill input::-webkit-inner-spin-button {

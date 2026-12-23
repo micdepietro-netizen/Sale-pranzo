@@ -1,5 +1,6 @@
 // A line for each table, with its groups along the evening.
 import { hhmm } from '../../../core/format.js';
+import { peopleText } from '../../plan/labels.js';
 import { useBox } from './useBox.js';
 
 const CLASSES = ['saletta', 'rettangolare', 'quadrata'];
@@ -16,8 +17,12 @@ export function TablesOverTime({ rows, from, to, now }) {
   const x = (t) => LABEL + part(t) * (w - LABEL);
   // The chosen time stays inside at the end, see evening.css.
   const chosen = Math.min(x(now), w - 22);
+  // Larger text takes more room along the axis.
+  const text = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
   const hours = [];
-  for (let t = Math.ceil(from / 60) * 60; t <= to; t += 60) if (Math.abs(x(t) - chosen) >= CLEAR) hours.push(t);
+  const step = ((w - LABEL) * 60) / span < CLEAR * text ? 120 : 60;
+  for (let t = Math.ceil(from / 60) * 60; t <= to; t += step)
+    if (Math.abs(x(t) - chosen) >= CLEAR * text) hours.push(t);
   return (
     <div class="times" ref={ref} style={{ '--label': LABEL + 'px', '--at': part(now) }}>
       <div class="times-axis" aria-hidden="true">
@@ -40,14 +45,18 @@ export function TablesOverTime({ rows, from, to, now }) {
                   return (
                     <span
                       key={bar.from}
-                      class={state}
-                      title={`${bar.name} · ${bar.people} persone, ${when}`}
+                      class={'bar ' + state}
+                      title={`${bar.name} · ${peopleText(bar.people)}, ${when}`}
                       style={{
                         left: percent(part(bar.from)),
                         width: `calc(${percent((bar.to - bar.from) / span)} - 2px)`,
                       }}
                     >
-                      <b>{bar.people}</b> {bar.name}
+                      <b>{bar.people}</b>
+                      {/* A name of a few letters stays in a narrow bar, see evening.css. */}
+                      <span class={bar.name.length > 3 ? 'who' : 'who brief'}>
+                        <span> {bar.name}</span>
+                      </span>
                       <i class="sr-only">, {when}</i>
                     </span>
                   );

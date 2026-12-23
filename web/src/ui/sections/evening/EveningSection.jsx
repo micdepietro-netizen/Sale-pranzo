@@ -7,6 +7,7 @@ import { Segmented } from '../../controls/Segmented.jsx';
 import { ctx, resById, rev } from '../../context.js';
 import { limit, roomCamera } from '../../plan/camera.js';
 import { Plan } from '../../plan/Plan.jsx';
+import { peopleText } from '../../plan/labels.js';
 import { bindPlan } from '../../plan/pointer.js';
 import { eveningCamera, eveningView, halfHoursOpen, section, wide } from '../../view.js';
 import { useSize } from '../plan/PlanSection.jsx';
@@ -16,8 +17,15 @@ import { Summary } from './Summary.jsx';
 import { TablesOverTime } from './TablesOverTime.jsx';
 import { TimeChart } from './TimeChart.jsx';
 
-/** Space the floating controls take on the plan; see evening.css. */
-const PHONE = { top: 120, right: 0, bottom: 208, left: 0 };
+/**
+ * Space the floating controls take on the plan, see evening.css. On a phone part
+ * of it grows with the text: rem is that part, in pixels of the usual text.
+ */
+const PHONE = { right: 0, left: 0 };
+const PHONE_REM = { top: 120, bottom: 128 };
+const PHONE_BOTTOM = 80;
+/** The smallest scale of the first view of a phone. */
+const MIN_SCALE = 0.28;
 const TABLET = { top: 86, right: 340, bottom: 16, left: 16 };
 const MARGIN = 12;
 
@@ -36,11 +44,13 @@ function setTime(t) {
 /** Walks the time on, 5 minutes at each step, until the end or a hidden page. */
 function usePlay(from, to) {
   const [playing, setPlaying] = useState(false);
+  const held = useRef(false);
   useEffect(() => {
     if (!playing) return;
     const slow = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const timer = setInterval(
       () => {
+        if (held.current) return;
         const next = Math.min(to, ctx.tNow + 5);
         setTime(next);
         if (next >= to) setPlaying(false);
@@ -58,7 +68,8 @@ function usePlay(from, to) {
     if (!playing && ctx.tNow >= to) setTime(from);
     setPlaying(!playing);
   };
-  return [playing, toggle];
+  const hold = (on) => (held.current = on);
+  return [playing, toggle, hold];
 }
 
 function Capsule({ title, children }) {
@@ -82,23 +93,25 @@ function Views({ value }) {
 
 function ChartCard({ data, now }) {
   const glass = useGlass();
-  const [playing, toggle] = usePlay(data.from, data.to);
+  const [playing, toggle, hold] = usePlay(data.from, data.to);
   return (
     <div class="glass sheet evening-chart" role="group" aria-label="Persone sedute" ref={glass}>
       <button type="button" class="play" aria-label={playing ? 'Pausa' : 'Avvia animazione'} onClick={toggle}>
         <Icon name={playing ? 'pause' : 'play'} />
       </button>
-      <TimeChart series={data.series} from={data.from} to={data.to} now={now} onChange={setTime} />
+      <TimeChart series={data.series} from={data.from} to={data.to} now={now} onChange={setTime} onHold={hold} />
     </div>
   );
 }
 
-function Side({ value, children }) {
+function Side({ value, body, children }) {
   const glass = useGlass();
   return (
     <div class="glass sheet evening-side" ref={glass}>
       <Segmented label="Vista" options={VIEWS.slice(1)} value={value} onChange={(v) => (eveningView.value = v)} />
-      <div class="evening-side-body">{children}</div>
+      <div class="evening-side-body" ref={body}>
+        {children}
+      </div>
     </div>
   );
 }
@@ -107,16 +120,18 @@ function Side({ value, children }) {
 function EveningPlan({ size, tablet, moment }) {
   const svg = useRef(null);
   const clear = (controls, safe) => controls + Math.max(MARGIN, safe);
+  const text = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
   const area = tablet
     ? { w: size.w, h: size.h, ...TABLET }
     : {
         w: size.w,
         h: size.h,
         ...PHONE,
-        top: clear(PHONE.top, size.safeTop),
-        bottom: clear(PHONE.bottom, size.safeBottom),
+        top: clear(PHONE_REM.top * text, size.safeTop),
+        bottom: clear(PHONE_BOTTOM + PHONE_REM.bottom * text, size.safeBottom),
       };
-  const seenAs = (moved) => (moved ? limit(moved, area) : roomCamera(tablet ? 'all' : 2, area));
+  const first = () => (tablet ? roomCamera('all', area) : roomCamera(2, area, { min: MIN_SCALE, fromTop: true }));
+  const seenAs = (moved) => (moved ? limit(moved, area) : first());
   const current = useRef(null);
   current.current = () => ({ area, camera: seenAs(eveningCamera.peek()) });
   useLayoutEffect(() => bindPlan(svg.current, () => current.current(), { still: true, view: eveningCamera }), []);
@@ -174,7 +189,22 @@ function Evening({ size }) {
     [SIM],
   );
   useEffect(() => () => (halfHoursOpen.value = false), []);
-  if (halfHoursOpen.value) {
+  // Riepilogo is drawn again when the table closes: back where it was left.
+  const list = useRef(null);
+  const link = useRef(null);
+  const left = useRef(null);
+  const open = halfHoursOpen.value;
+  useLayoutEffect(() => {
+    if (open || left.current === null) return;
+    link.current.querySelector('button').focus({ preventScroll: true });
+    list.current.scrollTop = left.current;
+    left.current = null;
+  }, [open]);
+  const openHalfHours = () => {
+    left.current = list.current.scrollTop;
+    halfHoursOpen.value = true;
+  };
+  if (open) {
     return <HalfHourTable rows={halfHours(data)} onBack={() => (halfHoursOpen.value = false)} />;
   }
 
@@ -188,7 +218,7 @@ function Evening({ size }) {
   };
   const content =
     shown === 'summary' ? (
-      <Summary numbers={lines} sim={S.sim} onSim={onSim} onHalfHours={() => (halfHoursOpen.value = true)} />
+      <Summary numbers={lines} sim={S.sim} onSim={onSim} linkRef={link} onHalfHours={openHalfHours} />
     ) : (
       <TablesOverTime rows={data.rows} from={data.from} to={data.to} now={tNow} />
     );
@@ -197,11 +227,15 @@ function Evening({ size }) {
   return (
     <>
       {size && (tablet || shown === 'plan') && <EveningPlan size={size} tablet={tablet} moment={moment.tables} />}
-      {!tablet && shown !== 'plan' && <div class={'evening-scroll ' + shown}>{content}</div>}
+      {!tablet && shown !== 'plan' && (
+        <div key={shown} class={'evening-scroll ' + shown} ref={list}>
+          {content}
+        </div>
+      )}
       <div class="top-row">
         {!tablet && shown === 'summary' ? (
           <Capsule key="name" title={S.name}>
-            {S.res.length} {S.res.length === 1 ? 'gruppo' : 'gruppi'}, {people} persone
+            {S.res.length} {S.res.length === 1 ? 'gruppo' : 'gruppi'}, {peopleText(people)}
           </Capsule>
         ) : (
           <Capsule key="time" title={hhmm(tNow)}>
@@ -214,7 +248,13 @@ function Evening({ size }) {
           </Capsule>
         )}
       </div>
-      {tablet ? <Side value={shown}>{content}</Side> : <Views value={shown} />}
+      {tablet ? (
+        <Side value={shown} body={list}>
+          {content}
+        </Side>
+      ) : (
+        <Views value={shown} />
+      )}
       {(tablet || shown !== 'summary') && <ChartCard data={data} now={tNow} />}
     </>
   );

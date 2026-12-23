@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { momentText } from '../../src/ui/plan/labels.js';
 import { eveningData, halfHours, momentAt, numbers } from '../../src/ui/sections/evening/data.js';
 
 const at = (h, m = 0) => h * 60 + m;
@@ -121,4 +122,42 @@ test('the table every 30 minutes', () => {
     ['20:00', '20:30', '21:00', '21:30', '22:00'],
   );
   assert.deepEqual(rows[1], { time: '20:30', rooms: ['0%', '0%', '50%'], seated: 4, waiting: 13 });
+});
+
+test('one person is said in the singular, and a group without a name is Senza nome', () => {
+  const one = [{ id: 1, n: '  ', p: 1, t: '20:30' }];
+  const sole = {
+    ...sim,
+    out: [{ lost: 'attesa oltre 20 min' }],
+    use: [[{ s: at(20), e: at(21), p: 1, k: 0 }], [], [], []],
+  };
+  const found = numbers(sole, one, 10);
+  assert.deepEqual([found[2].value, found[2].note], ['1 persona', 'Senza nome alle 20:30, attesa oltre 20 min']);
+  assert.equal(numbers({ ...sim, out: [], cov: minutes(() => 1) }, [], 10)[4].value, '1 persona');
+  assert.equal(eveningData(sole, tables, geometry, one).rows[2].bars[0].name, 'Senza nome');
+});
+
+test('more than three lost groups are counted, and only three are named', () => {
+  const names = ['Uno', 'Due', 'Tre', 'Quattro', 'Cinque'];
+  const many = names.map((n, i) => ({ id: i, n, p: i + 3, t: '20:30' }));
+  const all = { ...sim, out: many.map(() => ({ lost: 'attesa oltre 20 min' })) };
+  const line = (n) => `${n} alle 20:30, attesa oltre 20 min`;
+  const found = numbers(all, many, 10)[2];
+  assert.equal(found.value, '5 gruppi, 25\u00a0persone');
+  assert.equal(found.note, [...names.slice(0, 3).map(line), 'e altri 2'].join('\n'));
+  const four = numbers({ ...all, out: all.out.slice(0, 4) }, many.slice(0, 4), 10)[2];
+  assert.equal(four.note.split('\n').at(-1), 'e un altro');
+});
+
+test('a free table of one module has its seats under its name, not while being reset', () => {
+  const one = { id: 'R7', n: 4, m: [[0, 0]] };
+  assert.deepEqual(momentText(one, { state: 'free' }), {
+    id: 'R7',
+    count: '4',
+    group: '',
+    part: '',
+    locked: false,
+    say: 'R7, 4 posti, libero',
+  });
+  assert.equal(momentText(one, { state: 'reset' }).count, '');
 });
