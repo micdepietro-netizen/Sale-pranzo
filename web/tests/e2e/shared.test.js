@@ -129,6 +129,8 @@ test('the code is checked, two devices edit together, the server restarts', asyn
   await a.page.keyboard.press('Shift+ArrowLeft');
   await tab(a.page, 'Altro');
   await says(a.page, /Server non raggiungibile|interrotto/);
+  // Who else is there is not known: only this device is listed.
+  await people(a.page).filter({ hasText: 'Marco' }).waitFor({ state: 'detached' });
   server = await startServer(build, server.addr);
   await until(b.page, (s, m) => s.tables.find((t) => t.id === m.id)?.x === m.x, moved);
   await connected(a.page);
@@ -258,6 +260,115 @@ test('the evening was deleted meanwhile: the changes stay here and it is said', 
   );
   assert.equal(byId(await saved(page))[mine.id].x, mine.x + 25);
   await end({ ...a, page }, b);
+});
+
+/** The server's x of a table, once it is the expected one or after a while. */
+async function serverX(page, name, id, expected) {
+  let x;
+  for (let i = 0; i < 80; i++) {
+    x = (await onServer(name)).t[id]?.x;
+    if (x === expected) break;
+    await page.waitForTimeout(250);
+  }
+  return x;
+}
+
+/** Moves Q2 of the device to the right while its changes cannot reach the server. */
+async function moveUnsent(a, name) {
+  const start = await at(a.page, 'Q2');
+  await a.page.route('**/api/ops', (r) => r.abort());
+  await choose(a.page, 'Q2');
+  await a.page.keyboard.press('Shift+ArrowRight');
+  await until(a.page, (s, t) => s.tables.find((u) => u.id === t.id).x === t.x + 25, start);
+  await a.page.keyboard.press('Escape');
+  assert.equal((await onServer(name)).t[start.id].x, start.x);
+  return start;
+}
+
+const notice = (page, text) => page.locator('.notice').filter({ hasText: text }).waitFor({ timeout: 30000 });
+
+test('changes waiting for an evening go out although another one is open', async () => {
+  const [a, b] = await two('lasciata');
+  const mine = await moveUnsent(a, 'lasciata');
+  await share(a.page, 'nuova');
+  const shown = byId(await saved(a.page));
+  await a.page.unroute('**/api/ops');
+  await server.stop();
+  server = await startServer(build, server.addr);
+  assert.equal(await serverX(a.page, 'lasciata', mine.id, mine.x + 25), mine.x + 25);
+  await until(b.page, (s, t) => s.tables.find((u) => u.id === t.id).x === t.x + 25, mine);
+  assert.deepEqual(byId(await saved(a.page)), shown, 'the screen is not touched');
+  await end(a, b);
+});
+
+test('what the other changed while a change was waiting is not overwritten, and it is said', async () => {
+  const [a, b] = await two('contesa');
+  const mine = await moveUnsent(a, 'contesa');
+  await choose(b.page, 'Q2');
+  await b.page.keyboard.press('Shift+ArrowDown');
+  await notice(a.page, /^Q\d+ è stato cambiato da Marco: la tua modifica non è stata inviata$/);
+  await a.page.unroute('**/api/ops');
+  await until(a.page, (s, t) => s.tables.find((u) => u.id === t.id).y === t.y + 25, mine);
+  assert.equal(byId(await saved(a.page))[mine.id].x, mine.x, 'their version is shown');
+  const there = (await onServer('contesa')).t[mine.id];
+  assert.deepEqual([there.x, there.y], [mine.x, mine.y + 25]);
+  await end(a, b);
+});
+
+test('deleted while the page was closed, nothing waiting: nothing is recorded for it any more', async () => {
+  const a = await open();
+  await connect(a.page, 'Anna', 'Tablet');
+  await share(a.page, 'rifatta');
+  const start = await at(a.page, 'Q2');
+  const doc = await onServer('rifatta');
+  await a.page.close();
+  await request('/api/serata?name=rifatta', { method: 'DELETE' });
+  const page = await again(a);
+  await connected(page);
+  await choose(page, 'Q2');
+  await page.keyboard.press('Shift+ArrowRight');
+  await until(page, (s, t) => s.tables.find((u) => u.id === t.id).x === t.x + 25, start);
+  // Someone else makes an evening with the same name.
+  await request('/api/serata', { method: 'POST', body: JSON.stringify({ name: 'rifatta', by: 'Marco', doc }) });
+  await page.reload();
+  await tab(page, 'Altro');
+  await connected(page);
+  await page.waitForTimeout(1500);
+  assert.equal((await onServer('rifatta')).t[start.id].x, start.x);
+  await end({ ...a, page });
+});
+
+test('leaving or disconnecting with changes not sent asks first', async () => {
+  const a = await open();
+  await connect(a.page, 'Anna', 'Tablet');
+  await share(a.page, 'attesa');
+  const mine = await moveUnsent(a, 'attesa');
+  await tab(a.page, 'Altro');
+  await button(a.page, 'Smetti di modificare insieme').click();
+  const one = dialog(a.page, 'Hai una modifica non ancora inviata');
+  await one.getByText('Gli altri non la vedranno.').waitFor();
+  await one.getByRole('button', { name: 'Annulla' }).click();
+  await button(a.page, 'Smetti di modificare insieme').waitFor();
+
+  // Also what waits for an evening no longer open is counted.
+  await share(a.page, 'seconda');
+  await tab(a.page, 'Pianta');
+  await choose(a.page, 'Q2');
+  await a.page.keyboard.press('Shift+ArrowRight');
+  await a.page.keyboard.press('Escape');
+  await tab(a.page, 'Altro');
+  await button(a.page, 'Impostazioni collegamento').click();
+  await button(a.page, 'Scollega').click();
+  await dialog(a.page, 'Hai 2 modifiche non ancora inviate').getByRole('button', { name: 'Scollega' }).click();
+  await back(a.page);
+  await says(a.page, 'Non collegato: la pianta e le serate restano su questo dispositivo.');
+
+  await a.page.unroute('**/api/ops');
+  await connect(a.page, 'Anna', 'Tablet');
+  await connected(a.page);
+  await a.page.waitForTimeout(1500);
+  assert.equal((await onServer('attesa')).t[mine.id].x, mine.x, 'dropped');
+  await end(a);
 });
 
 test('leaving and disconnecting', async () => {

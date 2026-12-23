@@ -24,7 +24,7 @@ export function SharedCard({ current }) {
   // Without the server only this device is known to be there.
   const people = reachable() ? live.people : live.people.filter((p) => p.client === live.config?.client);
   const leave = async () => {
-    if (await mayDrop('Smetti di modificare insieme')) leaveEvening();
+    if (await mayDrop('Smetti')) leaveEvening();
   };
   // The server's page has a storage of its own: what waits here would stay here.
   const useServer = async () => {

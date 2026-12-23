@@ -108,8 +108,12 @@ function showRemote(view, what) {
   const selected = ctx.S.tables[ctx.sel]?.id;
   // A table being dragged stays under the finger: where it is goes at the end.
   const held = press.peek() === 'drag' ? ctx.S.tables[ctx.sel] : null;
+  const before = new Map(ctx.S.tables.map((t) => [t.id, canonical(t)]));
   const settings = applyView(ctx.S, view, what);
   const now = held && ctx.S.tables.find((t) => t.id === held.id);
+  // Changed by others, also when the message that says by whom was lost.
+  const after = new Map(ctx.S.tables.map((t) => [t.id, canonical(t)]));
+  for (const [id, was] of before) if (after.get(id) !== was && !ctx.editors.has(id)) ctx.editors.set(id, '');
   if (now) Object.assign(now, { x: held.x, y: held.y });
   if (settings || !what) rebuildFloor();
   ctx.sel = selected ? ctx.S.tables.findIndex((t) => t.id === selected) : -1;

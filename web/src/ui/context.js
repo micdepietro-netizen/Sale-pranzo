@@ -114,7 +114,8 @@ export function undo() {
       ctx.S.tables = tables;
       break;
     }
-    const no = blocked(ctx.S.tables, changes);
+    // Said only of what another device changed: the rest was changed here.
+    const no = blocked(ctx.S.tables, changes).filter((b) => ctx.editors.has(b.id));
     const next = revert(ctx.S.tables, changes);
     if (no.length) sayBlocked(no);
     else if (JSON.stringify(next) === JSON.stringify(ctx.S.tables)) continue;

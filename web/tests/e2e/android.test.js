@@ -9,7 +9,7 @@ import sharing from './sharing.cjs';
 
 const { APP, launch, openApp } = browserHelpers;
 const { PIN, buildServer, startServer } = serverHelpers;
-const { at, button, choose, connected, people, says, share, tab, until } = sharing;
+const { at, back, button, choose, connected, evenings, people, row, says, share, tab, until } = sharing;
 const CONFIG = path.join(path.dirname(APP), 'config.html');
 
 let browser;
@@ -159,6 +159,50 @@ test('closed and opened again without the server: the changes are sent when it i
   for (let i = 0; i < 60 && (await x()) !== start.x + 25; i++) await page.waitForTimeout(500);
   assert.equal(await x(), start.x + 25);
   await until(page, (s, t) => s.tables.find((u) => u.id === t.id).x === t.x + 25, start);
+  await spare.stop();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('started without the server, another evening opened: it stays, and the changes go out', async () => {
+  let spare = await startServer(build);
+  const stored = { device: 'Telefono', name: 'Marco', server: spare.url, pin: PIN, client: 'phone3' };
+  const { page, context, errors } = await openApp(browser, { init: [bridge, stored], allow: spare.url });
+  await tab(page, 'Altro');
+  await connected(page);
+  await share(page, 'condivisa');
+  const start = await at(page, 'Q2');
+  await spare.stop();
+  // An evening saved on this device, to open while the server is away.
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('simSale2'));
+    s.scen.locale = { tables: s.tables.slice(0, 2), res: [], zones: [], savedAt: 1 };
+    localStorage.setItem('simSale2', JSON.stringify(s));
+  });
+  await page.reload();
+  await tab(page, 'Altro');
+  await says(page, /riprovo tra poco/);
+  await choose(page, 'Q2');
+  await page.keyboard.press('Shift+ArrowRight');
+  await until(page, (s, t) => s.tables.find((u) => u.id === t.id).x === t.x + 25, start);
+  await page.keyboard.press('Escape');
+  await evenings(page);
+  await row(page, 'locale').getByRole('button', { name: 'Apri', exact: true }).click();
+  const unsaved = page.getByRole('dialog', { name: 'Aprire «locale»?' });
+  await unsaved.getByRole('button', { name: 'Apri' }).click();
+  await until(page, (s) => s.name === 'locale' && s.tables.length === 2);
+  await back(page);
+  spare = await startServer(build, spare.addr);
+  await connected(page);
+  const x = async () => {
+    const r = await fetch(spare.url + '/api/serata?name=condivisa', { headers: { 'x-pin': PIN } });
+    return (await r.json()).doc.t[start.id].x;
+  };
+  for (let i = 0; i < 60 && (await x()) !== start.x + 25; i++) await page.waitForTimeout(500);
+  assert.equal(await x(), start.x + 25);
+  const shown = await page.evaluate(() => JSON.parse(localStorage.getItem('simSale2')));
+  assert.deepEqual([shown.name, shown.tables.length], ['locale', 2]);
+  assert.equal(await button(page, 'Smetti di modificare insieme').count(), 0);
   await spare.stop();
   assert.deepEqual(errors, []);
   await context.close();

@@ -309,3 +309,19 @@ test('without the server the others are not shown as present', () => {
   lose();
   assert.equal(othersOnEvening().length, 0);
 });
+
+test('Annulla does not blame others for what was changed here', async () => {
+  const { drop } = await import('../../src/ui/actions/tables.js');
+  const t = ctx.S.tables.find((u) => u.id === 'b');
+  const from = [t.x, t.y];
+  t.x = 1825;
+  drop(t, from);
+  await wait();
+  // Changed again here by something that "Annulla" does not record.
+  move('b', 1850);
+  await wait();
+  notice.value = '';
+  undo();
+  assert.equal(ctx.S.tables.find((u) => u.id === 'b').x, 1850);
+  assert.equal(notice.value, '');
+});
