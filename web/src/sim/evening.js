@@ -1,6 +1,6 @@
 // Simulazione della serata minuto per minuto: i gruppi arrivano, aspettano
 // un tavolo libero, mangiano e se ne vanno; il tavolo resta in riassetto.
-import { toMinutes } from '../core/format.js';
+import { eveningMinutes, toMinutes } from '../core/format.js';
 import { ROOMS, roomIndex } from '../plan/rooms.js';
 import { fillOrder } from '../plan/rules.js';
 
@@ -13,7 +13,7 @@ import { fillOrder } from '../plan/rules.js';
 export function simulate(tables, analysis, reservations, sim) {
   const g = analysis.g;
   const open = toMinutes(sim.open);
-  const last = toMinutes(sim.last);
+  const last = eveningMinutes(sim.last, open);
   const closeAt = toMinutes(sim.close) < open ? toMinutes(sim.close) + 1440 : toMinutes(sim.close);
   const close0 = Math.max(closeAt, last + 30);
   const reset = +sim.reset || 0;
@@ -36,7 +36,7 @@ export function simulate(tables, analysis, reservations, sim) {
     .map((r, k) => ({
       k,
       id: r.id,
-      arr: Math.max(open, toMinutes(r.t)),
+      arr: Math.max(open, eveningMinutes(r.t, open)),
       p: Math.max(1, +r.p || 1),
       d: Math.max(15, +r.d || 90),
       room: roomIndex(r.r),
@@ -103,6 +103,8 @@ export function simulate(tables, analysis, reservations, sim) {
       }, 0),
     );
   }
+  // Arrivals later than the timeline itself never joined the queue.
+  arrivals.slice(next).forEach((q) => (out[q.k] = { lost: "oltre l'ultimo ingresso" }));
   let end = close0;
   use.forEach((us) => us.forEach((u) => (end = Math.max(end, u.e))));
   const length = end - open + 1;

@@ -161,3 +161,9 @@ test('a free table of one module has its seats under its name, not while being r
   });
   assert.equal(momentText(one, { state: 'reset' }).count, '');
 });
+
+test('a group lost after midnight is named with its own time', () => {
+  const late = [{ id: 1, n: 'Neri', p: 2, t: '01:30' }];
+  const one = { ...sim, out: [{ lost: "oltre l'ultimo ingresso" }] };
+  assert.equal(numbers(one, late, 10)[2].note, "Neri alle 01:30, oltre l'ultimo ingresso");
+});

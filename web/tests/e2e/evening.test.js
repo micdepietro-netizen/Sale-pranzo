@@ -519,3 +519,31 @@ test('a free table of one module shows its seats under its name, as on Pianta', 
   );
   await context.close();
 });
+
+test('a group after midnight is at the end of the evening, with its own time', async () => {
+  const state = {
+    ...example,
+    sim: { ...example.sim, last: '01:00' },
+    res: [
+      { ...example.res[0], n: 'Primi', t: '20:00', p: 2, d: 90 },
+      { ...example.res[1], n: 'Notte', t: '00:30', p: 2, d: 60 },
+      { ...example.res[2], n: 'Tardi', t: '01:30', p: 2, d: 60 },
+    ],
+  };
+  const { page, context, errors, section } = await openEvening({ ...PHONE, state });
+  await chart(page).focus();
+  await page.keyboard.press('End');
+  await waitTime(page, '01:30');
+  await view(section, 'Tavoli');
+  const bar = section.getByTitle('Notte · 2 persone, dalle 00:30 alle 01:30');
+  const first = section.getByTitle(/^Primi /);
+  assert.ok((await bar.boundingBox()).x > (await first.boundingBox()).x);
+  // From 19:30 to 01:30 it starts after five sixths.
+  assert.ok(Math.abs(parseFloat(await bar.evaluate((e) => e.style.left)) - 83.33) < 0.1);
+  await view(section, 'Riepilogo');
+  assert.ok(await section.getByText('2 su 3').isVisible());
+  assert.ok(await section.getByText("Tardi alle 01:30, oltre l'ultimo ingresso").isVisible());
+  assert.doesNotMatch(await section.innerText(), /\b2[4-9]:\d\d\b/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

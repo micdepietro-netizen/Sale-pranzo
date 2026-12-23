@@ -1,6 +1,6 @@
 // What Serata shows, as plain data taken from the queue simulation. Nothing
 // else in the section knows about it, so another engine can feed the section.
-import { decimal, hhmm, toMinutes } from '../../../core/format.js';
+import { decimal, eveningMinutes, hhmm } from '../../../core/format.js';
 import { ROOMS } from '../../../plan/rooms.js';
 import { groupName, peopleText } from '../../plan/labels.js';
 import { summary } from '../../../sim/evening.js';
@@ -62,7 +62,9 @@ const NAMED = 3;
 function lost(sim, res) {
   const groups = res.map((r, k) => ({ ...r, why: sim.out[k]?.lost })).filter((r) => r.why);
   if (!groups.length) return { label: 'Gruppi persi', value: 'nessuno' };
-  const lines = groups.map((r) => `${groupName(r.n)} alle ${hhmm(Math.max(sim.open, toMinutes(r.t)))}, ${r.why}`);
+  const lines = groups.map(
+    (r) => `${groupName(r.n)} alle ${hhmm(Math.max(sim.open, eveningMinutes(r.t, sim.open)))}, ${r.why}`,
+  );
   const rest = lines.length - NAMED;
   if (rest > 0) lines.splice(NAMED, rest, rest === 1 ? 'e un altro' : `e altri ${rest}`);
   return {
