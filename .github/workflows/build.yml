@@ -1,0 +1,205 @@
+name: Build
+
+# Web app, APK, signing, server, installer and its trial on a clean Debian.
+# Called by ci.yml (trial signing, no secrets) and release.yml (real key).
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      app-name:
+        type: string
+      app-code:
+        type: string
+      release:
+        type: boolean
+        required: true
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  web-build:
+    name: Web · build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: latest
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-app
+          path: |
+            web/dist/index.html
+            web/dist/config.html
+
+  android-build:
+    name: Android · APK
+    needs: [web-build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-version: "9.9.4"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-app
+          path: web/dist
+      - name: Build
+        working-directory: android
+        env:
+          APP_NAME: ${{ inputs.app-name }}
+          APP_CODE: ${{ inputs.app-code }}
+        run: |
+          if [[ -n "$APP_NAME" ]]; then
+            gradle --no-daemon assembleRelease -PappVersion="$APP_NAME" -PappVersionCode="$APP_CODE"
+          else
+            gradle --no-daemon assembleRelease
+          fi
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          if [[ ! -f "$apk" ]]; then
+            echo "::error::Unsigned release APK not found: android/$apk"
+            ls -l app/build/outputs/apk/release || true
+            exit 1
+          fi
+          mkdir -p ../dist
+          mv "$apk" ../dist/app-release-unsigned.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apk-unsigned
+          path: dist/app-release-unsigned.apk
+
+  # The only job that sees the key: it runs no build tool and no third-party
+  # action. It always runs, so that no job after it is skipped.
+  android-sign:
+    name: Android · signing
+    needs: [android-build]
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.release && 'release' || 'signing-trial' }}
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apk-unsigned
+          path: unsigned
+      - name: Sign with the restaurant key
+        if: inputs.release
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p dist
+          scripts/android-signing.sh unsigned/app-release-unsigned.apk dist/simulatore-sale.apk
+      - name: Check the signing certificate
+        if: inputs.release
+        run: scripts/apk-cert-check.sh dist/simulatore-sale.apk android/release-cert.sha256
+      - name: Trial signing with a throwaway key
+        if: ${{ !inputs.release }}
+        run: scripts/android-signing-trial.sh unsigned/app-release-unsigned.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.release
+        with:
+          name: apk
+          path: dist/simulatore-sale.apk
+
+  go-build:
+    name: Go · build ${{ matrix.arch }}
+    needs: [web-build, android-sign]
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.mod
+      - name: App web dentro il server
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-app
+          path: server/internal/web/assets
+      - name: APK dentro il server (solo release, firmato)
+        if: inputs.release
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apk
+          path: server/internal/web/assets
+      - name: Build
+        working-directory: server
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: ${{ matrix.arch }}
+          VERSION: ${{ inputs.version }}
+        run: go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "../dist/sale-pranzo-server-linux-${{ matrix.arch }}" ./cmd/sale-pranzo-server
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-linux-${{ matrix.arch }}
+          path: dist/sale-pranzo-server-linux-${{ matrix.arch }}
+
+  installer-build:
+    name: Installer · build ${{ matrix.arch }}
+    needs: [go-build]
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.mod
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: server-linux-${{ matrix.arch }}
+          path: server/internal/install/payload/assets
+      - name: Build
+        working-directory: server
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: ${{ matrix.arch }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          mv "internal/install/payload/assets/sale-pranzo-server-linux-${{ matrix.arch }}" internal/install/payload/assets/sale-pranzo-server
+          go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "../dist/sale-pranzo-installer-linux-${{ matrix.arch }}" ./cmd/sale-pranzo-installer
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-linux-${{ matrix.arch }}
+          path: dist/sale-pranzo-installer-linux-${{ matrix.arch }}
+
+  installer-e2e:
+    name: Installer · prova su Debian pulito
+    needs: [installer-build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer-linux-amd64
+          path: dist
+      - name: Installa in un container Debian con systemd
+        run: |
+          chmod +x dist/sale-pranzo-installer-linux-amd64
+          scripts/installer-e2e.sh dist/sale-pranzo-installer-linux-amd64 debian:13

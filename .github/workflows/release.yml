@@ -1,0 +1,92 @@
+name: Release
+
+# After a merge into main: the vX.Y.Z tag on the merged branch gives the
+# version, then signed build and publication. No tag, no release.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One release at a time, never cancelled halfway.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Versione
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      app-name: ${{ steps.v.outputs.name }}
+      app-code: ${{ steps.v.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: v
+        name: Version from the merged tag
+        run: |
+          version="$(scripts/merged-version.sh)"
+          if [[ -z "$version" ]]; then
+            echo "No version tag on the merged branch: no release."
+            exit 0
+          fi
+          info="$(scripts/release-version.sh "$version")"
+          {
+            echo "$info"
+            echo "version=$version"
+          } >>"$GITHUB_OUTPUT"
+
+  build:
+    name: Build
+    needs: [version]
+    if: needs.version.outputs.version != ''
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      app-name: ${{ needs.version.outputs.app-name }}
+      app-code: ${{ needs.version.outputs.app-code }}
+      release: true
+    secrets: inherit
+
+  publish:
+    name: Release · pubblica
+    needs: [version, build]
+    if: needs.version.outputs.version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "{installer-linux-*,apk}"
+          path: dist
+          merge-multiple: true
+      - name: Impronte dei file
+        working-directory: dist
+        run: |
+          sha256sum sale-pranzo-installer-linux-amd64 sale-pranzo-installer-linux-arm64 simulatore-sale.apk >SHA256SUMS
+          cat SHA256SUMS
+      - name: Note della release
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: scripts/release-notes.sh "$VERSION" "$REPO" >dist/NOTES.md
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          gh release create "$VERSION" \
+            --verify-tag \
+            --title "Simulatore sale $VERSION" \
+            --notes-file dist/NOTES.md \
+            --generate-notes \
+            dist/sale-pranzo-installer-linux-amd64 \
+            dist/sale-pranzo-installer-linux-arm64 \
+            dist/simulatore-sale.apk \
+            dist/SHA256SUMS
