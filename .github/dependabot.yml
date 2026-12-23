@@ -1,0 +1,11 @@
+# Keeps the pinned actions up to date: one pull request a week for all of them.
+# A new release is proposed after GitHub's default cooldown of 3 days.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
