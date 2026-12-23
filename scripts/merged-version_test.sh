@@ -105,6 +105,14 @@ change direct
 merge
 case_ "main moved on after the tag" 1 "" "differs from what was tested with v3.0.1"
 
+new
+g tag v3.0.1
+merge
+git clone -q --depth 1 --no-single-branch "file://$repo" "$work/shallow"
+rm -rf "$repo"
+mv "$work/shallow" "$repo"
+case_ "shallow repository" 1 "" "shallow"
+
 rm -rf "$repo"
 mkdir "$repo"
 case_ "outside a repository" 128 "" "not a git repository"
