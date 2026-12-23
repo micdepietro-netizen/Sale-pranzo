@@ -363,8 +363,9 @@ test('"Disponi i tavoli" goes to Pianta and arranges', async () => {
   const app = await open(PHONE, { tables: [], res: three().res });
   const { page } = app;
   await button(section(page), 'Disponi i tavoli').click();
-  assert.equal(await page.getByRole('tab', { name: 'Pianta' }).getAttribute('aria-selected'), 'true');
+  // The section changes when the calculation is over, which may be after the click returns.
   await idle(page);
+  assert.equal(await page.getByRole('tab', { name: 'Pianta' }).getAttribute('aria-selected'), 'true');
   assert.equal((await state(page)).tables.length, 3);
   await finish(app);
 });
