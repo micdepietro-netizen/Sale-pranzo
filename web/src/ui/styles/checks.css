@@ -1,0 +1,180 @@
+/* The capsule with the checks, the distances, the road view and the list. */
+
+button.evening-name {
+  align-items: flex-start;
+  text-align: left;
+  padding-block: 7px;
+}
+.evening-title,
+.evening-state {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+}
+.evening-title {
+  gap: 4px;
+}
+.evening-title .icon svg {
+  width: 16px;
+  height: 16px;
+}
+.evening-state {
+  gap: 5px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-2);
+  line-height: 1.25;
+}
+/* A narrow capsule gives the line a second one rather than cutting it. */
+.evening-state > span:last-child {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.evening-state .icon {
+  color: var(--on-text);
+}
+.evening-state .icon svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 3;
+}
+.evening-state.bad {
+  color: var(--problem-text);
+  font-weight: 650;
+}
+.evening-state .mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--problem);
+  color: var(--on-room);
+  font-size: 0.65625rem;
+  font-style: normal;
+  font-weight: 800;
+}
+
+/* Only the name and the mark, when a sheet leaves the plan no room. */
+button.evening-name.compact {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+}
+.compact .evening-state.ok,
+.compact .evening-state.note,
+.compact .evening-state > span:last-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Red fill and a soft halo, over reserved and free tables alike. */
+.plan .table.bad {
+  --room: var(--problem);
+  --on-room: var(--on-problem);
+}
+.plan .table.bad .top {
+  fill: var(--problem);
+}
+.plan .table.free.bad .top {
+  fill: var(--problem);
+  stroke: none;
+}
+.plan .table.free.bad text,
+.plan .table.free.bad .lock {
+  fill: var(--on-room);
+}
+.plan .table.free.bad .lock path {
+  fill: none;
+  stroke: var(--on-room);
+}
+.plan .table.free.bad .joints {
+  stroke: var(--module-mark);
+}
+.plan .table .warning {
+  fill: none;
+  stroke: var(--problem);
+  stroke-opacity: 0.32;
+  stroke-width: 22;
+}
+/* The white of the touched table lies on the inner part. */
+.plan .table.on .warning {
+  stroke-width: calc(var(--u) * 6px + 22px);
+}
+
+.plan .distances {
+  pointer-events: none;
+}
+.plan .distance line {
+  stroke: var(--text);
+  stroke-width: calc(var(--u) * 1.4px);
+}
+.plan .distance rect {
+  fill: var(--text);
+}
+.plan .distance text {
+  font-size: 10.5px;
+  font-weight: 650;
+  fill: var(--pill-text);
+}
+.plan .distance.near text {
+  font-size: 11.5px;
+}
+.plan .distance.bad line {
+  stroke: var(--problem-line);
+  stroke-width: calc(var(--u) * 2.4px);
+}
+.plan .distance.bad rect {
+  fill: var(--problem);
+}
+.plan .distance.bad text {
+  font-size: 12px;
+  fill: var(--on-room);
+}
+.plan .distance.plain text {
+  fill: var(--text);
+  stroke: var(--road-floor);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-weight: 700;
+}
+
+.plan.road .floor {
+  fill: var(--road-floor);
+}
+.plan .passages {
+  pointer-events: none;
+  transition: opacity 150ms;
+}
+.plan .passages.away {
+  opacity: 0;
+}
+
+.checks h3 {
+  margin: 4px 0 -4px;
+  font-size: 0.875rem;
+  font-weight: 650;
+  color: var(--text-2);
+}
+.checks p {
+  margin: 0;
+}
+.checks .row > .icon {
+  color: var(--text-2);
+}
+.checks .circle-alert .row > .icon {
+  color: var(--problem-text);
+}
+.checks .row > .icon:first-child {
+  align-self: flex-start;
+  margin-top: 2px;
+}

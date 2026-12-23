@@ -1,15 +1,19 @@
 // The plan section: the drawing, and what floats on it.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { bbox } from '../../../core/geometry.js';
 import { ROOMS } from '../../../plan/rooms.js';
 import { ArrangeButton } from '../../controls/ArrangeButton.jsx';
 import { useGlass } from '../../controls/glass.js';
 import { ctx, resById, rev } from '../../context.js';
 import { othersOnEvening } from '../../live/state.js';
-import { limit, reveal, roomCamera } from '../../plan/camera.js';
+import { bringIn, limit, reveal, roomCamera } from '../../plan/camera.js';
+import { allDistances, pickDistances, problems, withGrid } from '../../plan/labels.js';
+import { passageImage, theme } from '../../plan/passages.js';
 import { Plan } from '../../plan/Plan.jsx';
 import { bindPlan, draft, press } from '../../plan/pointer.js';
-import { busy, camera, mode, panel, room, section, wide } from '../../view.js';
+import { busy, camera, mode, panel, road, room, section, wide } from '../../view.js';
 import { ArrangePanel } from './ArrangePanel.jsx';
+import { ChecksPanel } from './ChecksPanel.jsx';
 import { EveningCapsule } from './EveningCapsule.jsx';
 import { NoTables } from './NoTables.jsx';
 import { TablePanel } from './TablePanel.jsx';
@@ -68,13 +72,42 @@ const MIN_PLAN = 128;
 /**
  * The free area over a sheet that takes covered pixels at the bottom. crowded:
  * a table height pixels tall does not fit under the room buttons, which go.
+ * tight: not even under the capsule, which then shrinks to the name.
  */
 function above(area, covered, height, { safeTop }) {
   const bottom = Math.max(area.bottom, covered);
   const crowded = area.h - area.top - bottom < height + GAPS;
   let top = crowded ? CAPSULE + Math.max(MARGIN, safeTop) : area.top;
-  if (area.h - top - bottom < MIN_PLAN) top = Math.max(MARGIN, safeTop);
-  return { ...area, top, bottom, crowded };
+  const tight = area.h - top - bottom < MIN_PLAN;
+  if (tight) top = Math.max(MARGIN, safeTop);
+  return { ...area, top, bottom, crowded, tight };
+}
+
+/** The legend and its margins, at the bottom left of a tablet. */
+const LEGEND = 318;
+
+/**
+ * The analysis to check: during a drag it has no grid, and what only the grid
+ * finds is taken from the last full one.
+ */
+function useChecked(A) {
+  const full = useRef(null);
+  if (A.main) full.current = A;
+  return A.main || !full.current ? A : withGrid(A, full.current);
+}
+
+/**
+ * The image of the passages, made only when the road shows it, once for each
+ * full analysis and theme, and never during a drag.
+ */
+function usePassages(A, on, dragging) {
+  const made = useRef({});
+  const colors = theme.value;
+  const last = made.current;
+  if (on && !dragging && A.main && (last.A !== A || last.colors !== colors)) {
+    made.current = { A, colors, url: passageImage(A) };
+  }
+  return made.current.url;
 }
 
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -130,7 +163,8 @@ function Legend({ seats, tables }) {
   );
 }
 
-export function PlanSection() {
+/** note: a line about the connection, for the capsule. */
+export function PlanSection({ note }) {
   // Redraw when ctx changes.
   void rev.value;
   const [ref, size] = useSize();
@@ -145,6 +179,20 @@ export function PlanSection() {
   if (press.value !== 'drag') cover.current = measured;
   const covered = cover.current;
   const touched = panel.value?.kind === 'table' && S.tables[ctx.sel];
+  const checked = useChecked(A);
+  const list = problems({ S, A: checked, unplaced: ctx.unplaced, autoSplit: ctx.autoSplit });
+  const wrong = list.filter((p) => !p.ok);
+  // What is wrong with each table.
+  const marked = S.tables.map((_, i) => {
+    const about = wrong.filter((p) => p.tables.includes(i)).map((p) => p.short.replace(/^.*?: /, ''));
+    return [...new Set(about)].join(', ');
+  });
+  const passages = usePassages(A, road.value, press.value === 'drag');
+  // The list belongs to Pianta.
+  const checking = panel.value?.kind === 'checks';
+  useLayoutEffect(() => {
+    if (checking && section.value !== 'plan') panel.value = null;
+  }, [checking, section.value]);
   // On a tablet the options are there whenever no table is touched.
   const kind = panel.value?.kind;
   const options = section.value === 'plan' && (kind === 'arrange' || (tablet && !kind));
@@ -185,6 +233,15 @@ export function PlanSection() {
   void room.value;
   const view = area && seenAs(camera.value);
   const others = othersOnEvening().map(({ name, sel }) => ({ name, sel }));
+  const distances = view
+    ? pickDistances(allDistances(A.g, S.p), { road: road.value, selected: ctx.sel, k: view.k })
+    : [];
+  const showTables = (indexes) => {
+    const clear = tablet ? { ...base, left: LEGEND } : base;
+    const from = current.current().camera;
+    const to = bringIn(from, bbox(indexes.map((i) => A.g[i].bb)), clear);
+    if (to !== from) camera.value = to;
+  };
   return (
     <div class="plan-section" ref={ref}>
       {area && (
@@ -199,12 +256,17 @@ export function PlanSection() {
           zones={S.zones}
           draft={draft.value}
           others={others}
+          problems={marked}
+          distances={distances}
+          road={road.value}
+          passages={passages}
+          fading={press.value === 'drag'}
           doorsOpen={S.p.doors}
           svgRef={svg}
         />
       )}
       <div class="top-row">
-        <EveningCapsule />
+        <EveningCapsule wrong={wrong} note={note} compact={!!area?.tight} onShow={showTables} />
         <Undo />
       </div>
       <Tools>
@@ -213,6 +275,7 @@ export function PlanSection() {
       {tablet ? <Legend seats={seats} tables={S.tables.length} /> : <Rooms seats={seats} away={!!area?.crowded} />}
       {area && !S.tables.length && !mode.value && !busy.value && <NoTables area={area} tablet={tablet} />}
       {options && <ArrangePanel docked={tablet} />}
+      {section.value === 'plan' && checking && <ChecksPanel list={list} onShow={showTables} />}
       {touched && <TablePanel lowered={!tablet && press.value === 'drag'} onCover={setCovered} svgRef={svg} />}
     </div>
   );

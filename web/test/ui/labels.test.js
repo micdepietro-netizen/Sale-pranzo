@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fitLabel, fitSingle, tableText } from '../../src/ui/plan/labels.js';
+import {
+  allDistances,
+  fitLabel,
+  fitSingle,
+  pickDistances,
+  problems,
+  tableText,
+  withGrid,
+} from '../../src/ui/plan/labels.js';
 
 const res = [{ id: 1, n: 'Rossi', p: 10 }];
 const resById = (id) => res.find((r) => r.id === id);
@@ -82,4 +90,190 @@ test('on a one module table both lines shrink to fit, and the name leaves the lo
   assert.equal(long.second, 72 / even('100/100'));
   const fixed = fitSingle({ id: 'R12', count: '4', locked: true }, even);
   assert.deepEqual([fixed.name, fixed.second], [48 / even('R12'), 33]);
+});
+
+/** A distance label centered on x, y. */
+const quote = (x, y, cm, { bad = false, tables = [0, 1] } = {}) => ({
+  x1: x - 10,
+  y1: y,
+  x2: x + 10,
+  y2: y,
+  cm,
+  bad,
+  tables,
+});
+const cms = (all, options) => pickDistances(all, { road: false, selected: -1, k: 0.4, ...options }).map((d) => d.cm);
+
+test('with no problem, no road and nothing touched, no distance is shown', () => {
+  assert.deepEqual(cms([quote(0, 0, 45), quote(500, 0, 79)]), []);
+});
+
+test('a bad distance is always shown', () => {
+  assert.deepEqual(cms([quote(0, 0, 45), quote(500, 0, 20, { bad: true })]), [20]);
+});
+
+test('the touched table shows its distances up to 90 cm', () => {
+  const all = [quote(0, 0, 90), quote(500, 0, 114), quote(900, 0, 45, { tables: [2] })];
+  assert.deepEqual(cms(all, { selected: 1 }), [90]);
+});
+
+test('the road shows every distance up to 90 cm', () => {
+  const all = [quote(0, 0, 90), quote(500, 0, 114), quote(900, 0, 45, { tables: [2] })];
+  assert.deepEqual(cms(all, { road: true }), [45, 90]);
+});
+
+test('of two labels on the same spot the smaller stays, and a bad one over it', () => {
+  assert.deepEqual(cms([quote(0, 0, 79), quote(5, 5, 45)], { road: true }), [45]);
+  assert.deepEqual(cms([quote(0, 0, 20), quote(5, 5, 45, { bad: true })], { road: true }), [45]);
+});
+
+test('labels apart at a near zoom are both shown, and overlap at a far one', () => {
+  const all = [quote(0, 0, 45), quote(60, 0, 50)];
+  assert.equal(cms(all, { road: true, k: 0.6 }).length, 2);
+  assert.equal(cms(all, { road: true, k: 0.2 }).length, 1);
+});
+
+const box = (x, y, w, h) => [x, y, w, h];
+const geom = (grp, x, y) => ({ grp, r: 2, fp: [box(x, y, 100, 100)], bb: box(x, y, 100, 100) });
+
+test('distances between tables and to the walls, as data', () => {
+  const g = [geom(0, 1600, 800), geom(1, 1720, 800)];
+  const all = allDistances(g, { seat: 45 });
+  assert.deepEqual(
+    all.filter((d) => d.tables.length === 2),
+    [{ x1: 1700, y1: 850, x2: 1720, y2: 850, cm: 20, bad: true, tables: [0, 1] }],
+  );
+  // 1600 is 143 cm from the left wall of Quadrata, too far to be written.
+  const walls = allDistances([geom(0, 1500, 800)], { seat: 45 });
+  assert.deepEqual(walls, [{ x1: 1457, y1: 850, x2: 1500, y2: 850, cm: 43, bad: false, tables: [0] }]);
+});
+
+/** What analyze says, for tables called Q2, Q3 and Q4. */
+function check({ V = [], msgs = [], res = [], tables = [{}, {}, {}], unplaced = [], autoSplit = [] }) {
+  const g = tables.map((_, i) => ({ id: 'Q' + (i + 2) }));
+  return problems({
+    S: { tables, res, p: {} },
+    A: { g, V: tables.map((_, i) => V[i] ?? []), msgs },
+    unplaced,
+    autoSplit,
+  });
+}
+
+test('the two lines about one passage become one', () => {
+  const list = check({
+    V: [['Solo 20 cm di passaggio verso Q3'], ['Solo 20 cm di passaggio verso Q2']],
+  });
+  assert.deepEqual(list, [
+    { ok: false, text: 'Q2 e Q3: solo 20 cm di passaggio', short: 'Q2 e Q3: solo 20 cm', tables: [0, 1] },
+  ]);
+});
+
+test('the two names are in their order, not in that of the list', () => {
+  const g = [{ id: 'Q10' }, { id: 'Q2' }];
+  const V = [['Solo 20 cm di passaggio verso Q2'], ['Solo 20 cm di passaggio verso Q10']];
+  const [one] = problems({
+    S: { tables: [{}, {}], res: [], p: {} },
+    A: { g, V, msgs: [] },
+    unplaced: [],
+    autoSplit: [],
+  });
+  assert.equal(one.short, 'Q2 e Q10: solo 20 cm');
+});
+
+test('a divided group is information, a group without room is a problem, and problems come first', () => {
+  const res = [
+    { id: 1, n: 'Rossi', p: 14 },
+    { id: 2, n: 'Bianchi', p: 50 },
+  ];
+  const list = check({ res, tables: [{ p: 1 }, { p: 1 }], unplaced: [2], autoSplit: [[1, 2]] });
+  assert.deepEqual(
+    list.map((p) => [p.ok, p.short, p.tables]),
+    [
+      [false, 'Senza posto: Bianchi', []],
+      [true, 'Rossi: diviso in 2 tavoli', [0, 1]],
+    ],
+  );
+  assert.match(list[0].text, /^Non c'è posto per Bianchi \(50 persone\)\. I tavoli/);
+});
+
+test('every kind of message has a short form under 28 characters', () => {
+  const name = 'Compleanno di Massimiliano';
+  const res = [
+    { id: 1, n: name, p: 8 },
+    { id: 2, n: 'Verdi', p: 4 },
+  ];
+  const long = [
+    { id: 'R12', message: 'Fuori sala o sopra un muro' },
+    { id: 'R12', message: 'Occupa una zona da lasciare libera' },
+    { id: 'R12', message: 'Sedie a meno di 30 cm dal muro: dietro non si passa' },
+    { id: 'R12', message: 'Non raggiungibile con un passaggio da 35 cm' },
+    { id: 'R12', message: `I tavoli di ${name} sono in sale diverse` },
+    { id: 'R12', message: `${name}: servono 8 posti, ce ne sono 6 su 2 tavoli` },
+    { id: 'R12', message: 'Sovrapposto a Q2' },
+    { id: 'R12', message: 'Solo 20 cm di passaggio verso Q2' },
+    { id: 'R12', message: 'Qualcosa di nuovo' },
+  ];
+  const shorts = long.map(({ id, message }) => {
+    const g = [{ id }, { id: 'Q2' }];
+    const S = { tables: [{ p: 1 }, { p: 2 }], res, p: {} };
+    const [one] = problems({ S, A: { g, V: [[message], []], msgs: [] }, unplaced: [], autoSplit: [] });
+    assert.equal(one.ok, false);
+    return one.short;
+  });
+  assert.deepEqual(shorts, [
+    'R12: fuori sala',
+    'R12: in zona libera',
+    'R12: sedie troppo al muro',
+    'R12: non raggiungibile',
+    'Compleanno d…: sale diverse',
+    'Compleanno…: mancano posti',
+    'Q2 e R12: sovrapposti',
+    'Q2 e R12: solo 20 cm',
+    'R12: da controllare',
+  ]);
+  const general = [
+    'Ingresso Rettangolare: meno di 90 cm liberi',
+    'Ingresso Quadrata: meno di 90 cm liberi',
+    "La corsia da 90 cm dall'ingresso Quadrata non arriva in Rettangolare",
+    "La corsia da 90 cm dall'ingresso Quadrata non arriva in Saletta",
+    'Qualcosa di nuovo',
+  ].map((m) => check({ msgs: [m] })[0].short);
+  assert.deepEqual(general, [
+    'Ingresso Rettang. stretto',
+    'Ingresso Quadrata stretto',
+    'Rettangolare senza corsia',
+    'Saletta senza corsia',
+    'Pianta: da controllare',
+  ]);
+  const placing = [
+    check({ res, unplaced: [1] })[0],
+    check({ res, unplaced: [], tables: [{ p: 2 }] })[0],
+    check({ res: [...res, { id: 3, n: 'Neri', p: 2 }], tables: [{ p: 2 }] })[0],
+    check({ res, tables: [{ p: 1 }], autoSplit: [[1, 3]] }).find((p) => p.ok),
+  ].map((p) => p.short);
+  assert.deepEqual(placing, [
+    'Senza posto: Compleanno di…',
+    'Senza tavolo: Compleanno d…',
+    '2 gruppi senza tavolo',
+    'Compleanno di…: diviso in 3',
+  ]);
+  for (const s of [...shorts, ...general, ...placing]) assert.ok(s.length < 28, s);
+});
+
+test('a message about the group of several tables is one problem', () => {
+  const res = [{ id: 1, n: 'Rossi', p: 20 }];
+  const message = 'Rossi: servono 20 posti, ce ne sono 8 su 2 tavoli';
+  const list = check({ res, tables: [{ p: 1 }, { p: 1 }], V: [[message], [message]] });
+  assert.deepEqual(list, [{ ok: false, text: message, short: 'Rossi: mancano posti', tables: [0, 1] }]);
+});
+
+test('during a drag what needs the grid stays as it was', () => {
+  const full = { g: [], msgs: ['Ingresso Quadrata: meno di 90 cm liberi'], V: [['Fuori sala o sopra un muro'], []] };
+  full.V[1].push('Non raggiungibile con un passaggio da 35 cm');
+  const light = { g: [1, 2], msgs: [], V: [['Solo 1 cm di passaggio verso Q3'], []] };
+  assert.deepEqual(withGrid(light, full), {
+    g: [1, 2],
+    msgs: full.msgs,
+    V: [['Solo 1 cm di passaggio verso Q3'], ['Non raggiungibile con un passaggio da 35 cm']],
+  });
 });

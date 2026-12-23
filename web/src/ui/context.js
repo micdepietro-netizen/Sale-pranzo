@@ -6,7 +6,6 @@ import { buildFloor } from '../plan/floor.js';
 import { simulate } from '../sim/evening.js';
 import { History } from '../state/history.js';
 import { roomOfTable } from '../tables/place.js';
-import { passageImage } from './draw/overlay.js';
 import { save } from './storage.js';
 
 export const ctx = {
@@ -26,8 +25,6 @@ export const ctx = {
   unplaced: [],
   autoSplit: [],
   history: new History(),
-  /** Immagine delle zone di passaggio. */
-  overlayURL: '',
   /** Recalculates, saves and redraws (light: only what a drag needs). */
   refresh,
 };
@@ -71,7 +68,6 @@ function runSimulation() {
 export function refresh(light = false) {
   ctx.A = analyze(ctx.S.tables, env(), light);
   if (!light) {
-    ctx.overlayURL = passageImage(ctx.A);
     runSimulation();
   }
   save();

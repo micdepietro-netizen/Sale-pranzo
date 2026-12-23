@@ -167,3 +167,18 @@ export function reveal(cam, [x, y, w, h], area) {
   const dy = shift((y - cam.y) * cam.k, h * cam.k, area.top + gap, area.h - area.bottom - gap);
   return dx || dy ? pan(cam, -dx, -dy, area) : cam;
 }
+
+/**
+ * The view with the rectangle bb inside the free area: the smallest move, and
+ * a zoom out only for a rectangle that does not fit.
+ */
+export function bringIn(cam, bb, area) {
+  const [x, y, w, h] = bb;
+  const space = free(area);
+  const fits = Math.min((space.w - 4 * MARGIN) / w, (space.h - 4 * MARGIN) / h);
+  const k = Math.max(allScale(area), Math.min(cam.k, fits));
+  if (k === cam.k) return reveal(cam, bb, area);
+  const px = area.left + MARGIN + space.w / 2;
+  const py = area.top + MARGIN + space.h / 2;
+  return limit({ x: x + w / 2 - px / k, y: y + h / 2 - py / k, k }, area);
+}
