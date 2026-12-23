@@ -15,3 +15,10 @@ android/keystore.properties
 *.aab
 *.zip
 local-only/
+
+# Node tools
+node_modules/
+
+# Files copied into the server build by the release workflow
+server/internal/web/assets/index.html
+server/internal/web/assets/*.apk

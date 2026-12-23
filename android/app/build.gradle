@@ -7,11 +7,13 @@ if (ksFile.exists()) ksFile.withInputStream { ks.load(it) }
 
 android {
   namespace 'it.ristorante.simulatoresale'
-  compileSdk 34
+  compileSdk {
+    version = release(37) { minorApiLevel = 2 }
+  }
   defaultConfig {
     applicationId 'it.ristorante.simulatoresale'
     minSdk 24
-    targetSdk 34
+    targetSdk 37
     versionCode 13
     versionName '2.2'
   }
@@ -26,7 +28,7 @@ android {
     }
   }
   buildTypes { release { minifyEnabled false; if (ksFile.exists()) signingConfig signingConfigs.release } }
-  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_21; targetCompatibility JavaVersion.VERSION_21 }
 }
 
 // L'app e' la pagina index.html nella cartella principale: la copio negli asset a ogni build.
