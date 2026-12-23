@@ -18,11 +18,11 @@ const at = (x, y, fields) => table({ x, y, ...fields });
 const two = (fields = {}) => [at(150, 150, { p: 1, ...fields }), at(365, 150, { p: 2, ...fields })];
 
 /** reshapeFor for the group of reservation id, on an empty space that must stay empty. */
-function reshape(res, id, tables, { limits = NONE, settings = {}, counter = { n: 0 } } = {}) {
+function reshape(res, id, tables, { limits = NONE, settings = {}, counter = { n: 0 }, maxPerTable = 26 } = {}) {
   const env = makeEnv(settings, res);
   const space = new Space(env, 4);
   const input = structuredClone(tables);
-  const out = reshapeFor(groupOf(res[id - 1], SIM), tables, { env, sim: SIM, limits, space, counter });
+  const out = reshapeFor(groupOf(res[id - 1], SIM), tables, { env, sim: SIM, limits, space, counter, maxPerTable });
   assert.equal(space.placed.length, 0, 'the space is left empty');
   assert.deepEqual(tables, input, 'the records are not changed');
   return out;
@@ -45,6 +45,7 @@ test('two tables for 4 are joined for a group of 6', () => {
   const out = reshape(JOIN, 3, two(), { counter });
   const [t] = tableOf(out, 3);
   assert.deepEqual([t.x, t.y, t.k, t.s, t.e], [150, 150, 2, 1250, undefined]);
+  assert.ok(counter.n > 1000, 'the work of the minute is counted');
   assert.deepEqual(out.slice(0, 2), two({ e: 1250 }));
   assert.equal(out.length, 3);
   assert.deepEqual(movesOf(out, JOIN), [{ at: 1250, from: [365, 150], to: [230, 150] }]);
@@ -161,7 +162,7 @@ test('the tables are ready no earlier than the last group on them has left', () 
   movesOf(out, res);
 });
 
-test('a seated group in the way of a slide stops it', () => {
+test('a seated group in the way of a slide stops it (squeezed closer than a valid plan allows)', () => {
   const res = groups([4, '19:30'], [4, '19:30'], [6, '22:00'], [4, '20:45', 120]);
   const apart = [at(150, 150, { p: 1 }), at(430, 150, { p: 2 })];
   // A long fixed table squeezed against the module that has to slide: only the slide
@@ -204,4 +205,27 @@ test('modules that are not needed stay where they are', () => {
   for (const t of rest) assert.ok([150, 230, 310].includes(t.x) && t.y === 150 && t.s === 1250);
   assert.equal(movesOf(out, res, { stock: 3, maxMoves: null }).length, 1);
   assert.deepEqual(standing(out), [3, 3]);
+});
+
+test('a join keeps at least one free module where it stands', () => {
+  // Set by hand off the 5 cm grid: no table can stay on either of them, and a
+  // table that would need every module to slide is given up.
+  const off = [at(151, 151, { p: 1 }), at(366, 151, { p: 2 })];
+  assert.equal(reshape(JOIN, 3, off), null);
+  // With one of them on the grid it stays, and the other slides to it.
+  const out = reshape(JOIN, 3, [at(150, 150, { p: 1 }), off[1]]);
+  assert.deepEqual([tableOf(out, 3)[0].x, tableOf(out, 3)[0].y], [150, 150]);
+});
+
+test('a group larger than one table takes is not reshaped', () => {
+  assert.equal(reshape(JOIN, 3, two(), { maxPerTable: 5 }), null);
+  assert.ok(reshape(JOIN, 3, two(), { maxPerTable: 6 }));
+});
+
+test('the work is counted also when nothing fits', () => {
+  const counter = { n: 0 };
+  const far = [at(150, 150, { p: 1 }), at(700, 150, { p: 2 })];
+  assert.equal(reshape(JOIN, 3, far, { counter }), null);
+  // At least the two tables looked at and kept as obstacles.
+  assert.ok(counter.n > 200, `counted ${counter.n}`);
 });
