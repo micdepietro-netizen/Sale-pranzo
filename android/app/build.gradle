@@ -14,8 +14,9 @@ android {
     applicationId 'it.ristorante.simulatoresale'
     minSdk 24
     targetSdk 37
-    versionCode 14
-    versionName '3.0'
+    // Nelle release li passa la CI dal tag (scripts/release-version.sh).
+    versionCode((project.findProperty('appVersionCode') ?: '14') as int)
+    versionName(project.findProperty('appVersion') ?: '3.0')
   }
   signingConfigs {
     release {
