@@ -28,9 +28,12 @@ export const live = {
 /** È aperta una serata in modifica condivisa. */
 export const sharing = () => !!(live.session && live.session.open);
 
+/** The server answers: only then is it known who else is there. */
+export const reachable = () => live.connected && !live.lost;
+
 /** Altri dispositivi sulla stessa serata, con il tavolo selezionato. */
 export function othersOnEvening() {
-  if (!sharing()) return [];
+  if (!sharing() || !reachable()) return [];
   return live.people.filter((p) => p.client !== live.config.client && p.serata === live.session.name);
 }
 
@@ -39,7 +42,7 @@ export const usingCopy = () => !!live.config?.fromApp && globalThis.location?.pr
 
 /** The short line of the capsule of Pianta, '' when all is well. */
 export function connectionNote() {
-  if (live.lost) return 'Collegamento perso';
+  if (live.lost) return 'Non collegato, invio dopo';
   return usingCopy() ? 'In uso la copia dell’app' : '';
 }
 

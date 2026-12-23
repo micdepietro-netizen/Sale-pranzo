@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks';
 import { connect, forget } from '../../live/connection.js';
 import { live, statusText } from '../../live/state.js';
 import { rev } from '../../context.js';
+import { mayDrop } from './waiting.js';
 
 const FIELDS = [
   ['server', 'Indirizzo del server', { placeholder: '100.64.0.5', autocomplete: 'off', inputMode: 'url' }],
@@ -14,6 +15,10 @@ const FIELDS = [
     { type: 'password', inputMode: 'numeric', maxLength: 6, autocomplete: 'current-password' },
   ],
 ];
+
+async function disconnect() {
+  if (await mayDrop('Scollega')) forget();
+}
 
 function Form() {
   const [values, setValues] = useState(() =>
@@ -63,7 +68,7 @@ export function ServerForm() {
     <div class="card server-form">
       <p>{state === 'collegato' ? 'Collegato al server.' : state}</p>
       {!live.config.fromApp && (
-        <button type="button" onClick={forget}>
+        <button type="button" onClick={disconnect}>
           Scollega
         </button>
       )}

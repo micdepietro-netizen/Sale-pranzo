@@ -1,11 +1,13 @@
 // "Modifica insieme" in the list of Altro: the state, who is connected, the way
 // to the settings and out.
 import { leaveEvening } from '../../live/connection.js';
-import { live, sharing, statusText, usingCopy } from '../../live/state.js';
+import { live, reachable, sharing, statusText, usingCopy } from '../../live/state.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { Row } from '../../controls/Rows.jsx';
 import { ctx, rev } from '../../context.js';
 import { page } from '../../view.js';
+import { tell } from '../../live/words.js';
+import { mayDrop, STILL_SENDING, stillSending } from './waiting.js';
 
 /** "su 31/12, sta spostando Q4": the table only if it is one of this evening. */
 function doing({ serata, sel }) {
@@ -19,6 +21,16 @@ export function SharedCard({ current }) {
   const state = statusText();
   // Inside the app the settings are the app's own page.
   const inApp = !!live.config?.fromApp && !!window.AndroidApp;
+  // Without the server only this device is known to be there.
+  const people = reachable() ? live.people : live.people.filter((p) => p.client === live.config?.client);
+  const leave = async () => {
+    if (await mayDrop('Smetti di modificare insieme')) leaveEvening();
+  };
+  // The server's page has a storage of its own: what waits here would stay here.
+  const useServer = async () => {
+    if (await stillSending()) tell(STILL_SENDING);
+    else window.AndroidApp?.reloadFromServer?.();
+  };
   return (
     <>
       <div class="shared-head">
@@ -28,8 +40,8 @@ export function SharedCard({ current }) {
         </p>
       </div>
       <div class="card">
-        <ul class="people" aria-label="Persone collegate" hidden={!live.people.length}>
-          {live.people.map((p) => {
+        <ul class="people" aria-label="Persone collegate" hidden={!people.length}>
+          {people.map((p) => {
             const you = p.client === live.config?.client;
             return (
               <li key={p.client} class={you ? 'link you' : 'link them'}>
@@ -54,7 +66,7 @@ export function SharedCard({ current }) {
         </div>
         {sharing() && (
           <div class="link gray">
-            <Row icon="log-out" text="Smetti di modificare insieme" onClick={leaveEvening} />
+            <Row icon="log-out" text="Smetti di modificare insieme" onClick={leave} />
           </div>
         )}
       </div>
@@ -65,11 +77,7 @@ export function SharedCard({ current }) {
           </p>
           <div class="card shared-copy">
             <div class="link gray">
-              <Row
-                icon="refresh-cw"
-                text="Usa la versione del server"
-                onClick={() => window.AndroidApp?.reloadFromServer?.()}
-              />
+              <Row icon="refresh-cw" text="Usa la versione del server" onClick={useServer} />
             </div>
           </div>
         </>

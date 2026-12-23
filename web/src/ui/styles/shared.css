@@ -128,3 +128,31 @@
 .updates button:disabled {
   opacity: 0.5;
 }
+
+/* The short message of the whole app (controls/Notice.jsx). */
+.notice {
+  position: absolute;
+  z-index: 2;
+  left: var(--left);
+  right: var(--right);
+  bottom: calc(var(--bottom) + var(--bar-height) + 72px);
+  display: flex;
+  justify-content: center;
+  margin: 0;
+  pointer-events: none;
+}
+.wide .notice {
+  top: calc(var(--top) + 62px);
+  right: calc(var(--right) + var(--panel-width) + 12px);
+  bottom: auto;
+  left: auto;
+}
+.notice span {
+  padding: 10px 16px;
+  border-radius: var(--radius-capsule);
+  background: var(--text);
+  color: var(--ground);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: center;
+}

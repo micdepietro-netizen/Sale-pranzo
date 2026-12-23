@@ -2,12 +2,7 @@
 // it changed, and of nothing the others changed since.
 import { clone } from '../../core/clone.js';
 import { canonical } from '../../sync/doc.js';
-
-/** Fields that only make sense together. */
-const TOGETHER = [
-  ['x', 'y'],
-  ['p', 'pp'],
-];
+import { fieldGroups } from '../../sync/merge.js';
 
 /** What ops, sent on top of view, did to the tables. */
 export function tableChanges(view, ops) {
@@ -18,15 +13,36 @@ const same = (a, b) => canonical(a) === canonical(b);
 
 /** The fields of t that the step changed and nobody since go back. */
 function restore(t, { before, after }) {
-  const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])];
-  const groups = [...TOGETHER, ...keys.filter((k) => !TOGETHER.flat().includes(k)).map((k) => [k])];
   const out = { ...t };
-  for (const group of groups) {
+  for (const group of fieldGroups(before, after)) {
     if (!group.every((k) => same(t[k], after[k]))) continue;
     for (const k of group) {
       if (before[k] === undefined) delete out[k];
       else out[k] = clone(before[k]);
     }
+  }
+  return out;
+}
+
+/**
+ * What of the step cannot be taken back because someone changed it since:
+ * [{id, gone, change}].
+ */
+export function blocked(tables, changes) {
+  const out = [];
+  for (const change of changes) {
+    const { id, before, after } = change;
+    const t = tables.find((u) => u.id === id);
+    let no;
+    if (!before) no = !same(t, after);
+    else if (!after) no = !!t && !same(t, before);
+    else if (!t) no = true;
+    else {
+      no = fieldGroups(before, after).some((group) =>
+        group.some((k) => !same(before[k], after[k]) && !same(t[k], after[k]) && !same(t[k], before[k])),
+      );
+    }
+    if (no) out.push({ id, gone: !t, change });
   }
   return out;
 }

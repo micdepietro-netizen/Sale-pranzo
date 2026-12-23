@@ -1,7 +1,12 @@
 // The saved evenings: the server's while connected, this device's otherwise.
 import { deleteEvening, eveningNames, loadEvening, saveEvening } from '../../state/evenings.js';
 import { ctx, rebuildFloor, remember } from '../context.js';
-import { deleteEvening as deleteShared, openEvening, saveEvening as saveShared } from '../live/connection.js';
+import {
+  deleteEvening as deleteShared,
+  leftShared,
+  openEvening,
+  saveEvening as saveShared,
+} from '../live/connection.js';
 import { live } from '../live/state.js';
 import { busy } from '../view.js';
 import { select } from './tables.js';
@@ -21,6 +26,7 @@ export async function list() {
 export async function save(name) {
   if (live.api) return saveShared(name);
   saveEvening(ctx.S, name);
+  if (name !== ctx.S.name) leftShared();
   ctx.S.name = name;
   ctx.S.opened = name;
   ctx.refresh();
@@ -36,6 +42,8 @@ export async function open(name) {
   if (!ctx.S.scen[name]) return;
   select(-1);
   remember();
+  // Another plan, also when its name is that of the evening shared last.
+  leftShared();
   loadEvening(ctx.S, name);
   ctx.S.name = name;
   ctx.S.opened = name;

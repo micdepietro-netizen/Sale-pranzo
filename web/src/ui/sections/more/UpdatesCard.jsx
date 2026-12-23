@@ -3,12 +3,13 @@
 import { view } from '../../../sync/update.js';
 import { live } from '../../live/state.js';
 import { rev } from '../../context.js';
+import { STILL_SENDING, stillSending } from './waiting.js';
 
 /** Loads the page of the updated server. */
-function reload() {
+async function reload() {
   // The plan is saved on this device at every change; the changes to a shared
   // evening must reach the server first.
-  if (live.session?.unsent) live.updates.hold('Modifiche ancora in invio: riprova tra un momento.');
+  if (await stillSending()) live.updates.hold(STILL_SENDING);
   // Inside the app the page may be the copy it has: the app loads the server's.
   else if (live.config.fromApp && window.AndroidApp) window.AndroidApp.reloadFromServer();
   else window.location.reload();

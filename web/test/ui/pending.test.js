@@ -57,7 +57,7 @@ test('a tab takes what a closed tab left, in the order written', async () => {
   const c = store(storage, net(), 'c');
   const got = await c.take('31/12', A);
   assert.deepEqual(got.ops, [op('1'), op('2')]);
-  assert.deepEqual([...storage.map.keys()], [PENDING_KEY + 'c ' + A], 'now it is its own');
+  assert.deepEqual([...storage.map.keys()], [PENDING_KEY + 'c ' + A + ' 31/12'], 'now it is its own');
 });
 
 test('what a tab still open is sending is not taken', async () => {
@@ -96,7 +96,7 @@ test('a full or missing storage never fails, and keeps nothing stale', async () 
   assert.equal(storage.map.size, 0);
   const none = pendingStore({ storage: undefined, channel: null, tab: 'n' });
   none.write(record([]));
-  none.write(null, A);
+  none.write(null, A, '31/12');
   assert.equal(await none.take('31/12', A), null);
 });
 
@@ -109,8 +109,8 @@ test('the same name on another server: not taken, not removed, found again', asy
   const b = store(storage, net(), 'b');
   assert.equal(await b.take('31/12', B), null);
   b.write(record([op('2')], '31/12', B));
-  b.write(null, B);
-  assert.deepEqual([...storage.map.keys()], [PENDING_KEY + 'a ' + A]);
+  b.write(null, B, '31/12');
+  assert.deepEqual([...storage.map.keys()], [PENDING_KEY + 'a ' + A + ' 31/12']);
   assert.deepEqual((await b.take('31/12', A)).ops, [op('1')]);
 });
 
@@ -119,7 +119,7 @@ test('what this tab keeps for one server survives its work on another', async ()
   const a = store(storage, null, 'a');
   a.write(record([op('1')]));
   a.write(record([op('2')], '31/12', B));
-  a.write(null, B);
+  a.write(null, B, '31/12');
   assert.deepEqual((await a.take('31/12', A)).ops, [op('1')]);
 });
 
@@ -128,4 +128,26 @@ test('an empty record of a closed tab goes, whatever its server', async () => {
   store(storage, null, 'a').write(record([], '24/12', B));
   await store(storage, null, 'b').take('31/12', A);
   assert.equal(storage.map.size, 0);
+});
+
+test('one record for each evening; what waits is listed, counted and dropped', async () => {
+  const storage = fakeStorage();
+  const net = network();
+  const a = store(storage, net(), 'a');
+  const b = store(storage, net(), 'b');
+  a.write({ ...record([op('1')]), n: 2 });
+  a.write(record([op('2')], '24/12'));
+  a.write(record([], '1/1'));
+  a.write(record([op('3')], '31/12', B));
+  b.write(record([op('4')], 'open elsewhere'));
+  assert.deepEqual(await a.waiting(A), [
+    { name: '31/12', count: 2 },
+    { name: '24/12', count: 1 },
+  ]);
+  assert.ok(a.holds(A, '24/12'));
+  await a.drop(A);
+  assert.ok(!a.holds(A, '24/12'));
+  assert.deepEqual(await a.waiting(A), []);
+  assert.equal((await a.waiting(B)).length, 1);
+  assert.equal((await b.waiting(A)).length, 1, 'what another open tab sends is left to it');
 });

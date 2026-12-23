@@ -53,7 +53,7 @@ test('the line of the capsule: lost connection first, then the copy of the app',
   globalThis.location = { protocol: 'file:' };
   assert.equal(connectionNote(), 'In uso la copia dell’app');
   live.lost = true;
-  assert.equal(connectionNote(), 'Collegamento perso');
+  assert.equal(connectionNote(), 'Non collegato, invio dopo');
 });
 
 test('the state of the connection in words', () => {

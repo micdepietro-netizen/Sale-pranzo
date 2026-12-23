@@ -87,8 +87,12 @@ export function bindPlan(svg, current) {
     pointers.set(e.pointerId, at);
     svg.setPointerCapture(e.pointerId);
     if (pointers.size === 2) {
-      // The drag ends where it is, a zone half drawn is given up.
-      if (gesture?.kind === 'drag') finishDrag();
+      // The drag ends where it is, a zone half drawn is given up. It is no drag
+      // any more when the move is calculated, so that it is sent and recorded.
+      if (gesture?.kind === 'drag') {
+        if (press.peek()) press.value = 'held';
+        finishDrag();
+      }
       draft.value = null;
       lastTap = null;
       if (press.peek()) press.value = 'held';

@@ -4,6 +4,7 @@ import { serverApi } from '../../src/sync/api.js';
 import { Session } from '../../src/sync/session.js';
 import { applyOps, emptyDoc } from '../../src/sync/doc.js';
 import { FakeServer, settle } from './fakeserver.js';
+import { pendingStore } from '../../src/ui/live/pending.js';
 
 const table = (id, x) => ({ id, x, y: 0 });
 const docWith = (...tables) => ({ ...emptyDoc(), t: Object.fromEntries(tables.map((t) => [t.id, t])) });
@@ -324,9 +325,8 @@ test('a change not accepted is kept at every change and removed when confirmed',
   await a.session.saveAs('31/12', docWith(table('t1', 100)));
   a.edit((d) => (d.t.t1.x = 111));
   assert.equal(store.kept.name, '31/12');
-  assert.equal(store.kept.client, 'A');
   assert.equal(store.kept.base.t.t1.x, 100, 'the base it started from');
-  assert.deepEqual(store.kept.ops, [{ k: 't', id: 't1', v: table('t1', 111) }]);
+  assert.deepEqual(store.kept.ops, [{ k: 't', id: 't1', v: table('t1', 111), w: table('t1', 100), s: true }]);
   await settle();
   assert.deepEqual(store.kept.ops, []);
   assert.equal(store.kept.base.t.t1.x, 111);
@@ -412,4 +412,218 @@ test('the access code is never in what is kept', async () => {
   await session.saveAs('31/12', docWith(table('t1', 100)));
   assert.ok(!JSON.stringify(store.kept).includes('123456'));
   assert.equal(store.kept.server, 'http://server:8080');
+});
+
+/** A device with a real record store, on a shared storage. */
+function tab(server, client, storage, tabId, { alive = true } = {}) {
+  const channel = alive ? storage.channel() : null;
+  const store = pendingStore({ storage, channel, tab: tabId, later: (fn) => setTimeout(fn, 1) });
+  const d = { status: [], retries: [], conflicts: [], shown: [], store, channel };
+  d.session = new Session({
+    api: { ...server.api(tabId), base: 'http://a' },
+    client,
+    sender: `${client}#${tabId}`,
+    by: client,
+    store,
+    onChange: (view) => d.shown.push(view),
+    onStatus: (s, x) => d.status.push(x === undefined ? s : `${s}:${x}`),
+    onConflicts: (list, about) => d.conflicts.push({ list, ...about }),
+    later: (fn) => d.retries.push(fn),
+  });
+  d.edit = (fn) => {
+    const next = structuredClone(d.session.view());
+    fn(next);
+    return d.session.change(next);
+  };
+  return d;
+}
+
+function disk() {
+  const map = new Map();
+  const channels = new Set();
+  return {
+    get length() {
+      return map.size;
+    },
+    key: (i) => [...map.keys()][i] ?? null,
+    getItem: (k) => map.get(k) ?? null,
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+    channel() {
+      const c = {
+        postMessage: (data) => {
+          for (const o of channels) if (o !== c) queueMicrotask(() => o.onmessage?.({ data }));
+        },
+        close: () => channels.delete(c),
+      };
+      channels.add(c);
+      return c;
+    },
+  };
+}
+
+const later = () => new Promise((r) => setTimeout(r, 10));
+
+async function offlineMove() {
+  const server = new FakeServer();
+  const storage = disk();
+  const a = tab(server, 'A', storage, 'a1');
+  const b = tab(server, 'B', disk(), 'b1');
+  await a.session.saveAs('31/12', docWith(table('t1', 100), table('t2', 200)));
+  await b.session.openSerata('31/12');
+  server.offline = true;
+  a.edit((d) => (d.t.t1.x = 111));
+  await later();
+  server.offline = false;
+  return { server, storage, a, b };
+}
+
+const onServer = (server, name = '31/12') => server.serate.get(name).doc;
+
+test('back after a silence: what the other changed meanwhile is not overwritten', async () => {
+  const { server, a, b } = await offlineMove();
+  b.edit((d) => (d.t.t1.x = 999));
+  await later();
+  a.retries.shift()();
+  await later();
+  assert.equal(onServer(server).t.t1.x, 999);
+  assert.equal(a.session.view().t.t1.x, 999);
+  assert.equal(a.shown.at(-1).t.t1.x, 999, 'their version is shown');
+  assert.equal(a.session.unsent, false);
+  assert.equal(a.conflicts.length, 1);
+  assert.deepEqual([a.conflicts[0].name, a.conflicts[0].list[0].id], ['31/12', 't1']);
+});
+
+test('back after a silence: a change to another table goes through, without a notice', async () => {
+  const { server, a, b } = await offlineMove();
+  b.edit((d) => (d.t.t2.x = 222));
+  await later();
+  await a.session.reconnected();
+  await later();
+  assert.deepEqual([onServer(server).t.t1.x, onServer(server).t.t2.x], [111, 222]);
+  assert.deepEqual(a.conflicts, []);
+});
+
+test('a request whose answer was lost is not sent twice', async () => {
+  const server = new FakeServer();
+  const a = tab(server, 'A', disk(), 'a1');
+  await a.session.saveAs('31/12', docWith(table('t1', 100)));
+  const api = a.session.api;
+  a.session.api = {
+    ...api,
+    ops: async (body) => {
+      await api.ops(body);
+      throw Object.assign(new Error('lost'), { status: 0 });
+    },
+  };
+  a.edit((d) => (d.t.t1.x = 111));
+  await later();
+  a.session.api = api;
+  const seq = server.serate.get('31/12').seq;
+  a.retries.shift()();
+  await later();
+  assert.equal(server.serate.get('31/12').seq, seq);
+  assert.equal(a.session.unsent, false);
+  assert.deepEqual(a.conflicts, []);
+});
+
+test('changes waiting for an evening stay when another one is opened or saved', async () => {
+  for (const go of ['open', 'save']) {
+    const { server, storage, a, b } = await offlineMove();
+    await b.session.saveAs('24/12', docWith(table('n', 1)));
+    if (go === 'open') await a.session.openSerata('24/12');
+    else await a.session.saveAs('1/1', docWith(table('m', 1)));
+    assert.deepEqual(await a.store.waiting('http://a'), [{ name: '31/12', count: 1 }]);
+    const out = tab(server, 'A', storage, 'a1', { alive: false });
+    await out.session.deliver(await out.store.take('31/12', 'http://a'));
+    assert.equal(onServer(server).t.t1.x, 111);
+    assert.equal(out.session.open, false);
+    assert.deepEqual(await a.store.waiting('http://a'), []);
+  }
+});
+
+test('delivering to a deleted evening says it and keeps nothing', async () => {
+  const { server, storage, a } = await offlineMove();
+  a.session.close();
+  server.delete('31/12');
+  const out = tab(server, 'A', storage, 'a2');
+  a.channel.close();
+  await out.session.deliver(await out.store.take('31/12', 'http://a'));
+  assert.deepEqual(out.status, ['gone:31/12', 'closed']);
+  assert.equal(storage.length, 0);
+});
+
+test('delivering while the server is silent keeps the changes for later', async () => {
+  const { server, storage, a } = await offlineMove();
+  a.session.close();
+  server.offline = true;
+  const out = tab(server, 'A', storage, 'a1', { alive: false });
+  await out.session.deliver(await out.store.take('31/12', 'http://a'));
+  assert.equal(out.session.open, false);
+  assert.deepEqual(await out.store.waiting('http://a'), [{ name: '31/12', count: 1 }]);
+});
+
+test('two tabs of one browser see each other changes', async () => {
+  const server = new FakeServer();
+  const storage = disk();
+  const one = tab(server, 'A', storage, 'a1');
+  const two = tab(server, 'A', storage, 'a2');
+  await one.session.saveAs('31/12', docWith(table('t1', 100)));
+  await two.session.openSerata('31/12');
+  server.queue('a1').length = 0;
+  server.queue('a2').length = 0;
+  one.edit((d) => (d.t.t1.x = 111));
+  await later();
+  server.deliver('a2', two.session);
+  assert.equal(two.session.view().t.t1.x, 111);
+  assert.equal(two.shown.at(-1).t.t1.x, 111);
+});
+
+test('a frozen tab that sends again what another one already sent does no harm', async () => {
+  for (const meanwhile of [false, true]) {
+    const { server, storage, a, b } = await offlineMove();
+    // Frozen: it answers no ping, and its retry timer does not run.
+    a.channel.close();
+    const other = tab(server, 'A', storage, 'a2');
+    await other.session.openSerata('31/12');
+    await later();
+    assert.equal(onServer(server).t.t1.x, 111);
+    if (meanwhile) {
+      b.session.receive({ type: 'ops', name: '31/12', seq: 2, ops: [] });
+      await b.session.resync();
+      b.edit((d) => (d.t.t1.x = 999));
+      await later();
+    }
+    const seq = server.serate.get('31/12').seq;
+    a.retries.shift()();
+    await later();
+    assert.equal(server.serate.get('31/12').seq, seq, 'nothing is sent');
+    assert.equal(onServer(server).t.t1.x, meanwhile ? 999 : 111);
+  }
+});
+
+test('a change queued behind a request is checked when its record was taken meanwhile', async () => {
+  const server = new FakeServer();
+  const storage = disk();
+  const a = tab(server, 'A', storage, 'a1');
+  const b = tab(server, 'B', disk(), 'b1');
+  await a.session.saveAs('31/12', docWith(table('t1', 100), table('t2', 200)));
+  await b.session.openSerata('31/12');
+  const api = a.session.api;
+  let release;
+  const frozen = new Promise((r) => (release = r));
+  a.session.api = { ...api, ops: async (body) => (await api.ops(body), await frozen, { seq: 2 }) };
+  a.edit((d) => (d.t.t1.x = 111));
+  a.edit((d) => (d.t.t2.x = 222));
+  a.channel.close();
+  const other = tab(server, 'A', storage, 'a2');
+  await other.session.openSerata('31/12');
+  await later();
+  await b.session.resync();
+  b.edit((d) => (d.t.t2.x = 999));
+  await later();
+  a.session.api = api;
+  release();
+  await later();
+  assert.equal(onServer(server).t.t2.x, 999);
 });

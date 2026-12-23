@@ -7,7 +7,8 @@ import { simulate } from '../sim/evening.js';
 import { History } from '../state/history.js';
 import { roomOfTable } from '../tables/place.js';
 import { passageImage } from './draw/overlay.js';
-import { revert, tableChanges } from './live/undo.js';
+import { blocked, revert, tableChanges } from './live/undo.js';
+import { notUndone, tell } from './live/words.js';
 import { save } from './storage.js';
 
 export const ctx = {
@@ -33,6 +34,8 @@ export const ctx = {
   refresh,
   /** Told that the plan changed here. Set by main. */
   changed: () => {},
+  /** Who changed last each table of the shared evening, by id, when known. */
+  editors: new Map(),
 };
 
 /** Grows at every refresh: components read it to redraw from ctx. */
@@ -72,7 +75,7 @@ export function remember(tables = ctx.S.tables) {
 /** The change sent after remember() is the one of that step. */
 export function noteStep(view, ops) {
   if (!waiting) return;
-  steps[steps.length - 1] = tableChanges(view, ops);
+  steps[steps.length - 1] = tableChanges(view, ops).map((c) => ({ ...c, label: labelOf(c.id) }));
   waiting = false;
 }
 
@@ -89,15 +92,38 @@ export function forgetSteps(name) {
   stepsOf = name;
 }
 
+/** The label the table has now, if it is there. */
+const labelOf = (id) => ctx.A?.g[ctx.S.tables.findIndex((t) => t.id === id)]?.id;
+
+function sayBlocked(list) {
+  const items = list.map(({ id, gone, change }) => ({ name: labelOf(id) ?? change.label ?? 'Un tavolo', gone }));
+  tell(notUndone(items, ctx.editors.get(list[0].id)));
+}
+
+/**
+ * Takes back the last step. In a shared evening, what others changed since is
+ * left alone and said; a step with nothing left to take back is passed over.
+ */
 export function undo() {
-  const tables = ctx.history.pop();
-  if (!tables) return;
-  const changes = steps.pop();
-  waiting = false;
-  ctx.S.tables = changes ? revert(ctx.S.tables, changes) : tables;
+  if (ctx.history.empty) return;
+  while (!ctx.history.empty) {
+    const tables = ctx.history.pop();
+    const changes = steps.pop();
+    waiting = false;
+    if (!changes) {
+      ctx.S.tables = tables;
+      break;
+    }
+    const no = blocked(ctx.S.tables, changes);
+    const next = revert(ctx.S.tables, changes);
+    if (no.length) sayBlocked(no);
+    else if (JSON.stringify(next) === JSON.stringify(ctx.S.tables)) continue;
+    ctx.S.tables = next;
+    break;
+  }
   ctx.sel = -1;
   canUndo.value = !ctx.history.empty;
-  refresh();
+  ctx.refresh();
 }
 
 function runSimulation() {

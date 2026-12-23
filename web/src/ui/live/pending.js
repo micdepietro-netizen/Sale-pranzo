@@ -1,12 +1,12 @@
 // The changes to a shared evening not yet accepted by the server, kept on the
-// device. Every tab writes its own record, and takes over the records of the
-// tabs that are closed, so that no change is sent twice.
+// device. Every tab writes its own record for each evening of each server, and
+// takes over the records of the tabs that are closed.
 
 export const PENDING_KEY = 'simSaleServer:pending:';
 /** How long the other tabs have to say they are open. */
 export const PING_MS = 200;
 /** Format of a record: one of another format is dropped. */
-const VERSION = 2;
+const VERSION = 3;
 
 const usable = (r) =>
   r?.v === VERSION &&
@@ -25,9 +25,8 @@ const usable = (r) =>
  * @param {string} o.tab identifier of this tab
  */
 export function pendingStore({ storage, channel, tab, later = setTimeout, now = Date.now }) {
-  // One record for each server: work on one leaves the other's alone.
-  const mine = (server) => `${PENDING_KEY}${tab} ${server}`;
-  const own = (key) => key.startsWith(mine(''));
+  const mine = (server, name) => `${PENDING_KEY}${tab} ${server} ${name}`;
+  const own = (key) => key.startsWith(`${PENDING_KEY}${tab} `);
   const tabOf = (key) => key.slice(PENDING_KEY.length).split(' ')[0];
   const listening = new Set();
   if (channel) {
@@ -54,9 +53,9 @@ export function pendingStore({ storage, channel, tab, later = setTimeout, now = 
     return found;
   }
 
-  /** write(record) keeps it; write(null, server) drops what was kept. */
-  function write(record, server = record?.server) {
-    const key = mine(server);
+  /** write(record) keeps it; write(null, server, name) drops what was kept. */
+  function write(record, server = record?.server, name = record?.name) {
+    const key = mine(server, name);
     try {
       if (record) storage.setItem(key, JSON.stringify({ v: VERSION, at: now(), ...record }));
       else storage.removeItem(key);
@@ -80,29 +79,61 @@ export function pendingStore({ storage, channel, tab, later = setTimeout, now = 
     return heard;
   }
 
+  /** The records this tab may touch, the oldest first: its own and those of closed tabs. */
+  async function free() {
+    try {
+      const open = records().some((r) => !own(r.key)) ? await openTabs() : new Set();
+      return records()
+        .filter((r) => own(r.key) || !open.has(tabOf(r.key)))
+        .sort((a, b) => a.at - b.at);
+    } catch {
+      return [];
+    }
+  }
+
+  const waits = async (server) => (await free()).filter((r) => r.server === server && r.ops.length);
+
   return {
     write,
+    /** Whether the record this tab wrote for the evening is still there. */
+    holds(server, name) {
+      try {
+        return storage.getItem(mine(server, name)) !== null;
+      } catch {
+        return false;
+      }
+    },
     /**
      * What was kept for the evening of that server, now held by this tab:
-     * {server, name, client, base, ops} or null.
+     * {server, name, base, ops, n} or null.
      */
     async take(name, server) {
+      const found = await free();
+      const taken = found.filter((r) => r.name === name && r.server === server);
       try {
-        const open = records().some((r) => !own(r.key)) ? await openTabs() : new Set();
-        const free = records()
-          .filter((r) => own(r.key) || !open.has(tabOf(r.key)))
-          .sort((a, b) => a.at - b.at);
-        const taken = free.filter((r) => r.name === name && r.server === server);
         // A closed tab with nothing waiting leaves only a base behind.
-        for (const r of free) if (taken.includes(r) || !r.ops.length) storage.removeItem(r.key);
+        for (const r of found) if (taken.includes(r) || (!own(r.key) && !r.ops.length)) storage.removeItem(r.key);
         if (!taken.length) return null;
-        const { client, base } = taken[taken.length - 1];
-        const kept = { server, name, client, base, ops: taken.flatMap((r) => r.ops) };
+        const { base } = taken[taken.length - 1];
+        const ops = taken.flatMap((r) => r.ops);
+        const n = taken.reduce((total, r) => total + (r.ops.length ? (r.n ?? 1) : 0), 0);
+        const kept = { server, name, base, ops, n };
         write(kept);
         return kept;
       } catch {
         return null;
       }
+    },
+    /** The evenings of the server with changes waiting, and how many: [{name, count}]. */
+    async waiting(server) {
+      const counts = new Map();
+      for (const r of await waits(server)) counts.set(r.name, (counts.get(r.name) ?? 0) + (r.n ?? 1));
+      return [...counts].map(([name, count]) => ({ name, count }));
+    },
+    /** Drops what waits for the server, or for one of its evenings. */
+    async drop(server, name) {
+      const found = (await waits(server)).filter((r) => name === undefined || r.name === name);
+      for (const r of found) storage.removeItem(r.key);
     },
     close: () => channel?.close(),
   };

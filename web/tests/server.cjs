@@ -23,12 +23,21 @@ function buildServer() {
   return { bin, data: path.join(dir, 'data') };
 }
 
+// Runs the server ($0) and kills it as soon as the pipe on stdin closes, which
+// the system does when the test process ends, however it ends: a failed test
+// that never reaches stop(), or a killed runner, leaves no server behind.
+const WATCHED = `exec 3<&0; "$0" </dev/null & server=$!
+{ cat <&3; kill "$server"; } >/dev/null 2>&1 &
+wait "$server"`;
+
 /** Avvia il server; addr vuoto: porta libera. Restituisce { url, addr, stop }. */
 function startServer({ bin, data }, addr = '127.0.0.1:0') {
-  const child = spawn(bin, [], {
+  const child = spawn('sh', ['-c', WATCHED, bin], {
     env: { ...process.env, PIN, ADDR: addr, DATA: data },
-    stdio: ['ignore', 'ignore', 'pipe'],
+    stdio: ['pipe', 'ignore', 'pipe'],
   });
+  const exited = new Promise((done) => child.once('exit', done));
+  const hold = (held) => [child, child.stdin, child.stderr].forEach((h) => (held ? h.ref() : h.unref()));
   return new Promise((resolve, reject) => {
     let log = '';
     child.stderr.on('data', (b) => {
@@ -36,18 +45,21 @@ function startServer({ bin, data }, addr = '127.0.0.1:0') {
       const m = log.match(/in ascolto su ([^\s,]+)/);
       if (m) {
         const at = m[1];
+        // Running: it must not keep the test process alive by itself.
+        hold(false);
         resolve({
           addr: at,
           url: 'http://' + at,
-          stop: () =>
-            new Promise((done) => {
-              child.once('exit', done);
-              child.kill('SIGTERM');
-            }),
+          /** Safe to call again, or when the server is already gone. */
+          stop: () => {
+            hold(true);
+            child.stdin.end();
+            return exited;
+          },
         });
       }
     });
-    child.once('exit', (code) => reject(new Error(`server exited (${code}): ${log}`)));
+    exited.then((code) => reject(new Error(`server exited (${code}): ${log}`)));
   });
 }
 
