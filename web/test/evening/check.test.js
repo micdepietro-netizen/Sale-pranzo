@@ -24,7 +24,7 @@ const joined = () => [at(1600, 860, { e: 1250 }), at(1760, 1140, { e: 1250 }), a
 
 test('the same place reused by a second group needs nothing', () => {
   const tables = [at(1600, 800, { p: 1, e: 1250 }), at(1600, 800, { p: 2, s: 1250 })];
-  assert.deepEqual(check(tables), { warnings: [], moves: [], moments: moments(tables) });
+  assert.deepEqual(check(tables), { warnings: [], byTable: [[], []], moves: [], moments: moments(tables) });
 });
 
 test('two records on the same place at the same time overlap', () => {
@@ -49,10 +49,27 @@ test('a table taken apart too early or set up too late is not ready', () => {
   ]);
 });
 
-test('a group without a readable time gets no time warning and never counts as seated', () => {
+test('a group without a readable time gets no time warning', () => {
   const res = [{ ...RES[0], t: '' }, RES[1]];
   const tables = [at(1600, 800, { p: 1, e: 1240 }), at(1600, 800, { p: 1, s: 1240 })];
   assert.deepEqual(check(tables, NONE, res).warnings, []);
+});
+
+test('a group without a readable time never counts as seated', () => {
+  // The table of G1 stands across the way of a table sliding to G2 at 20:00.
+  const tables = [at(1700, 560, { p: 1, k: 8, rot: 1 }), at(1600, 800, { e: 1200 }), at(1800, 800, { p: 2, s: 1200 })];
+  const text = 'Alle 20:00: un tavolo non può arrivare al suo posto';
+  assert.ok(check(tables).warnings.includes(text));
+  const out = check(tables, NONE, [{ ...RES[0], t: '' }, RES[1]]);
+  assert.ok(!out.warnings.includes(text));
+  assert.equal(out.moves.length, 1);
+});
+
+test('a setup time that is not a number is not ready', () => {
+  for (const fields of [{ s: NaN }, { e: NaN }]) {
+    const { warnings } = check([at(1600, 800, { p: 1, ...fields })]);
+    assert.ok(warnings.includes('G1: il suo tavolo non è pronto alle 19:30'));
+  }
 });
 
 test('more modules than the restaurant owns give one line, with the highest count', () => {
@@ -90,8 +107,19 @@ test('the limit is for each group, not for the minute', () => {
     at(1600, 1000, { p: 1, s: 1250 }),
     at(1900, 1000, { p: 2, s: 1250 }),
   ];
-  const { warnings } = check(tables, { stock: null, maxMoves: 1 });
+  const { warnings, moves } = check(tables, { stock: null, maxMoves: 1 });
+  assert.equal(moves.length, 2);
   assert.equal(warnings.filter((w) => w.includes('spostamenti')).length, 0);
+});
+
+test('the moves of a divided group add up over the evening', () => {
+  const part = (x, minute) => [at(x, 900, { e: minute }), at(x, 1000, { p: 2, s: minute })];
+  const limit = { stock: null, maxMoves: 1 };
+  const two = [...part(1600, 1250), ...part(1900, 1255)];
+  assert.deepEqual(check(two, limit).warnings, ['Alle 20:55: servono 2 spostamenti per G2, il limite è 1']);
+  assert.deepEqual(check([...two, ...part(2150, 1258)], limit).warnings, [
+    'Alle 20:55: servono 3 spostamenti per G2, il limite è 1',
+  ]);
 });
 
 test('a free table moved counts for the first group, by id, whose table starts then', () => {
@@ -107,10 +135,18 @@ test('a free table moved counts for the first group, by id, whose table starts t
   assert.ok(check(tables, limit, RES.toReversed()).warnings.includes(text));
 });
 
-test('a free table moved when no group starts has no limit', () => {
-  const tables = [at(1600, 900, { e: 1250 }), at(1600, 1000, { s: 1250 })];
-  const out = check(tables, { stock: null, maxMoves: 0 });
-  assert.deepEqual([out.warnings, out.moves.length], [[], 1]);
+test('during service a table moves only when the table of a group starts', () => {
+  const chain = (last) => [
+    at(1600, 700, { e: 1240 }),
+    at(1600, 900, { s: 1240, e: 1241 }),
+    at(1600, 1100, { s: 1241, ...last }),
+  ];
+  const carried = (out) => out.warnings.filter((w) => w.startsWith('Alle'));
+  const first = 'Alle 20:40: un tavolo non può arrivare al suo posto';
+  assert.deepEqual(carried(check(chain({ p: 2 }))), [first]);
+  const free = check(chain({}), { stock: null, maxMoves: 0 });
+  assert.deepEqual(carried(free), [first, 'Alle 20:41: un tavolo non può arrivare al suo posto']);
+  assert.equal(free.moves.length, 2);
 });
 
 test('a table that cannot get there', () => {
@@ -119,11 +155,13 @@ test('a table that cannot get there', () => {
 
 test('a group still at the table is in the way, one that has left is not', () => {
   // The table of G1 stands across the whole square the free table can slide in.
-  const tables = [at(1700, 560, { p: 1, k: 8, rot: 1 }), at(1600, 800, { e: 1249 }), at(1800, 800, { s: 1249 })];
-  const text = 'Alle 20:49: un tavolo non può arrivare al suo posto';
-  assert.ok(check(tables).warnings.includes(text));
-  const later = tables.map((t) => ({ ...t, e: t.e && 1250, s: t.s && 1250 }));
-  assert.ok(!check(later).warnings.includes(LATE));
+  const changeAt = (minute) => [
+    at(1700, 560, { p: 1, k: 8, rot: 1 }),
+    at(1600, 800, { e: minute }),
+    at(1800, 800, { p: 2, s: minute }),
+  ];
+  assert.ok(check(changeAt(1249)).warnings.includes('Alle 20:49: un tavolo non può arrivare al suo posto'));
+  assert.ok(!check(changeAt(1250)).warnings.includes(LATE));
 });
 
 test('a table set up exactly as its own group arrives is not in its own way', () => {
@@ -176,12 +214,55 @@ test('before opening tables move freely, from the opening minute they do not', (
 });
 
 test('a group arriving that minute at a table already standing is in the way', () => {
-  // The table of G2, who arrives at 21:00, stands across the way of the free table.
+  // The table of G2, who arrives at 21:00, stands across the way of a table sliding to G3.
+  const res = [...RES, { id: 3, n: 'G3', t: '23:00', d: 60, p: 4 }];
   const changeAt = (minute) => [
     at(1700, 560, { p: 2, k: 8, rot: 1 }),
     at(1600, 800, { e: minute }),
-    at(1800, 800, { s: minute }),
+    at(1800, 800, { p: 3, s: minute }),
   ];
-  assert.ok(check(changeAt(1260)).warnings.includes('Alle 21:00: un tavolo non può arrivare al suo posto'));
-  assert.ok(!check(changeAt(1259)).warnings.includes('Alle 20:59: un tavolo non può arrivare al suo posto'));
+  const warnings = (minute) => check(changeAt(minute), NONE, res).warnings;
+  assert.ok(warnings(1260).includes('Alle 21:00: un tavolo non può arrivare al suo posto'));
+  assert.ok(!warnings(1259).includes('Alle 20:59: un tavolo non può arrivare al suo posto'));
+});
+
+test('the room is free to set up only until the first group with a table arrives', () => {
+  // Both groups come before the opening at 19:30; G1 is seated at 12:30.
+  const res = [
+    { ...RES[0], t: '12:30' },
+    { ...RES[1], t: '13:30' },
+  ];
+  const changeAt = (minute) => [
+    at(2100, 1300, { p: 1 }),
+    at(1600, 800, { e: minute }),
+    at(1900, 800, { s: minute }),
+    at(1600, 1100, { e: minute }),
+    at(1600, 1200, { p: 2, s: minute }),
+  ];
+  const limit = { stock: null, maxMoves: 0 };
+  assert.deepEqual(check(changeAt(749), limit, res).warnings, []);
+  assert.deepEqual(check(changeAt(750), limit, res).warnings, [
+    'Alle 12:30: un tavolo non può arrivare al suo posto',
+    'Alle 12:30: servono 1 spostamenti per G2, il limite è 0',
+  ]);
+});
+
+test('a divided group is checked for seats only while it holds its tables', () => {
+  const res = [{ ...RES[0], p: 8 }];
+  const seats = (fields) =>
+    check([at(1600, 800, { p: 1 }), at(1900, 800, { p: 1, ...fields })], NONE, res).warnings.filter((w) =>
+      w.includes('posti'),
+    );
+  // G1 holds its tables from 19:30 to 20:50.
+  assert.deepEqual(seats({ e: 1260 }), []);
+  assert.deepEqual(seats({ s: 1160 }), []);
+  assert.deepEqual(seats({ e: 1200 }), ['Q1: G1: servono 8 posti, ce ne sono 4']);
+  assert.deepEqual(seats({ s: 1200 }), ['Q1: G1: servono 8 posti, ce ne sono 4']);
+});
+
+test('the texts of each record are given by its index, without the table name', () => {
+  const tables = [at(2100, 800), at(1600, 800), at(1600, 800), at(2100, 1300, { s: 1100 })];
+  const { byTable, warnings } = check(tables);
+  assert.deepEqual(byTable, [[], ['Sovrapposto a Q2'], ['Sovrapposto a Q1'], []]);
+  assert.deepEqual(warnings, ['Q1: Sovrapposto a Q2', 'Q2: Sovrapposto a Q1']);
 });

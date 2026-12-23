@@ -10,12 +10,22 @@ import { interval, moments } from './timeline.js';
 /** What analyze reads of a record: equal keys give equal warnings. */
 const look = (t) => JSON.stringify([t.x, t.y, t.sh, t.k, t.a, t.rot, t.mir, t.h, t.in, t.p]);
 
-/** The group whose move limit a slide counts for, or undefined when none does. */
-function mover(move, after, at, groups) {
+/** The first group, by id, among those of `list` whose table starts at minute `at`. */
+function firstStarting(list, at, groups) {
+  const ids = list.filter((t) => t.s === at && groups.has(t.p)).map((t) => t.p);
+  return groups.get(ids.sort((a, b) => a - b)[0]);
+}
+
+/** The group of the record a slide arrives in, if it has one. */
+function destination(move, after, groups) {
   const arrival = after.find((t) => modulesOf(t).some(([x, y]) => x === move.to[0] && y === move.to[1]));
-  if (groups.has(arrival.p)) return groups.get(arrival.p);
-  const starting = after.filter((t) => t.s === at && groups.has(t.p)).map((t) => t.p);
-  return groups.get(starting.sort((a, b) => a - b)[0]);
+  return groups.get(arrival.p);
+}
+
+/** A record as analyze must see it during a span: free unless its group holds it then. */
+function heldIn(t, span, groups) {
+  const time = groups.get(t.p)?.time;
+  return !time || (span.from < time.ready && time.from < span.to) ? t : { ...t, p: null };
 }
 
 /**
@@ -25,7 +35,8 @@ function mover(move, after, at, groups) {
  * @param {{p:object,floor:object,zones:number[][],resById:(id:number)=>object|undefined}} env as for analyze
  * @param {{open:string,reset:number|string}} sim
  * @param {{stock:number|null,maxMoves:number|null}} limits null means no limit
- * @returns {{warnings:string[],moves:{at:number,from:number[],to:number[]}[],moments:{from:number,to:number,idx:number[]}[]}}
+ * @returns {{warnings:string[],byTable:string[][],moves:{at:number,from:number[],to:number[]}[],moments:{from:number,to:number,idx:number[]}[]}}
+ *   byTable holds, for each record by index, its own texts without the table name
  */
 export function checkEvening(tables, reservations, env, sim, limits) {
   const warnings = new Set();
@@ -33,21 +44,26 @@ export function checkEvening(tables, reservations, env, sim, limits) {
   const spans = moments(tables);
   const standing = spans.map((span) => span.idx.map((i) => tables[i]));
 
-  const analysed = new Set();
+  const byTable = tables.map(() => new Set());
+  const analysed = new Map();
   let used = 0;
-  for (const list of standing) {
-    const key = list.map(look).sort().join();
-    if (!analysed.has(key)) {
-      analysed.add(key);
-      const { g, V, msgs } = analyze(list, env);
-      msgs.forEach((m) => warnings.add(m));
-      V.forEach((v, i) => v.forEach((m) => warnings.add(`${g[i].id}: ${m}`)));
-    }
+  spans.forEach((span, k) => {
+    const list = standing[k].map((t) => heldIn(t, span, groups));
+    const key = list.map(look).join();
+    if (!analysed.has(key)) analysed.set(key, analyze(list, env));
+    const { g, V, msgs } = analysed.get(key);
+    msgs.forEach((m) => warnings.add(m));
+    V.forEach((v, i) =>
+      v.forEach((m) => {
+        warnings.add(`${g[i].id}: ${m}`);
+        byTable[span.idx[i]].add(m);
+      }),
+    );
     used = Math.max(
       used,
       list.reduce((n, t) => n + modulesOf(t).length, 0),
     );
-  }
+  });
   if (limits.stock != null && used > limits.stock) {
     warnings.add(`Servono ${used} tavoli da 80 × 80, ne avete ${limits.stock}`);
   }
@@ -56,12 +72,18 @@ export function checkEvening(tables, reservations, env, sim, limits) {
     const group = groups.get(t.p);
     if (!group?.time) continue;
     const { from, ready } = group.time;
-    if ((t.s ?? -Infinity) > from || (t.e ?? Infinity) < ready) {
+    // Stated as what must hold, so that a time that is not a number fails it.
+    if (!((t.s ?? -Infinity) <= from && (t.e ?? Infinity) >= ready)) {
       warnings.add(`${group.name}: il suo tavolo non è pronto alle ${hhmm(from)}`);
     }
   }
 
+  // The room is being set up until it opens or the first group sits down: nothing
+  // limits what is carried where.
+  const service = Math.min(toMinutes(sim.open), ...tables.map((t) => groups.get(t.p)?.time?.from ?? Infinity));
   const moves = [];
+  // Slides of each group over the whole evening, and the minute they passed the limit.
+  const slides = new Map();
   for (let k = 1; k < spans.length; k++) {
     const at = spans[k].from;
     const before = standing[k - 1];
@@ -74,20 +96,25 @@ export function checkEvening(tables, reservations, env, sim, limits) {
     const occupied = geometry(before, env).flatMap((g, i) => (seated(before[i]) ? g.fp : []));
     const change = movesBetween(before, after, occupied, env);
     moves.push(...change.moves.map((move) => ({ at, ...move })));
-    // Before opening the room is being set up: nothing limits what is carried where.
-    if (at < toMinutes(sim.open)) continue;
-    if (change.blocked) warnings.add(`Alle ${hhmm(at)}: un tavolo non può arrivare al suo posto`);
-
-    const count = new Map();
-    for (const move of change.moves) {
-      const group = mover(move, after, at, groups);
-      if (group) count.set(group, (count.get(group) || 0) + 1);
+    if (at < service) continue;
+    // Free tables move only to make room for a table that starts now.
+    const starting = firstStarting(after, at, groups);
+    if (change.blocked || (change.moves.length && !starting)) {
+      warnings.add(`Alle ${hhmm(at)}: un tavolo non può arrivare al suo posto`);
     }
-    for (const [group, n] of count) {
-      if (limits.maxMoves != null && n > limits.maxMoves) {
-        warnings.add(`Alle ${hhmm(at)}: servono ${n} spostamenti per ${group.name}, il limite è ${limits.maxMoves}`);
-      }
+    for (const move of change.moves) {
+      const group = destination(move, after, groups) ?? starting;
+      if (!group) continue;
+      const total = slides.get(group) ?? { n: 0 };
+      total.n++;
+      if (limits.maxMoves != null && total.n > limits.maxMoves) total.over ??= at;
+      slides.set(group, total);
     }
   }
-  return { warnings: [...warnings], moves, moments: spans };
+  for (const [group, { n, over }] of slides) {
+    if (over !== undefined) {
+      warnings.add(`Alle ${hhmm(over)}: servono ${n} spostamenti per ${group.name}, il limite è ${limits.maxMoves}`);
+    }
+  }
+  return { warnings: [...warnings], byTable: byTable.map((texts) => [...texts]), moves, moments: spans };
 }
