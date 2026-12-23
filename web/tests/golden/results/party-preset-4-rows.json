@@ -1,0 +1,263 @@
+{
+  "layout": [
+    [
+      1237,
+      150,
+      3,
+      0,
+      1,
+      1,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      1612,
+      150,
+      3,
+      0,
+      1,
+      0,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      1942,
+      150,
+      2,
+      0,
+      1,
+      1,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      2192,
+      275,
+      2,
+      1,
+      1,
+      1,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      1502,
+      360,
+      2,
+      1,
+      1,
+      1,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      1717,
+      365,
+      2,
+      0,
+      1,
+      0,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      1967,
+      365,
+      1,
+      0,
+      1,
+      1,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      1072,
+      390,
+      1,
+      0,
+      1,
+      1,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      330,
+      150,
+      1,
+      0,
+      1,
+      0,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      500,
+      150,
+      1,
+      0,
+      1,
+      0,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      1540,
+      755,
+      9,
+      0,
+      1,
+      1,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      1540,
+      970,
+      9,
+      0,
+      1,
+      1,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      1540,
+      1185,
+      9,
+      0,
+      1,
+      1,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      1540,
+      1400,
+      9,
+      0,
+      1,
+      1,
+      "I",
+      0,
+      0,
+      1
+    ]
+  ],
+  "kpis": "14 tavoli · 54 moduli 80 × 80 132 coperti in pianta 127 persone prenotate 6 Saletta · 2 tavoli 46 Rettangolare · 8 tavoli 80 Quadrata · 4 tavoli",
+  "messages": [
+    "! Senza tavolo assegnato: Gruppo 2, Gruppo 3, Gruppo 9, Gruppo 11, Gruppo 12, Gruppo 13, Gruppo 14"
+  ],
+  "assigned": [
+    {
+      "name": "Gruppo 1",
+      "people": "4",
+      "table": "R7 · in linea · 1 mod. · 4 posti"
+    },
+    {
+      "name": "Gruppo 2",
+      "people": "10",
+      "table": "Q1 alle 20:30"
+    },
+    {
+      "name": "Gruppo 3",
+      "people": "9",
+      "table": "Q2 alle 20:30"
+    },
+    {
+      "name": "Gruppo 4",
+      "people": "8",
+      "table": "R1 · in linea · 3 mod. · 8 posti"
+    },
+    {
+      "name": "Gruppo 5",
+      "people": "6",
+      "table": "R3 · in linea · 2 mod. · 6 posti"
+    },
+    {
+      "name": "Gruppo 6",
+      "people": "5",
+      "table": "R6 · in linea · 2 mod. · 5 posti"
+    },
+    {
+      "name": "Gruppo 7",
+      "people": "3",
+      "table": "S1 · in linea · 1 mod. · 3 posti"
+    },
+    {
+      "name": "Gruppo 8",
+      "people": "4",
+      "table": "R8 · in linea · 1 mod. · 4 posti"
+    },
+    {
+      "name": "Gruppo 9",
+      "people": "10",
+      "table": "Q3 alle 20:30"
+    },
+    {
+      "name": "Gruppo 10",
+      "people": "3",
+      "table": "S2 · in linea · 1 mod. · 3 posti"
+    },
+    {
+      "name": "Gruppo 11",
+      "people": "10",
+      "table": "Q4 alle 20:30"
+    },
+    {
+      "name": "Gruppo 12",
+      "people": "10",
+      "table": "perso: attesa oltre 20 min"
+    },
+    {
+      "name": "Gruppo 13",
+      "people": "10",
+      "table": "perso: attesa oltre 20 min"
+    },
+    {
+      "name": "Gruppo 14",
+      "people": "16",
+      "table": "perso: attesa oltre 20 min"
+    },
+    {
+      "name": "Gruppo 15",
+      "people": "7",
+      "table": "R2 · in linea · 3 mod. · 7 posti"
+    },
+    {
+      "name": "Gruppo 16",
+      "people": "6",
+      "table": "R4 · in linea · 2 mod. · 6 posti"
+    },
+    {
+      "name": "Gruppo 17",
+      "people": "6",
+      "table": "R5 · in linea · 2 mod. · 6 posti"
+    }
+  ]
+}
