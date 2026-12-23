@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- The ground color of the page: see web/src/ui/styles/tokens.css. -->
+  <color name="ground">#14191B</color>
+</resources>

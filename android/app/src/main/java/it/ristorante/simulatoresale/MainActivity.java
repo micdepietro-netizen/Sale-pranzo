@@ -3,7 +3,10 @@ package it.ristorante.simulatoresale;
 import android.annotation.SuppressLint;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -11,6 +14,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
+import android.view.Window;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -40,12 +44,18 @@ public class MainActivity extends ComponentActivity {
   static final String COPY_PAGE = "file:///android_asset/index.html";
   /** Dopo quanto, se la pagina del server non arriva, si usa la copia. */
   static final long SERVER_TIMEOUT_MS = 12000;
-  /** Behind the system bars: the same color as the header of the simulator. */
-  static final int BARS_COLOR = 0xFF7A1F2B;
+  /** A page that does not answer the back button within this time cannot keep the app open. */
+  static final long BACK_TIMEOUT_MS = 500;
+  /** From this smallest width on, the screen is a tablet. */
+  static final int TABLET_DP = 600;
+  private static final String SETTINGS_OPEN = "settingsOpen";
 
   private final Handler main = new Handler(Looper.getMainLooper());
   private final Runnable serverTooSlow = this::useCopy;
+  private final BackButton backButton = new BackButton();
+  private Runnable noBackAnswer;
   private WebView web;
+  private FrameLayout frame;
   private SharedPreferences prefs;
   private Config config;
   private boolean settingsOpen;
@@ -54,6 +64,7 @@ public class MainActivity extends ComponentActivity {
   @Override
   protected void onCreate(Bundle state) {
     super.onCreate(state);
+    lockOrientation(getResources().getConfiguration());
     prefs = getSharedPreferences("collegamento", MODE_PRIVATE);
     config = load();
     web = new WebView(this);
@@ -63,14 +74,19 @@ public class MainActivity extends ComponentActivity {
     s.setAllowFileAccess(true);
     web.setWebViewClient(new Client());
     web.addJavascriptInterface(new Bridge(), "AndroidApp");
-    setContentView(insideSystemBars(web));
+    frame = insideSystemBars(web);
+    setContentView(frame);
+    paint(getResources().getConfiguration());
     getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
       @Override
       public void handleOnBackPressed() {
         back();
       }
     });
-    if (state != null && web.restoreState(state) != null) return;
+    if (state != null && web.restoreState(state) != null) {
+      settingsOpen = state.getBoolean(SETTINGS_OPEN);
+      return;
+    }
     if (config.complete()) openSimulator();
     else openSettings();
   }
@@ -82,7 +98,6 @@ public class MainActivity extends ComponentActivity {
    */
   private FrameLayout insideSystemBars(WebView page) {
     FrameLayout frame = new FrameLayout(this);
-    frame.setBackgroundColor(BARS_COLOR);
     frame.addView(page);
     ViewCompat.setOnApplyWindowInsetsListener(frame, (v, insets) -> {
       Insets i = insets.getInsets(
@@ -92,31 +107,104 @@ public class MainActivity extends ComponentActivity {
       v.setPadding(i.left, i.top, i.right, i.bottom);
       return WindowInsetsCompat.CONSUMED;
     });
-    // Light icons on the dark color.
-    WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), frame);
-    bars.setAppearanceLightStatusBars(false);
-    bars.setAppearanceLightNavigationBars(false);
     return frame;
+  }
+
+  /**
+   * Frame, window, page background and system bars take the ground color of the
+   * page, light by day and dark by night, with icons that stand out on it.
+   */
+  @SuppressWarnings("deprecation") // The bar colors are set this way before Android 15.
+  private void paint(Configuration c) {
+    boolean night = (c.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    int ground = getColor(R.color.ground);
+    Window window = getWindow();
+    window.setBackgroundDrawable(new ColorDrawable(ground));
+    frame.setBackgroundColor(ground);
+    web.setBackgroundColor(ground); // No white flash before the page is drawn.
+    if (Build.VERSION.SDK_INT < 35) {
+      window.setStatusBarColor(ground);
+      // Before Android 8 the icons of the navigation bar are always light: it stays black.
+      if (Build.VERSION.SDK_INT >= 26) window.setNavigationBarColor(ground);
+    }
+    // No veil over the navigation buttons: the ground color already contrasts with them.
+    if (Build.VERSION.SDK_INT >= 29) window.setNavigationBarContrastEnforced(false);
+    WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(window, frame);
+    bars.setAppearanceLightStatusBars(!night);
+    bars.setAppearanceLightNavigationBars(!night);
+  }
+
+  /**
+   * Phones stay upright, tablets stay in landscape, either way up. From Android
+   * 16 the system ignores this on screens at least 600 dp wide; there the page
+   * itself shows "Gira il tablet".
+   */
+  @SuppressLint("SourceLockedOrientationActivity") // The owner wants each kind of screen one way only.
+  private void lockOrientation(Configuration c) {
+    setRequestedOrientation(
+        c.smallestScreenWidthDp >= TABLET_DP
+            ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+  }
+
+  /**
+   * A change of theme or of screen size does not restart the activity, so the
+   * page is not reloaded and nothing typed is lost.
+   */
+  @Override
+  public void onConfigurationChanged(Configuration c) {
+    super.onConfigurationChanged(c);
+    // Resolved again for day or night: the WebView reads isLightTheme from it.
+    getTheme().applyStyle(R.style.AppTheme, true);
+    lockOrientation(c);
+    paint(c);
   }
 
   @Override
   protected void onSaveInstanceState(Bundle out) {
     super.onSaveInstanceState(out);
     web.saveState(out);
+    out.putBoolean(SETTINGS_OPEN, settingsOpen);
   }
 
   @Override
   protected void onDestroy() {
     main.removeCallbacks(serverTooSlow);
+    main.removeCallbacks(noBackAnswer);
+    backButton.forget();
     web.destroy();
     super.onDestroy();
   }
 
-  /** Indietro: chiude la configurazione, torna alla pagina precedente o esce. */
+  /**
+   * On the simulator the page is asked first: it closes what is open, or goes
+   * back to the plan. A second press waits for that answer.
+   */
   private void back() {
-    if (settingsOpen && config.complete()) openSimulator();
-    else if (web.canGoBack()) web.goBack();
-    else finish();
+    if (settingsOpen) {
+      go(BackButton.step(true, config.complete(), web.canGoBack(), null));
+      return;
+    }
+    int question = backButton.ask();
+    if (question == 0) return;
+    noBackAnswer = () -> answered(question, null);
+    main.postDelayed(noBackAnswer, BACK_TIMEOUT_MS);
+    web.evaluateJavascript("window.appBack?.()", answer -> answered(question, answer));
+  }
+
+  private void answered(int question, String answer) {
+    if (!backButton.take(question)) return;
+    main.removeCallbacks(noBackAnswer);
+    go(BackButton.step(false, config.complete(), web.canGoBack(), answer));
+  }
+
+  private void go(BackButton.Step step) {
+    switch (step) {
+      case LEAVE_SETTINGS -> openSimulator();
+      case PREVIOUS_PAGE -> web.goBack();
+      case CLOSE -> finish();
+      case STAY -> {}
+    }
   }
 
   private Config load() {
@@ -141,12 +229,14 @@ public class MainActivity extends ComponentActivity {
 
   private void openSettings() {
     settingsOpen = true;
+    backButton.forget();
     main.removeCallbacks(serverTooSlow);
     web.loadUrl(CONFIG_PAGE);
   }
 
   private void openSimulator() {
     settingsOpen = false;
+    backButton.forget();
     main.removeCallbacks(serverTooSlow);
     main.postDelayed(serverTooSlow, SERVER_TIMEOUT_MS);
     web.loadUrl(config.appUrl());
@@ -156,6 +246,7 @@ public class MainActivity extends ComponentActivity {
   private void useCopy() {
     main.removeCallbacks(serverTooSlow);
     if (settingsOpen || COPY_PAGE.equals(web.getUrl())) return;
+    backButton.forget();
     web.stopLoading();
     web.loadUrl(COPY_PAGE);
   }
