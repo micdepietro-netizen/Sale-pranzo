@@ -7,7 +7,7 @@ import { G } from '../core/grid.js';
 import { MAX_SLIDE, distance2, pair } from '../evening/moves.js';
 import { orientations, tableSpecs } from '../layout/specs.js';
 import { roomAt } from '../plan/rooms.js';
-import { seatGap } from '../plan/rules.js';
+import { SPECS, seatGap } from '../plan/rules.js';
 import { MODULE, heightOf, modulesOf, widthOf } from '../tables/shape.js';
 
 export const cornersOf = (t) => modulesOf(t).map(([x, y]) => [x, y]);
@@ -27,9 +27,6 @@ const DIRECTIONS = QUARTER.flatMap(([c, s]) => [
   [-c, -s],
   [s, -c],
 ]);
-
-/** Shapes tried for the table, the best first, as when the evening is planned. */
-const SPECS = 3;
 
 /** Work charged to the counter, in units of about 0.3 microseconds. */
 export const COST = {

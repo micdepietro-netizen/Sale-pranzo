@@ -114,23 +114,11 @@ test('a group already seated keeps its table and is offered no other time', () =
   const grown = { ...seated, p: 40 };
   assert.deepEqual(fitGroup(tables, grown, input), NOWHERE);
   assert.deepEqual(fitGroup(tables, { ...grown, arr: undefined, left: 1250 }, input), NOWHERE);
-  // Arrived or gone, one look at its own time and no other.
+  // Arrived or gone, its own time and no other is answered.
   for (const fields of [{ arr: 1200 }, { left: 1260 }]) {
-    let looks = 0;
-    const reshape = () => (looks++, null);
     const late = group(2, 4, '20:00', fields);
-    assert.deepEqual(fitGroup([four({ p: 1 })], late, inputFor([ROSSI], { reshape, ...stocked(2) })), NOWHERE);
-    assert.equal(looks, 1);
+    assert.deepEqual(fitGroup([four({ p: 1 })], late, inputFor([ROSSI], stocked(2))), NOWHERE);
   }
-});
-
-test('reshape gets the list without the tables only the group had', () => {
-  const seen = [];
-  const reshape = (g, list) => (seen.push(list), null);
-  const tables = [four({ p: 1 }), four({ y: 1200, p: 2 })];
-  const reservations = [ROSSI, group(2, 4, '19:30')];
-  fitGroup(tables, { ...ROSSI, p: 40 }, inputFor(reservations, { reshape, ...stocked(4) }));
-  assert.deepEqual(seen[0], [tables[1]]);
 });
 
 test('a refusal costs a few checks of the evening at most', () => {

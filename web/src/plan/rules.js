@@ -49,3 +49,9 @@ export function roomGroups(rooms, p) {
 export function fillOrder(order, rooms) {
   return order.split('').map((k) => rooms.findIndex((R) => R.k === k));
 }
+
+/** The largest group that one table takes. */
+export const MAX_PER_TABLE = 26;
+
+/** Shapes the engine tries for a table, the best first. */
+export const SPECS = 3;

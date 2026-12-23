@@ -142,6 +142,11 @@ test('a fixed table and a table with a later group are not used', () => {
   assert.ok(reshape(res, 3, [a, { ...b, p: null }]));
 });
 
+test('the record of a guest does not make a fixed table movable', () => {
+  const [a, b] = two();
+  assert.equal(reshape(JOIN, 3, [a, { ...b, p: null, lock: true, e: 1170 }, { ...b, s: 1170 }]), null);
+});
+
 test('the new table keeps clear of a table that comes later in the evening', () => {
   const res = [...JOIN, { id: 4, n: 'G4', p: 4, t: '23:30', d: 60, r: 'S' }];
   // Set by hand where the joined table would go.

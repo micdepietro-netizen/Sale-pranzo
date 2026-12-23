@@ -1,13 +1,12 @@
 // A unit is what the search places and takes away: the tables of a chain, or
 // the several tables of one divided group. What it needs, and what it is worth.
 import { split } from '../layout/specs.js';
-import { roomGroup } from '../plan/rules.js';
+import { MAX_PER_TABLE, roomGroup } from '../plan/rules.js';
 import { roomOfTable } from '../tables/place.js';
 import { chairZones } from '../tables/shape.js';
 import { joinChain } from './chains.js';
 
-/** Seats of the largest table, and how many more tables than needed a divided group may get. */
-const MAX_PER_TABLE = 26;
+/** How many more tables than needed a divided group may get. */
 const MORE_TABLES = 6;
 
 /**

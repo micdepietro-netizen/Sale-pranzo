@@ -1,8 +1,8 @@
 // One more reservation, while the customer is on the phone: whether the group
-// fits at its time without moving anyone, or else which nearest times would do.
-// Tried in this order: the tables it has already, the free time of another one,
-// a new table set up before opening, reshape, and last a new table that leaves
-// the reserved aisle out.
+// fits at its time without moving anyone seated, or else which nearest times
+// would do. Tried in this order: the tables it has already, the free time of
+// another one, a new table set up before opening, free tables joined or split
+// during service, and last a new table that leaves the reserved aisle out.
 import { hhmm } from '../core/format.js';
 import { checkEvening } from '../evening/check.js';
 import { interval } from '../evening/timeline.js';
@@ -10,7 +10,10 @@ import { placeKey } from '../tables/shape.js';
 import { groupOf } from './chains.js';
 import { byPlace, chairCounter, onOwn, reused } from './existing.js';
 import { newWarnings, textsOf } from './judge.js';
-import { newTables, spaceOf } from './newtable.js';
+import { newTables } from './newtable.js';
+import { LEAN } from './place.js';
+import { reshapeFor } from './reshape.js';
+import { Space } from './space.js';
 
 // The other times offered: minutes apart, minutes from the one asked, how many.
 const STEP = 5;
@@ -48,14 +51,14 @@ function judge(base, others, env, sim, limits) {
  * @param {object[]} tables the records of the evening; those of the same reservation are freed first
  * @param {{id:number,n:string,p:number,t:string}} reservation as in input.reservations
  * @param {{reservations:object[],env:object,sim:{open:string,reset:number|string},
- *   limits:{stock:number|null,maxMoves:number|null},reshape?:Function}} input as for planEvening;
- *   reshape(group, tables, {env, sim, limits, space, counter}) returns the new records or null,
- *   and leaves space as it found it: the same one serves every time tried. Its tables come
- *   without those only this reservation had.
+ *   limits:{stock:number|null,maxMoves:number|null}}} input as for planEvening. Free tables are
+ *   joined or split (reshapeFor) once for the time asked and once for each other time tried, at
+ *   most 1 + 2 * REACH / STEP = 37 times; fixed tables and those only this reservation had are
+ *   not used for it.
  * @returns {{tables:object[]|null,times:string[]}} the new records, or null and the nearest times that would work
  */
 export function fitGroup(tables, reservation, input) {
-  const { sim, limits, reshape } = input;
+  const { sim, limits } = input;
   const asked = groupOf(reservation, sim);
   if (!asked) return { tables: null, times: [] };
 
@@ -64,7 +67,9 @@ export function fitGroup(tables, reservation, input) {
   const env = { ...input.env, resById: (id) => byId.get(id) };
   const groups = new Map(others.map((r) => [r.id, interval(r, sim)]));
   const freed = tables.map((t) => (t.p === reservation.id ? { ...t, p: null } : t));
-  const there = { tables: freed, places: byPlace(freed), chairs: chairCounter(freed, env), groups, p: env.p };
+  // The places where the reservation is the own group of a fixed table.
+  const fixedOwn = new Set(tables.filter((t) => t.lock && t.p === reservation.id).map(placeKey));
+  const there = { tables: freed, places: byPlace(freed), chairs: chairCounter(freed, env), groups, fixedOwn, p: env.p };
   const accepts = judge(freed, others, env, sim, limits);
   const before = [...byPlace(tables).values()];
   const mine = before.filter((place) => place.some((t) => t.p === reservation.id)).map(([t]) => placeKey(t));
@@ -90,9 +95,10 @@ export function fitGroup(tables, reservation, input) {
       added = newTables(kept, group, env, limits.stock);
       found = first(added.clear());
     }
-    if (!found && reshape) {
-      space ??= spaceOf(kept, env, 4);
-      const list = reshape(group, kept, { env, sim, limits, space, counter });
+    if (!found) {
+      // Empty between two calls: the same one serves every time tried.
+      space ??= new Space(env, LEAN);
+      const list = reshapeFor(group, kept, { env, sim, limits, space, counter });
       found = first(list ? [list] : []);
     }
     if (!found && added) found = first(added.squeezed());

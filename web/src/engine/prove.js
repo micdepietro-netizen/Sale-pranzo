@@ -3,7 +3,7 @@
 import { lexLess } from '../layout/specs.js';
 
 /** Work charged for a full analyze. */
-const CHECK_COST = 20000;
+export const CHECK_COST = 20000;
 
 /** Takes all the units out and puts them back one at a time, keeping those the judge accepts. */
 function* addBack(search) {

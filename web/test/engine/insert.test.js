@@ -2,8 +2,21 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fitGroup } from '../../src/engine/insert.js';
 import { modulesOf } from '../../src/tables/shape.js';
-import { table } from '../helpers.js';
-import { inputFor, group, stocked, four, own, spot, NOWHERE, fit, SEVENTEEN, planned, ROSSI } from './insert.kit.js';
+import { makeEnv, table } from '../helpers.js';
+import {
+  inputFor,
+  group,
+  stocked,
+  four,
+  own,
+  spot,
+  NOWHERE,
+  assertClean,
+  fit,
+  SEVENTEEN,
+  planned,
+  ROSSI,
+} from './insert.kit.js';
 
 test('a couple late in the evening takes the free time of a table of the planned 17 groups', () => {
   const input = inputFor(SEVENTEEN);
@@ -65,10 +78,17 @@ test('a gap between two groups is used, and the tables of others keep their grou
   assert.deepEqual(after, [held[0], four({ s: 1340, e: 1370 }), held[2], four({ p: 3, s: 1250, e: 1340 })]);
 });
 
-test('a free table is taken as it is, fixed or not', () => {
-  const free = [four({ lock: true })];
-  const out = fit(free, group(1, 4, '20:00'), inputFor([], stocked(2)));
-  assert.deepEqual(out, [four({ lock: true, p: 1 })]);
+test('a free table is taken as it is', () => {
+  const out = fit([four()], group(1, 4, '20:00'), inputFor([], stocked(2)));
+  assert.deepEqual(out, [four({ p: 1 })]);
+});
+
+test('the guest of a fixed table does not become fixed, and the table stays fixed', () => {
+  const input = inputFor([], stocked(2));
+  const out = fit([four({ lock: true })], group(1, 4, '20:00'), input);
+  assert.deepEqual(out, [four({ lock: true, e: 1200 }), four({ p: 1, s: 1200 })]);
+  // Asked again it is where it was.
+  assert.deepEqual(fit(out, group(1, 4, '20:00'), inputFor([group(1, 4, '20:00')], stocked(2))), out);
 });
 
 test('the table with fewest empty seats, then least waiting, is chosen', () => {
@@ -146,31 +166,51 @@ test('warnings already there do not refuse a result', () => {
   assert.equal(out.tables.length, 2);
 });
 
-test('reshape comes after the tables there and a new one, and is judged like them', () => {
-  const tables = [four({ p: 1 })];
-  const calls = [];
-  const reshape = (g, list, context) => {
-    calls.push([g.id, g.from, list, context, context.env.resById(g.id).t, context.space]);
-    return [...list, four({ x: 1900, y: 1200, p: g.id })];
-  };
-  fit(tables, group(2, 4, '20:00'), inputFor([ROSSI], { reshape, ...stocked(3) }));
-  assert.equal(calls.length, 0);
-  // A stock of 2 refuses a second table, the new one as well as the answer of reshape.
-  assert.deepEqual(fitGroup(tables, group(2, 4, '20:00'), inputFor([ROSSI], { reshape, ...stocked(2) })), NOWHERE);
-  const [id, from, list, context, t] = calls[0];
-  assert.deepEqual([id, from, list], [2, 1200, tables]);
-  assert.deepEqual(Object.keys(context), ['env', 'sim', 'limits', 'space', 'counter']);
-  assert.equal(t, '20:00');
-  // One Space serves every time tried.
-  assert.ok(calls.length > 1 && calls.every((c) => c[5] === calls[0][5]));
+// Two tables of one module near each other in the Saletta, where only joined they seat six.
+const single = (x, fields) => table({ x, y: 150, ...fields });
+const apart = () => [single(150, { p: 1 }), single(365, { p: 2 })];
+const inSaletta = (id, p, t, d = 60) => group(id, p, t, { d, r: 'S' });
+const SIX = inSaletta(3, 6, '21:00');
+const fours = (second = 60) => [inSaletta(1, 4, '19:30'), inSaletta(2, 4, '19:30', second)];
+/** An input with nothing in the rooms: the default zones are in the way here. */
+const bare = (reservations, fields) => inputFor(reservations, { env: makeEnv({}, reservations), ...fields });
+/** The result of adding `r`, verified against the whole evening. */
+function joinedFit(tables, r, input) {
+  const out = fitGroup(tables, r, input);
+  assert.ok(out.tables, `no room, times ${out.times}`);
+  const all = [...input.reservations.filter((x) => x.id !== r.id), r];
+  assertClean(out.tables, all, { ...input, env: makeEnv({}, all) });
+  return out.tables;
+}
+
+test('free tables are joined after the tables there and a new one, within the limit of moves', () => {
+  const input = bare(fours(), stocked(2));
+  const out = joinedFit(apart(), SIX, input);
+  const [joinedUp] = own(out, 3);
+  assert.deepEqual([spot(joinedUp), joinedUp.k, joinedUp.s], [[150, 150], 2, 1250]);
+  // With modules to spare a new table comes first: those there are left as they are.
+  const spare = joinedFit(apart(), SIX, bare(fours(), stocked(4)));
+  assert.ok(apart().every((t, i) => JSON.stringify(spare[i]) === JSON.stringify(t)));
+  assert.equal(fitGroup(apart(), SIX, { ...input, limits: { stock: 2, maxMoves: 0 } }).tables, null);
 });
 
-test('what only reshape can do is found, now or at another time', () => {
-  // Two single modules, four chairs each, instead of the two in line.
-  const one = (fields) => table({ x: 1600, y: 800, ...fields });
-  const reshape = (g) => (g.from < 1230 ? null : [one({ p: 1 }), one({ x: 1900, y: 1200, p: g.id })]);
-  const input = inputFor([ROSSI], { reshape, ...stocked(2) });
-  const tables = [four({ p: 1 })];
-  assert.deepEqual(fitGroup(tables, group(2, 4, '20:20'), input), { tables: null, times: ['20:30', '20:35'] });
-  assert.equal(own(fit(tables, group(2, 4, '20:30'), input), 2).length, 1);
+test('a table only the reservation had is not joined with the others', () => {
+  const reservations = [...fours(), inSaletta(3, 4, '21:00')];
+  const tables = [...apart(), single(580, { p: 3 })];
+  const out = joinedFit(tables, SIX, bare(reservations, stocked(3)));
+  assert.ok(out.every((t) => t.x !== 580));
+});
+
+test('what only joined tables can do is offered at the other times', () => {
+  // The second table is free from 21:05.
+  const input = bare(fours(75), stocked(2));
+  const early = { ...SIX, t: '20:45' };
+  assert.deepEqual(fitGroup(apart(), early, input), { tables: null, times: ['21:05', '21:10'] });
+  assert.equal(own(joinedFit(apart(), { ...early, t: '21:05' }, input), 3).length, 1);
+});
+
+test('a fixed table is not joined, also when a guest is on it', () => {
+  const [a, b] = apart();
+  const held = [a, { ...b, p: null, lock: true, e: 1170 }, { ...b, s: 1170 }];
+  assert.equal(fitGroup(held, SIX, bare(fours(), stocked(2))).tables, null);
 });

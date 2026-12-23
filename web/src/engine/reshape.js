@@ -5,7 +5,8 @@
 import { flood, obstacles, seatedAt } from '../evening/moves.js';
 import { interval, standsAt } from '../evening/timeline.js';
 import { ROOMS } from '../plan/rooms.js';
-import { fillOrder, roomGroup } from '../plan/rules.js';
+import { MAX_PER_TABLE, fillOrder, roomGroup } from '../plan/rules.js';
+import { placeKey } from '../tables/shape.js';
 import {
   COST,
   SLIDE_PLACES,
@@ -21,12 +22,6 @@ import {
 } from './places.js';
 import { settle } from './settle.js';
 
-/**
- * The largest group that one table takes. The planner has its own copy in
- * place.js: both should read it from plan/rules.js.
- */
-export const MAX_PER_TABLE = 26;
-
 /** Places checked in full at one minute before it is given up. */
 const TRIES = 8;
 
@@ -38,9 +33,9 @@ export const SETTLE_CALLS = 200;
 
 /** What a minute offers: the free modules and, built only if a place gets that far, who is seated. */
 function momentOf(t, state) {
-  const { tables, timeOf, env, counter } = state;
+  const { tables, timeOf, fixed, env, counter } = state;
   const usable = tables.filter(
-    (u) => standsAt(u, t) && u.e === undefined && !u.lock && (u.p == null || timeOf(u.p)?.ready <= t),
+    (u) => standsAt(u, t) && u.e === undefined && !fixed.has(placeKey(u)) && (u.p == null || timeOf(u.p)?.ready <= t),
   );
   const free = usable.flatMap((table) => cornersOf(table).map((at) => ({ at, table })));
   free.sort((a, b) => byRow(a.at, b.at));
@@ -135,7 +130,9 @@ export function reshapeFor(group, tables, ctx) {
     (r) => group.room < 0 || roomGroup(r, env.p) === roomGroup(group.room, env.p),
   );
   const budget = { n: SLIDE_PLACES, settles: SETTLE_CALLS };
-  const state = { tables, group, env, limits, space, counter, rooms, timeOf, budget };
+  // A guest on a fixed table has a record without lock at its place.
+  const fixed = new Set(tables.filter((u) => u.lock).map(placeKey));
+  const state = { tables, group, env, limits, space, counter, rooms, timeOf, budget, fixed };
   // Going back in time free modules only get fewer and obstacles more, so each
   // minute screens what passed at the later one.
   const seen = new Map();

@@ -1,13 +1,16 @@
 // The plan of an evening. The groups are chained on the tables and placed
 // largest first; then, until the work is used up, a few chains are taken away
-// and placed again, and the result is kept when it is not worse. All tables
-// stand from before opening to the end. The same input gives the same plan.
+// and placed again, and the result is kept when it is not worse. In the search
+// all tables stand from before opening to the end; only a plan that leaves
+// someone out joins and splits them during service (during.js). The same input
+// gives the same plan.
 import { clone } from '../core/clone.js';
 import { lexLess } from '../layout/specs.js';
 import { seeded } from '../reservations/generate.js';
 import { roomOfTable } from '../tables/place.js';
 import { heightOf, widthOf } from '../tables/shape.js';
 import { buildChains, groupOf } from './chains.js';
+import { joinedFor } from './during.js';
 import { freePlaces, tile, wholeStands } from './fixed.js';
 import { Judge, records } from './judge.js';
 import { Places } from './place.js';
@@ -42,15 +45,17 @@ class Search {
       resById: (id) => byId.get(id),
     };
     this.reservations = reservations;
+    this.sim = { ...sim };
+    this.limits = { ...limits };
     this.rnd = seeded(seed);
     this.fixed = wholeStands(
       tables.filter((t) => t.lock),
       tables,
     );
-    const free = freePlaces(this.fixed, reservations, this.env, { ...sim });
+    const free = freePlaces(this.fixed, reservations, this.env, this.sim);
     this.places = new Places(this.env, this.fixed, limits.stock, free);
     this.work = Number.isFinite(work) ? work : DEFAULT_WORK;
-    this.judge = new Judge(this.fixed, reservations, this.env, { ...sim }, { ...limits });
+    this.judge = new Judge(this.fixed, reservations, this.env, this.sim, this.limits);
 
     const taken = new Set(this.fixed.map((t) => t.p));
     this.groups = [];
@@ -174,6 +179,10 @@ class Search {
  * like tables set up during service, and many people lose their place. A stock
  * warning caused only by widening is accepted: those tables were in the input.
  * The first plan is always finished; only then does the limit of work apply.
+ * A plan that leaves groups out, and would be the best or ties with it, then
+ * gets them seated by joining and splitting free tables during service, when
+ * that can be done: its moves are listed, and it is better with more people,
+ * then fewer moves, fewer divided groups and fewer empty seats.
  * @param {{reservations:object[],tables:object[],env:object,sim:{open:string,reset:number|string},
  *   limits:{stock:number|null,maxMoves:number|null},work:number,seed:number}} input
  *   env as for analyze, with the room order; work is the number of positions
@@ -184,23 +193,39 @@ class Search {
 export function* planEvening(input) {
   const search = new Search(input);
   const { places } = search;
+  // The best arrangement of the search, and the best plan yielded: its tables
+  // may be joined or split during service, the search knows nothing of that.
+  let base = null;
   let best = null;
+  const joining = joinedFor(search);
+  function* offer(plan, score) {
+    if (best && !lexLess(score, best.score)) return;
+    best = { plan, score };
+    yield plan;
+  }
   function* keep() {
-    if (best && !lexLess(search.score(), best.score)) return;
-    const found = yield* proven(search, best);
+    if (base && !lexLess(search.score(), base.score)) return;
+    const found = yield* proven(search, base);
     if (!found) return;
-    best = found;
-    yield best.plan;
+    base = found;
+    const [people, divided, empty] = found.score;
+    yield* offer(found.plan, [people, 0, divided, empty]);
+  }
+  function* serve() {
+    const found = yield* joining(base);
+    if (found) yield* offer(found.plan, found.score);
   }
 
   yield* search.start(0);
   yield* keep();
   places.budget = places.work + search.work;
+  yield* serve();
   let empty = 0;
-  for (let i = 1; !places.spent && !search.complete(best.score) && empty < EMPTY_ROUNDS; i++) {
+  for (let i = 1; !places.spent && !search.complete(base.score) && empty < EMPTY_ROUNDS; i++) {
     empty = (yield* search.round(i)) ? 0 : empty + 1;
     yield* places.breathe();
     yield* keep();
+    yield* serve();
   }
   return { ...clone(best.plan), work: places.work };
 }

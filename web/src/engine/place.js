@@ -5,7 +5,7 @@ import { roughCapacity } from '../layout/pack.js';
 import { rowCapacity, rowsY } from '../layout/rows.js';
 import { orientations, split, tableSpecs } from '../layout/specs.js';
 import { QUADRATA, ROOMS } from '../plan/rooms.js';
-import { fillOrder, roomGroup, roomGroups } from '../plan/rules.js';
+import { SPECS, fillOrder, roomGroup, roomGroups } from '../plan/rules.js';
 import { modulesOf, shape } from '../tables/shape.js';
 import { fitsChain, joinChain } from './chains.js';
 import { onFixed } from './fixed.js';
@@ -22,10 +22,7 @@ const LIST_COST = 150;
 const BREATH = 20000;
 
 /** How far the reserved aisle is kept from the walls. One for all the tables: each way has its own. */
-const LEAN = 4;
-
-/** Shapes tried for a table, the best first. */
-const SPECS = 3;
+export const LEAN = 4;
 
 /** Whether position a comes before b when scanning in this order. */
 function before(a, b, order) {

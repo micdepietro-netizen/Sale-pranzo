@@ -89,17 +89,26 @@ export class Judge {
 
   /**
    * checkEvening on the records of a plan, the fixed ones first.
+   * @returns {{ok:boolean,wrong:number[],moves:object[]}} wrong: the records with new texts
+   */
+  verdict(plan) {
+    const now = checkEvening(plan, ...this.args);
+    // A record that is not fixed had no text before: any text of its own is new.
+    const { records: wrong, general } = newWarnings(now, this.judged, (i) => this.had[i]);
+    return { ok: !wrong.length && !general, wrong, moves: now.moves };
+  }
+
+  /**
+   * verdict on the plan of the units.
    * @returns {{ok:boolean,bad:object[]}} bad: the units whose records have texts;
    *   empty when a refusal names none
    */
   accepts(units, plan) {
     const n = this.fixed.length;
-    const now = checkEvening(plan, ...this.args);
+    const { ok, wrong } = this.verdict(plan);
     const owners = units.flatMap((unit) => records(unit).map(() => unit));
-    // A record that is not fixed had no text before: any text of its own is new.
-    const { records: wrong, general } = newWarnings(now, this.judged, (i) => this.had[i]);
     const bad = new Set(wrong.filter((i) => i >= n).map((i) => owners[i - n]));
-    return { ok: !wrong.length && !general, bad: [...bad] };
+    return { ok, bad: [...bad] };
   }
 
   /**

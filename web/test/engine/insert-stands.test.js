@@ -27,7 +27,7 @@ test('a table taken away for a while is not set up again in between', () => {
   assert.deepEqual(planned.missing, []);
   const there = [reservations[0], reservations[2]];
   const out = fit(tables, reservations[1], inputFor(there, stocked(2)));
-  assert.deepEqual(out, [tables[0], other, fixed({ p: 2, s: 1400 })]);
+  assert.deepEqual(out, [tables[0], other, fixed({ s: 1480 }), four({ p: 2, s: 1400, e: 1480 })]);
 });
 
 test('the time of a table ends where it is taken away, whatever comes later', () => {
@@ -35,7 +35,7 @@ test('the time of a table ends where it is taken away, whatever comes later', ()
   for (const later of [fixed({ s: 1500 }), fixed({ p: 1, s: 1500 })]) {
     const reservations = later.p ? [group(1, 4, '01:00', { d: 60 })] : [];
     const out = fitGroup([fixed({ e: 1400 }), later], group(2, 4, '19:30', { d: 60 }), inputFor(reservations));
-    assert.deepEqual(out.tables, [later, fixed({ p: 2, e: 1400 })], `${later.p}`);
+    assert.deepEqual(out.tables, [fixed({ e: 1170 }), later, four({ p: 2, s: 1170, e: 1400 })], `${later.p}`);
   }
 });
 
@@ -46,7 +46,17 @@ test('a record of a group without a time holds its table only for its own s and 
   const planned = solve(inputFor([...reservations, two], { tables, ...stocked(2) })).best;
   assert.ok(planned.tables.some((t) => t.p === 2));
   const out = fitGroup(tables, two, inputFor(reservations, stocked(2)));
-  assert.deepEqual(out.tables, [tables[0], fixed({ p: 2, s: 1250 })]);
+  assert.deepEqual(out.tables, [tables[0], fixed({ s: 1250, e: 1260 }), four({ p: 2, s: 1260 })]);
   // Before 20:50 it is held.
   assert.equal(fitGroup(tables, group(2, 4, '19:30', { d: 30 }), inputFor(reservations, stocked(2))).tables, null);
+});
+
+test('a stay of no minutes takes no table already there, its own or another', () => {
+  const nobody = { ...ROSSI, p: 4, arr: 1170, left: 1170 };
+  const input = { ...inputFor([nobody], stocked(4)), sim: { open: '19:30', reset: 0 } };
+  for (const tables of [[four()], [four({ p: 1 })]]) {
+    const out = fitGroup(tables, nobody, input);
+    // What it gets is a table of its own, set up anew.
+    assert.ok(out.tables && !out.tables.some((t) => t.p === 1 && t.x === 1600 && t.y === 800));
+  }
 });

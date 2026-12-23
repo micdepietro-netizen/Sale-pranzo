@@ -32,7 +32,7 @@ export function groupOf(reservation, sim) {
   };
 }
 
-const byArrival = (a, b) => a.from - b.from || (a.id > b.id) - (a.id < b.id);
+export const byArrival = (a, b) => a.from - b.from || (a.id > b.id) - (a.id < b.id);
 
 /** The order of a chain: at the same minute, the table that is ready first was used first. */
 const inTurn = (a, b) => a.from - b.from || a.ready - b.ready || byArrival(a, b);

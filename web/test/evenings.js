@@ -64,3 +64,19 @@ export function reuseEvening(seed) {
   }
   return { reservations, base };
 }
+
+/** Few tables for mixed times: many groups stay out. The stock goes with the evening. */
+export function tightEvening(seed) {
+  const rnd = seeded(seed * 2341 + 5);
+  const count = 8 + Math.floor(rnd() * 9);
+  const reservations = Array.from({ length: count }, (_, i) => ({
+    id: i + 1,
+    n: 'G' + (i + 1),
+    p: 2 + Math.floor(rnd() * 7),
+    t: hhmm(toMinutes('19:30') + 15 * Math.floor(rnd() * 13)),
+    d: 45 + 15 * Math.floor(rnd() * 6),
+    r: '',
+    sh: 'A',
+  }));
+  return { reservations, stock: 4 + Math.floor(rnd() * 6) };
+}

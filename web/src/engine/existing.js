@@ -60,21 +60,29 @@ function gapAt(place, group, groups) {
  */
 function standingWith(place, { from, ready }) {
   const stretch = joined(place).find(([s, e]) => s <= from && ready <= e);
-  // None only for a stay of no minutes, which takes no time of the table.
-  if (!stretch) return place;
   return place.filter((t) => (t.s ?? -Infinity) >= stretch[0] && (t.e ?? Infinity) <= stretch[1]);
 }
 
 /**
  * The list with the group on this table. The records around it give away free
- * time only: each still covers its own group from arrival until ready.
+ * time only: each still covers its own group from arrival until ready. As in the
+ * search, the guest of a fixed table does not become fixed: its record has no
+ * lock, and the fixed ones stay, one that had only free time the guest takes
+ * ending when it arrives. `fixed` tells that this is the group's own fixed
+ * table: then its record stays fixed.
  */
-function seatAt(tables, place, { before, after }, group) {
+function seatAt(tables, place, { before, after }, group, fixed) {
   const here = standingWith(place, group);
   const prev = here.includes(before?.record) ? before : null;
   const next = here.includes(after?.record) ? after : null;
-  const start = prev ? prev.ready : Math.min(...here.map((t) => t.s ?? -Infinity));
-  const end = next ? group.ready : Math.max(...here.map((t) => t.e ?? Infinity));
+  let start = prev ? prev.ready : Math.min(...here.map((t) => t.s ?? -Infinity));
+  let end = next ? group.ready : Math.max(...here.map((t) => t.e ?? Infinity));
+  for (const t of here) {
+    const s = t.s ?? -Infinity;
+    if (fixed || !t.lock || t.p != null || s < start || (t.e ?? Infinity) > end) continue;
+    if (s < group.from) start = group.from;
+    else end = group.ready;
+  }
   const out = tables.flatMap((t) => {
     if (!here.includes(t)) return [t];
     const s = t.s ?? -Infinity;
@@ -83,11 +91,15 @@ function seatAt(tables, place, { before, after }, group) {
     if (t === next?.record) return [s < group.ready ? { ...t, s: group.ready } : t];
     if (t.p != null || e <= start || s >= end) return [t];
     // A free record keeps what lies outside the time the group takes.
-    return [...(s < start ? [{ ...t, e: start }] : []), ...(e > end ? [{ ...t, s: end }] : [])];
+    const kept = [...(s < start ? [{ ...t, e: start }] : []), ...(e > end ? [{ ...t, s: end }] : [])];
+    // A fixed one is never lost: with nothing outside it stands for no time.
+    return kept.length || !t.lock || fixed ? kept : [{ ...t, s: e }];
   });
   const record = { ...here[0], h: [...here[0].h], p: group.id };
   delete record.s;
   delete record.e;
+  if (fixed) record.lock = true;
+  else delete record.lock;
   if (Number.isFinite(start)) record.s = start;
   if (Number.isFinite(end)) record.e = end;
   return [...out, record];
@@ -99,8 +111,9 @@ function seatAt(tables, place, { before, after }, group) {
  * fewer than the tables asked for.
  * @param {string[]} mine the places of those tables
  */
-export function* onOwn({ tables, places, chairs, groups, p }, mine, group) {
-  if (mine.length < group.tv) return;
+export function* onOwn({ tables, places, chairs, groups, fixedOwn, p }, mine, group) {
+  // A stay of no minutes takes no time of any table: there is nothing to record.
+  if (mine.length < group.tv || group.from === group.ready) return;
   let seats = 0;
   let out = tables;
   for (const key of mine) {
@@ -109,7 +122,7 @@ export function* onOwn({ tables, places, chairs, groups, p }, mine, group) {
     const here = gap ? chairs(place, group) : 0;
     if (!here) return;
     seats += here;
-    out = seatAt(out, place, gap, group);
+    out = seatAt(out, place, gap, group, fixedOwn.has(key));
   }
   if (mine.length && seats >= group.p) yield out;
 }
@@ -119,8 +132,8 @@ export function* onOwn({ tables, places, chairs, groups, p }, mine, group) {
  * comfort 'comodo' and no request, tables without heads; then fewest empty
  * seats, least time unused next to another group, position.
  */
-export function* reused({ tables, places, chairs, groups, p }, group) {
-  if (group.tv > 1) return;
+export function* reused({ tables, places, chairs, groups, fixedOwn, p }, group) {
+  if (group.tv > 1 || group.from === group.ready) return;
   const headsLast = p.comfort === 'comodo' && !group.cap;
   const found = [];
   for (const place of places.values()) {
@@ -137,5 +150,5 @@ export function* reused({ tables, places, chairs, groups, p }, group) {
   }
   // Equal scores keep the order of the list.
   found.sort((a, b) => lexLess(b.score, a.score) - lexLess(a.score, b.score));
-  for (const { place, gap } of found) yield seatAt(tables, place, gap, group);
+  for (const { place, gap } of found) yield seatAt(tables, place, gap, group, fixedOwn.has(placeKey(place[0])));
 }

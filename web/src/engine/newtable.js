@@ -2,7 +2,7 @@
 // set up before opening and where they go does not depend on the time.
 import { bbox } from '../core/geometry.js';
 import { orientations, tableSpecs } from '../layout/specs.js';
-import { roomGroup, roomGroups, seatGap } from '../plan/rules.js';
+import { SPECS, roomGroup, roomGroups, seatGap } from '../plan/rules.js';
 import { chairZones, heightOf, modulesOf, placeKey, shape, widthOf } from '../tables/shape.js';
 import { Places } from './place.js';
 import { Space } from './space.js';
@@ -16,9 +16,6 @@ const TRIES = 12;
 
 /** How far along the scan the next place is looked for, after one is refused. */
 const STRIDE = 40;
-
-/** Shapes tried without the reserved aisle, the best first, as in place.js. */
-const SPECS = 3;
 
 /** The tables in a Space. */
 export function spaceOf(tables, env, lean) {

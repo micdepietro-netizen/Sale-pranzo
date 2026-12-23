@@ -2,9 +2,8 @@
 // Italian because they are shown to people.
 import { analyze } from '../checks/analyze.js';
 import { hhmm, toMinutes } from '../core/format.js';
-import { geometry } from '../tables/geom.js';
 import { modulesOf, placeKey } from '../tables/shape.js';
-import { movesBetween } from './moves.js';
+import { movesBetween, seatedAt } from './moves.js';
 import { interval, moments } from './timeline.js';
 
 /**
@@ -117,12 +116,8 @@ export function checkEvening(tables, reservations, env, sim, limits) {
     const at = spans[k].from;
     const before = standing[k - 1];
     const after = standing[k];
-    const seated = (t) => {
-      const time = groups.get(t.p)?.time;
-      return !!time && time.from <= at && at < time.ready;
-    };
     // Only what already stands can be in the way: nobody sits at a table not yet set up.
-    const occupied = geometry(before, env).flatMap((g, i) => (seated(before[i]) ? g.fp : []));
+    const occupied = seatedAt(before, at, (p) => groups.get(p)?.time, env);
     const change = movesBetween(before, after, occupied, env);
     moves.push(...change.moves.map((move) => ({ at, ...move })));
     if (at < service) continue;
