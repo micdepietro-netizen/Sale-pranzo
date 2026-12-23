@@ -11,6 +11,7 @@ import { busy, notice } from '../view.js';
 import { select } from './tables.js';
 
 const FAILED = 'Non sono riuscito a disporre i tavoli. Riprova.';
+const NOT_CLEARED = 'Non sono riuscito a svuotare la pianta. Riprova.';
 
 /** Lets the page draw between two steps of a long calculation. */
 const pause = () => new Promise((done) => setTimeout(done, 0));
@@ -48,15 +49,15 @@ function checkpoint() {
 }
 
 /** Goes back to the plan of restore and says that the change failed. */
-function fail(error, restore) {
+function fail(error, restore, message = FAILED) {
   console.error(error);
   restore();
-  notice.value = FAILED;
+  notice.value = message;
   return false;
 }
 
 /** Makes a change to the plan and redraws; false if that failed, leaving everything as it was. */
-function redraw(change) {
+function redraw(change, message) {
   notice.value = '';
   const restore = checkpoint();
   try {
@@ -64,7 +65,7 @@ function redraw(change) {
     ctx.refresh();
     return true;
   } catch (error) {
-    return fail(error, restore);
+    return fail(error, restore, message);
   }
 }
 
@@ -123,7 +124,7 @@ export async function clearPlan() {
     action: 'Svuota',
   });
   if (!yes || busy.peek()) return false;
-  return redraw(() => place([]));
+  return redraw(() => place([]), NOT_CLEARED);
 }
 
 /** Puts the tables of the text on the plan. Returns the error to show, if any ('' while busy). */

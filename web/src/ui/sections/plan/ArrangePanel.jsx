@@ -82,6 +82,8 @@ export function ArrangePanel({ docked }) {
   const close = () => {
     if (!docked) panel.value = null;
   };
+  // Closed by hand, what was under the options may come back.
+  const dismiss = () => (panel.value?.close ? panel.value.close() : close());
   const onArranged = panel.value?.onArranged;
   const run = async (action) => {
     close();
@@ -89,10 +91,14 @@ export function ArrangePanel({ docked }) {
   };
 
   // The empty plan is shown, unless the question was answered with no.
-  const clear = async () => (await clearPlan()) && close();
+  const clear = async () => {
+    if (!(await clearPlan())) return;
+    close();
+    onArranged?.();
+  };
 
   return (
-    <Panel title="Come disporli" docked={docked} onClose={close} focus={panel.value?.focus} disabled={!!busy.value}>
+    <Panel title="Come disporli" docked={docked} onClose={dismiss} focus={panel.value?.focus} disabled={!!busy.value}>
       <div class="panel-content arrange" ref={body}>
         {choosing ? (
           <div class="card">

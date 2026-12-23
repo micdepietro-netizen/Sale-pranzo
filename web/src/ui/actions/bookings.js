@@ -9,7 +9,6 @@ import { ctx, remember, resById, rev } from '../context.js';
 import { newReservationId } from '../live/connection.js';
 import { save } from '../storage.js';
 import { busy, panel, room, section, wide } from '../view.js';
-import { autoArrange } from './layout.js';
 import { select } from './tables.js';
 
 const SHAPE_NAMES = { I: 'in linea', L: 'a L', U: 'a U' };
@@ -185,13 +184,6 @@ export function example(gen) {
     seed: +gen.seed || 1,
   };
   replace(generateReservations(ctx.S.gen, newReservationId));
-}
-
-export function arrange() {
-  if (busy.peek()) return;
-  panel.value = null;
-  section.value = 'plan';
-  autoArrange();
 }
 
 /** Opens the plan with table i touched. */

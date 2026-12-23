@@ -4,7 +4,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { formatReservations, parseReservations } from '../../../reservations/model.js';
 import {
   add,
-  arrange,
   bookingState,
   columnsOf,
   example,
@@ -15,6 +14,7 @@ import {
   replace,
   sorted,
 } from '../../actions/bookings.js';
+import { ArrangeButton } from '../../controls/ArrangeButton.jsx';
 import { ask } from '../../controls/Confirm.jsx';
 import { useGlass } from '../../controls/glass.js';
 import { Icon } from '../../controls/Icon.jsx';
@@ -22,7 +22,8 @@ import { Menu } from '../../controls/Menu.jsx';
 import { TextPage } from '../../controls/TextPage.jsx';
 import { ctx, rev } from '../../context.js';
 import { newReservationId } from '../../live/connection.js';
-import { busy, panel, wide } from '../../view.js';
+import { busy, panel, section, wide } from '../../view.js';
+import { ArrangePanel } from '../plan/ArrangePanel.jsx';
 import { BookingPanel } from './BookingPanel.jsx';
 import { BookingRow } from './BookingRow.jsx';
 import { ExamplePage } from './ExamplePage.jsx';
@@ -40,7 +41,7 @@ const order = signal('ora');
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 /** The panel values of this section. Anything open over a booking keeps it under. */
-const KINDS = ['booking', 'sort', 'more', 'paste', 'copy', 'example'];
+const KINDS = ['booking', 'sort', 'more', 'paste', 'copy', 'example', 'arrange'];
 const bookingOf = (open) => (open?.kind === 'booking' ? open : (open?.under ?? null));
 const shut = () => (panel.value = bookingOf(panel.peek()));
 const over = (kind, extra) => (panel.value = { kind, under: bookingOf(panel.peek()), close: shut, ...extra });
@@ -129,7 +130,13 @@ function Tools({ open, items }) {
   );
 }
 
-function Actions({ onAdd, empty }) {
+/** The result of arranging is seen on the plan. */
+function toPlan() {
+  panel.value = null;
+  section.value = 'plan';
+}
+
+function Actions({ onAdd, empty, under }) {
   const glass = useGlass();
   return (
     <div class="bookings-actions">
@@ -137,10 +144,7 @@ function Actions({ onAdd, empty }) {
         <Icon name="plus" />
         Aggiungi
       </button>
-      <button type="button" class="bookings-arrange" disabled={!!busy.value || empty} onClick={arrange}>
-        <Icon name="layout-grid" />
-        Disponi i tavoli
-      </button>
+      <ArrangeButton disabled={empty} onArranged={toPlan} options={{ under, close: shut }} />
     </div>
   );
 }
@@ -356,7 +360,9 @@ export function BookingsSection() {
     );
   }
 
-  const actions = <Actions onAdd={onAdd} empty={!res.length} />;
+  const actions = <Actions onAdd={onAdd} empty={!res.length} under={chosen} />;
+  // The options of arranging take the place of the panel of a group.
+  const arranging = open?.kind === 'arrange';
   return (
     <div class="bookings" ref={root}>
       <div class="bookings-main">
@@ -377,8 +383,9 @@ export function BookingsSection() {
       <p class="bookings-message" role="status">
         {message && <span>{message}</span>}
       </p>
-      {tablet && !touched && res.length > 0 && <Totals res={res} />}
-      {touched && (
+      {tablet && !touched && !arranging && res.length > 0 && <Totals res={res} />}
+      {arranging && <ArrangePanel />}
+      {touched && !arranging && (
         <BookingPanel
           booking={touched}
           state={states.get(touched)}

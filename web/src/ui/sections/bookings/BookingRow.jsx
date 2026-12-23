@@ -1,4 +1,6 @@
 // A reservation in the list: its table, name, times and people.
+import { groupName } from '../../plan/labels.js';
+
 const ROOM_CLASSES = ['saletta', 'rettangolare', 'quadrata'];
 
 /** The square with the table, red with "!" without one, gray before arranging. */
@@ -21,7 +23,7 @@ export function BookingRow({ booking: r, state, selected, onOpen, rowRef }) {
           {SPOKEN[state.state] && <span class="sr-only"> {SPOKEN[state.state]}</span>}
         </span>
         <span class="booking-text">
-          <b>{r.n}</b>
+          <b class={String(r.n ?? '').trim() ? undefined : 'unnamed'}>{groupName(r.n)}</b>
           <small class={state.state === 'lost' ? 'lost' : undefined}>{state.note}</small>
         </span>
         <strong>

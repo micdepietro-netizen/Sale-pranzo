@@ -514,7 +514,8 @@ test('a redraw that fails puts the tables and the party rules back', async () =>
     const shown = await tables(page);
     await breakRedraw(page);
     await run(page);
-    await page.getByText('Non sono riuscito a disporre i tavoli. Riprova.').waitFor();
+    const what = name === 'Svuota' ? 'svuotare la pianta' : 'disporre i tavoli';
+    await page.getByText(`Non sono riuscito a ${what}. Riprova.`, { exact: true }).waitFor();
     assert.deepEqual(await state(page), before, name);
     assert.equal(await tables(page), shown, name);
     assert.equal(await button(page, 'Annulla').isDisabled(), true, `${name}: nothing was done`);

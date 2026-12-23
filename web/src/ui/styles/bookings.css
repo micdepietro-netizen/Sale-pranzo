@@ -24,6 +24,22 @@
   padding-right: 0;
   padding-bottom: 0;
 }
+/* On the narrowest tablets the four controls and the title share one line. */
+@media (max-width: 1100px) {
+  .wide .bookings-head {
+    gap: 8px;
+  }
+  .wide .bookings-add,
+  .wide .bookings-actions .split-main {
+    padding: 0 14px;
+  }
+  .wide .bookings-actions {
+    gap: 8px;
+  }
+  .wide .bookings-actions .split {
+    min-width: 0;
+  }
+}
 .bookings-title {
   flex: 1;
   padding-left: 8px;
@@ -222,6 +238,9 @@
   color: var(--problem-text);
   white-space: normal;
 }
+.booking-row b.unnamed {
+  color: var(--text-2);
+}
 .booking-row strong {
   flex: none;
   font-size: 1.25rem;
@@ -237,7 +256,8 @@
   right: var(--right);
   bottom: calc(var(--bar-space) + 10px);
 }
-.bookings-actions button {
+.bookings-add {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -248,14 +268,8 @@
   font-size: 1rem;
   font-weight: 650;
 }
-.bookings-add {
-  position: relative;
-}
-.bookings-arrange {
-  flex: 1;
-  background: var(--action);
-  color: var(--on-room);
-  box-shadow: 0 10px 24px var(--glass-shadow);
+.shell:not(.wide) .bookings-actions .split {
+  max-width: none;
 }
 .bookings-actions button:disabled {
   opacity: 0.5;
