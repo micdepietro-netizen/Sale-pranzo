@@ -115,7 +115,7 @@ export function bindReservations() {
     }
   };
   $('pasteR').onclick = () => {
-    const list = parseReservations($('rtext').value, nextId);
+    const { list } = parseReservations($('rtext').value, nextId);
     if (!list.length) return;
     ctx.S.res = list;
     ctx.S.tables.forEach((t) => (t.p = null));

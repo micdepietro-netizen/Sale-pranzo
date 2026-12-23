@@ -40,6 +40,7 @@
 }
 .text-error {
   min-height: 1.3em;
+  overflow-wrap: anywhere;
   margin: 0;
   padding: 0 6px;
   font-size: 0.875rem;

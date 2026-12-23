@@ -8,17 +8,36 @@ export function durationFor(people) {
 const SHAPES = ['A', 'I', 'L', 'U'];
 const ROOM_KEYS = ['S', 'R', 'Q'];
 
+/** "20:30", "20.30", "20h30", "2030", "930", "20h" or "20" as HH:MM; null when it is not a time. */
+function readTime(written) {
+  const m = /^(\d{1,2})(?:[:.,h]?(\d{2})|h)?$/i.exec(written);
+  if (!m || +m[1] > 23 || +(m[2] ?? 0) > 59) return null;
+  return `${m[1].padStart(2, '0')}:${m[2] ?? '00'}`;
+}
+
 /**
  * Legge le righe "nome;ora;persone;durata;sala;forma;capotavola;tavoli"
- * (anche separate da tabulazioni). Le righe senza ora valida sono saltate.
+ * (anche separate da tabulazioni). Le righe senza ora sono saltate.
  * nextId() fornisce gli id nuovi.
+ * Returns { list, bad }: bad holds { row, time } for each time that cannot be
+ * understood (row counts every line of the text), and then list is empty.
  */
 export function parseReservations(text, nextId) {
-  const rows = text
-    .split(/\r?\n/)
-    .map((l) => l.split(/[;\t]/))
-    .filter((a) => a.length >= 3 && /\d/.test(a[1]));
-  return rows.map((a) => {
+  const rows = [];
+  const bad = [];
+  text.split(/\r?\n/).forEach((line, i) => {
+    const a = line.split(/[;\t]/);
+    if (a.length < 3) return;
+    const time = a[1].trim();
+    const people = a[2].trim();
+    const heading = people && !/\d/.test(time + people);
+    if (!time || heading) return;
+    const t = readTime(time);
+    if (t) rows.push({ a, t });
+    else bad.push({ row: i + 1, time });
+  });
+  if (bad.length) return { list: [], bad };
+  const list = rows.map(({ a, t }) => {
     const p = +a[2] || 2;
     const room = (a[4] || '').trim().toUpperCase().slice(0, 1);
     const shape = (a[5] || '').trim().toUpperCase();
@@ -26,7 +45,7 @@ export function parseReservations(text, nextId) {
     return {
       id: nextId(),
       n: a[0].trim(),
-      t: a[1].trim().padStart(5, '0'),
+      t,
       p,
       d: +a[3] || durationFor(p),
       r: ROOM_KEYS.includes(room) ? room : '',
@@ -35,6 +54,7 @@ export function parseReservations(text, nextId) {
       tv: Math.max(1, Math.min(6, +a[7] || 1)),
     };
   });
+  return { list, bad };
 }
 
 /** Testo delle prenotazioni, nello stesso formato letto da parseReservations. */

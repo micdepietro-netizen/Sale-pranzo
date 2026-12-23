@@ -6,10 +6,23 @@ import { Icon } from './Icon.jsx';
 /**
  * focus: a new truthy value moves the focus into the panel, which gives it back
  * when it closes; fallback() is where to, if the element that had it is gone.
+ * heading replaces the title on screen, which still names the panel.
  * lowered leaves only the header on screen. onCover gets the height taken from
  * the bottom of the parent, 0 when the panel goes.
  */
-export function Panel({ title, subtitle, badge, onClose, focus, fallback, lowered, onCover, disabled, children }) {
+export function Panel({
+  title,
+  heading,
+  subtitle,
+  badge,
+  onClose,
+  focus,
+  fallback,
+  lowered,
+  onCover,
+  disabled,
+  children,
+}) {
   const glass = useGlass();
   const head = useRef(null);
   const close = useRef(null);
@@ -75,7 +88,7 @@ export function Panel({ title, subtitle, badge, onClose, focus, fallback, lowere
       <header class="panel-head" ref={head}>
         {badge}
         <div class="panel-title">
-          <h2>{title}</h2>
+          {heading ?? <h2>{title}</h2>}
           {subtitle && <p>{subtitle}</p>}
         </div>
         <button type="button" class="round" aria-label="Chiudi" onClick={onClose} ref={close}>
