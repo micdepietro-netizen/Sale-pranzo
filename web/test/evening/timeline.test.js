@@ -67,3 +67,7 @@ test('moments come in time order whatever the order of the tables', () => {
     { from: 1400, to: Infinity, idx: [0] },
   ]);
 });
+
+test('a departure before the start counts as the start', () => {
+  assert.deepEqual(interval({ t: '19:30', d: 60, left: 1100 }, SIM), { from: 1170, to: 1170, ready: 1190 });
+});

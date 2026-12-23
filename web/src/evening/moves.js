@@ -11,7 +11,9 @@ const REACH = MAX_SLIDE / G;
 const SIDE = 2 * REACH + 1;
 
 const byPlace = (a, b) => a[0] - b[0] || a[1] - b[1];
-const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+// Squared, so that whole numbers are compared and every browser picks the same table.
+const distance2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
+const near = (a, b) => distance2(a, b) <= MAX_SLIDE ** 2;
 
 /** Top left corners of the modules of `tables` that `others` does not have in the same place. */
 function changed(tables, others) {
@@ -75,6 +77,8 @@ function pair(options) {
 
 /**
  * The slides that turn the tables standing before a change into those after it.
+ * Table positions are multiples of 5; two records on the same place are left to
+ * analyze.
  * @param {object[]} before table records just before the change
  * @param {object[]} after table records just after it
  * @param {number[][]} seated footprints [x, y, w, h] of the groups at the table then
@@ -86,13 +90,13 @@ export function movesBetween(before, after, seated, env) {
   const from = changed(before, after);
   const to = changed(after, before);
   let moves = [];
-  if (from.length && to.length) {
+  if (from.some((s) => to.some((d) => near(s, d)))) {
     const P = obstacles(seated, env.floor);
-    const reaches = from.map((s) => (to.some((d) => distance(s, d) <= MAX_SLIDE) ? flood(P, s) : null));
+    const reaches = from.map((s) => (to.some((d) => near(s, d)) ? flood(P, s) : null));
     const options = to.map((d) =>
       [...from.keys()]
-        .filter((s) => distance(from[s], d) <= MAX_SLIDE && reaches[s](d))
-        .sort((a, b) => distance(from[a], d) - distance(from[b], d)),
+        .filter((s) => near(from[s], d) && reaches[s](d))
+        .sort((a, b) => distance2(from[a], d) - distance2(from[b], d)),
     );
     moves = [...pair(options)].sort((a, b) => a[1] - b[1]).map(([s, d]) => ({ from: from[s], to: to[d] }));
   }

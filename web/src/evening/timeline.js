@@ -5,7 +5,7 @@ import { toMinutes } from '../core/format.js';
 // Times before this hour are the night after an evening that opens later.
 const DAY_START = 6 * 60;
 
-/** "00:15" on the scale of the evening, or NaN when there is no readable time. */
+/** "00:15" on the scale of the evening, or NaN when the time is empty or its hour is not a number. */
 function eveningMinutes(time, sim) {
   if (!time) return NaN;
   const min = toMinutes(time);
@@ -15,16 +15,17 @@ function eveningMinutes(time, sim) {
 /**
  * When a reservation keeps its table: from arrival to departure, and when the
  * table can be used again. Actual arrival (`arr`) and departure (`left`) win
- * over the estimate.
+ * over the estimate; they are minutes on the scale of the evening, past 1440
+ * after midnight. A departure before the start counts as the start.
  * @param {{t?:string,d?:number|string,arr?:number,left?:number}} r
  * @param {{open:string,reset:number|string}} sim
- * @returns {{from:number,to:number,ready:number}|null} null without a time
+ * @returns {{from:number,to:number,ready:number}|null} null when the booked time is NaN
  */
 export function interval(r, sim) {
   const booked = eveningMinutes(r.t, sim);
   if (Number.isNaN(booked)) return null;
   const from = r.arr ?? booked;
-  const to = r.left ?? from + Math.max(15, +r.d || 90);
+  const to = Math.max(from, r.left ?? from + Math.max(15, +r.d || 90));
   return { from, to, ready: to + (+sim.reset || 0) };
 }
 

@@ -84,3 +84,23 @@ test('a module that appears from nowhere or vanishes is blocked', () => {
   assert.equal(movesBetween([], one, [], makeEnv()).blocked, 1);
   assert.equal(movesBetween(one, [], [], makeEnv()).blocked, 1);
 });
+
+test('every table without a partner is counted', () => {
+  const a = [table({ x: 1600, y: 800 }), table({ x: 1600, y: 900 }), table({ x: 1600, y: 1000 })];
+  const { moves, blocked } = movesBetween(a, [table({ x: 1700, y: 900 })], [], makeEnv());
+  assert.deepEqual([moves.length, blocked], [1, 2]);
+});
+
+test('a table cannot leave a place already covered by a seated group', () => {
+  const at = (x) => [table({ x, y: 800 })];
+  assert.equal(movesBetween(at(1600), at(1700), [[1640, 820, 20, 20]], makeEnv()).blocked, 1);
+});
+
+test('a detour that leaves the two metre square is blocked', () => {
+  const at = (x, y) => [table({ x, y })];
+  const seated = [[1690, 580, 10, 520]];
+  assert.equal(movesBetween(at(1600, 800), at(1700, 800), seated, makeEnv()).blocked, 1);
+  // The way round exists: it can be walked in shorter slides.
+  const way = [at(1600, 800), at(1600, 1000), at(1600, 1150), at(1750, 1150), at(1700, 1000), at(1700, 800)];
+  for (let i = 1; i < way.length; i++) assert.equal(movesBetween(way[i - 1], way[i], seated, makeEnv()).blocked, 0);
+});
