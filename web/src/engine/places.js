@@ -2,17 +2,17 @@
 // places to try and the cheap tests they have to pass. A module is
 // {at: [x, y], table: its record}; a turn is one shape of the table in one
 // orientation, {probe, offsets, n, w, h}, with offsets from its corner.
+import { rdist } from '../core/geometry.js';
 import { G } from '../core/grid.js';
-import { MAX_SLIDE, pair } from '../evening/moves.js';
+import { MAX_SLIDE, distance2, pair } from '../evening/moves.js';
 import { orientations, tableSpecs } from '../layout/specs.js';
 import { roomAt } from '../plan/rooms.js';
 import { seatGap } from '../plan/rules.js';
 import { MODULE, heightOf, modulesOf, widthOf } from '../tables/shape.js';
 
 export const cornersOf = (t) => modulesOf(t).map(([x, y]) => [x, y]);
-export const keyOf = ([x, y]) => x * 65536 + y;
-export const byPlace = (a, b) => a[1] - b[1] || a[0] - b[0];
-const distance2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
+export const cornerKey = ([x, y]) => x * 65536 + y;
+export const byRow = (a, b) => a[1] - b[1] || a[0] - b[0];
 
 // Unit vectors written out: Math.cos need not give the same digits in every browser.
 const QUARTER = [
@@ -33,29 +33,31 @@ const SPECS = 3;
 
 /** Work charged to the counter, in units of about 0.3 microseconds. */
 export const COST = {
-  minute: 120,
-  record: 180,
-  place: 3,
-  sources: 10,
-  seated: 5000,
-  reach: 500,
-  check: 1800,
-  moves: 6000,
+  minute: 160,
+  record: 250,
+  place: 4,
+  sources: 14,
+  considered: 3,
+  settle: 140,
+  seated: 7000,
+  reach: 700,
+  check: 2500,
+  moves: 8000,
 };
 
 /** Blocks of joined modules a table may be taken out of, the smallest ones first. */
 const BLOCKS = 3;
 
-/** Lengths of the slides tried out of a block, from a gap and a chair to the longest one. */
-const STEPS = 4;
+/** Places tried out of blocks in one call: large blocks have thousands. */
+export const SLIDE_PLACES = 1500;
 
 /** For each module, the joined modules it is one of: the same array for all of them. */
 export function joined(free, byKey) {
   const blocks = new Map();
   for (const { at } of free) {
-    if (blocks.has(keyOf(at))) continue;
+    if (blocks.has(cornerKey(at))) continue;
     const block = [at];
-    blocks.set(keyOf(at), block);
+    blocks.set(cornerKey(at), block);
     for (const [x, y] of block) {
       for (const next of [
         [x + MODULE, y],
@@ -63,7 +65,7 @@ export function joined(free, byKey) {
         [x, y + MODULE],
         [x, y - MODULE],
       ]) {
-        const key = keyOf(next);
+        const key = cornerKey(next);
         if (!byKey.has(key) || blocks.has(key)) continue;
         blocks.set(key, block);
         block.push(next);
@@ -78,10 +80,11 @@ function collector(turns) {
   const places = [];
   const seen = turns.map(() => new Set());
   const add = (turn, x, y) => {
-    const key = keyOf([x, y]);
-    if (seen[turn].has(key)) return;
+    const key = cornerKey([x, y]);
+    if (seen[turn].has(key)) return false;
     seen[turn].add(key);
     places.push({ turn, x, y });
+    return true;
   };
   return { places, add };
 }
@@ -98,34 +101,51 @@ export function anchored(turns, free) {
 /**
  * The places that take a whole table out of a block of more joined modules: a
  * module of the block slides to one of a few points around it. Only here may
- * every module of the table move.
+ * every module of the table move. Only the straight shape listed first, shortest
+ * slides first, and `budget.n` places at most, which it counts down.
  */
-export function slides(turns, free, blocks, env) {
+export function slides(turns, free, blocks, env, budget, counter) {
   const { n } = turns[0];
-  const larger = [...new Set(free.map((m) => blocks.get(keyOf(m.at))))].filter((b) => b.length > n);
-  larger.sort((a, b) => a.length - b.length || byPlace(a[0], b[0]));
-  const shortest = seatGap(env.p) + env.p.chair;
-  const to = [];
-  for (let i = 0; i < STEPS && shortest <= MAX_SLIDE; i++) {
-    const d = shortest + ((MAX_SLIDE - shortest) * i) / (STEPS - 1);
+  const { places, add } = collector(turns);
+  const straight = turns.find((t) => t.probe.sh === 'I');
+  if (!straight) return places;
+  const lines = turns.flatMap((t, turn) =>
+    t.probe.sh === 'I' && String(t.probe.h) === String(straight.probe.h) ? [turn] : [],
+  );
+  const larger = [...new Set(free.map((m) => blocks.get(cornerKey(m.at))))].filter((b) => b.length > n);
+  larger.sort((a, b) => a.length - b.length || byRow(a[0], b[0]));
+  const gap = seatGap(env.p);
+  // A shorter slide leaves the chairs of the two parts facing each other too closely.
+  const clear = gap + 2 * env.p.chair;
+  const third = (MAX_SLIDE - clear) / 3;
+  const lengths = clear <= MAX_SLIDE ? [...new Set([0, 1, 2, 3].map((i) => clear + i * third))] : [];
+  for (const d of lengths) {
     for (const [c, s] of DIRECTIONS) {
       // Towards zero, so that the slide is never longer than d.
-      to.push([G * Math.trunc((c * d) / G), G * Math.trunc((s * d) / G)]);
-    }
-  }
-  const { places, add } = collector(turns);
-  turns.forEach(({ offsets }, turn) => {
-    for (const block of larger.slice(0, BLOCKS)) {
-      for (const at of block) {
-        for (const [sx, sy] of to) {
-          if (sx * sx + sy * sy > MAX_SLIDE ** 2) continue;
-          for (const [dx, dy] of offsets) add(turn, at[0] + sx - dx, at[1] + sy - dy);
+      const sx = G * Math.trunc((c * d) / G);
+      const sy = G * Math.trunc((s * d) / G);
+      for (const block of larger.slice(0, BLOCKS)) {
+        for (const at of block) {
+          for (const turn of lines) {
+            for (const [dx, dy] of turns[turn].offsets) {
+              if (budget.n <= 0) return places;
+              counter.n += COST.considered;
+              const x = at[0] + sx - dx;
+              const y = at[1] + sy - dy;
+              // Only n modules of the block can get out of the way of the table and its chairs.
+              const rect = [x, y, turns[turn].w, turns[turn].h];
+              if (crowded(rect, block, gap + env.p.chair) <= n && add(turn, x, y)) budget.n--;
+            }
+          }
         }
       }
     }
-  });
+  }
   return places;
 }
+
+/** How many modules of the block are closer than this to the rectangle. */
+const crowded = (rect, block, near) => block.filter(([x, y]) => rdist(rect, [x, y, MODULE, MODULE]) < near).length;
 
 /**
  * For each module of the table that is not on a free one, the free modules that
@@ -160,11 +180,11 @@ export function turnsBySize(group, env) {
 }
 
 /** The modules of the table that are on free ones, and the others. */
-export function split({ x, y }, { offsets }, byKey) {
+export function cover({ x, y }, { offsets }, byKey) {
   const used = new Set();
   const rest = [];
   for (const [dx, dy] of offsets) {
-    const i = byKey.get(keyOf([x + dx, y + dy]));
+    const i = byKey.get(cornerKey([x + dx, y + dy]));
     if (i === undefined) rest.push([x + dx, y + dy]);
     else used.add(i);
   }
@@ -181,7 +201,7 @@ export function screen(place, turns, moment, state) {
   const turn = turns[place.turn];
   const { n, probe, w, h } = turn;
   counter.n += COST.place;
-  const { used, rest } = split(place, turn, moment.byKey);
+  const { used, rest } = cover(place, turn, moment.byKey);
   if (rest.length > (limits.maxMoves ?? n)) return null;
   if (!rooms.includes(roomAt(place.x + w / 2, place.y + h / 2, env.p.merge))) return null;
   probe.x = place.x;

@@ -85,40 +85,51 @@ export class Space {
     // A rectangle is clear when it touches neither the cells outside the room nor these.
     const zones = zoneMask(env.zones);
     if (lean !== null) reserveAisles(env, lean).forEach((v, c) => (zones[c] |= v));
-    const taken = prefix(zones);
-    const clearance = wallClearance(p);
-    const chairs = [0, 1, 2, 3].map((d) => chairOf(0, 0, d, p.chair));
-    const chairZone = [0, 0, 0, 0, 0];
+    // What valid positions depend on, kept for the alignments asked for later.
+    this.taken = prefix(zones);
+    this.clearance = wallClearance(p);
+    this.floor = floor;
     this.rooms = ROOMS.map((R, r) => {
-      const outside = floor.notRoomP[r];
       // Positions go in steps of G from the room corner, which need not be a multiple of G.
       const ox = R.x % G;
       const oy = R.y % G;
       const phase = `${ox},${oy}`;
       if (!this.grids.has(phase)) this.grids.set(phase, { ox, oy, count: new Uint16Array(N) });
-      const ok = new Uint8Array(N);
-      for (let y = R.y; y <= R.y + R.h - MODULE; y += G) {
-        for (let x = R.x; x <= R.x + R.w - MODULE; x += G) {
-          if (sumXYWH(outside, x, y, MODULE, MODULE) || sumXYWH(taken, x, y, MODULE, MODULE)) continue;
-          let bits = MODULE_OK;
-          for (let d = 0; d < 4; d++) {
-            const [dx, dy, w, h] = chairs[d];
-            if (sumXYWH(outside, x + dx, y + dy, w, h) || sumXYWH(taken, x + dx, y + dy, w, h)) continue;
-            chairZone[0] = x + dx;
-            chairZone[1] = y + dy;
-            chairZone[2] = w;
-            chairZone[3] = h;
-            chairZone[4] = d;
-            if (!tooCloseToWall(chairZone, r, clearance, floor)) bits |= 2 << d;
-          }
-          ok[((y - oy) / G) * W + (x - ox) / G] = bits;
-        }
-      }
+      const ok = this.#valid(r, ox, oy);
       // First cell of the room.
       const x0 = Math.floor(R.x / G);
       const y0 = Math.floor(R.y / G);
-      return { R, ok, ox, oy, x0, y0, count: this.grids.get(phase).count };
+      return { R, ok, others: new Map(), ox, oy, x0, y0, count: this.grids.get(phase).count };
     });
+  }
+
+  /** The module positions of room r that are valid, for corners ox, oy past a multiple of G. */
+  #valid(r, ox, oy) {
+    const R = ROOMS[r];
+    const { floor, taken, clearance, chair } = this;
+    const outside = floor.notRoomP[r];
+    const chairs = [0, 1, 2, 3].map((d) => chairOf(0, 0, d, chair));
+    const chairZone = [0, 0, 0, 0, 0];
+    const ok = new Uint8Array(N);
+    const first = (from, phase) => from + ((phase - (from % G) + G) % G);
+    for (let y = first(R.y, oy); y <= R.y + R.h - MODULE; y += G) {
+      for (let x = first(R.x, ox); x <= R.x + R.w - MODULE; x += G) {
+        if (sumXYWH(outside, x, y, MODULE, MODULE) || sumXYWH(taken, x, y, MODULE, MODULE)) continue;
+        let bits = MODULE_OK;
+        for (let d = 0; d < 4; d++) {
+          const [dx, dy, w, h] = chairs[d];
+          if (sumXYWH(outside, x + dx, y + dy, w, h) || sumXYWH(taken, x + dx, y + dy, w, h)) continue;
+          chairZone[0] = x + dx;
+          chairZone[1] = y + dy;
+          chairZone[2] = w;
+          chairZone[3] = h;
+          chairZone[4] = d;
+          if (!tooCloseToWall(chairZone, r, clearance, floor)) bits |= 2 << d;
+        }
+        ok[((y - oy) / G) * W + (x - ox) / G] = bits;
+      }
+    }
+    return ok;
   }
 
   /**
@@ -166,6 +177,7 @@ export class Space {
 
   /**
    * Whether the table is valid where it stands, with the rules of find; it is not added.
+   * Unlike find it takes any position on a 5 cm step, as tables placed by hand have.
    * counter.n grows by one when it is tested against the placed tables.
    */
   fits(table, counter) {
@@ -173,11 +185,22 @@ export class Space {
     // The room of the centre, as roomOfTable finds it, without building the shape again.
     const r = roomAt(table.x + w / 2, table.y + h / 2, this.merge);
     if (r < 0) return false;
-    const { R, ok, ox, oy, count } = this.rooms[r];
+    const room = this.rooms[r];
+    const { R } = room;
+    const ox = table.x % G;
+    const oy = table.y % G;
+    const phase = `${ox},${oy}`;
+    const grid = this.grids.get(phase);
+    if (!grid) return false;
+    if (table.x < R.x || table.y < R.y || table.x + w > R.x + R.w || table.y + h > R.y + R.h) return false;
+    let { ok } = room;
+    if (ox !== room.ox || oy !== room.oy) {
+      if (!room.others.has(phase)) room.others.set(phase, this.#valid(r, ox, oy));
+      ok = room.others.get(phase);
+    }
+    const { count } = grid;
     const i = (table.x - ox) / G;
     const j = (table.y - oy) / G;
-    if (!Number.isInteger(i) || !Number.isInteger(j)) return false;
-    if (table.x < R.x || table.y < R.y || table.x + w > R.x + R.w || table.y + h > R.y + R.h) return false;
     const base = j * W + i;
     for (let m = 0; m < need.length; m += 2) {
       if ((ok[base + need[m]] & need[m + 1]) !== need[m + 1]) return false;

@@ -1,6 +1,7 @@
 // Moves of free tables between two moments of the evening. Tables are made of
 // 80 x 80 modules: each one that changes place slides there from where it was.
 import { G, N, cells, prefix, sumXYWH } from '../core/grid.js';
+import { geometry } from '../tables/geom.js';
 import { MODULE, modulesOf } from '../tables/shape.js';
 
 /** Longest slide of a free table, in centimetres. */
@@ -12,8 +13,19 @@ const SIDE = 2 * REACH + 1;
 
 const byPlace = (a, b) => a[0] - b[0] || a[1] - b[1];
 // Squared, so that whole numbers are compared and every browser picks the same table.
-const distance2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
+export const distance2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
 const near = (a, b) => distance2(a, b) <= MAX_SLIDE ** 2;
+
+/**
+ * Footprints of the groups seated at minute `at`, at the tables of `tables`.
+ * timeOf(p) gives the interval of the reservation of a record, or nothing.
+ */
+export function seatedAt(tables, at, timeOf, env) {
+  return geometry(tables, env).flatMap((g, i) => {
+    const time = timeOf(tables[i].p);
+    return time && time.from <= at && at < time.ready ? g.fp : [];
+  });
+}
 
 /** Top left corners of the modules of `tables` that `others` does not have in the same place. */
 function changed(tables, others) {

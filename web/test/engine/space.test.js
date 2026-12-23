@@ -310,7 +310,7 @@ test('fits answers for a table at a given place with the rules of find', () => {
   const t = space.find(sp, 0, 0, { n: 0 });
   assert.ok(space.fits(t, counter));
   assert.equal(counter.n, 1);
-  assert.ok(!space.fits({ ...t, x: t.x + 1 }, counter), 'off the grid of the room');
+  assert.ok(!space.fits({ ...t, x: t.x + 1 }, counter), 'off a 5 cm step');
   assert.ok(!space.fits({ ...t, x: 0 }, counter), 'outside the rooms');
   assert.ok(!space.fits({ ...t, x: 75 }, counter), 'no room for the head chair');
   assert.equal(counter.n, 1, 'only positions tested against the placed tables count');
@@ -318,4 +318,17 @@ test('fits answers for a table at a given place with the rules of find', () => {
   assert.ok(!space.fits(t, counter));
   assert.equal(counter.n, 2);
   assert.equal(space.placed.length, 1);
+});
+
+test('fits takes a multiple of 5 in a room whose own grid ends in 2', () => {
+  const env = makeEnv();
+  const space = new Space(env, LEAN);
+  const sp = { ...table({}), rot: 0, mir: 0 };
+  const at = { ...sp, x: 1700, y: 900 };
+  assert.ok(space.fits(at, { n: 0 }));
+  assert.ok(space.fits({ ...at, x: 1702 }, { n: 0 }), 'the grid of the Quadrata');
+  space.add(at);
+  assert.ok(!space.fits(at, { n: 0 }));
+  assert.ok(!space.fits({ ...at, x: 1832 }, { n: 0 }), 'within the gap, on the other grid');
+  assert.ok(space.fits({ ...at, x: 1915 }, { n: 0 }));
 });
