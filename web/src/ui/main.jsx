@@ -2,6 +2,7 @@
 import { effect } from '@preact/signals';
 import { render } from 'preact';
 import { restore, sectionOf } from '../state/restore.js';
+import { autoArrange } from './actions/layout.js';
 import { App } from './App.jsx';
 import { ctx, rebuildFloor, refresh } from './context.js';
 import { watchScreen } from './screen.js';
@@ -21,6 +22,8 @@ function start(data) {
   });
   watchScreen();
   render(<App />, document.getElementById('app'));
+  // First opening: the sample groups take their places.
+  if (!saved) autoArrange();
   window.claude?.hot?.snapshot?.(currentSnapshot);
 }
 

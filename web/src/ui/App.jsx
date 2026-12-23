@@ -1,6 +1,6 @@
 // The shell: the four sections and the bottom bar.
 import { TabBar } from './controls/TabBar.jsx';
-import { EveningCapsule } from './sections/plan/EveningCapsule.jsx';
+import { PlanSection } from './sections/plan/PlanSection.jsx';
 import { section, upright, wide } from './view.js';
 
 export const SECTIONS = [
@@ -25,7 +25,7 @@ export function App() {
               aria-labelledby={'tab-' + id}
               hidden={section.value !== id}
             >
-              {id === 'plan' && <EveningCapsule />}
+              {id === 'plan' && <PlanSection />}
             </section>
           ))}
         </main>

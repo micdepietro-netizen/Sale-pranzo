@@ -24,6 +24,12 @@
   --rettangolare-floor: light-dark(#fbdcc6, #432a1d);
   --quadrata: light-dark(#007a5c, #00875f);
   --quadrata-floor: light-dark(#c6eadd, #16382f);
+  --on-room: #ffffff;
+  --module-mark: rgb(255 255 255 / 45%);
+  --chair: light-dark(#ffffff, #38434a);
+  --chair-line: light-dark(#9aa4a8, #76838a);
+  --other: light-dark(#6a3fd1, #a58bf0);
+  --building-shadow: rgb(20 35 40 / 22%);
 
   --radius-capsule: 26px;
   --radius-bar: 33px;

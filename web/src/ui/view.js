@@ -9,6 +9,8 @@ export const wide = signal(false);
 /** A tablet held upright: the app only asks to turn it. */
 export const upright = signal(false);
 export const road = signal(false);
+/** Room shown on a phone: its index in ROOMS, or 'all'. */
+export const room = signal(2);
 /** null, 'add' or 'zone'. */
 export const mode = signal(null);
 /** null, or {progress: number|null} while a long calculation runs. */
