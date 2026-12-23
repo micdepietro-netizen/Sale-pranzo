@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Simulatore sale · configurazione</title>
+    <style>
+      /* STYLE */
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Simulatore sale</h1>
+      <p class="sub">Collega questo dispositivo al server del ristorante.</p>
+      <form id="form" novalidate>
+        <label for="device">Nome del dispositivo</label>
+        <input type="text" id="device" placeholder="Tablet sala" autocomplete="off" aria-describedby="e-device" />
+        <p class="err" id="e-device"></p>
+
+        <label for="name">Il tuo nome</label>
+        <input type="text" id="name" placeholder="Anna" autocomplete="name" aria-describedby="e-name" />
+        <p class="err" id="e-name"></p>
+
+        <label for="server">IP del server (Tailscale)</label>
+        <input
+          type="text"
+          id="server"
+          placeholder="100.64.0.5"
+          inputmode="url"
+          autocomplete="off"
+          aria-describedby="e-server"
+        />
+        <p class="err" id="e-server"></p>
+
+        <label for="pin">Codice di accesso (6 cifre)</label>
+        <input
+          type="password"
+          id="pin"
+          inputmode="numeric"
+          maxlength="6"
+          autocomplete="current-password"
+          aria-describedby="e-pin"
+        />
+        <p class="err" id="e-pin"></p>
+
+        <button type="submit" id="save">Collega</button>
+        <button type="button" id="cancel" class="ghost hide">Annulla</button>
+        <p class="status" id="status" role="status"></p>
+      </form>
+      <p class="version" id="version"></p>
+    </main>
+    <script>
+      /* SCRIPT */
+    </script>
+  </body>
+</html>

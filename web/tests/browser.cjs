@@ -16,13 +16,13 @@ function launch() {
  * disposizione sia finita. init è uno script da eseguire prima della pagina,
  * anche come [funzione, argomento]. Restituisce la pagina e gli errori raccolti.
  */
-async function openApp(browser, { file = APP, url, viewport = { width: 1300, height: 1000 }, init } = {}) {
+async function openApp(browser, { file = APP, url, allow, viewport = { width: 1300, height: 1000 }, init } = {}) {
   const context = await browser.newContext({ viewport, timezoneId: 'Europe/Rome', locale: 'it-IT' });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  // Niente rete, salvo il server della prova se la pagina viene da lì.
-  const allowed = url ? new URL(url).origin : null;
+  // Niente rete, salvo il server della prova (quello della pagina, o allow).
+  const allowed = url || allow ? new URL(url || allow).origin : null;
   await page.route(/^https?:/, (r) => (allowed && r.request().url().startsWith(allowed) ? r.continue() : r.abort()));
   if (init) await page.addInitScript(...(Array.isArray(init) ? init : [init]));
   await coverage.start(page);

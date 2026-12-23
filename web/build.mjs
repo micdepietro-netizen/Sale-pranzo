@@ -1,5 +1,5 @@
-// Costruisce web/dist/index.html: un file unico con stile e codice dentro,
-// come serve all'app Android, al server e alla versione web.
+// Costruisce web/dist/index.html (il simulatore) e web/dist/config.html (la
+// configurazione dell'app Android): file unici con stile e codice dentro.
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,28 +9,35 @@ const here = dirname(fileURLToPath(import.meta.url));
 // COVERAGE=1: codice leggibile con le mappe ai sorgenti, per misurare la copertura nel browser.
 const coverage = process.env.COVERAGE === '1';
 const src = join(here, 'src');
-const out = join(here, 'dist', 'index.html');
+const dist = join(here, 'dist');
 
-const [page, style, bundle] = await Promise.all([
-  readFile(join(src, 'page.html'), 'utf8'),
-  build({ entryPoints: [join(src, 'styles.css')], bundle: true, minify: true, write: false }),
-  build({
-    entryPoints: [join(src, 'ui', 'main.js')],
-    bundle: true,
-    minify: !coverage,
-    sourcemap: coverage ? 'inline' : false,
-    format: 'iife',
-    target: 'es2022',
-    legalComments: 'none',
-    write: false,
-  }),
-]);
+/** Costruisce una pagina: modello HTML con stile e codice inseriti dentro. */
+async function buildPage(dir, entry, out) {
+  const [page, style, bundle] = await Promise.all([
+    readFile(join(dir, 'page.html'), 'utf8'),
+    build({ entryPoints: [join(dir, 'styles.css')], bundle: true, minify: true, write: false }),
+    build({
+      entryPoints: [join(dir, entry)],
+      bundle: true,
+      minify: !coverage,
+      sourcemap: coverage ? 'inline' : false,
+      format: 'iife',
+      target: 'es2022',
+      legalComments: 'none',
+      write: false,
+    }),
+  ]);
+  const css = style.outputFiles[0].text.trim();
+  const js = bundle.outputFiles[0].text.trim();
+  if (/<\/script/i.test(js.replace(/\/\/# sourceMappingURL=.*$/m, '')) || /<\/style/i.test(css)) {
+    throw new Error('closing tag inside inlined code');
+  }
+  const html = page.replace('/* STYLE */', () => css).replace('/* SCRIPT */', () => js);
+  await mkdir(dirname(out), { recursive: true });
+  await writeFile(out, html);
+  console.log(`${out} (${Math.round(html.length / 1024)} KB)`);
+}
 
-const css = style.outputFiles[0].text.trim();
-const js = bundle.outputFiles[0].text.trim();
-if (/<\/script/i.test(js.replace(/\/\/# sourceMappingURL=.*$/m, '')) || /<\/style/i.test(css))
-  throw new Error('closing tag inside inlined code');
-const html = page.replace('/* STYLE */', () => css).replace('/* SCRIPT */', () => js);
-await mkdir(dirname(out), { recursive: true });
-await writeFile(out, html);
-console.log(`${out} (${Math.round(html.length / 1024)} KB)`);
+// Il simulatore e la pagina di configurazione dell'app Android.
+await buildPage(src, join('ui', 'main.js'), join(dist, 'index.html'));
+await buildPage(join(src, 'setup'), 'main.js', join(dist, 'config.html'));

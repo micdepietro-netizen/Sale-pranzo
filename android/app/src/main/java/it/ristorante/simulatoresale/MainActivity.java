@@ -1,158 +1,225 @@
 package it.ristorante.simulatoresale;
 
-import android.app.Activity;
-import android.content.ContentResolver;
+import android.annotation.SuppressLint;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.database.Cursor;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
-import android.provider.OpenableColumns;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import androidx.activity.ComponentActivity;
+import androidx.activity.OnBackPressedCallback;
+import java.security.SecureRandom;
 
-import org.json.JSONObject;
+/**
+ * Il simulatore in una WebView.
+ *
+ * <p>Al primo avvio mostra la pagina di configurazione. Poi apre il simulatore
+ * dal server, così è sempre l'ultima versione; se il server non risponde usa
+ * la copia salvata nell'app.
+ */
+public class MainActivity extends ComponentActivity {
+  static final String CONFIG_PAGE = "file:///android_asset/config.html";
+  static final String COPY_PAGE = "file:///android_asset/index.html";
+  /** Dopo quanto, se la pagina del server non arriva, si usa la copia. */
+  static final long SERVER_TIMEOUT_MS = 12000;
 
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
-
-public class MainActivity extends Activity {
-  private static final int REQ_OPEN = 41, REQ_CREATE = 42;
+  private final Handler main = new Handler(Looper.getMainLooper());
+  private final Runnable serverTooSlow = this::useCopy;
   private WebView web;
   private SharedPreferences prefs;
+  private Config config;
+  private boolean settingsOpen;
 
-  @Override protected void onCreate(Bundle b) {
-    super.onCreate(b);
-    prefs = getSharedPreferences("sync", MODE_PRIVATE);
+  @SuppressLint("SetJavaScriptEnabled") // Il simulatore è una pagina web: senza JavaScript non funziona.
+  @Override
+  protected void onCreate(Bundle state) {
+    super.onCreate(state);
+    prefs = getSharedPreferences("collegamento", MODE_PRIVATE);
+    config = load();
     web = new WebView(this);
     WebSettings s = web.getSettings();
     s.setJavaScriptEnabled(true);
     s.setDomStorageEnabled(true);
-    s.setDatabaseEnabled(true);
     s.setAllowFileAccess(true);
-    web.setWebViewClient(new WebViewClient() {
-      @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-        Uri u = r.getUrl();
-        if ("file".equals(u.getScheme())) return false;
-        try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception e) {}
-        return true;
-      }
-    });
+    web.setWebViewClient(new Client());
     web.addJavascriptInterface(new Bridge(), "AndroidApp");
     setContentView(web);
-    if (b != null) web.restoreState(b); else web.loadUrl("file:///android_asset/index.html");
+    getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+      @Override
+      public void handleOnBackPressed() {
+        back();
+      }
+    });
+    if (state != null && web.restoreState(state) != null) return;
+    if (config.complete()) openSimulator();
+    else openSettings();
   }
 
-  private void js(final String code) {
-    runOnUiThread(new Runnable() { public void run() { web.evaluateJavascript(code, null); } });
+  @Override
+  protected void onSaveInstanceState(Bundle out) {
+    super.onSaveInstanceState(out);
+    web.saveState(out);
   }
 
-  private Uri linked() {
-    String u = prefs.getString("uri", null);
-    return u == null ? null : Uri.parse(u);
+  @Override
+  protected void onDestroy() {
+    main.removeCallbacks(serverTooSlow);
+    web.destroy();
+    super.onDestroy();
   }
 
-  private String nameOf(Uri uri) {
-    String n = null;
-    try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-      if (c != null && c.moveToFirst()) n = c.getString(0);
-    } catch (Exception e) {}
-    return n != null ? n : uri.getLastPathSegment();
+  /** Indietro: chiude la configurazione, torna alla pagina precedente o esce. */
+  private void back() {
+    if (settingsOpen && config.complete()) openSimulator();
+    else if (web.canGoBack()) web.goBack();
+    else finish();
   }
 
-  public class Bridge {
-    @JavascriptInterface public void print(final String title) {
-      runOnUiThread(new Runnable() { public void run() {
-        PrintManager pm = (PrintManager) getSystemService(PRINT_SERVICE);
-        String name = (title == null || title.isEmpty()) ? "Disposizione" : title;
-        pm.print(name, web.createPrintDocumentAdapter(name),
-          new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4.asLandscape()).build());
-      }});
-    }
-
-    @JavascriptInterface public String syncName() {
-      Uri u = linked();
-      return u == null ? "" : prefs.getString("name", "file collegato");
-    }
-
-    @JavascriptInterface public void syncPick(final boolean create) {
-      runOnUiThread(new Runnable() { public void run() {
-        Intent i = new Intent(create ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT);
-        i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType(create ? "application/json" : "*/*");
-        if (create) i.putExtra(Intent.EXTRA_TITLE, "serate-simulatore.json");
-        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        try { startActivityForResult(i, create ? REQ_CREATE : REQ_OPEN); }
-        catch (Exception e) { js("window.__sync&&__sync.onError(" + JSONObject.quote("Selettore di file non disponibile") + ")"); }
-      }});
-    }
-
-    @JavascriptInterface public void syncUnlink() {
-      prefs.edit().remove("uri").remove("name").apply();
-    }
-
-    @JavascriptInterface public void syncRead() {
-      final Uri u = linked();
-      if (u == null) { js("window.__sync&&__sync.onRead(null)"); return; }
-      new Thread(new Runnable() { public void run() {
-        try (InputStream in = getContentResolver().openInputStream(u)) {
-          ByteArrayOutputStream bo = new ByteArrayOutputStream();
-          byte[] buf = new byte[8192]; int n;
-          while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
-          js("window.__sync&&__sync.onRead(" + JSONObject.quote(new String(bo.toByteArray(), StandardCharsets.UTF_8)) + ")");
-        } catch (Exception e) {
-          js("window.__sync&&__sync.onError(" + JSONObject.quote("Non riesco a leggere il file: " + e.getMessage()) + ")");
-        }
-      }}).start();
-    }
-
-    @JavascriptInterface public void syncWrite(final String content) {
-      final Uri u = linked();
-      if (u == null) return;
-      new Thread(new Runnable() { public void run() {
-        ContentResolver cr = getContentResolver();
-        OutputStream out = null;
-        try {
-          try { out = cr.openOutputStream(u, "wt"); } catch (Exception e) { out = null; }
-          if (out == null) out = cr.openOutputStream(u, "w");
-          out.write(content.getBytes(StandardCharsets.UTF_8));
-          out.flush();
-          js("window.__sync&&__sync.onWritten()");
-        } catch (Exception e) {
-          js("window.__sync&&__sync.onError(" + JSONObject.quote("Non riesco a scrivere il file: " + e.getMessage()) + ")");
-        } finally {
-          try { if (out != null) out.close(); } catch (Exception e) {}
-        }
-      }}).start();
-    }
+  private Config load() {
+    return new Config(
+        prefs.getString("device", ""),
+        prefs.getString("name", ""),
+        prefs.getString("server", ""),
+        prefs.getString("pin", ""),
+        prefs.getString("client", ""));
   }
 
-  @Override protected void onActivityResult(int req, int res, Intent data) {
-    super.onActivityResult(req, res, data);
-    if (req != REQ_OPEN && req != REQ_CREATE) return;
-    if (res != RESULT_OK || data == null || data.getData() == null) { js("window.__sync&&__sync.onLinked(null)"); return; }
-    Uri u = data.getData();
-    boolean persisted = true;
+  private void save(Config c) {
+    prefs
+        .edit()
+        .putString("device", c.device)
+        .putString("name", c.name)
+        .putString("server", c.server)
+        .putString("pin", c.pin)
+        .putString("client", c.client)
+        .apply();
+  }
+
+  private void openSettings() {
+    settingsOpen = true;
+    main.removeCallbacks(serverTooSlow);
+    web.loadUrl(CONFIG_PAGE);
+  }
+
+  private void openSimulator() {
+    settingsOpen = false;
+    main.removeCallbacks(serverTooSlow);
+    main.postDelayed(serverTooSlow, SERVER_TIMEOUT_MS);
+    web.loadUrl(config.appUrl());
+  }
+
+  /** Il server non risponde: si usa la copia nell'app, che si collega da sola quando può. */
+  private void useCopy() {
+    main.removeCallbacks(serverTooSlow);
+    if (settingsOpen || COPY_PAGE.equals(web.getUrl())) return;
+    web.stopLoading();
+    web.loadUrl(COPY_PAGE);
+  }
+
+  @SuppressWarnings("deprecation") // La versione senza flag serve per Android 12 e precedenti.
+  private String versionName() {
     try {
-      getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-    } catch (Exception e) { persisted = false; }
-    String name = nameOf(u);
-    prefs.edit().putString("uri", u.toString()).putString("name", name).apply();
-    js("window.__sync&&__sync.onLinked(" + JSONObject.quote(name) + "," + (req == REQ_CREATE) + "," + persisted + ")");
+      PackageManager pm = getPackageManager();
+      return Build.VERSION.SDK_INT >= 33
+          ? pm.getPackageInfo(getPackageName(), PackageManager.PackageInfoFlags.of(0)).versionName
+          : pm.getPackageInfo(getPackageName(), 0).versionName;
+    } catch (PackageManager.NameNotFoundException e) {
+      return "";
+    }
   }
 
-  @Override protected void onResume() {
-    super.onResume();
-    if (web != null) js("window.__sync&&__sync.onResume&&__sync.onResume()");
+  private final class Client extends WebViewClient {
+    @Override
+    public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+      String url = r.getUrl().toString();
+      if (url.startsWith("file:///android_asset/") || config.isServerUrl(url)) return false;
+      // Gli altri indirizzi si aprono fuori dall'app.
+      try {
+        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+      } catch (android.content.ActivityNotFoundException e) {
+        // Nessuna app per aprirlo: si resta dove si è.
+      }
+      return true;
+    }
+
+    @Override
+    public void onPageFinished(WebView v, String url) {
+      if (config.isServerUrl(url)) main.removeCallbacks(serverTooSlow);
+    }
+
+    @Override
+    public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+      if (r.isForMainFrame() && config.isServerUrl(r.getUrl().toString())) useCopy();
+    }
+
+    @Override
+    public void onReceivedHttpError(WebView v, WebResourceRequest r, WebResourceResponse res) {
+      if (r.isForMainFrame() && config.isServerUrl(r.getUrl().toString())) useCopy();
+    }
   }
 
-  @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); web.saveState(o); }
-  @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
+  /** Quello che la pagina può chiedere all'app. */
+  public final class Bridge {
+    @JavascriptInterface
+    public String config() {
+      return config.toJson();
+    }
+
+    @JavascriptInterface
+    public void saveConfig(String device, String name, String server, String pin) {
+      Config c = new Config(device, name, server, pin, config.client).withClient(new SecureRandom());
+      if (!c.complete()) return;
+      main.post(() -> {
+        config = c;
+        save(c);
+        openSimulator();
+      });
+    }
+
+    @JavascriptInterface
+    public void openSettings() {
+      main.post(MainActivity.this::openSettings);
+    }
+
+    @JavascriptInterface
+    public void closeSettings() {
+      main.post(() -> {
+        if (config.complete()) openSimulator();
+      });
+    }
+
+    @JavascriptInterface
+    public void reloadFromServer() {
+      main.post(MainActivity.this::openSimulator);
+    }
+
+    @JavascriptInterface
+    public String appVersion() {
+      return "Versione " + versionName();
+    }
+
+    @JavascriptInterface
+    public void print(String title) {
+      main.post(() -> {
+        PrintManager pm = getSystemService(PrintManager.class);
+        String name = title == null || title.isEmpty() ? "Disposizione" : title;
+        pm.print(
+            name,
+            web.createPrintDocumentAdapter(name),
+            new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4.asLandscape()).build());
+      });
+    }
+  }
 }

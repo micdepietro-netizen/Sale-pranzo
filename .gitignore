@@ -4,6 +4,7 @@ android/build/
 android/app/build/
 android/local.properties
 android/app/src/main/assets/index.html
+android/app/src/main/assets/config.html
 
 # Signing key and its passwords: never commit
 android/keystore.properties

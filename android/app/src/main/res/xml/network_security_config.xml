@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Il server si raggiunge all'IP Tailscale con http: il traffico è già cifrato
+  da Tailscale (WireGuard), e l'IP non è noto in anticipo, quindi non si può
+  elencare un dominio.
+-->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+  <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration">
+    <trust-anchors>
+      <certificates src="system" />
+    </trust-anchors>
+  </base-config>
+</network-security-config>

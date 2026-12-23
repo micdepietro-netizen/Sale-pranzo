@@ -1,0 +1,92 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #191919);
+  --ink: light-dark(#1d1a1a, #efebea);
+  --muted: light-dark(#625b5a, #a8a09e);
+  --line: light-dark(#e6e0de, #34302f);
+  --wine: light-dark(#7a1f2b, #57141e);
+  --bad: #dc3c3d;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    16px/1.45 Inter,
+    system-ui,
+    sans-serif;
+}
+main {
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 32px 20px;
+}
+h1 {
+  margin: 0 0 4px;
+  font-size: 26px;
+}
+.sub {
+  margin: 0 0 24px;
+  color: var(--muted);
+}
+label {
+  display: block;
+  margin-top: 14px;
+  font-weight: 600;
+}
+input {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+input[aria-invalid='true'] {
+  border-color: var(--bad);
+}
+.err {
+  min-height: 1em;
+  margin: 4px 0 0;
+  color: var(--bad);
+  font-size: 14px;
+}
+button {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 20px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--wine);
+  color: #fff6f2;
+  font: inherit;
+  font-weight: 700;
+}
+button:disabled {
+  opacity: 0.6;
+}
+button.ghost {
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+}
+.hide {
+  display: none;
+}
+.status {
+  min-height: 1.5em;
+  margin: 14px 0 0;
+}
+.version {
+  margin-top: 32px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
