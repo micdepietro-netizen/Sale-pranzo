@@ -36,6 +36,7 @@ export const DEFAULT_ZONES = [[75, 75, 210, 440]];
 export function initialState() {
   return {
     ver: VERSION,
+    name: '31/12',
     zones: clone(DEFAULT_ZONES),
     scen: {},
     scenDel: {},

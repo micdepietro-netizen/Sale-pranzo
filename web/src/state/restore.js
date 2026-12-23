@@ -41,6 +41,15 @@ export function migrate(s) {
   return s;
 }
 
+const SECTIONS = ['plan', 'bookings', 'evening', 'more'];
+const OLD_SECTIONS = { layout: 'plan', sim: 'evening' };
+
+/** Section of the app for a saved tab name, old or new. */
+export function sectionOf(tab) {
+  const name = OLD_SECTIONS[tab] ?? tab;
+  return SECTIONS.includes(name) ? name : 'plan';
+}
+
 /** Stato da usare all'avvio: quello salvato se valido, altrimenti quello iniziale. */
 export function restore(saved) {
   const base = initialState();
@@ -59,6 +68,7 @@ export function restore(saved) {
   if (!Array.isArray(s.zones)) s.zones = clone(DEFAULT_ZONES);
   s.scen = s.scen || {};
   s.scenDel = s.scenDel || {};
+  s.name = s.name || base.name;
   return s;
 }
 
@@ -66,6 +76,7 @@ export function restore(saved) {
 export function snapshot(s, tab) {
   return {
     ver: s.ver,
+    name: s.name,
     p: s.p,
     sim: s.sim,
     gen: s.gen,
@@ -75,6 +86,6 @@ export function snapshot(s, tab) {
     zones: s.zones,
     scen: s.scen,
     scenDel: s.scenDel,
-    tab,
+    tab: sectionOf(tab),
   };
 }

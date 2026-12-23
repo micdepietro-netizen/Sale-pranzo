@@ -1,0 +1,42 @@
+/* The only place where colors are written. */
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#dfe5e6, #14191b);
+  --text: light-dark(#15181a, #f3f6f6);
+  --text-2: light-dark(#4d565a, #aeb8bb);
+  --card: light-dark(#ffffff, #20292c);
+  --glass: light-dark(rgb(255 255 255 / 62%), rgb(58 70 75 / 52%));
+  --glass-sheet: light-dark(rgb(250 252 252 / 88%), rgb(40 50 54 / 80%));
+  --glass-solid: light-dark(rgb(250 252 252 / 97%), rgb(40 50 54 / 97%));
+  --glass-shine: light-dark(rgb(255 255 255 / 95%), rgb(255 255 255 / 34%));
+  --glass-edge: light-dark(rgb(20 30 35 / 16%), rgb(0 0 0 / 50%));
+  --glass-shadow: rgb(15 30 35 / 16%);
+  --glass-shadow-near: rgb(15 30 35 / 8%);
+  --fill: light-dark(rgb(30 45 50 / 7.5%), rgb(255 255 255 / 10%));
+  --wall: light-dark(#3b4145, #59646a);
+  --action: light-dark(#8a1c30, #c23a52);
+  --action-text: light-dark(#8a1c30, #ff9aaa);
+  --problem: #c4263a;
+  --problem-text: light-dark(#b3202f, #ff9aa2);
+  --saletta: light-dark(#1c69c4, #2f76cc);
+  --saletta-floor: light-dark(#cfe2f8, #1b3048);
+  --rettangolare: light-dark(#bd4a12, #bf5018);
+  --rettangolare-floor: light-dark(#fbdcc6, #432a1d);
+  --quadrata: light-dark(#007a5c, #00875f);
+  --quadrata-floor: light-dark(#c6eadd, #16382f);
+
+  --radius-capsule: 26px;
+  --radius-bar: 33px;
+  --radius-sheet: 38px;
+  --radius-panel: 34px;
+  --radius-card: 24px;
+  --bar-height: 66px;
+  --panel-width: 308px;
+  --panel-padding: 18px;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}

@@ -1,10 +1,11 @@
 // Salvataggio nel browser.
 import { snapshot } from '../state/restore.js';
 import { ctx } from './context.js';
+import { section } from './view.js';
 
 export const STORAGE_KEY = 'simSale2';
 
-export const currentSnapshot = () => snapshot(ctx.S, ctx.tab);
+export const currentSnapshot = () => snapshot(ctx.S, section.value);
 
 export function save() {
   try {

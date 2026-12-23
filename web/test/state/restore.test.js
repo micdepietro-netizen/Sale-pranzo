@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DEFAULT_SPACING, SAMPLE_PARTIES, VERSION, initialState } from '../../src/state/defaults.js';
-import { migrate, normalizeTable, restore, snapshot } from '../../src/state/restore.js';
+import { migrate, normalizeTable, restore, sectionOf, snapshot } from '../../src/state/restore.js';
 
 test('initial state: 17 sample groups, 127 people, real spacing', () => {
   const s = initialState();
@@ -67,6 +67,7 @@ test('snapshot has what is saved, nothing else', () => {
   const s = { ...initialState(), extra: 1 };
   assert.deepEqual(Object.keys(snapshot(s, 'layout')).sort(), [
     'gen',
+    'name',
     'nid',
     'p',
     'res',
@@ -78,4 +79,21 @@ test('snapshot has what is saved, nothing else', () => {
     'ver',
     'zones',
   ]);
+});
+
+test('old section names are read as the new ones', () => {
+  assert.deepEqual(['layout', 'sim', 'plan', 'more', undefined, 'x'].map(sectionOf), [
+    'plan',
+    'evening',
+    'plan',
+    'more',
+    'plan',
+    'plan',
+  ]);
+  assert.equal(snapshot(initialState(), 'sim').tab, 'evening');
+});
+
+test('the evening name is saved, and defaults to 31/12', () => {
+  assert.equal(restore({ tables: [], res: [] }).name, '31/12');
+  assert.equal(restore(snapshot({ ...initialState(), name: 'Capodanno' }, 'plan')).name, 'Capodanno');
 });

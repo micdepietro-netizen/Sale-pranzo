@@ -1,0 +1,37 @@
+// The shell: the four sections and the bottom bar.
+import { TabBar } from './controls/TabBar.jsx';
+import { EveningCapsule } from './sections/plan/EveningCapsule.jsx';
+import { section, upright, wide } from './view.js';
+
+export const SECTIONS = [
+  { id: 'plan', name: 'Pianta', icon: 'map' },
+  { id: 'bookings', name: 'Prenotazioni', icon: 'notebook-text' },
+  { id: 'evening', name: 'Serata', icon: 'clock-3' },
+  { id: 'more', name: 'Altro', icon: 'ellipsis' },
+];
+
+export function App() {
+  return (
+    <>
+      {/* Hidden rather than removed, so turning the tablet back loses nothing. */}
+      <div class={wide.value ? 'shell wide' : 'shell'} hidden={upright.value}>
+        <main>
+          {SECTIONS.map(({ id }) => (
+            <section
+              key={id}
+              class="section"
+              id={'section-' + id}
+              role="tabpanel"
+              aria-labelledby={'tab-' + id}
+              hidden={section.value !== id}
+            >
+              {id === 'plan' && <EveningCapsule />}
+            </section>
+          ))}
+        </main>
+        <TabBar sections={SECTIONS} />
+      </div>
+      {upright.value && <p class="turn">Gira il tablet</p>}
+    </>
+  );
+}
