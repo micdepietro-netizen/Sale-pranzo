@@ -268,3 +268,22 @@ test('the counter is the same on two identical runs', () => {
   assert.deepEqual(run(), first);
   assert.ok(first.at(-1)[1] > 0);
 });
+
+// The engine charges its work by this count, so a faster search has to keep it.
+test('a fixed run tests the same number of positions', () => {
+  const env = makeEnv();
+  const rnd = seeded(5);
+  const space = new Space(env, LEAN);
+  const counter = { n: 0 };
+  const placed = [];
+  let found = 0;
+  for (let step = 0; step < 200; step++) {
+    const got = space.find(randomSpec(rnd, env), Math.floor(rnd() * 3), step % 4, counter);
+    if (got) {
+      found++;
+      space.add(got);
+      placed.push(got);
+    } else if (placed.length) space.remove(placed.shift());
+  }
+  assert.deepEqual([found, counter.n], [106, 12786]);
+});

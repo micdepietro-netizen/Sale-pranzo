@@ -34,14 +34,34 @@ function dt1(n) {
   }
 }
 
+// First pass of edt: the last blocked row seen in each column.
+const seen = new Int32Array(W);
+
+// On a yes or no mask two sweeps give each cell its squared distance to the
+// nearest blocked cell of its column, INF when the column has none.
+function columnDistances(block, o) {
+  seen.fill(-1);
+  for (let y = 0, c = 0; y < H; y++) {
+    for (let x = 0; x < W; x++, c++) {
+      if (block[c]) seen[x] = y;
+      o[c] = seen[x] < 0 ? INF : y - seen[x];
+    }
+  }
+  seen.fill(-1);
+  for (let y = H - 1, c = N - 1; y >= 0; y--) {
+    for (let x = W - 1; x >= 0; x--, c--) {
+      if (block[c]) seen[x] = y;
+      let near = o[c];
+      if (seen[x] >= 0 && seen[x] - y < near) near = seen[x] - y;
+      o[c] = near === INF ? INF : near * near;
+    }
+  }
+}
+
 /** Quadrato della distanza (in celle) di ogni cella dalla cella bloccata più vicina. */
 export function edt(block) {
   const o = new Float64Array(N);
-  for (let x = 0; x < W; x++) {
-    for (let y = 0; y < H; y++) f[y] = block[y * W + x] ? 0 : INF;
-    dt1(H);
-    for (let y = 0; y < H; y++) o[y * W + x] = d[y];
-  }
+  columnDistances(block, o);
   for (let y = 0; y < H; y++) {
     const b = y * W;
     for (let x = 0; x < W; x++) f[x] = o[b + x];

@@ -2,8 +2,9 @@
 // findPosition (layout/findpos.js, without wallOk).
 //
 // Per spec, orientation and room the positions valid against walls, zones and
-// aisles are listed once. A count grid tells the cells closer than the seat gap
-// to a placed table: a position is free when its footprint covers only zeros.
+// aisles are listed line by line (a row, or a column), as far as the scans get.
+// A count grid tells the cells closer than the seat gap to a placed table: a
+// position is free when its footprint covers only zeros.
 import { G, H, N, W, prefix, sumR, sumXYWH } from '../core/grid.js';
 import { reserveAisles } from '../layout/aisles.js';
 import { rowsY } from '../layout/rows.js';
@@ -17,8 +18,9 @@ import { MODULE, chairZones, heightOf, modulesOf, widthOf } from '../tables/shap
 /** Bit of a module position: the module itself is valid. Bit 2 << d: so is its chair on side d. */
 const MODULE_OK = 1;
 
-/** A listed position is line * LINE + place in the line (rows: y, x; columns: x, y). */
-const LINE = 1024;
+/** Where the places of a line are gathered before they are copied. */
+const SCRATCH = new Int32Array(W);
+const NONE = new Int32Array(0);
 
 /** A chair zone of the module at (x, y) on side d, as chairZones() makes it. */
 function chairOf(x, y, d, chair) {
@@ -81,13 +83,16 @@ export class Space {
     this.placed = [];
     this.mark = new Int32Array(N);
     this.serial = 0;
+    // A rectangle is clear when it touches neither the cells outside the room nor these.
     const reserved = reserveAisles(env, lean);
     const zones = zoneMask(env.zones);
+    for (let c = 0; c < N; c++) zones[c] |= reserved[c];
+    const taken = prefix(zones);
     const clearance = wallClearance(p);
+    const chairs = [0, 1, 2, 3].map((d) => chairOf(0, 0, d, p.chair));
+    const chairZone = [0, 0, 0, 0, 0];
     this.rooms = ROOMS.map((R, r) => {
-      const mask = new Uint8Array(N);
-      for (let c = 0; c < N; c++) mask[c] = floor.notRoom[r][c] || reserved[c] || zones[c];
-      const blocked = prefix(mask);
+      const outside = floor.notRoomP[r];
       // Positions go in steps of G from the room corner, which need not be a multiple of G.
       const ox = R.x % G;
       const oy = R.y % G;
@@ -96,16 +101,25 @@ export class Space {
       const ok = new Uint8Array(N);
       for (let y = R.y; y <= R.y + R.h - MODULE; y += G) {
         for (let x = R.x; x <= R.x + R.w - MODULE; x += G) {
-          if (sumXYWH(blocked, x, y, MODULE, MODULE)) continue;
+          if (sumXYWH(outside, x, y, MODULE, MODULE) || sumXYWH(taken, x, y, MODULE, MODULE)) continue;
           let bits = MODULE_OK;
           for (let d = 0; d < 4; d++) {
-            const z = chairOf(x, y, d, p.chair);
-            if (!sumR(blocked, z) && !tooCloseToWall(z, r, clearance, floor)) bits |= 2 << d;
+            const [dx, dy, w, h] = chairs[d];
+            if (sumXYWH(outside, x + dx, y + dy, w, h) || sumXYWH(taken, x + dx, y + dy, w, h)) continue;
+            chairZone[0] = x + dx;
+            chairZone[1] = y + dy;
+            chairZone[2] = w;
+            chairZone[3] = h;
+            chairZone[4] = d;
+            if (!tooCloseToWall(chairZone, r, clearance, floor)) bits |= 2 << d;
           }
           ok[((y - oy) / G) * W + (x - ox) / G] = bits;
         }
       }
-      return { R, ok, ox, oy, count: this.grids.get(phase).count };
+      // First cell of the room, and the rows of the Quadrata counted from it.
+      const x0 = Math.floor(R.x / G);
+      const y0 = Math.floor(R.y / G);
+      return { R, ok, ox, oy, x0, y0, count: this.grids.get(phase).count };
     });
   }
 
@@ -142,16 +156,13 @@ export class Space {
    */
   find(spec, r, order, counter) {
     const room = this.rooms[r];
-    const shape = this.#shape(spec, r);
+    const shape = this.#shape(spec);
+    const area = (shape.rooms[r] ||= this.#area(shape, room));
     let at = null;
     if (r === QUADRATA && this.rowYs.length && spec.sh === 'I' && !spec.rot) {
-      shape.rowList ||= this.#inRows(this.#list(shape, room, 0), room);
-      at = this.#scan(shape, room, shape.rowList, 0, false, counter);
+      at = this.#scan(shape, room, area, 0, false, area.rows, counter);
     }
-    if (!at) {
-      const columns = order & 2 ? 1 : 0;
-      at = this.#scan(shape, room, this.#list(shape, room, columns), columns, order & 1, counter);
-    }
+    at ||= this.#scan(shape, room, area, order & 2 ? 1 : 0, order & 1, null, counter);
     return at && { ...spec, h: [...spec.h], x: at[0], y: at[1] };
   }
 
@@ -179,9 +190,9 @@ export class Space {
     }
   }
 
-  /** What does not change for a spec in a room, built on first use. */
-  #shape(spec, r) {
-    const key = [r, spec.sh, spec.k, spec.a, spec.rot, spec.mir, spec.h, spec.in].join();
+  /** What does not change for a spec, built on first use. */
+  #shape(spec) {
+    const key = [spec.sh, spec.k, spec.a, spec.rot, spec.mir, spec.h, spec.in].join();
     let shape = this.shapes.get(key);
     if (shape) return shape;
     const origin = { ...spec, x: 0, y: 0 };
@@ -203,7 +214,8 @@ export class Space {
     shape = {
       w: widthOf(origin),
       h: heightOf(origin),
-      need: [...need],
+      // Pairs: cell offset of a module, bits it needs there.
+      need: Int32Array.from([...need].flat()),
       spans: [
         spans(boxes, 1, W),
         spans(
@@ -212,78 +224,84 @@ export class Space {
           1,
         ),
       ],
-      lists: [null, null],
-      rowList: null,
+      rooms: [null, null, null],
     };
     this.shapes.set(key, shape);
     return shape;
   }
 
-  /** Positions valid against walls, zones and aisles, by rows (columns = 0) or by columns. */
-  #list(shape, room, columns) {
-    if (shape.lists[columns]) return shape.lists[columns];
-    const { R, ok } = room;
-    const x0 = Math.floor(R.x / G);
-    const y0 = Math.floor(R.y / G);
-    const nx = Math.floor((R.w - shape.w) / G) + 1;
-    const ny = Math.floor((R.h - shape.h) / G) + 1;
-    const out = [];
-    for (let a = 0; a < (columns ? nx : ny); a++) {
-      for (let b = 0; b < (columns ? ny : nx); b++) {
-        const i = x0 + (columns ? a : b);
-        const j = y0 + (columns ? b : a);
-        const base = j * W + i;
-        if (shape.need.every(([offset, bits]) => (ok[base + offset] & bits) === bits)) {
-          out.push(columns ? i * LINE + j : j * LINE + i);
-        }
-      }
-    }
-    return (shape.lists[columns] = Int32Array.from(out));
-  }
-
-  /** The positions of a list by rows that lie on one of the Quadrata rows. */
-  #inRows(list, room) {
-    const lines = new Set(this.rowYs.map((y) => (y - room.oy) / G));
-    return list.filter((key) => lines.has(Math.floor(key / LINE)));
+  /** The lines of a shape in a room, none listed yet, and those on a Quadrata row. */
+  #area(shape, { R, oy, y0 }) {
+    const nx = Math.max(0, Math.floor((R.w - shape.w) / G) + 1);
+    const ny = Math.max(0, Math.floor((R.h - shape.h) / G) + 1);
+    const rows = this.rowYs.map((y) => (y - oy) / G - y0).filter((a) => a >= 0 && a < ny);
+    return { nx, ny, lines: [new Array(ny), new Array(nx)], rows };
   }
 
   /**
-   * First free position of the list, from its start or its end, as [x, y].
+   * The places of a line that are valid against walls, zones and aisles: the columns
+   * of a row (columns = 0) or the rows of a column, as cells of the grid.
+   */
+  #line({ need }, { ok, x0, y0 }, { nx, ny }, a, columns) {
+    const line = (columns ? x0 : y0) + a;
+    const first = columns ? y0 : x0;
+    const end = first + (columns ? ny : nx);
+    let n = 0;
+    next: for (let place = first; place < end; place++) {
+      const base = columns ? place * W + line : line * W + place;
+      for (let m = 0; m < need.length; m += 2) {
+        if ((ok[base + need[m]] & need[m + 1]) !== need[m + 1]) continue next;
+      }
+      SCRATCH[n++] = place;
+    }
+    return n ? SCRATCH.slice(0, n) : NONE;
+  }
+
+  /**
+   * First free position, from the start or from the end, as [x, y], on all the
+   * lines or only on those of `only`.
    * A covered cell rules out the next positions of the same line too: they are skipped.
    */
-  #scan(shape, room, list, columns, back, counter) {
+  #scan(shape, room, area, columns, back, only, counter) {
     const { count, ox, oy } = room;
+    const lines = area.lines[columns];
     const runs = shape.spans[columns];
     const stride = columns ? W : 1;
     const end = columns ? H : W;
     const step = back ? -1 : 1;
-    let k = back ? list.length - 1 : 0;
-    next: while (k >= 0 && k < list.length) {
-      const line = Math.floor(list[k] / LINE);
-      const place = list[k] % LINE;
-      const base = columns ? place * W + line : line * W + place;
-      counter.n++;
-      for (let s = 0; s < runs.length; s += 3) {
-        const start = base + runs[s];
-        const from = runs[s + 1];
-        const length = runs[s + 2];
-        // The covered cell farthest along the scan allows the longest skip.
-        for (let t = back ? 0 : length - 1; t >= 0 && t < length; t -= step) {
-          let c = start + t * stride;
-          if (!count[c]) continue;
-          let m = place + from + t;
-          while (m + step >= 0 && m + step < end && count[c + step * stride]) {
-            m += step;
-            c += step * stride;
+    const total = only ? only.length : lines.length;
+    for (let q = 0; q < total; q++) {
+      const a = back ? total - 1 - q : q;
+      const index = only ? only[a] : a;
+      const places = (lines[index] ||= this.#line(shape, room, area, index, columns));
+      const line = (columns ? room.x0 : room.y0) + index;
+      let k = back ? places.length - 1 : 0;
+      next: while (k >= 0 && k < places.length) {
+        const place = places[k];
+        const base = columns ? place * W + line : line * W + place;
+        counter.n++;
+        for (let s = 0; s < runs.length; s += 3) {
+          const start = base + runs[s];
+          const from = runs[s + 1];
+          const length = runs[s + 2];
+          // The covered cell farthest along the scan allows the longest skip.
+          for (let t = back ? 0 : length - 1; t >= 0 && t < length; t -= step) {
+            let c = start + t * stride;
+            if (!count[c]) continue;
+            let m = place + from + t;
+            while (m + step >= 0 && m + step < end && count[c + step * stride]) {
+              m += step;
+              c += step * stride;
+            }
+            const last = back ? m - from - length + 1 : m - from;
+            do k += step;
+            while (k >= 0 && k < places.length && (back ? places[k] >= last : places[k] <= last));
+            continue next;
           }
-          const last = line * LINE + Math.max(0, back ? m - from - length + 1 : m - from);
-          do k += step;
-          while (k >= 0 && k < list.length && (back ? list[k] >= last : list[k] <= last));
-          continue next;
         }
+        const [i, j] = columns ? [line, place] : [place, line];
+        return [i * G + ox, j * G + oy];
       }
-      const [i, j] = columns ? [line, place] : [place, line];
-      return [i * G + ox, j * G + oy];
     }
     return null;
   }
