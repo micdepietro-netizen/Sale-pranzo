@@ -104,3 +104,26 @@ test('a detour that leaves the two metre square is blocked', () => {
   const way = [at(1600, 800), at(1600, 1000), at(1600, 1150), at(1750, 1150), at(1700, 1000), at(1700, 800)];
   for (let i = 1; i < way.length; i++) assert.equal(movesBetween(way[i - 1], way[i], seated, makeEnv()).blocked, 0);
 });
+
+test('tables placed by the program and by hand, on different alignments, can be slid between', () => {
+  // Room Q starts at x 1457: the program places at x ending in 2 or 7.
+  const { moves, blocked } = movesBetween([table({ x: 1600, y: 800 })], [table({ x: 1702, y: 800 })], [], makeEnv());
+  assert.deepEqual([moves, blocked], [[{ from: [1600, 800], to: [1702, 800] }], 0]);
+});
+
+test('the two metres are exact between different alignments', () => {
+  const at = (x) => [table({ x, y: 800 })];
+  assert.equal(movesBetween(at(1600), at(1802), [], makeEnv()).blocked, 1);
+  assert.equal(movesBetween(at(1602), at(1800), [], makeEnv()).blocked, 0);
+});
+
+test('merged rooms: a slide through the opening between differently aligned tables', () => {
+  const env = makeEnv({ merge: true });
+  const at = (x, y) => [table({ x, y })];
+  assert.deepEqual(movesBetween(at(880, 250), at(1002, 250), [], env), {
+    moves: [{ from: [880, 250], to: [1002, 250] }],
+    blocked: 0,
+  });
+  // The opening is the only way through: a group seated in it closes the slide.
+  assert.equal(movesBetween(at(880, 250), at(1002, 250), [[967, 157, 30, 275]], env).blocked, 1);
+});

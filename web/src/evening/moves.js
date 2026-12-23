@@ -34,6 +34,7 @@ function obstacles(seated, floor) {
 
 /**
  * Floods the corners a module can slide to from (x0, y0), one cell at a time.
+ * A corner on another alignment counts as the nearest step from the start.
  * @returns {(to:number[])=>boolean} for corners at most MAX_SLIDE away
  */
 function flood(P, [x0, y0]) {
@@ -53,7 +54,7 @@ function flood(P, [x0, y0]) {
     visit(i, j - 1);
     visit(i, j + 1);
   }
-  return ([x, y]) => seen[((y - y0) / G + REACH) * SIDE + (x - x0) / G + REACH] === 1;
+  return ([x, y]) => seen[(Math.round((y - y0) / G) + REACH) * SIDE + Math.round((x - x0) / G) + REACH] === 1;
 }
 
 /**
@@ -77,8 +78,8 @@ function pair(options) {
 
 /**
  * The slides that turn the tables standing before a change into those after it.
- * Table positions are multiples of 5; two records on the same place are left to
- * analyze.
+ * Positions are whole centimetres on any alignment to the 5 cm grid, and moves
+ * keep them as they are; two records on the same place are left to analyze.
  * @param {object[]} before table records just before the change
  * @param {object[]} after table records just after it
  * @param {number[][]} seated footprints [x, y, w, h] of the groups at the table then

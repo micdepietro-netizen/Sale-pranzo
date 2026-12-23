@@ -175,18 +175,28 @@ test('merged rooms: a fixed table in the opening keeps its chairs', () => {
 
 test('settings changed after construction change nothing', () => {
   const run = (change) => {
-    const env = makeEnv();
+    const env = makeEnv({ merge: true });
     const space = new Space(env, LEAN);
     if (change) {
-      Object.assign(env.p, { chair: 60, seat: 90, merge: true, rows: false, wallc: 0 });
+      Object.assign(env.p, { chair: 60, seat: 90, merge: false, rows: false, wallc: 0 });
       env.floor = null;
       env.zones = [[75, 75, 2000, 440]];
     }
     const sp = { ...tableSpecs({ p: 4 }, { chair: 45 })[0], rot: 0, mir: 0 };
+    // In the opening between Saletta and Rettangolare: its chairs depend on merge.
     space.add(table({ x: 940, y: 200 }));
-    return [0, 1, 2].map((r) => at(space.find(sp, r, 0, { n: 0 })));
+    const found = [];
+    for (let r = 0; r < 3; r++) {
+      for (let t = space.find(sp, r, 1, { n: 0 }); t; t = space.find(sp, r, 1, { n: 0 })) {
+        space.add(t);
+        found.push([r, ...at(t)]);
+      }
+    }
+    return found;
   };
-  assert.deepEqual(run(true), run(false));
+  const kept = run(false);
+  assert.ok(kept.length > 10);
+  assert.deepEqual(run(true), kept);
 });
 
 test('sizes off the grid: never closer than the gap', () => {
