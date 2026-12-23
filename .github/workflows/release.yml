@@ -75,7 +75,7 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
           REPO: ${{ github.repository }}
-        run: scripts/release-notes.sh "$VERSION" "$REPO" >dist/NOTES.md
+        run: scripts/release-notes.sh "$VERSION" "$REPO" "$GITHUB_SHA" >dist/NOTES.md
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}

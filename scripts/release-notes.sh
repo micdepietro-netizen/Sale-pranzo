@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Istruzioni in testa alla pagina della release.
-# Uso: release-notes.sh <versione> <proprietario/repository>
+# Uso: release-notes.sh <versione> <proprietario/repository> <commit>
+# The commit is the one the files are built from: the tag can be on an older one.
 set -euo pipefail
 version="${1:?versione}"
 repo="${2:?repository}"
+commit="${3:?commit}"
 base="https://github.com/$repo/releases/download/$version"
 cat <<NOTES
 ## Installazione sul server (LXC Debian)
@@ -28,4 +30,5 @@ cat <<NOTES
 ## Controllo dei file
 
 - \`SHA256SUMS\`: impronte dei file, da controllare con \`sha256sum -c SHA256SUMS\`.
+- File compilati dal commit [\`${commit::7}\`](https://github.com/$repo/commit/$commit).
 NOTES
