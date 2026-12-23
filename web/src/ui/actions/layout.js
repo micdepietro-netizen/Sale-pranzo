@@ -45,6 +45,27 @@ function checkpoint() {
   };
 }
 
+/** Goes back to the plan of restore and says that the change failed. */
+function fail(error, restore) {
+  console.error(error);
+  restore();
+  notice.value = FAILED;
+  return false;
+}
+
+/** Makes a change to the plan and redraws; false if that failed, leaving everything as it was. */
+function redraw(change) {
+  notice.value = '';
+  const restore = checkpoint();
+  try {
+    change();
+    ctx.refresh();
+    return true;
+  } catch (error) {
+    return fail(error, restore);
+  }
+}
+
 /** Runs a long calculation; false if it failed, leaving everything as it was. */
 async function calculate(progress, work) {
   if (busy.peek()) return false;
@@ -57,10 +78,7 @@ async function calculate(progress, work) {
     ctx.refresh();
     return true;
   } catch (error) {
-    console.error(error);
-    restore();
-    notice.value = FAILED;
-    return false;
+    return fail(error, restore);
   } finally {
     busy.value = null;
   }
@@ -81,8 +99,8 @@ export function fillCapacity() {
   return calculate(null, async () => {
     const e = env();
     const tables = await fillRooms({ ...e, p: { ...e.p, party: false } }, { pause });
+    place(tables, [], { party: !!ctx.S.p.party });
     ctx.S.p.party = false;
-    place(tables);
   });
 }
 
@@ -90,11 +108,10 @@ export function fillCapacity() {
 export function partyInQuadrata() {
   if (busy.peek()) return false;
   const kept = ctx.S.tables.filter((t) => roomOf(t) !== QUADRATA);
-  const { party, frow, fside } = ctx.S.p;
-  place(kept.concat(partyRows(ctx.S.p)), [], { party, frow, fside });
-  ctx.S.p.party = true;
-  ctx.refresh();
-  return true;
+  return redraw(() => {
+    place(kept.concat(partyRows(ctx.S.p)), [], { party: !!ctx.S.p.party });
+    ctx.S.p.party = true;
+  });
 }
 
 export async function clearPlan() {
@@ -104,7 +121,5 @@ export async function clearPlan() {
     action: 'Svuota',
   });
   if (!yes || busy.peek()) return false;
-  place([]);
-  ctx.refresh();
-  return true;
+  return redraw(() => place([]));
 }

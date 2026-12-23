@@ -54,6 +54,12 @@ export function remember(tables = ctx.S.tables, rules) {
   canUndo.value = true;
 }
 
+/** Remembers the free zones for «Annulla», before one is added or deleted. */
+export function rememberZones() {
+  ctx.history.push({ zones: ctx.S.zones });
+  canUndo.value = true;
+}
+
 /** Drops the last step without going back to it. */
 export function forget() {
   ctx.history.pop();
@@ -63,8 +69,9 @@ export function forget() {
 export function undo() {
   const step = ctx.history.pop();
   if (!step) return;
-  const { tables, rules } = Array.isArray(step) ? { tables: step } : step;
-  ctx.S.tables = tables;
+  const { tables, rules, zones } = Array.isArray(step) ? { tables: step } : step;
+  if (tables) ctx.S.tables = tables;
+  if (zones) ctx.S.zones = zones;
   Object.assign(ctx.S.p, rules);
   ctx.sel = -1;
   canUndo.value = !ctx.history.empty;

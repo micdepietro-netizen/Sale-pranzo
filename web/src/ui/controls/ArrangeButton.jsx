@@ -1,7 +1,7 @@
 // "Disponi i tavoli": arranges at once, or opens the options with its arrow.
 import { select } from '../actions/tables.js';
 import { autoArrange } from '../actions/layout.js';
-import { busy, panel } from '../view.js';
+import { busy, mode, panel } from '../view.js';
 import { Icon } from './Icon.jsx';
 
 /**
@@ -17,6 +17,8 @@ export function ArrangeButton({ onArranged, docked }) {
   const open = (event) => {
     // A touched table would take the panel back.
     select(-1);
+    // A tap meant to close the options must not add a table or delete a zone.
+    mode.value = null;
     panel.value = { kind: 'arrange', focus: { opener: event.currentTarget }, onArranged };
   };
   return (
