@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Simulatore sale da pranzo</title>
+    <meta
+      name="claude:search"
+      content="Simulatore per disporre tavoli componibili da 80x80 cm in linea, a L o a U (ferro di cavallo), con o senza capotavola, in tre sale da pranzo disegnate in scala: Saletta, Rettangolare e Quadrata. Si inseriscono le prenotazioni e il programma crea e piazza un tavolo per ogni gruppo controllando i passaggi tra le sedie e la corsia dagli ingressi; i tavoli si trascinano, si allungano e si ruotano. Una seconda vista simula la serata nel tempo con grafico di occupazione e barre per tavolo."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@600;700&family=Inter:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      /* STYLE */
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <h1>Simulatore sale da pranzo</h1>
+        <p class="sub">
+          Saletta, Rettangolare e Quadrata in scala 1:100. Tavoli da 80 × 80 cm componibili, con o senza capotavola. Il
+          programma controlla 60 cm di passaggio tra le sedie e una corsia di 90 cm dagli ingressi.
+        </p>
+        <div class="kpis" id="kpis"></div>
+        <nav role="tablist">
+          <button type="button" role="tab" id="tab-layout" aria-selected="true">Pianta e prenotazioni</button
+          ><button type="button" role="tab" id="tab-sim" aria-selected="false">Serata nel tempo</button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section id="v-layout">
+        <div class="grid">
+          <div>
+            <div class="zbar">
+              <button type="button" class="b" data-zoom="plan" data-d="-1" aria-label="Riduci la pianta">−</button
+              ><output id="zv-plan">100%</output
+              ><button type="button" class="b" data-zoom="plan" data-d="1" aria-label="Ingrandisci la pianta">+</button
+              ><button type="button" class="b" data-zoom="plan" data-d="0">Adatta</button>
+            </div>
+            <div class="zw" id="zw-plan">
+              <svg class="plan" id="plan" role="img" tabindex="0" aria-label="Pianta delle tre sale con i tavoli"></svg>
+            </div>
+            <p class="note">
+              Trascina un tavolo per spostarlo (scatto di 5 cm). Sul telefono tocca prima il tavolo per selezionarlo,
+              poi trascinalo; tocca un punto vuoto per tornare a scorrere la pagina. Toccalo per cambiarne forma (in
+              linea, a L, a U), moduli, rotazione e capotavola. Con un tavolo selezionato: frecce per spostarlo, R per
+              ruotarlo, Canc per eliminarlo.
+            </p>
+            <div class="rooms" id="rooms"></div>
+          </div>
+          <div class="side">
+            <div class="box">
+              <h3>Disponi i tavoli</h3>
+              <label class="f s"
+                >Tavoli delle prenotazioni<select id="p-comfort">
+                  <option value="compatto">Con capotavola (meno moduli)</option>
+                  <option value="comodo">Senza capotavola (più spazio)</option>
+                </select></label
+              >
+              <label class="f s">Ordine di riempimento<select id="s-order"></select></label>
+              <div class="row u-mt8">
+                <button type="button" class="b p" id="pack">Disponi automaticamente</button>
+                <button type="button" class="b" id="fill">Capienza massima</button>
+                <button type="button" class="b" id="print">Stampa disposizione</button>
+                <button type="button" class="b" id="festa">Festa in Quadrata: 4 file da 20</button>
+              </div>
+              <p class="busy" id="busy"></p>
+              <label class="c"
+                ><input type="checkbox" id="p-rows" /> Quadrata a file orizzontali (prima scelta per i tavoli
+                grandi)</label
+              >
+              <label class="c"><input type="checkbox" id="p-merge" /> Saletta e Rettangolare come sala unica</label>
+              <label class="c"><input type="checkbox" id="p-doors" /> Porte tra Rettangolare e Quadrata aperte</label>
+              <p class="note">
+                «Disponi automaticamente» sistema i tavoli dell'elenco sotto la pianta. Lascia al loro posto i tavoli
+                fissati e non usa le zone libere. Per segnare una zona libera, premi «Zona libera» e trascina sulla
+                pianta. Per cancellarne una, toccala con il tasto attivo.
+              </p>
+              <div class="row u-mt6">
+                <button type="button" class="b" id="add" aria-pressed="false">Aggiungi tavolo</button>
+                <button type="button" class="b" id="zone" aria-pressed="false">Zona libera</button>
+                <button type="button" class="b" id="undo">Annulla</button>
+                <button type="button" class="b" id="clear">Svuota</button>
+              </div>
+            </div>
+            <div class="box hide" id="selbox">
+              <h3 id="selt">Tavolo</h3>
+              <label class="f"
+                >Forma<select id="selsh">
+                  <option value="I">In linea</option>
+                  <option value="L">A L</option>
+                  <option value="U">A U (ferro di cavallo)</option>
+                </select></label
+              >
+              <div class="row u-step">
+                <span class="u-lab">Lato lungo</span
+                ><button type="button" class="b" id="kminus" aria-label="Togli un modulo dal lato lungo">−</button
+                ><span id="kval" class="u-val"></span
+                ><button type="button" class="b" id="kplus" aria-label="Aggiungi un modulo al lato lungo">+</button>
+              </div>
+              <div class="row u-step" id="armrow">
+                <span id="armlab" class="u-lab">Braccio</span
+                ><button type="button" class="b" id="aminus" aria-label="Togli un modulo dal braccio">−</button
+                ><span id="aval" class="u-val"></span
+                ><button type="button" class="b" id="aplus" aria-label="Aggiungi un modulo al braccio">+</button>
+              </div>
+              <div class="row">
+                <button type="button" class="b" id="rot">Ruota</button
+                ><button type="button" class="b" id="mir">Specchia</button>
+              </div>
+              <label class="c"><input type="checkbox" id="hd0" /> Capotavola alla prima estremità</label>
+              <label class="c"><input type="checkbox" id="hd1" /> Capotavola alla seconda estremità</label>
+              <label class="c" id="innrow"><input type="checkbox" id="inn" /> Sedie anche sul lato interno</label>
+              <label class="f">Prenotazione<select id="selp"></select></label>
+              <label class="c"
+                ><input type="checkbox" id="lock" /> Fisso: la disposizione automatica non lo sposta</label
+              >
+              <button type="button" class="b u-mt6" id="del">Elimina tavolo</button>
+            </div>
+            <div class="box">
+              <h3>Serate salvate</h3>
+              <label class="f">Nome<input type="text" id="scName" value="31/12" /></label>
+              <div class="row"><button type="button" class="b" id="scSave">Salva pianta ed elenco</button></div>
+              <label class="f u-mt8">Salvate<select id="scList"></select></label>
+              <div class="row">
+                <button type="button" class="b" id="scLoad">Apri</button
+                ><button type="button" class="b" id="scDel">Elimina</button>
+              </div>
+              <p class="note" id="syncSt">Restano salvate su questo dispositivo.</p>
+            </div>
+            <div class="box">
+              <h3>Controlli</h3>
+              <ul class="msgs" id="msgs"></ul>
+              <label class="c u-mt10"
+                ><input type="checkbox" id="showAisle" checked /> Mostra le zone di passaggio</label
+              >
+              <label class="c"><input type="checkbox" id="showDim" /> Mostra le distanze tra i tavoli (cm)</label>
+              <p class="note">
+                <span class="u-acc">■</span> percorribile con 90 cm liberi · <span class="u-dim">■</span> percorribile
+                con 60 cm
+              </p>
+            </div>
+            <div class="box">
+              <h3>Spazi minimi</h3>
+              <label class="f"
+                >Profondità sedia occupata (cm)<input type="number" id="p-chair" min="30" max="80" step="5"
+              /></label>
+              <label class="f"
+                >Passaggio tra le sedie (cm)<input type="number" id="p-seat" min="20" max="150" step="5"
+              /></label>
+              <label class="f"
+                >Passaggio sul lato (cm)<input type="number" id="p-side" min="20" max="150" step="5"
+              /></label>
+              <label class="f"
+                >Spazio dietro le sedie contro il muro (cm)<input type="number" id="p-wallc" min="0" max="100" step="5"
+              /></label>
+              <label class="f"
+                >Corsia dagli ingressi (cm)<input type="number" id="p-main" min="60" max="180" step="5"
+              /></label>
+              <label class="c"><input type="checkbox" id="p-party" /> Usa le regole da festa</label>
+              <label class="f"
+                >Festa: passaggio tra le file (cm)<input type="number" id="p-frow" min="20" max="150" step="5"
+              /></label>
+              <label class="f"
+                >Festa: passaggio ai lati (cm)<input type="number" id="p-fside" min="20" max="150" step="5"
+              /></label>
+              <p class="note">
+                Le regole da festa valgono quando la casella è attiva, anche per «Disponi automaticamente». Il pulsante
+                della festa le attiva, «Capienza massima» le spegne. Con queste regole non si controlla la corsia di 90
+                cm.
+              </p>
+              <label class="c"
+                ><input type="checkbox" id="p-wall" /> Capienza massima: ammetti tavoli addossati alla parete</label
+              >
+              <details>
+                <summary>Copia o incolla la disposizione</summary>
+                <div class="row u-my8">
+                  <button type="button" class="b" id="copyL">Copia</button
+                  ><button type="button" class="b" id="pasteL">Carica dal testo</button>
+                </div>
+                <textarea id="ltext" aria-label="Disposizione in formato testo"></textarea>
+              </details>
+            </div>
+          </div>
+        </div>
+
+        <h2>Tavoli da disporre</h2>
+        <p class="note">
+          Una riga per prenotazione: persone, forma, capotavola, sala e su quanti tavoli dividerla (ad esempio 40
+          persone su 2 tavoli da 20). Con la forma «Automatica» l'app sceglie tra in linea, a L e a U. Se un gruppo non
+          entra in un tavolo solo, l'app lo divide da sola. I tavoli di una stessa prenotazione restano nella stessa
+          sala; se apri le porte tra Rettangolare e Quadrata o unisci Saletta e Rettangolare, quelle sale contano come
+          una sola. «Disponi automaticamente» crea i tavoli e li sistema. «Elenco dai tavoli in pianta» ricava le righe
+          dai tavoli che hai già messo sulla pianta.
+        </p>
+        <p class="note" id="resnote"></p>
+        <div class="row u-my8">
+          <label class="f u-sort"
+            >Ordina per<select id="resSort">
+              <option value="">Come inseriti</option>
+              <option value="ora">Orario di arrivo</option>
+              <option value="nome">Nome</option>
+              <option value="persone">Numero di persone</option>
+              <option value="sala">Sala occupata</option>
+            </select></label
+          >
+          <button type="button" class="b" id="addRes">Aggiungi tavolo all'elenco</button
+          ><button type="button" class="b" id="fromPlan">Elenco dai tavoli in pianta</button
+          ><button type="button" class="b" id="copyR">Copia CSV</button>
+        </div>
+        <div class="scroll">
+          <table class="stack" id="resTable">
+            <thead>
+              <tr>
+                <th>Nome</th>
+                <th>Ora</th>
+                <th>Persone</th>
+                <th>Durata min</th>
+                <th>Sala</th>
+                <th>Forma</th>
+                <th>Capotavola</th>
+                <th>Tavoli</th>
+                <th>Tavolo assegnato</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <details>
+          <summary>
+            Incolla prenotazioni (CSV: nome;ora;persone;durata;sala S/R/Q;forma A/I/L/U;capotavola si/no;tavoli)
+          </summary>
+          <textarea id="rtext" aria-label="Prenotazioni in formato CSV"></textarea>
+          <button type="button" class="b u-mt8" id="pasteR">Carica dal testo</button>
+        </details>
+        <details>
+          <summary>Genera prenotazioni casuali</summary>
+          <label class="f">Gruppi<input type="number" id="g-n" min="1" max="200" /></label>
+          <label class="f"
+            >Arrivi<select id="g-mode">
+              <option value="turni">Due turni (19:30 e 21:30)</option>
+              <option value="continuo">Continui 19:15–22:00</option>
+            </select></label
+          >
+          <label class="f">% coppie<input type="number" id="g-m0" min="0" max="100" /></label>
+          <label class="f">% gruppi da 3–4<input type="number" id="g-m1" min="0" max="100" /></label>
+          <label class="f">% gruppi da 5–8<input type="number" id="g-m2" min="0" max="100" /></label>
+          <label class="f">% gruppi da 9–16<input type="number" id="g-m3" min="0" max="100" /></label>
+          <label class="f">Variante casuale<input type="number" id="g-seed" min="1" max="9999" /></label>
+          <button type="button" class="b u-mt8" id="gen">Genera e sostituisci</button>
+        </details>
+      </section>
+
+      <section id="v-sim" class="hide">
+        <div class="grid">
+          <div>
+            <div class="tstrip">
+              <button type="button" class="b p" id="play" aria-label="Avvia animazione">▶</button
+              ><output id="clock">19:00</output><input type="range" id="tslider" aria-label="Ora della serata" />
+            </div>
+            <div class="zbar">
+              <button type="button" class="b" data-zoom="plan2" data-d="-1" aria-label="Riduci la pianta">−</button
+              ><output id="zv-plan2">100%</output
+              ><button type="button" class="b" data-zoom="plan2" data-d="1" aria-label="Ingrandisci la pianta">+</button
+              ><button type="button" class="b" data-zoom="plan2" data-d="0">Adatta</button>
+            </div>
+            <div class="zw" id="zw-plan2">
+              <svg class="plan" id="plan2" role="img" aria-label="Pianta con i tavoli occupati all'ora scelta"></svg>
+            </div>
+            <p class="note" id="nowtxt"></p>
+          </div>
+          <div class="side">
+            <div class="box">
+              <h3>Serata</h3>
+              <label class="f">Apertura<input type="time" id="s-open" /></label>
+              <label class="f">Ultimo ingresso<input type="time" id="s-last" /></label>
+              <label class="f">Chiusura<input type="time" id="s-close" /></label>
+              <label class="f"
+                >Riassetto tavolo (min)<input type="number" id="s-reset" min="0" max="60" step="5"
+              /></label>
+              <label class="f">Attesa massima (min)<input type="number" id="s-wait" min="0" max="90" step="5" /></label>
+              <p class="note">
+                I tavoli restano quelli della pianta. Chi ha un tavolo assegnato si siede lì. Gli altri gruppi prendono
+                il tavolo libero più piccolo che basta.
+              </p>
+            </div>
+          </div>
+        </div>
+        <div class="stats" id="stats"></div>
+        <h2>Occupazione dei tavoli per sala</h2>
+        <div class="legend" id="legend"></div>
+        <div class="chart" id="chart">
+          <svg id="occ" role="img" aria-label="Percentuale di tavoli occupati nel tempo per sala"></svg>
+          <div class="tip hide" id="tip"></div>
+        </div>
+        <details>
+          <summary>Tabella ogni 30 minuti</summary>
+          <div class="scroll"><table id="occTable"></table></div>
+        </details>
+        <h2>Tavoli nel tempo</h2>
+        <p class="note">Ogni barra è un gruppo seduto, con il numero di persone.</p>
+        <div class="gantt" id="gantt"></div>
+      </section>
+    </main>
+
+    <div id="printView"></div>
+    <script>
+      /* SCRIPT */
+    </script>
+  </body>
+</html>

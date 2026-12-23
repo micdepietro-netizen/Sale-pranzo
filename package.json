@@ -1,15 +1,26 @@
 {
   "name": "sale-pranzo",
   "private": true,
-  "description": "Strumenti di controllo per l'app web del simulatore sale da pranzo",
+  "description": "Simulatore delle sale da pranzo: app web, test e strumenti di controllo",
   "scripts": {
-    "lint": "eslint . && html-validate index.html server/web/*.html && prettier --check \"**/*.{js,mjs,json,md,yml}\""
+    "build": "node web/build.mjs",
+    "test": "npm run test:unit && npm run test:ui",
+    "test:unit": "node --test --experimental-test-coverage --test-coverage-include='web/src/**' --test-coverage-exclude='web/src/ui/**' --test-coverage-lines=95 --test-coverage-branches=90 --test-coverage-functions=90 'web/test/**/*.test.js'",
+    "test:ui": "npm run build && node --test --test-concurrency=1 web/tests/e2e/",
+    "coverage:ui": "node web/tests/ui-coverage.mjs 95",
+    "test:golden": "npm run build && node web/tests/golden/golden.cjs web/dist/index.html",
+    "lint": "eslint . && prettier --check \"web/**/*.{js,mjs,cjs,css,html}\" \"server/internal/web/assets/*.html\" \"*.{js,json,md}\" && npm run build && html-validate web/dist/index.html server/internal/web/assets/landing.html",
+    "format": "prettier --write \"web/**/*.{js,mjs,cjs,css,html}\" \"server/internal/web/assets/*.html\" \"*.{js,json,md}\""
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "globals": "^17.15.1",
     "html-validate": "^11.30.0",
+    "monocart-coverage-reports": "^3.3.2",
+    "playwright": "^1.66.1",
     "prettier": "^3.10.3"
-  }
+  },
+  "type": "module"
 }

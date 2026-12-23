@@ -1,0 +1,80 @@
+// Ripristino di uno stato salvato, anche nei formati delle versioni precedenti.
+import { clone } from '../core/clone.js';
+import { DEFAULT_GEN, DEFAULT_SIM, DEFAULT_SPACING, DEFAULT_ZONES, VERSION, initialState } from './defaults.js';
+
+/** Completa un tavolo salvato con i campi aggiunti nel tempo. */
+export function normalizeTable(t) {
+  t.k = t.k || 1;
+  t.h = t.h || [1, 1];
+  if (t.rot === undefined) {
+    t.rot = t.v ? 1 : 0;
+    delete t.v;
+  }
+  t.sh = t.sh || 'I';
+  t.a = t.a || 0;
+  t.mir = t.mir || 0;
+  if (t.in === undefined) t.in = 1;
+  return t;
+}
+
+/** Aggiorna uno stato salvato da una versione precedente. Modifica s. */
+export function migrate(s) {
+  const ver = s.ver || 0;
+  if (ver < 3) {
+    const toAuto = (list) => (list || []).forEach((r) => (!r.sh || r.sh === 'I') && (r.sh = 'A'));
+    toAuto(s.res);
+    Object.values(s.scen || {}).forEach((d) => toAuto(d.res));
+  }
+  if (ver < 4) {
+    if (s.p.seat === 60) s.p.seat = 45;
+    if (!s.p.side) s.p.side = 35;
+    if (s.p.wallc == null) s.p.wallc = 0;
+    if (s.p.dims == null) s.p.dims = true;
+    (s.zones || []).forEach((z) => z[0] === 75 && z[1] === 75 && z[3] === 435 && (z[3] = 440));
+  }
+  if (ver < 5) {
+    if (!s.p.wallc) s.p.wallc = 30;
+    if (s.p.fwallc == null) s.p.fwallc = 0;
+  }
+  if (ver < 6) (s.zones || []).forEach((z) => z[0] === 75 && z[1] === 75 && z[2] === 245 && (z[2] = 210));
+  s.ver = VERSION;
+  return s;
+}
+
+/** Stato da usare all'avvio: quello salvato se valido, altrimenti quello iniziale. */
+export function restore(saved) {
+  const base = initialState();
+  let s = base;
+  if (saved && Array.isArray(saved.tables) && Array.isArray(saved.res)) {
+    s = {
+      ...base,
+      ...saved,
+      p: { ...DEFAULT_SPACING, ...saved.p },
+      sim: { ...DEFAULT_SIM, ...saved.sim },
+      gen: { ...DEFAULT_GEN, ...saved.gen },
+    };
+    s.tables.forEach(normalizeTable);
+  }
+  migrate(s);
+  if (!Array.isArray(s.zones)) s.zones = clone(DEFAULT_ZONES);
+  s.scen = s.scen || {};
+  s.scenDel = s.scenDel || {};
+  return s;
+}
+
+/** Parte dello stato da salvare. */
+export function snapshot(s, tab) {
+  return {
+    ver: s.ver,
+    p: s.p,
+    sim: s.sim,
+    gen: s.gen,
+    tables: s.tables,
+    res: s.res,
+    nid: s.nid,
+    zones: s.zones,
+    scen: s.scen,
+    scenDel: s.scenDel,
+    tab,
+  };
+}
