@@ -12,19 +12,21 @@ const COLUMNS = ['Tavolo', 'Sala', 'Forma', 'Posti', 'Prenotazione', 'Persone', 
 
 const today = () => new Date().toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const tablesAndSeats = (list) => {
+  const seats = list.reduce((sum, g) => sum + g.n, 0);
+  return [count(list.length, 'tavolo', 'tavoli'), count(seats, 'posto', 'posti')];
+};
+
 function Head({ name }) {
   const { S, A } = ctx;
-  const seats = (list) => list.reduce((sum, g) => sum + g.n, 0);
-  const rooms = ROOMS.map((room, k) => {
-    const here = A.g.filter((g) => g.r === k);
-    return `${room.name}: ${here.length} tavoli, ${seats(here)} posti`;
-  });
+  const rooms = ROOMS.map((room, k) => `${room.name}: ${tablesAndSeats(A.g.filter((g) => g.r === k)).join(', ')}`);
   const booked = S.res.reduce((sum, r) => sum + (+r.p || 0), 0);
   return (
     <>
       <h1>{['Disposizione', name].filter(Boolean).join(' ')}</h1>
       <p>
-        {[`${S.tables.length} tavoli`, `${seats(A.g)} posti`, `${booked} persone prenotate`, ...rooms].join(' · ')}
+        {[...tablesAndSeats(A.g), count(booked, 'persona prenotata', 'persone prenotate'), ...rooms].join(' · ')}
         {' · stampata il ' + today()}
       </p>
     </>

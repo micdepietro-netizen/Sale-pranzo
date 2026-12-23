@@ -339,6 +339,33 @@ test('the road view does not change the print', async () => {
   await context.close();
 });
 
+test('the sheet counts one in the singular', async () => {
+  const { page, context } = await openApp(browser, { init: noDialog });
+  await restate(page, (s) => {
+    s.tables = [{ sh: 'I', k: 1, a: 0, h: [1, 0], in: 1, rot: 0, mir: 0, p: 1, pp: 1, x: 130, y: 200 }];
+    s.res = [{ ...s.res[0], id: 1, p: 1 }];
+    s.tables[0].h = [0, 0];
+  });
+  await stampa(page).click();
+  const head = await page.locator('#printView p').first().textContent();
+  assert.match(head, /^1 tavolo · \d+ posti · 1 persona prenotata · Saletta: 1 tavolo, /);
+  assert.match(head, /Rettangolare: 0 tavoli, 0 posti/);
+  await context.close();
+});
+
+test('one seat is a seat', async () => {
+  const { page, context } = await openApp(browser, { init: noDialog });
+  // A single module against a wall on three sides has one chair.
+  await restate(page, (s) => {
+    s.tables = [{ sh: 'I', k: 1, a: 0, h: [0, 0], in: 1, rot: 0, mir: 0, p: null, x: 75, y: 75 }];
+  });
+  await stampa(page).click();
+  const head = await page.locator('#printView p').first().textContent();
+  assert.match(head, / · 1 posto · /);
+  assert.match(head, /Saletta: 1 tavolo, 1 posto ·/);
+  await context.close();
+});
+
 test('entrances, production area and scale are on paper only', async () => {
   const { page, context } = await openApp(browser, { init: noDialog });
   const only = [
