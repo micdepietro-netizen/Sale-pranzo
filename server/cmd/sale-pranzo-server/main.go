@@ -8,11 +8,15 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"log"
+	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/micdepietro-netizen/sale-pranzo/server/internal/access"
@@ -38,7 +42,16 @@ func loadConfig(getenv func(string) string) config {
 	return config{pin: strings.TrimSpace(getenv("PIN")), addr: or("ADDR", ":80"), data: or("DATA", "/var/lib/sale-pranzo")}
 }
 
-func newServer(c config) (*http.Server, error) {
+// ShutdownWait è quanto si aspetta che le richieste in corso finiscano prima
+// di chiudere; i canali degli aggiornamenti non finiscono mai da soli.
+var ShutdownWait = 2 * time.Second
+
+type server struct {
+	http  *http.Server
+	store *serate.Store
+}
+
+func newServer(c config) (*server, error) {
 	guard, err := access.NewGuard(c.pin)
 	if err != nil {
 		return nil, err
@@ -48,17 +61,51 @@ func newServer(c config) (*http.Server, error) {
 		return nil, err
 	}
 	app := &web.App{Store: store, Hub: live.NewHub(), Guard: guard, Version: version}
-	return &http.Server{Addr: c.addr, Handler: app.Routes(), ReadHeaderTimeout: 10 * time.Second}, nil
+	h := &http.Server{Addr: c.addr, Handler: app.Routes(), ReadHeaderTimeout: 10 * time.Second}
+	return &server{http: h, store: store}, nil
+}
+
+// run serve finché ctx non viene chiuso, poi chiude i collegamenti e scrive
+// su disco le ultime modifiche. ready riceve l'indirizzo di ascolto.
+func run(ctx context.Context, c config, ready func(addr string)) error {
+	srv, err := newServer(c)
+	if err != nil {
+		return err
+	}
+	ln, err := net.Listen("tcp", c.addr)
+	if err != nil {
+		return err
+	}
+	ready(ln.Addr().String())
+	served := make(chan error, 1)
+	go func() { served <- srv.http.Serve(ln) }()
+	select {
+	case err = <-served:
+	case <-ctx.Done():
+		wait, cancel := context.WithTimeout(context.Background(), ShutdownWait)
+		if srv.http.Shutdown(wait) != nil {
+			_ = srv.http.Close()
+		}
+		cancel()
+		err = <-served
+	}
+	if flushErr := srv.store.Flush(); flushErr != nil {
+		return flushErr
+	}
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
 }
 
 func main() {
 	c := loadConfig(os.Getenv)
-	srv, err := newServer(c)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	err := run(ctx, c, func(addr string) {
+		log.Printf("sale-pranzo %s in ascolto su %s, dati in %s", version, addr, c.data)
+	})
 	if err != nil {
-		log.Fatal(err)
-	}
-	log.Printf("sale-pranzo %s in ascolto su %s, dati in %s", version, c.addr, c.data)
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
 }
