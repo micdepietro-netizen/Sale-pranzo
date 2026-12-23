@@ -5,6 +5,9 @@ import { ROOMS } from '../../plan/rooms.js';
 const WALL = 25;
 const MARGIN = 4;
 const MAX_SCALE = 1.6;
+// Under these the plan cannot be read: what does not fit is reached by panning.
+const MIN_ROOM_SCALE = 0.3;
+const MIN_ALL_SCALE = 0.1;
 
 /** Outer walls of the given rooms: [left, top, right, bottom]. */
 const walls = (rooms) => [
@@ -16,7 +19,7 @@ const walls = (rooms) => [
 const [X0, Y0, X1, Y1] = walls(ROOMS);
 
 const free = (a) => ({ w: a.w - a.left - a.right - 2 * MARGIN, h: a.h - a.top - a.bottom - 2 * MARGIN });
-const allScale = (a) => Math.min(free(a).w / (X1 - X0), free(a).h / (Y1 - Y0));
+const allScale = (a) => Math.max(MIN_ALL_SCALE, Math.min(free(a).w / (X1 - X0), free(a).h / (Y1 - Y0)));
 
 const clamp = (v, a, b) => Math.min(Math.max(v, Math.min(a, b)), Math.max(a, b));
 
@@ -30,25 +33,30 @@ function within({ x, y, k }, a) {
 }
 
 /**
+ * Where the screen starts, along one axis, so that the plan from a to b is
+ * centered in the free space, or shows its start when it is larger.
+ */
+const centered = (a, b, k, at, space) => ((b - a) * k <= space ? (a + b) / 2 - (at + space / 2) / k : a - at / k);
+
+/**
  * The view of one room, or of them all. All rooms share the scale at which the
  * plan fills the free height.
  */
 export function roomCamera(room, area) {
   const space = free(area);
+  const left = area.left + MARGIN;
+  const top = area.top + MARGIN;
   if (room === 'all') {
     const k = allScale(area);
     // A wide area keeps the plan at the top, so the corner under Saletta stays free.
-    const spare = space.w > space.h ? 0 : (space.h - (Y1 - Y0) * k) / 2;
-    return {
-      x: (X0 + X1) / 2 - (area.left + MARGIN + space.w / 2) / k,
-      y: Y0 - (area.top + MARGIN + spare) / k,
-      k,
-    };
+    const y = space.w > space.h ? Y0 - top / k : centered(Y0, Y1, k, top, space.h);
+    return { x: centered(X0, X1, k, left, space.w), y, k };
   }
-  const k = space.h / (Y1 - Y0);
-  const [left, , right] = walls([ROOMS[room]]);
-  const x = (left + right) / 2 - (area.left + MARGIN + space.w / 2) / k;
-  return within({ x, y: Y0 - (area.top + MARGIN) / k, k }, area);
+  const k = Math.max(MIN_ROOM_SCALE, space.h / (Y1 - Y0));
+  const [from, roomTop, to] = walls([ROOMS[room]]);
+  // Every room starts at the top of the plan, unless the plan is too tall.
+  const y = ((Y1 - Y0) * k <= space.h + 1 ? Y0 : roomTop) - top / k;
+  return within({ x: centered(from, to, k, left, space.w), y, k }, area);
 }
 
 /** Zoom by factor around the screen point px, py. */

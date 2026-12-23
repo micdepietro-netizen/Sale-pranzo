@@ -9,13 +9,16 @@ import { Plan } from '../../plan/Plan.jsx';
 import { room, wide } from '../../view.js';
 import { EveningCapsule } from './EveningCapsule.jsx';
 
-/** Screen space taken by the floating controls, in each view. */
-const PHONE = { top: 174, right: 0, bottom: 152, left: 0 };
+/**
+ * Screen space taken by the floating controls, in each view. On a phone the
+ * safe areas of the screen come on top of it.
+ */
+const PHONE = { top: 136, right: 0, bottom: 152, left: 0 };
 const TABLET = { top: 86, right: 340, bottom: 16, left: 16 };
 
 const CLASSES = ['saletta', 'rettangolare', 'quadrata'];
 
-/** Size of the element, kept while it is hidden. */
+/** Size and safe areas of the element, kept while it is hidden. */
 function useSize() {
   const ref = useRef(null);
   const [size, setSize] = useState(null);
@@ -23,7 +26,10 @@ function useSize() {
     const element = ref.current;
     const measure = () => {
       const { clientWidth: w, clientHeight: h } = element;
-      if (w && h) setSize((old) => (old?.w === w && old.h === h ? old : { w, h }));
+      // The stylesheet puts the safe areas in the padding.
+      const style = getComputedStyle(element);
+      const next = { w, h, safeTop: parseFloat(style.paddingTop), safeBottom: parseFloat(style.paddingBottom) };
+      if (w && h) setSize((old) => (old && JSON.stringify(old) === JSON.stringify(next) ? old : next));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -31,6 +37,12 @@ function useSize() {
     return () => observer.disconnect();
   }, []);
   return [ref, size];
+}
+
+/** The screen and the space the controls take on it. */
+function areaOf({ w, h, safeTop, safeBottom }, tablet) {
+  if (tablet) return { w, h, ...TABLET };
+  return { w, h, ...PHONE, top: PHONE.top + safeTop, bottom: PHONE.bottom + safeBottom };
 }
 
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -90,7 +102,7 @@ export function PlanSection() {
   const { S, A } = ctx;
   const seats = ROOMS.map((_, i) => A.g.reduce((sum, g) => sum + (g.r === i ? g.n : 0), 0));
   const tablet = wide.value;
-  const area = size && { ...size, ...(tablet ? TABLET : PHONE) };
+  const area = size && areaOf(size, tablet);
   const others = othersOnEvening().map(({ name, sel }) => ({ name, sel }));
   return (
     <div class="plan-section" ref={ref}>

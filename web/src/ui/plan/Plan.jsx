@@ -3,7 +3,8 @@
 import { Component } from 'preact';
 import { ENTRANCES, OBSTACLES, OPENINGS, ROOMS, RQ_DOORS } from '../../plan/rooms.js';
 import { MODULE } from '../../tables/shape.js';
-import { tableText } from './labels.js';
+import { fitLabel, LOCK, tableText } from './labels.js';
+import { fontLoaded, textWidth } from './measure.js';
 import { longestRun, outline } from './outline.js';
 
 const FLOORS = ['saletta', 'rettangolare', 'quadrata'];
@@ -42,7 +43,7 @@ function Building({ doorsOpen }) {
       {GAPS.map(([gap, room], i) => (
         <rect key={i} class={'floor ' + FLOORS[room]} {...box(gap)} />
       ))}
-      <g class="walls">
+      <g class="walls pillars">
         {OBSTACLES.map((o, i) => (
           <rect key={i} {...box(o)} />
         ))}
@@ -54,7 +55,7 @@ function Building({ doorsOpen }) {
           <rect key={i} class="door" {...box(d)} rx="6" />
         ),
       )}
-      <path class="entrances" d="M1304 760v-60m-20 20l20-20 20 20M1345 1080h60m-20-20l20 20-20 20" />
+      <path class="entrances" d={ENTRANCES.map((e) => e.arrow).join('')} />
     </g>
   );
 }
@@ -62,8 +63,13 @@ function Building({ doorsOpen }) {
 function Zones({ zones }) {
   return zones.map((z, i) => (
     <g key={i} class="zone" data-zone={i}>
-      <rect {...box([z[0] + 12, z[1] + 12, Math.max(0, z[2] - 24), Math.max(0, z[3] - 24)])} rx="14" />
-      <text x={z[0] + z[2] / 2} y={z[1] + z[3] / 2} dy="0.35em" style={size(11.5, 6, z[2] - 24, z[3])}>
+      <rect {...box(z)} rx="14" />
+      <text
+        x={z[0] + z[2] / 2}
+        y={z[1] + z[3] / 2}
+        dy="0.35em"
+        style={size(11.5, (z[2] - 8) / textWidth('libera', 500))}
+      >
         libera
       </text>
     </g>
@@ -78,12 +84,18 @@ function chair([x, y, w, h, side]) {
   return [x + 8, y + 20, 28, 40];
 }
 
+/** Font size of a line: px on screen at any zoom, but never more than max centimeters. */
+const size = (px, max) => ({ fontSize: `min(calc(var(--u) * ${px}px), ${max.toFixed(1)}px)` });
+
 /**
- * Font size of a line: px on screen at any zoom, but never more than fits in
- * the room there is, in centimeters. --u is the centimeters of one pixel.
+ * A group line is not drawn under 9 px, and the name then takes the middle. CSS
+ * decides it from --u, so zooming redraws no table.
  */
-const size = (px, chars, length, max) => ({
-  fontSize: `min(calc(var(--u) * ${px}px), ${Math.min(max, (length - 8) / (0.58 * chars)).toFixed(1)}px)`,
+const groupSize = (max) => ({
+  fontSize: `clamp(0px, calc((${max.toFixed(1)}px - var(--u) * 9px) * 1000), min(calc(var(--u) * 10.5px), ${max.toFixed(1)}px))`,
+});
+const nameShift = (max) => ({
+  transform: `translateY(clamp(0em, calc((var(--u) * 9px - ${max.toFixed(1)}px) * 1000), 0.55em))`,
 });
 
 /** Ticks where one module meets the next, away from the label. */
@@ -105,62 +117,76 @@ function joints(modules, cx, cy) {
 /** Center of a run of modules. */
 const middle = (run) => [(run[0][0] + run.at(-1)[0] + MODULE) / 2, (run[0][1] + run.at(-1)[1] + MODULE) / 2];
 
-function Label({ modules, run, text }) {
+function Label({ modules, run, text, fit }) {
   const [cx, cy] = middle(run);
-  const turn = run.length > 1 && run[0][0] === run.at(-1)[0] ? `rotate(-90 ${cx} ${cy})` : undefined;
-  const length = run.length * MODULE;
   if (modules.length === 1) {
     return (
-      <text x={cx} y={cy} dy="0.35em" class="id" style={size(12.5, text.id.length, length, 36)}>
+      <text x={cx} y={cy} dy={text.locked ? '0.5em' : '0.35em'} class="id" style={size(12.5, fit.name)}>
         {text.id}
       </text>
     );
   }
-  // What a group name may take before it becomes too small to read.
-  const room = Math.floor(length / 13) - (text.part ? text.part.length + 1 : 0);
-  const name = text.group.length > room ? text.group.slice(0, room - 1).trimEnd() + '…' : text.group;
-  const second = [name, text.part].filter(Boolean).join(' ');
+  const vertical = run.length > 1 && run[0][0] === run.at(-1)[0];
+  const half = (run.length * MODULE) / 2;
+  // The lock has the end of the run for itself.
+  const x = text.locked ? cx - LOCK / 2 : cx;
   return (
-    <g transform={turn}>
+    <g transform={vertical ? `rotate(-90 ${cx} ${cy})` : undefined}>
       <text
-        x={cx}
+        x={x}
         y={cy}
-        dy={second ? '-0.08em' : '0.35em'}
-        style={size(12.5, text.id.length + text.count.length + 1, length, 36)}
+        dy={fit.group ? '-0.2em' : '0.35em'}
+        style={{ ...size(12.5, fit.name), ...(fit.group && nameShift(fit.second)) }}
       >
         <tspan class="id">{text.id}</tspan> <tspan class="count">{text.count}</tspan>
       </text>
-      {second && (
-        <text x={cx} y={cy} dy="1.05em" class="group" style={size(10.5, second.length, length, 30)}>
-          {second}
+      {fit.group && (
+        <text x={x} y={cy} dy="0.95em" class="group" style={groupSize(fit.second)}>
+          {fit.group}
         </text>
       )}
+      {text.locked && <Lock x={cx + half - LOCK} y={cy - 9} turn={vertical ? 90 : 0} />}
+    </g>
+  );
+}
+
+/** A small padlock, 16 by 18, upright also on a turned table. */
+function Lock({ x, y, turn }) {
+  return (
+    <g class="lock" transform={`translate(${x} ${y}) rotate(${turn} 8 9)`}>
+      <title>fisso</title>
+      <rect x="1" y="8" width="14" height="10" rx="2.5" />
+      <path d="M4 8V5.5a4 4 0 0 1 8 0V8" />
     </g>
   );
 }
 
 function TableView({ view }) {
-  const { modules, chairs, text, room } = view;
+  const { modules, chairs, text, fit, room, free } = view;
   const run = longestRun(modules);
-  // The corner of the first module, where no text goes.
-  const [lx, ly] = modules[0];
+  const [x, y] = modules[0];
   return (
-    <g class={'table ' + FLOORS[room]} data-table={text.id}>
+    <g class={`table ${FLOORS[room] ?? 'outside'}${free ? ' free' : ''}`} data-table={text.id}>
       {chairs.map((z, i) => (
         <rect key={i} class="chair" {...box(chair(z))} rx="9" />
       ))}
       <path class="top" d={outline(modules, 12)} />
       <path class="joints" d={joints(modules, ...middle(run))} />
-      <Label modules={modules} run={run} text={text} />
-      {text.locked && (
-        <g class="lock" transform={`translate(${lx + 4} ${ly + 4})`}>
-          <title>fisso</title>
-          <rect x="2" y="9" width="16" height="12" rx="3" />
-          <path d="M5 9V6a5 5 0 0 1 10 0v3" />
-        </g>
-      )}
+      <Label modules={modules} run={run} text={text} fit={fit} />
+      {/* On a single module the lock goes above the name. */}
+      {text.locked && modules.length === 1 && <Lock x={x + MODULE / 2 - 8} y={y + 3} turn={0} />}
     </g>
   );
+}
+
+/** What a table shows; the signature of this decides whether it is redrawn. */
+function viewOf(t, g, tables, resById) {
+  const text = tableText(t, g, tables, resById);
+  const fit =
+    g.m.length === 1
+      ? { name: Math.min(36, (MODULE - 8) / textWidth(text.id, 700)) }
+      : fitLabel(text, longestRun(g.m).length * MODULE, text.locked, textWidth);
+  return { modules: g.m, chairs: g.ch, text, fit, room: g.r, free: t.p == null || !resById(t.p) };
 }
 
 /** Redraws only when what it shows changes; tables are edited in place. */
@@ -195,19 +221,15 @@ function Others({ others, tables, geometry }) {
  */
 export function Plan({ tables, geometry, camera, resById, zones = [], others = [], doorsOpen = false }) {
   const { x, y, k } = camera;
+  // Measure again when the font arrives.
+  void fontLoaded.value;
   return (
     <svg class="plan" role="img" aria-label="Pianta delle tre sale con i tavoli">
       <g transform={`scale(${k}) translate(${-x} ${-y})`} style={{ '--u': 1 / k }}>
         <Building doorsOpen={doorsOpen} />
         <Zones zones={zones} />
         {tables.map((t, i) => {
-          const g = geometry[i];
-          const view = {
-            modules: g.m,
-            chairs: g.ch,
-            text: tableText(t, g, tables, resById),
-            room: Math.max(0, g.r),
-          };
+          const view = viewOf(t, geometry[i], tables, resById);
           return <Table key={i} view={view} signature={JSON.stringify(view)} />;
         })}
         <Others others={others} tables={tables} geometry={geometry} />

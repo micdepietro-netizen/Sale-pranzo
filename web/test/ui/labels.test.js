@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { tableText } from '../../src/ui/plan/labels.js';
+import { fitLabel, tableText } from '../../src/ui/plan/labels.js';
 
 const res = [{ id: 1, n: 'Rossi', p: 10 }];
 const resById = (id) => res.find((r) => r.id === id);
@@ -42,4 +42,25 @@ test('a divided group with no people per table shows the seats', () => {
 
 test('a fixed table is marked', () => {
   assert.equal(text({ p: 1, lock: true }, 10).locked, true);
+});
+
+// Every character half an em wide.
+const measure = (s) => Array.from(s).length / 2;
+const label = { id: 'Q2', count: '10', group: 'Rossi', part: '' };
+
+test('a short group name is written whole', () => {
+  const fit = fitLabel(label, 320, false, measure);
+  assert.deepEqual([fit.group, fit.name, fit.second], ['Rossi', 36, 33]);
+});
+
+test('a long group name is cut until it fits, keeping the part', () => {
+  const fit = fitLabel({ ...label, group: 'W'.repeat(40), part: '1/2' }, 160, false, measure);
+  assert.match(fit.group, /^W+… 1\/2$/);
+  assert.ok(measure(fit.group) * 29 <= 152);
+  assert.ok(measure(fit.group + 'W') * 29 > 152);
+});
+
+test('the lock takes its room from the text', () => {
+  const long = { ...label, count: '6 posti' };
+  assert.ok(fitLabel(long, 160, true, measure).name < fitLabel(long, 160, false, measure).name);
 });

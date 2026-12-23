@@ -20,3 +20,30 @@ export function tableText(t, g, tables, resById) {
     locked: !!t.lock,
   };
 }
+
+/** Largest font sizes on a table, in centimeters, and the smallest a group name is cut for. */
+const NAME = 36;
+const GROUP = 33;
+const CUT = 29;
+/** Room taken by the lock at the end of a table. */
+export const LOCK = 24;
+
+/**
+ * Fits the text of a table of two modules or more on a side of length
+ * centimeters: the largest size of each line, and the group name, shortened
+ * when it would become too small. measure(text, weight) gives ems.
+ */
+export function fitLabel({ id, count, group, part }, length, locked, measure) {
+  const space = length - 8 - (locked ? LOCK : 0);
+  const name = Math.min(NAME, space / (measure(id, 700) + measure(' ' + count, 500)));
+  const line = (text) => [text, part].filter(Boolean).join(' ');
+  const wide = (text) => measure(line(text), 500) * CUT > space;
+  let shown = group;
+  const letters = Array.from(group);
+  while (letters.length > 1 && wide(shown)) {
+    letters.pop();
+    shown = letters.join('').trimEnd() + '…';
+  }
+  const second = line(shown);
+  return { name, group: second, second: second ? Math.min(GROUP, space / measure(second, 500)) : 0 };
+}

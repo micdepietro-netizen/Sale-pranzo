@@ -60,3 +60,29 @@ test('a table already in the free area does not move the view', () => {
   const c = roomCamera(2, PHONE);
   assert.deepEqual(reveal(c, [1600, 800, 320, 170], PHONE), c);
 });
+
+test('a phone held sideways: the scale stays readable and the chosen room starts in the free area', () => {
+  // Outer walls of each room at its top left, and a table next to that corner.
+  const starts = [
+    [50, 50, [280, 140, 80, 80]],
+    [972, 50, [1080, 130, 320, 80]],
+    [1432, 615, [1520, 700, 320, 80]],
+  ];
+  for (const [w, h] of [
+    [892, 412],
+    [740, 320],
+  ]) {
+    const area = { w, h, top: 136, right: 0, bottom: 152, left: 0 };
+    assert.equal(roomCamera('all', area).k, 0.1);
+    starts.forEach(([x, y, table], room) => {
+      const c = roomCamera(room, area);
+      assert.equal(c.k, 0.3, `${w}x${h}`);
+      const sx = (x - c.x) * c.k;
+      const sy = (y - c.y) * c.k;
+      assert.ok(sx >= 0 && sx < w, `room ${room} left ${sx}`);
+      assert.ok(sy >= 136 && sy <= h - 152, `room ${room} top ${sy} at ${w}x${h}`);
+      const [tx, ty] = [(table[0] - c.x) * c.k, (table[1] - c.y) * c.k];
+      assert.ok(tx >= 0 && tx < w && ty >= 136 && ty < h, `room ${room} table ${tx},${ty}`);
+    });
+  }
+});
