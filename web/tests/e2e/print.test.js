@@ -11,17 +11,52 @@ after(() => browser.close());
 const noDialog = () => (window.print = () => (window.__printed = true));
 const stampa = (page) => page.getByRole('button', { name: 'Stampa' });
 const title = (page) => page.getByRole('heading', { level: 1, includeHidden: true, name: /Disposizione/ });
-const printed = (page) => page.locator('[data-table]:visible');
+const printed = (page) => page.locator('#printView .table:visible');
+const sheetText = (page) => page.locator('#printView svg').first().textContent();
 
-/** Renames the evening in the saved state and reloads. */
-async function rename(page, name) {
-  await page.evaluate((n) => {
-    const state = JSON.parse(localStorage.getItem('simSale2'));
-    localStorage.setItem('simSale2', JSON.stringify({ ...state, name: n }));
-  }, name);
+/** Changes the saved state and reloads. */
+async function restate(page, change, arg) {
+  await page.evaluate(
+    ([source, a]) => {
+      const state = JSON.parse(localStorage.getItem('simSale2'));
+      new Function('return ' + source)()(state, a);
+      localStorage.setItem('simSale2', JSON.stringify(state));
+    },
+    [change.toString(), arg],
+  );
   await page.reload();
   await idle(page);
 }
+
+const rename = (page, name) => restate(page, (s, n) => (s.name = n), name);
+
+/** Two pairs of tables with 10 cm between their chairs. */
+const tooClose = (s) => {
+  s.tables[1].y = 935;
+  s.tables[5].y = 1150;
+};
+
+/** 40 tables of one module, many of them too close. */
+const forty = (s) => {
+  const table = (x, y) => ({ sh: 'I', k: 1, a: 0, h: [1, 1], in: 1, rot: 0, mir: 0, p: null, x, y });
+  const grid = (xs, ys) => ys.flatMap((y) => xs.map((x) => table(x, y)));
+  s.tables = [
+    ...grid([110, 290, 470, 650, 830], [130, 330]),
+    ...grid([1050, 1235, 1420, 1605, 1790, 1975, 2160], [140, 360]),
+    ...grid([1520, 1740, 1960, 2180], [740, 960, 1180, 1400]),
+  ];
+};
+
+/** The sheets on paper: A4 landscape less 10 mm each side, at 96 px per inch. */
+async function onPaper(page) {
+  await page.emulateMedia({ media: 'print' });
+  await page.setViewportSize({ width: 1047, height: 718 });
+}
+
+const pages = async (page) => {
+  const pdf = await page.pdf({ preferCSSPageSize: true });
+  return pdf.toString('latin1').match(/\/Type\s*\/Page\b/g).length;
+};
 
 test('print in the browser fills the print view and empties it afterwards', async () => {
   const { page, context, errors } = await openApp(browser, { init: noDialog });
@@ -34,7 +69,9 @@ test('print in the browser fills the print view and empties it afterwards', asyn
   assert.equal((await page.getByRole('heading', { level: 1 }).first().textContent()).trim(), 'Disposizione Prova');
   assert.equal(await page.getByRole('row').count(), 18);
   assert.equal(await printed(page).count(), 17);
-  assert.ok((await page.locator('g.distances text:visible').count()) > 10);
+  assert.ok((await page.locator('g.print-distances text:visible').count()) > 10);
+  // The hidden or printed sheets are not there for the test hooks of the app.
+  assert.equal(await page.locator('[data-table]').count(), 17);
   for (const room of ['Saletta', 'Rettangolare', 'Quadrata']) {
     assert.equal(await page.locator('svg text:visible', { hasText: room + ' ·' }).count(), 1, room);
   }
@@ -49,9 +86,7 @@ test('print in the browser fills the print view and empties it afterwards', asyn
 test('the printed text is at least 7 pt on A4 landscape', async () => {
   const { page, context } = await openApp(browser, { init: noDialog });
   await stampa(page).click();
-  await page.emulateMedia({ media: 'print' });
-  // A4 landscape less 10 mm each side, at 96 px per inch.
-  await page.setViewportSize({ width: 1047, height: 718 });
+  await onPaper(page);
   const smallest = await page.evaluate(() =>
     Math.min(
       ...[...document.querySelectorAll('svg text, svg tspan')]
@@ -125,7 +160,7 @@ test('print inside Claude saves a file complete by itself, and says when it cann
     if (save === 'ok') {
       const alone = await context.newPage();
       await alone.setContent(file.data.replace(/<script>.*<\/script>/s, ''));
-      assert.equal(await alone.locator('[data-table]').count(), 17);
+      assert.equal(await alone.locator('.table').count(), 17);
       assert.equal(await alone.getByRole('row').count(), 18);
       const look = await alone.evaluate(() => {
         const css = (s) => getComputedStyle(document.querySelector(s));
@@ -155,14 +190,204 @@ test('print inside Claude saves a file complete by itself, and says when it cann
   }
 });
 
-test('print in the Android app uses the app and keeps the view until the next touch', async () => {
+test('the Android app keeps the sheets until the page was hidden and shown again', async () => {
   const init = () => (window.AndroidApp = { print: (t) => (window.__androidPrint = t) });
   const { page, context, errors } = await openApp(browser, { init });
   await stampa(page).click();
   assert.equal(await page.evaluate(() => window.__androidPrint), 'Disposizione 31/12');
-  assert.equal(await title(page).count(), 2);
+  // The dialog of the system opens a little later: a stray tap or key must not blank it.
   await page.mouse.click(5, 500);
+  await page.keyboard.press('Escape');
+  assert.equal(await title(page).count(), 2);
+  // Out of sight and out of reach meanwhile.
+  assert.equal(await page.locator('#printView').isVisible(), false);
+  assert.equal(await page.getByRole('row').count(), 0);
+  assert.equal(await page.locator('[data-table]').count(), 17);
+  assert.equal(
+    await page.evaluate(() => {
+      const inside = [...document.querySelectorAll('#printView *')];
+      inside.forEach((e) => e.focus?.());
+      return inside.includes(document.activeElement);
+    }),
+    false,
+  );
+  await stampa(page).click();
+  assert.equal(await title(page).count(), 2);
+  const show = (state) =>
+    page.evaluate((v) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, state);
+  await show('visible');
+  assert.equal(await title(page).count(), 2);
+  await show('hidden');
+  assert.equal(await title(page).count(), 2);
+  await show('visible');
   await title(page).waitFor({ state: 'detached' });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('distances are printed also with a saved state that had them off', async () => {
+  const { page, context } = await openApp(browser, { init: noDialog });
+  await restate(page, (s) => (s.p.dims = false));
+  await stampa(page).click();
+  assert.ok((await page.locator('#printView .print-distances text').count()) > 10);
+  await context.close();
+});
+
+/** Every number of the printed plan, what it covers, and how many are red. */
+function numbers() {
+  const rect = (e) => e.getBoundingClientRect();
+  const all = (s) => [...document.querySelectorAll('#printView ' + s)];
+  const over = (a, b) =>
+    Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
+    Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+  const pills = all('.print-distances > g').map((g) => ({
+    n: g.querySelector('text').textContent,
+    short: g.classList.contains('short'),
+    box: rect(g.querySelector('rect')),
+    text: rect(g.querySelector('text')),
+    fill: getComputedStyle(g.querySelector('rect')).fill,
+  }));
+  const others = [
+    ...all('.table .top'),
+    ...all('.table .chair'),
+    ...all('svg text').filter((e) => !e.closest('.print-distances')),
+  ];
+  const covered = [];
+  pills.forEach((p, i) => {
+    if (pills.slice(i + 1).some((q) => over(p.box, q.box))) covered.push(p.n + ' on a number');
+    const hit = others.find((e) => over(p.box, rect(e)));
+    if (hit) covered.push(`${p.n} on ${hit.getAttribute('class') ?? hit.textContent}`);
+  });
+  return {
+    covered,
+    count: pills.length,
+    far: pills.filter((p) => !p.short && +p.n > 90).map((p) => p.n),
+    short: pills.filter((p) => p.short).map((p) => +p.n),
+    // The pill is a background of its own, wider than the digits.
+    bare: pills.filter((p) => p.fill === 'none' || p.box.width < p.text.width).length,
+  };
+}
+
+for (const [evening, change, short] of [
+  ['the default evening', () => {}, 0],
+  ['an evening with tables too close', tooClose, 2],
+  ['40 tables', forty, 20],
+]) {
+  test('printed distances cover nothing: ' + evening, async () => {
+    const { page, context } = await openApp(browser, { init: noDialog });
+    await restate(page, change);
+    await stampa(page).click();
+    await onPaper(page);
+    const seen = await page.evaluate(numbers);
+    assert.deepEqual(seen.covered, []);
+    assert.deepEqual(seen.far, []);
+    assert.equal(seen.bare, 0);
+    assert.ok(seen.count > 10);
+    assert.ok(seen.short.length >= short, `red: ${seen.short}`);
+    if (change === tooClose) assert.deepEqual(seen.short, [10, 10]);
+    await context.close();
+  });
+}
+
+test('the printed tables say people over seats', async () => {
+  const { page, context } = await openApp(browser, { init: noDialog });
+  await stampa(page).click();
+  const written = await page
+    .locator('#printView .table')
+    .evaluateAll((list) => list.map((g) => [...g.querySelectorAll('text')].map((t) => t.textContent).join(' | ')));
+  const taken = written.filter((t) => !t.includes('posti'));
+  assert.ok(taken.length > 10);
+  for (const text of taken) assert.match(text, /\d+\/\d+/, text);
+  await context.close();
+});
+
+test('entrances, production area and scale are on paper only', async () => {
+  const { page, context } = await openApp(browser, { init: noDialog });
+  const only = [
+    'ingressoRettangolare',
+    'ingressoQuadrata',
+    'pizzeria e bar (produzione)',
+    '5 m',
+    'Misure rilevate in sala',
+  ];
+  const screen = await page.locator('svg.plan').textContent();
+  for (const words of only) assert.ok(!screen.includes(words), words);
+  await stampa(page).click();
+  const paper = await sheetText(page);
+  for (const words of only) assert.ok(paper.includes(words), words);
+  assert.ok(!paper.includes('porta chiusa'));
+  await context.close();
+});
+
+test('printing from the menu of the browser gives the same sheets', async () => {
+  const { page, context, errors } = await openApp(browser, { init: noDialog });
+  await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+  assert.equal(await title(page).count(), 2);
+  assert.equal(await page.locator('#printView .table').count(), 17);
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  await title(page).waitFor({ state: 'detached' });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a long title still leaves the plan on one page', async () => {
+  const { page, context } = await openApp(browser, { init: noDialog });
+  await rename(page, 'Capodanno con gli amici di famiglia e i colleghi '.repeat(3).slice(0, 110));
+  await stampa(page).click();
+  assert.equal(await pages(page), 2);
+  await context.close();
+});
+
+test('the list of tables breaks between rows and repeats its headings', async () => {
+  const { page, context } = await openApp(browser, { init: noDialog });
+  await stampa(page).click();
+  await onPaper(page);
+  const breaks = await page.evaluate(() =>
+    ['tr', 'thead'].map((s) => getComputedStyle(document.querySelector('#printView ' + s)).breakInside),
+  );
+  assert.deepEqual(breaks, ['avoid', 'avoid']);
+  await context.close();
+});
+
+const claude = () => (window.claude = { use: async () => ({ save: async (file) => (window.__file = file) }) });
+
+test('the saved file shares its looks and stays small', async () => {
+  const { page, context } = await openApp(browser, { init: claude });
+  await restate(page, forty);
+  await stampa(page).click();
+  await page.getByText(/File salvato/).waitFor();
+  const data = await page.evaluate(() => window.__file.data);
+  const body = data.slice(data.indexOf('<body>'));
+  assert.ok(!body.includes(' style="'));
+  assert.ok(body.length < 120_000, `body: ${body.length}`);
+  assert.ok(data.length - body.length < 200_000 + data.match(/url\("?data:[^)]*\)/g).join('').length);
+  await context.close();
+});
+
+test('a style sheet of another origin does not stop the saved file', async () => {
+  const routes = (page) =>
+    page.route('http://other.test/x.css', (r) => r.fulfill({ contentType: 'text/css', body: 'i{color:red}' }));
+  const { page, context, errors } = await openApp(browser, { init: claude, routes });
+  await page.addStyleTag({ url: 'http://other.test/x.css' });
+  await stampa(page).click();
+  await page.getByText(/File salvato/).waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a file that cannot be built is said, and the print view is left empty', async () => {
+  const { page, context, errors } = await openApp(browser, { init: claude });
+  await page.evaluate(() => {
+    document.implementation.createHTMLDocument = () => {
+      throw new Error('no');
+    };
+  });
+  await stampa(page).click();
+  await page.getByText(/Qui non posso salvare il file/).waitFor();
+  assert.equal(await title(page).count(), 0);
   assert.deepEqual(errors, []);
   await context.close();
 });

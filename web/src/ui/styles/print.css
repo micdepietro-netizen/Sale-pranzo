@@ -18,13 +18,26 @@
   font-size: 10pt;
   margin: 0 0 3mm;
 }
+/* The sheet of the plan, a little less than the height of A4 landscape inside
+   its margins: the plan takes what the heading leaves. */
 #printView .first {
+  display: flex;
+  flex-direction: column;
+  height: 185mm;
   break-after: page;
+}
+#printView h1 {
+  overflow-wrap: anywhere;
 }
 #printView table {
   width: 100%;
   border-collapse: collapse;
   font-size: 9.5pt;
+}
+/* Chromium repeats the headings on each page only if they cannot break. */
+#printView thead,
+#printView tr {
+  break-inside: avoid;
 }
 #printView td,
 #printView th {
@@ -34,38 +47,59 @@
 }
 #printView .plan {
   position: static;
+  flex: 1;
+  min-height: 0;
   width: 100%;
-  height: 163mm;
+  height: 0;
 }
 /* A shadow would turn the walls into a picture. */
 #printView .walls {
   filter: none;
 }
 #printView .room {
-  text-anchor: start;
-  font-size: 42px;
   font-weight: 700;
   fill: var(--room);
 }
-#printView .distances line {
+#printView .mark {
+  font-weight: 500;
+  fill: var(--text-2);
+}
+#printView .production {
+  fill: none;
+  stroke: var(--chair-line);
+  stroke-width: 4;
+  stroke-dasharray: 14 10;
+}
+#printView .scale {
+  fill: var(--text-2);
+}
+#printView .print-distances line {
   stroke: var(--text);
   stroke-width: 3;
 }
-#printView .distances .wall line {
+#printView .print-distances line.wall {
   stroke-dasharray: 8 6;
 }
-#printView .distances text {
+#printView .print-distances line.lead {
+  stroke-width: 1.5;
+}
+#printView .print-distances line.short {
+  stroke: var(--problem);
+}
+#printView .print-distances rect {
+  fill: var(--card);
+  stroke: var(--chair-line);
+  stroke-width: 1.5;
+}
+#printView .print-distances text {
   fill: var(--text);
-  stroke: var(--card);
-  stroke-width: 7;
-  paint-order: stroke;
   font-size: 27px;
   font-weight: 700;
 }
-#printView .distances .short line {
+#printView .print-distances .short rect {
   stroke: var(--problem);
 }
-#printView .distances .short text {
+#printView .print-distances .short text {
   fill: var(--problem);
 }
 

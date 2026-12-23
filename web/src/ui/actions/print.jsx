@@ -99,8 +99,47 @@ function emptyOn(events) {
   for (const type of events) addEventListener(type, empty, { capture: true, signal: listening.signal });
 }
 
+/**
+ * The Android app opens the dialog of the system a little after print() returns,
+ * and draws the page while it is open: the view stays until the page has been
+ * hidden and shown again, or until the next print.
+ */
+function emptyWhenShownAgain() {
+  listening = new AbortController();
+  let hidden = false;
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (document.visibilityState === 'hidden') hidden = true;
+      else if (hidden) empty();
+    },
+    { signal: listening.signal },
+  );
+}
+
+function fill() {
+  empty();
+  const name = ctx.S.name.trim();
+  render(<PrintPage name={name} />, view());
+  return ['Disposizione', name].filter(Boolean).join(' ');
+}
+
+// The menu of the browser and Ctrl+P print without going through the button,
+// which has already filled the view when it calls print().
+addEventListener('beforeprint', () => {
+  if (!ctx.S || view().childElementCount) return;
+  fill();
+  emptyOn(['afterprint', ...TOUCHES]);
+});
+
 /** What the looks of the view are made of, copied into the saved file. */
 const LOOKS = [
+  'display',
+  'flex-direction',
+  'flex-grow',
+  'flex-shrink',
+  'flex-basis',
+  'min-height',
   'font-family',
   'font-size',
   'font-weight',
@@ -108,6 +147,7 @@ const LOOKS = [
   'letter-spacing',
   'word-spacing',
   'line-height',
+  'overflow-wrap',
   'color',
   'text-align',
   'margin',
@@ -117,6 +157,7 @@ const LOOKS = [
   'width',
   'height',
   'break-after',
+  'break-inside',
   'fill',
   'stroke',
   'stroke-width',
@@ -130,22 +171,44 @@ const LOOKS = [
 ];
 
 /**
- * The view as a page that needs nothing else: every look is written on its
- * element, with the page's variables already resolved, and the font goes along.
+ * Writes the looks of every element of the view on its copy, with the page's
+ * variables already resolved, as one class for all the elements that look alike.
+ * @returns {string} the rules of those classes
  */
+function writeLooks(copy) {
+  const classes = new Map();
+  const copies = copy.querySelectorAll('*');
+  view()
+    .querySelectorAll('*')
+    .forEach((element, i) => {
+      const style = getComputedStyle(element);
+      // A "none" here would undo the transform written as an attribute.
+      const looks = LOOKS.map((name) => [name, style.getPropertyValue(name)])
+        .filter(([name, value]) => name !== 'transform' || value !== 'none')
+        .map(([name, value]) => `${name}:${value}`)
+        .join(';');
+      if (!classes.has(looks)) classes.set(looks, 'x' + classes.size);
+      copies[i].removeAttribute('style');
+      copies[i].classList.add(classes.get(looks));
+    });
+  return [...classes].map(([looks, name]) => `.${name}{${looks}}`).join('');
+}
+
+/** A style sheet of another origin does not let its rules be read. */
+function rulesOf(sheet) {
+  try {
+    return [...sheet.cssRules];
+  } catch {
+    return [];
+  }
+}
+
+/** The view as a page that needs nothing else, with the font. */
 function ownFile(title) {
   const copy = view().cloneNode(true);
-  const copies = [copy, ...copy.querySelectorAll('*')];
-  [view(), ...view().querySelectorAll('*')].forEach((element, i) => {
-    const style = getComputedStyle(element);
-    // A "none" here would undo the transform written as an attribute.
-    const looks = LOOKS.map((name) => [name, style.getPropertyValue(name)])
-      .filter(([name, value]) => name !== 'transform' || value !== 'none')
-      .map(([name, value]) => `${name}:${value}`);
-    copies[i].setAttribute('style', looks.join(';'));
-  });
+  const looks = writeLooks(copy);
   const fonts = [...document.styleSheets]
-    .flatMap((sheet) => [...sheet.cssRules])
+    .flatMap(rulesOf)
     .filter((rule) => rule instanceof CSSFontFaceRule)
     .map((rule) => rule.cssText);
   const doc = document.implementation.createHTMLDocument(title);
@@ -153,7 +216,7 @@ function ownFile(title) {
   doc.head.prepend(
     Object.assign(doc.createElement('meta'), { httpEquiv: 'content-type', content: 'text/html; charset=utf-8' }),
   );
-  const css = `${fonts.join('')}@page{size:A4 landscape;margin:10mm}body{margin:0}`;
+  const css = `${fonts.join('')}@page{size:A4 landscape;margin:10mm}body{margin:0}${looks}`;
   doc.head.append(Object.assign(doc.createElement('style'), { textContent: css }));
   // In two pieces: this code sits inside a script tag of the page.
   const print = "<script>addEventListener('load',()=>setTimeout(()=>print(),300))<" + '/script>';
@@ -161,12 +224,13 @@ function ownFile(title) {
 }
 
 async function save(downloads, title) {
-  const data = ownFile(title);
-  empty();
   try {
+    const data = ownFile(title);
+    empty();
     await downloads.save({ filename: title.replace(/[\\/:*?"<>|]/g, '-') + '.html', data });
     notice.value = 'File salvato: aprilo nel browser, si apre la stampa (puoi anche salvare in PDF).';
   } catch (e) {
+    empty();
     notice.value =
       e?.code === 'declined'
         ? 'Salvataggio annullato.'
@@ -180,15 +244,12 @@ export async function printLayout() {
   const android = window.AndroidApp;
   const downloads =
     !android?.print && window.claude?.use ? await window.claude.use('downloads').catch(() => null) : null;
-  const name = ctx.S.name.trim();
-  const title = ['Disposizione', name].filter(Boolean).join(' ');
-  empty();
-  render(<PrintPage name={name} />, view());
+  const title = fill();
   notice.value = '';
   if (android?.print) {
     // The app draws the page after this returns, and says nothing when done.
     android.print(title);
-    emptyOn(TOUCHES);
+    emptyWhenShownAgain();
   } else if (downloads) {
     await save(downloads, title);
   } else {

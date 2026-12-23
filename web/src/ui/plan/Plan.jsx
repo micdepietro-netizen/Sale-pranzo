@@ -7,6 +7,7 @@ import { MODULE } from '../../tables/shape.js';
 import { fitLabel, fitSingle, LOCK, tableText } from './labels.js';
 import { fontLoaded, textWidth } from './measure.js';
 import { longestRun, outline } from './outline.js';
+import { PaperMarks } from './PaperMarks.jsx';
 import { PrintDistances } from './PrintDistances.jsx';
 
 const FLOORS = ['saletta', 'rettangolare', 'quadrata'];
@@ -65,9 +66,16 @@ function Building({ doorsOpen }) {
   );
 }
 
-function Zones({ zones }) {
+/** Where a free zone says it is free, at the size used on paper. */
+function zoneWord([x, y, w, h]) {
+  const width = textWidth('libera', 500);
+  const size = Math.min(11.5 * PAPER.unit, (w - 8) / width);
+  return [x + w / 2 - (width * size) / 2, y + h / 2 - size * 0.65, width * size, size * 1.3];
+}
+
+function Zones({ zones, paper }) {
   return zones.map((z, i) => (
-    <g key={i} class="zone" data-zone={i}>
+    <g key={i} class="zone" data-zone={paper ? undefined : i}>
       <rect {...box(z)} rx="14" />
       <text
         x={z[0] + z[2] / 2}
@@ -202,19 +210,24 @@ function nameOf({ id, group, part, count, locked }) {
   return [id, group, ...size, part, locked && 'fisso'].filter(Boolean).join(', ');
 }
 
-function TableView({ view, index }) {
+/** What makes a drawn table one to touch: on paper there is nothing to touch. */
+const controls = (index, text, on) => ({
+  'data-table': text.id,
+  'data-index': index,
+  role: 'button',
+  tabindex: '0',
+  'aria-pressed': on ? 'true' : 'false',
+  'aria-label': nameOf(text),
+});
+
+function TableView({ view, index, paper }) {
   const { modules, chairs, text, fit, room, free, on } = view;
   const run = longestRun(modules);
   const [x, y] = modules[0];
   return (
     <g
       class={`table ${FLOORS[room] ?? 'outside'}${free ? ' free' : ''}${on ? ' on' : ''}`}
-      data-table={text.id}
-      data-index={index}
-      role="button"
-      tabindex="0"
-      aria-pressed={on ? 'true' : 'false'}
-      aria-label={nameOf(text)}
+      {...(!paper && controls(index, text, on))}
     >
       {/* The white around the touched table, under its chairs. */}
       {on && <path class="halo" d={outline(modules, 12)} />}
@@ -231,8 +244,8 @@ function TableView({ view, index }) {
 }
 
 /** What a table shows; the signature of this decides whether it is redrawn. */
-function viewOf(t, g, tables, resById, on) {
-  const text = tableText(t, g, tables, resById);
+function viewOf(t, g, tables, resById, on, paper) {
+  const text = tableText(t, g, tables, resById, paper);
   const length = longestRun(g.m).length * MODULE;
   const fit = g.m.length === 1 ? fitSingle(text, textWidth) : fitLabel(text, length, text.locked, textWidth);
   // Name and seats at 12.5 px, with 4 px of air on each side.
@@ -246,8 +259,8 @@ class Table extends Component {
   shouldComponentUpdate(next) {
     return next.signature !== this.props.signature || next.index !== this.props.index;
   }
-  render({ view, index }) {
-    return <TableView view={view} index={index} />;
+  render({ view, index, paper }) {
+    return <TableView view={view} index={index} paper={paper} />;
   }
 }
 
@@ -266,15 +279,6 @@ function Others({ others, tables, geometry }) {
       </g>
     );
   });
-}
-
-/** The names of the rooms, which paper needs without the room buttons. */
-function RoomNames() {
-  return ROOMS.map((r, i) => (
-    <text key={r.k} class={'room ' + FLOORS[i]} x={r.lab[0]} y={r.lab[1]} style={{ textAnchor: r.lab[2] }}>
-      {r.name} · {r.mq} m²
-    </text>
-  ));
 }
 
 /** Drawing the touched table last moves it in the page, which drops its focus. */
@@ -296,7 +300,8 @@ function useKeptFocus() {
  * ease it glides there. selected is the index of the touched table, drawn above
  * the others. far widens the space between name and count, which small labels
  * lose. print, the settings, draws the whole building for paper, with the
- * distances; camera is then not used.
+ * distances, its names and its scale, and nothing to touch; camera is then not
+ * used.
  */
 export function Plan({
   tables,
@@ -313,7 +318,8 @@ export function Plan({
   svgRef,
   print,
 }) {
-  const { x, y, k } = print ? { x: 0, y: 0, k: 1 / PAPER.unit } : camera;
+  const paper = !!print;
+  const { x, y, k } = paper ? { x: 0, y: 0, k: 1 / PAPER.unit } : camera;
   // Measure again when the font arrives.
   void fontLoaded.value;
   const kept = useKeptFocus();
@@ -324,8 +330,8 @@ export function Plan({
       class={far ? 'plan far' : 'plan'}
       role="group"
       aria-label="Pianta delle tre sale con i tavoli"
-      tabindex="0"
-      viewBox={print ? PAPER.viewBox : undefined}
+      tabindex={paper ? undefined : '0'}
+      viewBox={paper ? PAPER.viewBox : undefined}
       ref={(e) => {
         kept.current = e;
         if (svgRef) svgRef.current = e;
@@ -336,10 +342,10 @@ export function Plan({
         style={{ '--u': 1 / k, transform: print ? undefined : `scale(${k}) translate(${-x}px, ${-y}px)` }}
       >
         <Building doorsOpen={doorsOpen} />
-        <Zones zones={zones} />
+        <Zones zones={zones} paper={paper} />
         {order.map((i) => {
-          const view = viewOf(tables[i], geometry[i], tables, resById, i === selected);
-          return <Table key={i} index={i} view={view} signature={JSON.stringify(view)} />;
+          const view = viewOf(tables[i], geometry[i], tables, resById, i === selected, paper);
+          return <Table key={i} index={i} view={view} paper={paper} signature={JSON.stringify(view)} />;
         })}
         {draft && (
           <g class="zone">
@@ -347,8 +353,14 @@ export function Plan({
           </g>
         )}
         <Others others={others} tables={tables} geometry={geometry} />
-        {print && <RoomNames />}
-        {print && print.dims !== false && <PrintDistances geometry={geometry} settings={print} />}
+        {paper && <PaperMarks />}
+        {paper && (
+          <PrintDistances
+            geometry={geometry}
+            settings={print}
+            solid={[...geometry.flatMap((g) => [...g.m, ...g.ch.map(chair)]), ...zones.map(zoneWord)]}
+          />
+        )}
       </g>
     </svg>
   );
