@@ -393,27 +393,81 @@ test('tables placed by hand on another alignment are used again too', () => {
   for (const t of fixed) assert.equal(at(best, t).filter((r) => r.p != null).length, 2);
 });
 
-// The first half of the records: whole tables of the plan, with both their groups.
-// A record locked without the other one of its table gives it up for the rest of
-// the evening, as a table with s or e is offered only while it stands.
+// Every other record: of each table one group stays and the other is planned again.
 for (const seed of [1, 3]) {
   test(`a plan made again after locking half of it seats as many people (${seed})`, () => {
     const { reservations } = reuseEvening(seed);
     const before = solve(inputFor(reservations, { work: DEFAULT_WORK })).best;
-    const locked = before.tables.slice(0, before.tables.length / 2).map((t) => ({ ...t, lock: true }));
-    const input = inputFor(reservations, { tables: locked, work: DEFAULT_WORK });
+    const tables = before.tables.map((t, i) => (i % 2 ? t : { ...t, lock: true }));
+    const input = inputFor(reservations, { tables, work: DEFAULT_WORK });
     const { best } = solve(input);
     assert.ok(best.people >= before.people, `${best.people} of ${before.people}`);
-    assertNothingNew(best, input);
+    assertNothingNew(best, { ...input, tables: best.tables.filter((t) => t.lock) });
     assertSeats(best, input);
-    locked.forEach((t, i) => {
-      const { s, e, ...rest } = best.tables[i];
-      const { s: s0, e: e0, ...same } = t;
-      assert.deepEqual(rest, same);
-      assert.ok((s ?? -Infinity) >= (s0 ?? -Infinity) && (e ?? Infinity) <= (e0 ?? Infinity), 'only tightened');
-    });
+    tables
+      .filter((t) => t.lock)
+      .forEach((t, i) => {
+        const { s, e, ...rest } = best.tables[i];
+        const { s: s0, e: e0, ...same } = t;
+        assert.deepEqual(rest, same, `${s0} ${e0} became ${s} ${e}`);
+      });
   });
 }
+
+test('a change of group on the same table is not the table leaving', () => {
+  const fixed = lone({ p: 1, e: 1250 });
+  // Not locked: only their times count. The second one is met through the first.
+  const after = [lone({ p: 2, s: 1250, e: 1370, lock: false }), lone({ p: null, s: 1370, e: 1500, lock: false })];
+  const first = group(1, 4, { t: '19:30', d: 60 });
+  assert.deepEqual(turns(only([first], [fixed, ...after]), fixed), [[1, undefined, 1500, true]]);
+  const used = only([first, group(3, 4, { t: '22:00', d: 60 })], [fixed, ...after]);
+  assert.deepEqual(turns(used, fixed), [
+    [1, undefined, 1250, true],
+    [3, 1250, 1500, false],
+  ]);
+  // Two locked groups with another one between them: the first one covers its time.
+  const two = [lone({ p: 1, e: 1250 }), lone({ p: 4, s: 1400 })];
+  const between = lone({ p: 2, s: 1250, e: 1400, lock: false });
+  const groups = [first, group(4, 4, { t: '23:30', d: 60 })];
+  assert.deepEqual(turns(only(groups, [...two, between]), two[0]), [
+    [1, undefined, 1400, true],
+    [4, 1400, undefined, true],
+  ]);
+  // And backwards, with no end to the chain.
+  const late = lone({ p: 1, s: 1260 });
+  const earlier = lone({ p: 2, e: 1260, lock: false });
+  const second = group(1, 4, { t: '22:00', d: 60 });
+  assert.deepEqual(turns(only([second], [earlier, late]), late), [[1, undefined, undefined, true]]);
+});
+
+test('a fixed table that comes with no record before it is offered only from then', () => {
+  const fixed = lone({ s: 1260 });
+  // Touching, but another shape: not the same table.
+  const other = lone({ k: 2, e: 1260, lock: false });
+  const best = only([group(1, 4, { t: '19:30', d: 60 }), group(2, 4, { t: '21:00', d: 60 })], [fixed, other]);
+  assert.deepEqual(best.missing, [{ id: 1, why: 'room' }]);
+  assert.deepEqual(turns(best, fixed), [
+    [2, 1260, 1340, false],
+    [null, 1340, undefined, true],
+  ]);
+});
+
+test('with comfort on fixed tables heads are a preference, not a rule', () => {
+  const env = makeEnv({ zones: DEFAULT_ZONES, comfort: 'comodo' });
+  const headed = lone({ k: 2 });
+  const bare = lone({ k: 2, y: 1100, h: [0, 0] });
+  const seat = (tables, wish) => {
+    // No module to add: these tables or none.
+    const limits = { stock: tables.reduce((n, t) => n + t.k, 0), maxMoves: 4 };
+    const input = inputFor([group(1, 4, wish)], { env, tables, limits });
+    return solve(input)
+      .best.tables.filter((t) => t.p === 1)
+      .map((t) => t.y);
+  };
+  assert.deepEqual(seat([headed, bare]), [1100]);
+  assert.deepEqual(seat([headed]), [800]);
+  assert.deepEqual(seat([headed], { cap: 'no' }), []);
+});
 
 test('a search with nothing that can be placed still ends with a plan', () => {
   const { first, best } = solve(inputFor([group(1, 4)], { limits: { stock: 0, maxMoves: 4 } }));

@@ -8,7 +8,7 @@ import { seeded } from '../reservations/generate.js';
 import { roomOfTable } from '../tables/place.js';
 import { heightOf, widthOf } from '../tables/shape.js';
 import { buildChains, groupOf } from './chains.js';
-import { freePlaces, tile } from './fixed.js';
+import { freePlaces, tile, wholeStands } from './fixed.js';
 import { Judge, records } from './judge.js';
 import { Places } from './place.js';
 import { proven } from './prove.js';
@@ -43,7 +43,10 @@ class Search {
     };
     this.reservations = reservations;
     this.rnd = seeded(seed);
-    this.fixed = tables.filter((t) => t.lock).map((t) => clone(t));
+    this.fixed = wholeStands(
+      tables.filter((t) => t.lock),
+      tables,
+    );
     const free = freePlaces(this.fixed, reservations, this.env, { ...sim });
     this.places = new Places(this.env, this.fixed, limits.stock, free);
     this.work = Number.isFinite(work) ? work : DEFAULT_WORK;
@@ -161,10 +164,12 @@ class Search {
  * first as soon as one exists, and null now and then so that a page can breathe.
  * Records with lock are fixed tables: place, shape and group stay, and their
  * groups are not planned again. Their free time is offered to other groups, on
- * records without lock at the same place; only s and e of the fixed records are
- * tightened for that, never inside the time of their own group. A fixed table
- * with s or e is offered only while it stands, and one with a warning of its own
- * not at all.
+ * records without lock at the same place; only s and e of the fixed records
+ * change, and they never leave out the time of their own group. An s or e that
+ * meets another record of the same table, locked or not, is a change of group:
+ * the table stands on, and the fixed record covers that time when nobody else
+ * does. Otherwise the table is set up or taken apart then, and is offered only
+ * while it stands. One with a warning of its own is not offered at all.
  * The first plan is always finished; only then does the limit of work apply.
  * @param {{reservations:object[],tables:object[],env:object,sim:{open:string,reset:number|string},
  *   limits:{stock:number|null,maxMoves:number|null},work:number,seed:number}} input

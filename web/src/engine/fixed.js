@@ -24,6 +24,57 @@ const placeKey = (t) => JSON.stringify([t.x, t.y, t.sh, t.k, t.a, t.rot || 0, t.
 const start = (record) => record.s ?? -Infinity;
 const end = (record) => record.e ?? Infinity;
 
+/**
+ * When the table of a record stands: its own time and that of the records of the
+ * same table that follow or precede it without a break, fixed or not. Where one
+ * group takes over from another the table is not taken away.
+ */
+function chainOf(record, records) {
+  const key = placeKey(record);
+  const same = records.filter((t) => placeKey(t) === key);
+  let [from, to] = [start(record), end(record)];
+  for (let grown = true; grown;) {
+    grown = false;
+    for (const t of same) {
+      if (end(t) === from && start(t) < from) [from, grown] = [start(t), true];
+      if (start(t) === to && end(t) > to) [to, grown] = [end(t), true];
+    }
+  }
+  return [from, to];
+}
+
+/**
+ * The fixed records, widened so that together they stand for all the time of
+ * their chain among all the records: only those are kept, the others just tell
+ * when the table is there. Each lasts until the next fixed one of its chain, the
+ * first from the start of the chain and the last to its end.
+ * @param {object[]} fixed
+ * @param {object[]} records all the records of the input
+ * @returns {object[]} copies, in the same order
+ */
+export function wholeStands(fixed, records) {
+  const out = fixed.map(clone);
+  const chains = new Map();
+  for (const record of out) {
+    const [from, to] = chainOf(record, records);
+    const key = `${placeKey(record)} ${from} ${to}`;
+    if (!chains.has(key)) chains.set(key, { from, to, members: [] });
+    chains.get(key).members.push(record);
+  }
+  for (const { from, to, members } of chains.values()) {
+    members.sort((a, b) => start(a) - start(b));
+    members.forEach((record, i) => {
+      const next = members[i + 1];
+      const until = Math.max(end(record), next ? start(next) : to);
+      if (i === 0 && from === -Infinity) delete record.s;
+      else if (i === 0) record.s = from;
+      if (until === Infinity) delete record.e;
+      else record.e = until;
+    });
+  }
+  return out;
+}
+
 /** The overlapping or touching stretches of the records, joined. */
 function joined(records) {
   const out = [];
@@ -99,9 +150,11 @@ function isFree(place, units, group) {
  */
 export function onFixed(places, units, group, roomGroups, p) {
   const chain = single(group);
+  // Heads are filtered only on what the group asked; comfort just prefers none.
+  const headed = ({ table }) => +(p.comfort === 'comodo' && !chain.cap && table.h.some(Boolean));
   const fit = places
-    .filter((x) => suits(x.table, chain, p) && isFree(x, units, group))
-    .sort((a, b) => a.seats - b.seats);
+    .filter((x) => suits(x.table, chain, p, chain.cap) && isFree(x, units, group))
+    .sort((a, b) => headed(a) - headed(b) || a.seats - b.seats);
   for (const rooms of roomGroups) {
     const left = fit.filter((x) => rooms.includes(roomOfTable(x.table, p.merge)));
     const got = [];
