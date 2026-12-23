@@ -758,3 +758,18 @@ test('the lines of a room start under its name, not under the dot', async () => 
     await context.close();
   }
 });
+
+test('a name typed as soon as the page opens is not written over', async () => {
+  // Frames that come late, as on a busy device.
+  const late = () => {
+    const wait = window.setTimeout;
+    window.setTimeout = (done, ms) => wait(done, Math.max(ms, 500));
+    window.requestAnimationFrame = (done) => window.setTimeout(() => done(performance.now()), 500);
+  };
+  const { page, context, errors } = await openMore(browser, { ...PHONE, init: late }, /^Serate salvate/);
+  await nameField(page).fill('Vigilia');
+  await page.waitForTimeout(700);
+  assert.equal(await nameField(page).inputValue(), 'Vigilia');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

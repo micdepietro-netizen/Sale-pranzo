@@ -1,5 +1,5 @@
 // The saved evenings: save, open, delete.
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { isChanged, isOpen, isUnsaved } from '../../../state/evenings.js';
 import { open, remove } from '../../actions/evenings.js';
 import { ask } from '../../controls/Confirm.jsx';
@@ -118,7 +118,8 @@ export function EveningsPage() {
   const opened = isOpen(ctx.S);
   const changed = isChanged(ctx.S);
   const [name, setName] = useState(current);
-  useEffect(() => setName(current), [current]);
+  // Before the page can be typed in, or a late first run would undo what was typed.
+  useLayoutEffect(() => setName(current), [current]);
   const [revealed, setRevealed] = useState(null);
   const rows = useRef(null);
 
