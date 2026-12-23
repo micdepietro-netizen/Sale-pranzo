@@ -4,7 +4,7 @@ import { Component } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { ENTRANCES, OBSTACLES, OPENINGS, ROOMS, RQ_DOORS } from '../../plan/rooms.js';
 import { MODULE } from '../../tables/shape.js';
-import { fitLabel, LOCK, tableText } from './labels.js';
+import { fitLabel, LOCK, momentText, tableText } from './labels.js';
 import { fontLoaded, textWidth } from './measure.js';
 import { longestRun, outline } from './outline.js';
 
@@ -188,18 +188,18 @@ function nameOf({ id, group, part, count, locked }) {
 }
 
 function TableView({ view, index }) {
-  const { modules, chairs, text, fit, room, free, on } = view;
+  const { id, modules, chairs, text, fit, room, free, reset, on, still } = view;
   const run = longestRun(modules);
   const [x, y] = modules[0];
   return (
     <g
-      class={`table ${FLOORS[room] ?? 'outside'}${free ? ' free' : ''}${on ? ' on' : ''}`}
-      data-table={text.id}
+      class={`table ${FLOORS[room] ?? 'outside'}${free ? ' free' : ''}${reset ? ' reset' : ''}${on ? ' on' : ''}`}
+      data-table={id}
       data-index={index}
-      role="button"
-      tabindex="0"
-      aria-pressed={on ? 'true' : 'false'}
-      aria-label={nameOf(text)}
+      role={still ? 'img' : 'button'}
+      tabindex={still ? undefined : '0'}
+      aria-pressed={still ? undefined : on ? 'true' : 'false'}
+      aria-label={text.say ?? nameOf(text)}
     >
       {/* The white around the touched table, under its chairs. */}
       {on && <path class="halo" d={outline(modules, 12)} />}
@@ -216,8 +216,8 @@ function TableView({ view, index }) {
 }
 
 /** What a table shows; the signature of this decides whether it is redrawn. */
-function viewOf(t, g, tables, resById, on) {
-  const text = tableText(t, g, tables, resById);
+function viewOf(t, g, tables, resById, on, moment) {
+  const text = moment ? momentText(g, moment) : tableText(t, g, tables, resById);
   const length = longestRun(g.m).length * MODULE;
   const fit =
     g.m.length === 1
@@ -226,7 +226,9 @@ function viewOf(t, g, tables, resById, on) {
   // Name and seats at 12.5 px, with 4 px of air on each side.
   const width = textWidth(text.id, 700) + textWidth(' ' + text.count, 500);
   fit.unit = ((length - (text.locked ? LOCK : 0)) / (12.5 * width + 8)).toFixed(3);
-  return { modules: g.m, chairs: g.ch, text, fit, room: g.r, free: t.p == null || !resById(t.p), on };
+  const free = moment ? moment.state === 'free' : t.p == null || !resById(t.p);
+  const reset = moment?.state === 'reset';
+  return { id: g.id, modules: g.m, chairs: g.ch, text, fit, room: g.r, free, reset, on, still: !!moment };
 }
 
 /** Redraws only when what it shows changes; tables are edited in place. */
@@ -274,7 +276,8 @@ function useKeptFocus() {
  * camera is applied to one group, so moving the view never redraws a table; with
  * ease it glides there. selected is the index of the touched table, drawn above
  * the others. far widens the space between name and count, which small labels
- * lose.
+ * lose. With moment, one entry for each table, it shows that moment of the
+ * evening and its tables cannot be touched.
  */
 export function Plan({
   tables,
@@ -289,6 +292,7 @@ export function Plan({
   ease = false,
   far = false,
   svgRef,
+  moment,
 }) {
   const { x, y, k } = camera;
   // Measure again when the font arrives.
@@ -298,10 +302,10 @@ export function Plan({
   if (tables[selected]) order.push(...order.splice(selected, 1));
   return (
     <svg
-      class={far ? 'plan far' : 'plan'}
+      class={'plan' + (far ? ' far' : '') + (moment ? ' still' : '')}
       role="group"
       aria-label="Pianta delle tre sale con i tavoli"
-      tabindex="0"
+      tabindex={moment ? undefined : '0'}
       ref={(e) => {
         kept.current = e;
         if (svgRef) svgRef.current = e;
@@ -314,7 +318,7 @@ export function Plan({
         <Building doorsOpen={doorsOpen} />
         <Zones zones={zones} />
         {order.map((i) => {
-          const view = viewOf(tables[i], geometry[i], tables, resById, i === selected);
+          const view = viewOf(tables[i], geometry[i], tables, resById, i === selected, moment?.[i]);
           return <Table key={i} index={i} view={view} signature={JSON.stringify(view)} />;
         })}
         {draft && (

@@ -31,6 +31,8 @@
   --switch-off: light-dark(#b4bdc0, #5d696e);
   --knob: #ffffff;
   --backdrop: rgb(10 20 25 / 45%);
+  --surface: light-dark(#f8fafa, #262f33);
+  --resetting: light-dark(#646e73, #59656a);
   --module-mark: rgb(255 255 255 / 45%);
   --chair: light-dark(#ffffff, #38434a);
   --chair-line: light-dark(#9aa4a8, #76838a);

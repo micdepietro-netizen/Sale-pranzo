@@ -21,6 +21,27 @@ export function tableText(t, g, tables, resById) {
   };
 }
 
+/**
+ * What a table shows at one moment of the evening, in place of tableText: who
+ * sits there, a reset in progress, or nobody. say is its whole name for a screen
+ * reader.
+ * @param {{state: 'seated'|'reset'|'free', people?: number, name?: string}} moment
+ */
+export function momentText(g, { state, people, name }) {
+  const single = g.m.length === 1;
+  const text = { id: g.id, count: '', group: '', part: '', locked: false };
+  if (state === 'seated') {
+    return {
+      ...text,
+      id: String(people),
+      group: single ? '' : name,
+      say: `${g.id}, ${name}, ${people} ${people === 1 ? 'persona' : 'persone'}`,
+    };
+  }
+  if (state === 'reset') return { ...text, id: single ? g.id : 'riassetto', say: `${g.id}, riassetto` };
+  return { ...text, count: single ? '' : `${g.n} posti`, say: `${g.id}, ${g.n} posti, libero` };
+}
+
 /** Largest font sizes on a table, in centimeters, and the smallest a group name is cut for. */
 const NAME = 36;
 const GROUP = 33;

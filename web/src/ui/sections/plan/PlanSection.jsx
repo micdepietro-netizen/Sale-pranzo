@@ -23,7 +23,7 @@ const TABLET = { top: 86, right: 340, bottom: 16, left: 16 };
 const CLASSES = ['saletta', 'rettangolare', 'quadrata'];
 
 /** Size and safe areas of the element, kept while it is hidden. */
-function useSize() {
+export function useSize() {
   const ref = useRef(null);
   const [size, setSize] = useState(null);
   useLayoutEffect(() => {
