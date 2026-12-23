@@ -9,7 +9,7 @@ import { G, H, N, W, prefix, sumR, sumXYWH } from '../core/grid.js';
 import { reserveAisles } from '../layout/aisles.js';
 import { rowsY } from '../layout/rows.js';
 import { zoneMask } from '../plan/floor.js';
-import { QUADRATA, ROOMS } from '../plan/rooms.js';
+import { QUADRATA, ROOMS, roomAt } from '../plan/rooms.js';
 import { seatGap, wallClearance } from '../plan/rules.js';
 import { tooCloseToWall } from '../tables/geom.js';
 import { roomOfTable } from '../tables/place.js';
@@ -162,6 +162,32 @@ export class Space {
     }
     at ||= this.#scan(shape, room, area, order & 2 ? 1 : 0, order & 1, null, counter);
     return at && { ...spec, h: [...spec.h], x: at[0], y: at[1] };
+  }
+
+  /**
+   * Whether the table is valid where it stands, with the rules of find; it is not added.
+   * counter.n grows by one when it is tested against the placed tables.
+   */
+  fits(table, counter) {
+    const { w, h, need, spans } = this.#shape(table);
+    // The room of the centre, as roomOfTable finds it, without building the shape again.
+    const r = roomAt(table.x + w / 2, table.y + h / 2, this.merge);
+    if (r < 0) return false;
+    const { R, ok, ox, oy, count } = this.rooms[r];
+    const i = (table.x - ox) / G;
+    const j = (table.y - oy) / G;
+    if (!Number.isInteger(i) || !Number.isInteger(j)) return false;
+    if (table.x < R.x || table.y < R.y || table.x + w > R.x + R.w || table.y + h > R.y + R.h) return false;
+    const base = j * W + i;
+    for (let m = 0; m < need.length; m += 2) {
+      if ((ok[base + need[m]] & need[m + 1]) !== need[m + 1]) return false;
+    }
+    counter.n++;
+    const runs = spans[0];
+    for (let s = 0; s < runs.length; s += 3) {
+      for (let t = 0; t < runs[s + 2]; t++) if (count[base + runs[s] + t]) return false;
+    }
+    return true;
   }
 
   /** Adds delta, once per table, to every cell closer than the seat gap to the rectangles. */

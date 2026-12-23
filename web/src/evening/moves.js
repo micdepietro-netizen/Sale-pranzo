@@ -25,7 +25,7 @@ function changed(tables, others) {
 }
 
 /** Cells a sliding table cannot cross, as prefix sums. */
-function obstacles(seated, floor) {
+export function obstacles(seated, floor) {
   const mask = new Uint8Array(N);
   for (let c = 0; c < N; c++) mask[c] = floor.free[c] ? 0 : 1;
   seated.forEach((r) => cells(r, (c) => (mask[c] = 1)));
@@ -37,7 +37,7 @@ function obstacles(seated, floor) {
  * A corner on another alignment counts as the nearest step from the start.
  * @returns {(to:number[])=>boolean} for corners at most MAX_SLIDE away
  */
-function flood(P, [x0, y0]) {
+export function flood(P, [x0, y0]) {
   const seen = new Uint8Array(SIDE * SIDE);
   const todo = [];
   const visit = (i, j) => {
@@ -62,7 +62,7 @@ function flood(P, [x0, y0]) {
  * @param {number[][]} options for each destination, the sources that reach it, preferred first
  * @returns {Map<number,number>} destination of each source used
  */
-function pair(options) {
+export function pair(options) {
   const taken = new Map();
   const assign = (d, tried) =>
     options[d].some((s) => {

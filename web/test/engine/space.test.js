@@ -301,3 +301,21 @@ test('a fixed run tests the same number of positions', () => {
   }
   assert.deepEqual([found, counter.n], [106, 12786]);
 });
+
+test('fits answers for a table at a given place with the rules of find', () => {
+  const env = makeEnv();
+  const space = new Space(env, LEAN);
+  const counter = { n: 0 };
+  const sp = { ...tableSpecs({ p: 6 }, env.p)[0], rot: 0, mir: 0 };
+  const t = space.find(sp, 0, 0, { n: 0 });
+  assert.ok(space.fits(t, counter));
+  assert.equal(counter.n, 1);
+  assert.ok(!space.fits({ ...t, x: t.x + 1 }, counter), 'off the grid of the room');
+  assert.ok(!space.fits({ ...t, x: 0 }, counter), 'outside the rooms');
+  assert.ok(!space.fits({ ...t, x: 75 }, counter), 'no room for the head chair');
+  assert.equal(counter.n, 1, 'only positions tested against the placed tables count');
+  space.add(t);
+  assert.ok(!space.fits(t, counter));
+  assert.equal(counter.n, 2);
+  assert.equal(space.placed.length, 1);
+});
