@@ -452,6 +452,44 @@ test('a fixed table that comes with no record before it is offered only from the
   ]);
 });
 
+test('a stay of no minutes takes no fixed table', () => {
+  // Arrived and gone at 20:30, the minute the fixed table is set up or changes group.
+  const gone = group(1, 4, { left: 1230 });
+  for (const tables of [[lone({ s: 1230 })], [lone({ e: 1230 }), lone({ s: 1230 })]]) {
+    const input = inputFor([gone], { tables, sim: { ...SIM, reset: 0 }, limits: ONE });
+    const { best } = solve(input);
+    assert.deepEqual(best.tables, tables);
+    assert.deepEqual(best.missing, [{ id: 1, why: 'room' }]);
+  }
+});
+
+test('a fixed table is not widened over another one on its place', () => {
+  // The times of the fixed records of the plan.
+  const times = (...tables) => {
+    const { best } = solve(inputFor([], { tables, limits: ONE }));
+    return best.tables.map((t) => [t.s, t.e]);
+  };
+  const before = lone({ e: 1200 });
+  const then = lone({ s: 1200, lock: false });
+  // Another shape on the same place: another table.
+  const other = lone({ k: 2, s: 1400 });
+  assert.deepEqual(times(before, then, other), [
+    [undefined, 1400],
+    [1400, undefined],
+  ]);
+  const earlier = lone({ k: 2, e: 1200 });
+  const gap = lone({ e: 1300, lock: false });
+  assert.deepEqual(times(earlier, gap, lone({ s: 1300 })), [
+    [undefined, 1200],
+    [1200, undefined],
+  ]);
+  // Both could widen into the same time: only one does.
+  assert.deepEqual(times(before, then, other, lone({ k: 2, e: 1400, lock: false })), [
+    [undefined, 1400],
+    [1400, undefined],
+  ]);
+});
+
 test('with comfort on fixed tables heads are a preference, not a rule', () => {
   const env = makeEnv({ zones: DEFAULT_ZONES, comfort: 'comodo' });
   const headed = lone({ k: 2 });

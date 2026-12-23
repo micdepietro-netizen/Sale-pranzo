@@ -5,8 +5,9 @@ import { clone } from '../core/clone.js';
 import { checkEvening } from '../evening/check.js';
 import { interval, moments } from '../evening/timeline.js';
 import { split } from '../layout/specs.js';
-import { geometry } from '../tables/geom.js';
+import { geometry, modulesOverlap } from '../tables/geom.js';
 import { roomOfTable } from '../tables/place.js';
+import { modulesOf } from '../tables/shape.js';
 import { single, suits } from './unit.js';
 
 /**
@@ -43,11 +44,24 @@ function chainOf(record, records) {
   return [from, to];
 }
 
+/** Cuts [from, to] where another fixed table takes the place of the record's. */
+function clearOfOthers(record, fixed, [from, to]) {
+  const key = placeKey(record);
+  for (const other of fixed) {
+    if (placeKey(other) === key || !(start(other) < end(other))) continue;
+    if (!modulesOverlap(modulesOf(other), modulesOf(record))) continue;
+    if (end(other) > end(record)) to = Math.min(to, Math.max(end(record), start(other)));
+    if (start(other) < start(record)) from = Math.max(from, Math.min(start(record), end(other)));
+  }
+  return [from, to];
+}
+
 /**
  * The fixed records, widened so that together they stand for all the time of
  * their chain among all the records: only those are kept, the others just tell
  * when the table is there. Each lasts until the next fixed one of its chain, the
- * first from the start of the chain and the last to its end.
+ * first from the start of the chain and the last to its end; never over another
+ * fixed table on the same place.
  * @param {object[]} fixed
  * @param {object[]} records all the records of the input
  * @returns {object[]} copies, in the same order
@@ -65,9 +79,11 @@ export function wholeStands(fixed, records) {
     members.sort((a, b) => start(a) - start(b));
     members.forEach((record, i) => {
       const next = members[i + 1];
-      const until = Math.max(end(record), next ? start(next) : to);
-      if (i === 0 && from === -Infinity) delete record.s;
-      else if (i === 0) record.s = from;
+      // Against the others as already widened, so that two never take the same time.
+      const [since, limit] = clearOfOthers(record, out, [from, to]);
+      const until = Math.max(end(record), Math.min(next ? start(next) : to, limit));
+      if (i === 0 && since === -Infinity) delete record.s;
+      else if (i === 0) record.s = since;
       if (until === Infinity) delete record.e;
       else record.e = until;
     });
@@ -149,6 +165,8 @@ function isFree(place, units, group) {
  * @returns {(import('./unit.js').Unit & {places:Place[]})|null}
  */
 export function onFixed(places, units, group, roomGroups, p) {
+  // A stay of no minutes takes no time of any table: there is nothing to record.
+  if (group.from === group.ready) return null;
   const chain = single(group);
   // Heads are filtered only on what the group asked; comfort just prefers none.
   const headed = ({ table }) => +(p.comfort === 'comodo' && !chain.cap && table.h.some(Boolean));

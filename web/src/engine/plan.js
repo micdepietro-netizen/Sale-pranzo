@@ -170,6 +170,9 @@ class Search {
  * the table stands on, and the fixed record covers that time when nobody else
  * does. Otherwise the table is set up or taken apart then, and is offered only
  * while it stands. One with a warning of its own is not offered at all.
+ * The records without lock must be passed too: without them shared tables look
+ * like tables set up during service, and many people lose their place. A stock
+ * warning caused only by widening is accepted: those tables were in the input.
  * The first plan is always finished; only then does the limit of work apply.
  * @param {{reservations:object[],tables:object[],env:object,sim:{open:string,reset:number|string},
  *   limits:{stock:number|null,maxMoves:number|null},work:number,seed:number}} input
