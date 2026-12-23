@@ -1,13 +1,19 @@
 name: CI
 
 # Pushing a vX.Y.Z tag on the last commit of a branch opens the pull request
-# towards main and runs the whole CI. Dependabot branches run it on every push.
-# Nothing else starts it: a commit without a tag has no "CI result".
+# towards main and runs the whole CI. Commits pushed on top, while the pull
+# request is open, run it again and keep the version of the tag.
+# Dependabot branches run it on every push. Other pushes do not start it.
 # The release is made by release.yml, after the merge.
 on:
   push:
     tags: ["v*"]
     branches: ["dependabot/**"]
+  # Not "opened": the pull request is opened by the workflow itself, and GitHub
+  # would ask for an approval.
+  pull_request:
+    branches: [main]
+    types: [synchronize]
 
 permissions:
   contents: read
@@ -29,14 +35,22 @@ jobs:
       app-code: ${{ steps.v.outputs.code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - id: v
         name: Dal tag, o dal commit se non è una release
         run: |
+          version=""
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            info="$(scripts/release-version.sh "$GITHUB_REF_NAME")"
+            version="$GITHUB_REF_NAME"
+          elif [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            version="$(scripts/merged-version.sh)"
+          fi
+          if [[ -n "$version" ]]; then
+            info="$(scripts/release-version.sh "$version")"
             {
               echo "$info"
-              echo "version=$GITHUB_REF_NAME"
+              echo "version=$version"
             } >>"$GITHUB_OUTPUT"
           else
             echo "version=${GITHUB_SHA::7}" >>"$GITHUB_OUTPUT"

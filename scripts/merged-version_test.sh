@@ -96,7 +96,32 @@ new
 g tag v3.0.1
 change later
 merge
-case_ "tag before the last commit of the branch" 0 ""
+case_ "commits pushed on top of the tag" 0 v3.0.1
+
+new
+g tag v3.0.1
+change later
+g tag v3.0.2
+change last
+merge
+case_ "the highest tag of the branch, also below its last commit" 0 v3.0.2
+
+new
+g switch -q main
+g tag v9.0.0
+g switch -q feature
+merge
+case_ "a tag already in main does not count" 0 ""
+
+new
+g tag v3.0.1
+change later
+g switch -q main
+change direct
+g switch -q feature
+g merge -q --no-ff -m "update from main" main
+merge
+case_ "branch updated from main after the tag" 0 v3.0.1
 
 new
 g tag v3.0.1
