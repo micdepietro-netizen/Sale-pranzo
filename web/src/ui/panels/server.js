@@ -2,7 +2,7 @@
 import { esc } from '../../core/format.js';
 import { loadConfig } from '../../sync/config.js';
 import { $ } from '../dom.js';
-import { connect, disconnect, forget, leaveEvening } from '../live/connection.js';
+import { connect, forget, leaveEvening } from '../live/connection.js';
 import { live, sharing } from '../live/state.js';
 
 /** Testo di stato del collegamento. */
@@ -17,10 +17,19 @@ export function statusText() {
   return 'Collegato al server. Apri o salva una serata per modificarla insieme agli altri.';
 }
 
+/** Dentro l'app Android: la configurazione è dell'app. */
+const android = () => (live.config?.fromApp ? window.AndroidApp : null);
+
+/** L'app Android sta usando la copia della pagina che ha dentro, non quella del server. */
+const usingCopy = () => !!android() && window.location.protocol === 'file:';
+
 export function renderServer() {
   const on = !!live.api;
   $('srvSt').textContent = statusText();
-  $('srvForm').classList.toggle('hide', on);
+  $('srvApp').classList.toggle('hide', !android());
+  $('srvCopy').classList.toggle('hide', !usingCopy());
+  $('srvReload').classList.toggle('hide', !usingCopy());
+  $('srvForm').classList.toggle('hide', on || !!android());
   $('srvOn').classList.toggle('hide', !on);
   $('srvOff').classList.toggle('hide', !!live.config?.fromApp);
   $('srvLeave').classList.toggle('hide', !sharing());
@@ -59,8 +68,10 @@ export function bindServer() {
       pin: $('srvPin').value.trim(),
     });
     button.disabled = false;
-    if (error) $('srvSt').textContent = error;
+    if (error) $('srvSt').textContent = error.message;
   };
+  $('srvSettings').onclick = () => window.AndroidApp?.openSettings?.();
+  $('srvReload').onclick = () => window.AndroidApp?.reloadFromServer?.();
   $('srvOff').onclick = () => {
     const keep = live.config;
     forget();
@@ -69,17 +80,27 @@ export function bindServer() {
   $('srvLeave').onclick = leaveEvening;
 }
 
+/** Dopo quanto riprovare a collegarsi se all'avvio il server non risponde. */
+export const RETRY_START_MS = 15000;
+
 /** All'avvio: compila il modulo e, se c'è tutto, si collega da solo. */
-export async function startServer() {
+export async function startServer(later = (fn, ms) => setTimeout(fn, ms)) {
   const c = loadConfig({ android: window.AndroidApp, storage: localStorage, location: window.location });
   live.config = c;
   fillForm(c);
   renderServer();
-  if (c.server && c.name && c.pin) {
-    const error = await connect(c);
-    if (error) {
-      disconnect();
-      $('srvSt').textContent = error;
-    }
-  }
+  if (!(c.server && c.name && c.pin)) return;
+  const attempt = async () => {
+    if (live.api) return;
+    const error = await connect(live.config);
+    if (!error) return;
+    renderServer();
+    if (error.status === 0) {
+      // Server spento o Tailscale non attivo: si riprova da soli.
+      $('srvSt').textContent =
+        'Il server non risponde: riprovo tra poco. Intanto la pianta resta su questo dispositivo.';
+      later(attempt, RETRY_START_MS);
+    } else $('srvSt').textContent = error.message;
+  };
+  await attempt();
 }

@@ -9,8 +9,8 @@ const enabled = process.env.COVERAGE === '1';
 const options = {
   name: 'Copertura interfaccia',
   outputDir: path.resolve(__dirname, '..', '..', 'coverage', 'ui'),
-  entryFilter: (entry) => entry.url.endsWith('/index.html') || entry.url.endsWith('/app'),
-  sourceFilter: (sourcePath) => sourcePath.includes('src/ui/'),
+  entryFilter: (entry) => /\/(index|config)\.html$|\/app$/.test(entry.url),
+  sourceFilter: (sourcePath) => sourcePath.includes('src/ui/') || sourcePath.endsWith('src/setup/main.js'),
 };
 
 /** Comincia a registrare il codice eseguito nella pagina. */

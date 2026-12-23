@@ -146,6 +146,30 @@ jobs:
           name: web-golden-differences
           path: web/tests/golden/results/*.actual.json
 
+  android-check:
+    name: Android · test e lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: android-actions/setup-android@v4.0.4
+      - uses: gradle/actions/setup-gradle@v6.5.0
+        with:
+          gradle-version: "9.9.4"
+      - name: Test e lint
+        working-directory: android
+        run: gradle --no-daemon testDebugUnitTest lintRelease
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: android-reports
+          path: |
+            android/app/build/reports/
+            android/app/build/test-results/
+
   # ---------- build, solo se i controlli sono passati ----------
 
   web-build:
@@ -163,7 +187,35 @@ jobs:
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: web-app
-          path: web/dist/index.html
+          path: |
+            web/dist/index.html
+            web/dist/config.html
+
+  android-build:
+    name: Android · APK
+    needs: [android-check, web-build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: android-actions/setup-android@v4.0.4
+      - uses: gradle/actions/setup-gradle@v6.5.0
+        with:
+          gradle-version: "9.9.4"
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: web-app
+          path: web/dist
+      - name: "Build, senza firma (la firma la fa il flusso di release)"
+        working-directory: android
+        run: gradle --no-daemon assembleRelease
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: apk-unsigned
+          path: android/app/build/outputs/apk/release/*.apk
 
   go-build:
     name: Go · build ${{ matrix.arch }}

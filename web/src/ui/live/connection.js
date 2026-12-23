@@ -108,15 +108,18 @@ export function sendPresence() {
     .catch(() => {});
 }
 
-/** Collega al server. Restituisce un messaggio d'errore o ''. */
+/**
+ * Collega al server. Restituisce null se va bene, altrimenti l'errore
+ * (con status 0 se il server non risponde).
+ */
 export async function connect(config) {
   const c = { ...config, client: config.client || newClientId() };
-  if (!complete(c)) return 'Servono indirizzo, nome e codice di 6 cifre.';
+  if (!complete(c)) return { status: -1, message: 'Servono indirizzo, nome e codice di 6 cifre.' };
   const api = serverApi(c.server, c.pin);
   try {
     await api.auth();
   } catch (e) {
-    return e.message;
+    return e;
   }
   disconnect();
   live.config = c;
@@ -128,7 +131,7 @@ export async function connect(config) {
   const last = localStorage.getItem(OPEN_KEY);
   if (last) await openEvening(last).catch(() => localStorage.removeItem(OPEN_KEY));
   live.render();
-  return '';
+  return null;
 }
 
 /** Scollega dal server: la pianta resta com'è, le modifiche non sono più condivise. */

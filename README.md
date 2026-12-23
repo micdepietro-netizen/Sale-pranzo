@@ -27,7 +27,10 @@ Simulatore per l'occupazione delle tre sale da pranzo del ristorante: **Saletta*
   - `build.mjs`: unisce tutto in `web/dist/index.html`, un file unico.
   - `test/`: test dei moduli di calcolo. `tests/e2e/`: test della pagina nel browser. `tests/golden/`: i casi reali con i risultati registrati.
 - `server/`: server delle serate e installer per Debian.
-- `android/`: app Android che mostra la pagina in una WebView, con la stampa.
+- `android/`: app Android.
+  - Al primo avvio chiede nome del dispositivo, nome della persona, IP Tailscale del server e codice di 6 cifre, e li verifica sul server.
+  - Poi apre il simulatore dal server (sempre l'ultima versione); se il server non risponde usa la copia che ha dentro.
+  - `web/src/setup/`: la pagina di configurazione. `Config.java`: i dati del collegamento, con i test JUnit.
 
 ## Comandi
 
@@ -44,7 +47,7 @@ Per usare un Chromium già installato: `CHROMIUM_PATH=/percorso/chromium`.
 
 ## Creare l'APK
 
-Servono Java 25, Gradle 9 e l'Android SDK (piattaforma 37.2, build-tools 37).
+Servono Java 25, Gradle 9 e l'Android SDK (piattaforma 37.2, build-tools 37). Test e controlli: `gradle testDebugUnitTest lintRelease`.
 
 1. Crea `android/local.properties` con `sdk.dir=/percorso/android-sdk`.
 2. Per un APK firmato, metti la chiave in `android/` e crea `android/keystore.properties`:
