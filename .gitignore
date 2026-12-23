@@ -23,3 +23,5 @@ node_modules/
 server/internal/web/assets/index.html
 server/internal/web/assets/*.apk
 server/internal/install/payload/assets/sale-pranzo-server
+coverage/
+web/dist/

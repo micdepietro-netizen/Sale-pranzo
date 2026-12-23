@@ -1,35 +1,88 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="it">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Simulatore sale da pranzo</title>
-<style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#191919);--ink:light-dark(#1d1a1a,#efebea);--muted:light-dark(#625b5a,#a8a09e);--wine:#7a1f2b}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif}
-header{background:var(--wine);color:#fff6f2;padding:28px 20px}
-h1{margin:0;font-size:32px;line-height:1.1}
-main{max-width:640px;margin:0 auto;padding:24px 20px}
-a.b{display:block;text-align:center;background:var(--wine);color:#fff6f2;text-decoration:none;font-weight:600;padding:16px;border-radius:10px;margin:14px 0}
-a.s{background:transparent;color:var(--ink);border:1px solid var(--muted)}
-ol{padding-left:22px}li{margin:6px 0}
-.n{color:var(--muted);font-size:14px}
-.hide{display:none}
-</style>
-</head>
-<body>
-<header><h1>Simulatore sale da pranzo</h1></header>
-<main>
-<div class="{{APK}}">
-<a class="b" href="/simulatore-sale.apk">Scarica l'app per Android</a>
-<ol>
-<li>Apri il file scaricato e consenti l'installazione.</li>
-<li>All'avvio inserisci nome del dispositivo, il tuo nome, l'indirizzo di questo server e il codice di 6 cifre.</li>
-</ol>
-</div>
-<a class="b s" href="/app">Apri il simulatore nel browser</a>
-<p class="n">Versione {{VERSION}}</p>
-</main>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Simulatore sale da pranzo</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: light-dark(#fff, #191919);
+        --ink: light-dark(#1d1a1a, #efebea);
+        --muted: light-dark(#625b5a, #a8a09e);
+        --wine: #7a1f2b;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          17px/1.5 system-ui,
+          sans-serif;
+      }
+      header {
+        background: var(--wine);
+        color: #fff6f2;
+        padding: 28px 20px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 32px;
+        line-height: 1.1;
+      }
+      main {
+        max-width: 640px;
+        margin: 0 auto;
+        padding: 24px 20px;
+      }
+      a.b {
+        display: block;
+        text-align: center;
+        background: var(--wine);
+        color: #fff6f2;
+        text-decoration: none;
+        font-weight: 600;
+        padding: 16px;
+        border-radius: 10px;
+        margin: 14px 0;
+      }
+      a.s {
+        background: transparent;
+        color: var(--ink);
+        border: 1px solid var(--muted);
+      }
+      ol {
+        padding-left: 22px;
+      }
+      li {
+        margin: 6px 0;
+      }
+      .n {
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .hide {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header><h1>Simulatore sale da pranzo</h1></header>
+    <main>
+      <div class="{{APK}}">
+        <a class="b" href="/simulatore-sale.apk">Scarica l'app per Android</a>
+        <ol>
+          <li>Apri il file scaricato e consenti l'installazione.</li>
+          <li>
+            All'avvio inserisci nome del dispositivo, il tuo nome, l'indirizzo di questo server e il codice di 6 cifre.
+          </li>
+        </ol>
+      </div>
+      <a class="b s" href="/app">Apri il simulatore nel browser</a>
+      <p class="n">Versione {{VERSION}}</p>
+    </main>
+  </body>
 </html>

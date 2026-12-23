@@ -9,17 +9,41 @@ Simulatore per l'occupazione delle tre sale da pranzo del ristorante: **Saletta*
 - Controllo degli spazi: passaggio tra le sedie, passaggio sul lato, spazio dietro le sedie contro il muro, corsia dagli ingressi. Le regole da festa hanno valori a parte.
 - Elenco dei tavoli da disporre (prenotazioni), ordinabile, con disposizione automatica: gruppi divisi su più tavoli della stessa sala, Quadrata a file orizzontali, tavoli fissi e zone da lasciare libere.
 - Simulazione della serata nel tempo con grafico di occupazione e barre per tavolo.
-- Serate salvate; nell'app Android si possono condividere tra dispositivi tramite un file (ad esempio su OneDrive).
+- Serate salvate sul dispositivo.
 - Stampa della disposizione (pianta ed elenco).
 
 ## Struttura
 
-- `index.html`: l'applicazione completa, una pagina HTML senza dipendenze. Si apre anche in un browser.
-- `android/`: app Android che mostra `index.html` in una WebView, con stampa e collegamento al file dei salvataggi.
+- `web/`: l'app web.
+  - `src/core/`: geometria, griglia da 5 cm, distanze, formati.
+  - `src/plan/`: le sale misurate, il pavimento su griglia, le regole di spazio.
+  - `src/tables/`: forme dei tavoli (in linea, L, U), sedie, nomi dei tavoli.
+  - `src/checks/`: controlli della pianta (passaggi, muri, corsie, raggiungibilità).
+  - `src/layout/`: disposizione automatica, capienza massima, file della Quadrata.
+  - `src/sim/`: simulazione della serata.
+  - `src/reservations/`, `src/state/`: prenotazioni, stato salvato, serate.
+  - `src/ui/`: la pagina (disegno, pannelli, interazione), più `page.html` e `styles.css`.
+  - `build.mjs`: unisce tutto in `web/dist/index.html`, un file unico.
+  - `test/`: test dei moduli di calcolo. `tests/e2e/`: test della pagina nel browser. `tests/golden/`: i casi reali con i risultati registrati.
+- `server/`: server delle serate e installer per Debian.
+- `android/`: app Android che mostra la pagina in una WebView, con la stampa.
+
+## Comandi
+
+Serve Node.js (ultima versione). Prima volta: `npm ci`.
+
+- `npm run build`: costruisce `web/dist/index.html`.
+- `npm run lint`: ESLint, Prettier e validazione HTML.
+- `npm run test:unit`: test dei moduli di calcolo, con copertura minima del 95% delle righe.
+- `npm run test:ui`: test della pagina nel browser (Playwright).
+- `npm run coverage:ui`: come sopra, misurando la copertura dell'interfaccia (minimo 95%).
+- `npm run test:golden`: confronta la disposizione automatica con i risultati registrati sui casi reali (127, 150 e 92 persone, festa, capienza, serata). Dura alcuni minuti.
+
+Per usare un Chromium già installato: `CHROMIUM_PATH=/percorso/chromium`.
 
 ## Creare l'APK
 
-Servono Java 17, Gradle 8.x e l'Android SDK (piattaforma 34, build-tools 34).
+Servono Java 25, Gradle 9 e l'Android SDK (piattaforma 37.2, build-tools 37).
 
 1. Crea `android/local.properties` con `sdk.dir=/percorso/android-sdk`.
 2. Per un APK firmato, metti la chiave in `android/` e crea `android/keystore.properties`:
@@ -32,15 +56,7 @@ Servono Java 17, Gradle 8.x e l'Android SDK (piattaforma 34, build-tools 34).
    ```
 
    La chiave e le password **non** sono nel repository. Usa sempre la stessa chiave, altrimenti l'aggiornamento non si installa sopra l'app esistente.
+
 3. Aumenta `versionCode` e `versionName` in `android/app/build.gradle`.
-4. Da `android/`: `gradle assembleRelease`. La build copia `index.html` negli asset.
+4. Dalla cartella principale `npm run build`, poi da `android/`: `gradle assembleRelease`. La build copia `web/dist/index.html` negli asset.
 5. L'APK è in `android/app/build/outputs/apk/release/app-release.apk`.
-
-## Serate condivise tra dispositivi (app Android)
-
-Le serate salvate si condividono tramite un file JSON scelto con il selettore di file di Android.
-
-- **OneDrive:** il selettore di Android non permette di creare file su OneDrive. Crea dal PC un file vuoto `serate-simulatore.json` nella cartella OneDrive, poi nell'app premi «Collega file esistente» e scegli quel file. Fai lo stesso su ogni dispositivo.
-- **Google Drive:** funziona anche «Crea nuovo file».
-
-Per cambiare posto: «Scollega», poi collega il nuovo file. L'app unisce le serate in base all'ora di salvataggio; le eliminazioni si propagano.
