@@ -5,7 +5,7 @@ import { ctx } from '../context.js';
 import { snap5 } from '../dom.js';
 import { busy, camera, mode, panel, wide } from '../view.js';
 import { pan, zoomAt } from './camera.js';
-import { chosen, panned, stopped, zoomed } from './home.js';
+import { chosen, lifted, panned, stopped, zoomed } from './home.js';
 
 /** The free zone being drawn, [x, y, w, h], or null. */
 export const draft = signal(null);
@@ -73,14 +73,6 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
     interrupted = { going, at: camera.peek() };
   };
 
-  /** The fingers are gone: a glide they stopped and did nothing with goes on. */
-  const resume = () => {
-    const dragged = gesture.kind === 'drag' && gesture.moved;
-    if (interrupted && !dragged && camera.peek() === interrupted.at)
-      camera.value = { ...interrupted.going, glide: true };
-    interrupted = null;
-  };
-
   /**
    * Where the dragged table is now. Another device may have moved it in the
    * list, or sent a new copy of it with the same id; -1 when it is gone.
@@ -113,6 +105,17 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
     if (!gesture.moved || busy.peek()) return;
     follow();
     if (gesture.kind === 'drag') drop(gesture.table, gesture.from);
+  };
+
+  /** The fingers are gone after done: see what becomes of a glide they stopped. */
+  const settle = (done) => {
+    const stop = interrupted;
+    interrupted = null;
+    if (!stop) return;
+    const i = done.kind === 'drag' && done.moved ? locate(done) : -1;
+    const table = i < 0 ? null : ctx.A.g[i].bb;
+    const { camera: view, area, room } = current();
+    camera.value = lifted(camera.peek(), stop, view, { area, room, table });
   };
 
   /** The center and the spread of the two fingers. */
@@ -224,8 +227,16 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
     // A touch also loses the capture it had on the element first pressed.
     if (e.type === 'lostpointercapture' && e.target !== svg) return;
     if (!pointers.delete(e.pointerId) || !gesture) return;
+    const done = gesture;
+    finish(e);
+    // Last, so that a tap is read on the view under the finger and a dragged
+    // table is where it was dropped.
+    if (!pointers.size) settle(done);
+  }
+
+  /** What the gesture comes to when a finger leaves it. */
+  function finish(e) {
     const cancelled = e.type !== 'pointerup';
-    if (!pointers.size) resume();
     if (gesture.kind === 'pinch') {
       // The finger that stays goes on panning.
       const [rest] = pointers.values();

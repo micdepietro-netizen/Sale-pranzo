@@ -1054,3 +1054,190 @@ test('the tap that opens the sheet presses nothing that appears under the finger
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+/** Holds the next glide of the view ms in, as a finger that comes then finds it. */
+const holdGlides = (page, ms = 60) =>
+  page.locator('.plan > g').evaluate((g, ms) => {
+    window.gliding = false;
+    g.addEventListener('transitionrun', () => {
+      if (window.gliding) return;
+      for (const a of g.getAnimations()) {
+        a.pause();
+        a.currentTime = ms;
+      }
+      window.gliding = true;
+    });
+  }, ms);
+const glideHeld = (page) => page.waitForFunction(() => window.gliding);
+
+/** The point of the plan shown at the screen point p. */
+const planAt = async (page, p) => {
+  const [a, e, f] = await matrix(page);
+  return [(p.x - e) / a, (p.y - f) / a];
+};
+
+const SIZES = [SMALL, PHONE, TABLET];
+/** A small table in the middle of Quadrata. */
+const NEAR = at(1850, 1050, { k: 1 });
+
+/** The app on a phone on Quadrata, or on a tablet, with what the swipes need. */
+async function gliding(options, tables = [NEAR]) {
+  const app = await openApp(browser, { ...options, ...one(tables) });
+  const { page } = app;
+  const tablet = options === TABLET;
+  const { width, height } = options.viewport;
+  if (!tablet) await button(page, 'Tutte').waitFor();
+  if (!tablet) await page.getByRole('button', { name: /^Quadrata/ }).click();
+  await settled(page);
+  const touch = await fingers(page);
+  /** The middle of the free part of the screen, with no sheet. */
+  const center = tablet ? { x: 478, y: 435 } : { x: width / 2, y: (136 + height - 152) / 2 };
+  /** A spot of the drawing with nothing on it. */
+  const empty = tablet ? { x: 300, y: 600 } : { x: 30, y: height - 200 };
+  /** A swipe from the empty spot; the place under the middle stays where the finger left it. */
+  const swipe = async (what) => {
+    await glideHeld(page);
+    const on = await page.evaluate((p) => {
+      const e = document.elementFromPoint(p.x, p.y);
+      return !!e.closest('.plan') && !e.closest('[data-table]');
+    }, empty);
+    assert.ok(on, `${what}: the finger is on an empty spot`);
+    await touch.start(empty);
+    await frame(page);
+    const stopped = await scale(page);
+    for (let i = 1; i <= 4; i++) await touch.move({ x: empty.x + 10 * i, y: empty.y + 5 * i });
+    await frame(page);
+    near(await scale(page), stopped, `${what}: nothing changes under the finger`);
+    const left = await planAt(page, center);
+    await touch.end();
+    await settled(page);
+    const now = await planAt(page, center);
+    now.forEach((v, i) => assert.ok(Math.abs(v - left[i]) < 8, `${what}: the place jumps, ${v} from ${left[i]}`));
+  };
+  const zoom = async () => {
+    if (tablet) {
+      const on = await modulePoint(page, NEAR);
+      await page.mouse.move(on.x, on.y);
+      await page.mouse.wheel(0, -700);
+    } else {
+      const two = (d) => [
+        { x: center.x - d, y: center.y, id: 1 },
+        { x: center.x + d, y: center.y, id: 2 },
+      ];
+      await touch.start(two(30)[0]);
+      await touch.start(...two(30));
+      for (const d of [45, 60, 75]) await touch.move(...two(d));
+      await touch.end();
+    }
+    await settled(page);
+  };
+  const doubleTap = async () => {
+    await touch.tap(empty);
+    await touch.tap(empty);
+  };
+  return { ...app, tablet, touch, swipe, zoom, doubleTap, empty, home: await scale(page) };
+}
+
+test('a swipe during the glide to a room ends at the scale of the room', async () => {
+  for (const options of [SMALL, PHONE]) {
+    const where = `${options.viewport.width}`;
+    const { page, context, errors, swipe, home } = await gliding(options);
+    await button(page, 'Tutte').click();
+    await settled(page);
+    await holdGlides(page);
+    await page.getByRole('button', { name: /^Quadrata/ }).click();
+    await swipe(where);
+    near(await scale(page), home, where);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('a swipe during the glide of a double tap ends at the scale of the room', async () => {
+  for (const options of SIZES) {
+    const where = `${options.viewport.width}`;
+    const { page, context, errors, swipe, zoom, doubleTap, home } = await gliding(options);
+    await zoom();
+    assert.ok((await scale(page)) > home * 1.5, `${where}: zoomed`);
+    await holdGlides(page);
+    await doubleTap();
+    await swipe(where);
+    near(await scale(page), home, where);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('a swipe during the glide back from a table ends at the scale of before', async () => {
+  const longer = at(1800, 700, { sh: 'L', k: 9, a: 4, rot: 1 });
+  for (const options of [SMALL, PHONE]) {
+    const where = `${options.viewport.width}`;
+    const { page, context, errors, swipe, home } = await gliding(options, [longer]);
+    await tapModule(page, longer);
+    assert.ok((await scale(page)) < home * 0.98, `${where}: drawn smaller`);
+    await holdGlides(page);
+    await button(panel(page), 'Chiudi').click();
+    await swipe(where);
+    near(await scale(page), home, where);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('a table dragged during a glide is dropped in sight at the right scale', async () => {
+  for (const options of SIZES) {
+    const where = `${options.viewport.width}`;
+    const { page, context, errors, zoom, doubleTap, home } = await gliding(options);
+    await zoom();
+    await holdGlides(page);
+    await doubleTap();
+    await glideHeld(page);
+    // A mouse drags a table at the first press.
+    const from = await modulePoint(page, NEAR);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await frame(page);
+    const stopped = await scale(page);
+    assert.ok(Math.abs(stopped - home) > 0.01, `${where}: still gliding`);
+    await page.mouse.move(from.x + 30, from.y + 10, { steps: 4 });
+    await frame(page);
+    near(await scale(page), stopped, `${where}: nothing changes under the mouse`);
+    await page.mouse.up();
+    await settled(page);
+    near(await scale(page), home, where);
+    const moved = await first(page);
+    assert.notEqual(moved.x, NEAR.x, `${where}: the table moved`);
+    assert.deepEqual(await underControls(page, moved), [], where);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('a drag of the table during the glide that shrinks it ends at the scale chosen for it', async () => {
+  const { page, context, errors } = await gliding(SMALL, [LONG]);
+  await tapModule(page, LONG);
+  const small = await scale(page);
+  await button(panel(page), 'Chiudi').click();
+  await panel(page).waitFor({ state: 'detached' });
+  await settled(page);
+  await holdGlides(page, 120);
+  const touch = await fingers(page);
+  await touch.tap(await modulePoint(page, LONG));
+  await glideHeld(page);
+  // A module of the table that the sheet does not cover yet.
+  const from = await page.locator('.plan > g').evaluate(
+    (g, modules) =>
+      modules
+        .map(([x, y]) => new DOMPoint(x, y).matrixTransform(g.getScreenCTM()))
+        .map(({ x, y }) => ({ x, y }))
+        .find((p) => document.elementFromPoint(p.x, p.y)?.closest('[data-table]')),
+    shape(LONG).c.map(([i, j]) => [LONG.x + MODULE * (i + 0.5), LONG.y + MODULE * (j + 0.5)]),
+  );
+  assert.ok(from, 'a module in sight during the glide');
+  await touch.drag(from, { x: from.x + 10, y: from.y + 20 });
+  await settled(page);
+  near(await scale(page), small, 'after the drop');
+  assert.notEqual((await first(page)).y, LONG.y, 'the table moved');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
