@@ -77,4 +77,3 @@ Una release parte da un tag `vX.Y.Z` (ad esempio `v3.0.0`): la CI fa gli stessi 
 Servono quattro segreti del repository (Settings → Secrets and variables → Actions): `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
 
 Per fare una release: `git tag v3.0.0 && git push origin v3.0.0`.
-
