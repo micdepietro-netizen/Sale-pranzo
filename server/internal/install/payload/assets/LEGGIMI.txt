@@ -1,0 +1,2 @@
+Il flusso di release copia qui il programma del server (sale-pranzo-server)
+per l'architettura dell'installer, prima di compilarlo.
