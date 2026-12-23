@@ -70,6 +70,7 @@ function spans(boxes, strideI, strideJ) {
 const keyOf = (t) => [t.x, t.y, t.sh, t.k, t.a, t.rot || 0, t.mir ? 1 : 0, t.h, t.in].join();
 
 export class Space {
+  /** lean: how far the aisles are kept from the walls; null reserves no aisle. */
   constructor(env, lean) {
     const { p, floor } = env;
     // Settings are copied: the panel changes them in place while the engine pauses between steps.
@@ -84,9 +85,8 @@ export class Space {
     this.mark = new Int32Array(N);
     this.serial = 0;
     // A rectangle is clear when it touches neither the cells outside the room nor these.
-    const reserved = reserveAisles(env, lean);
     const zones = zoneMask(env.zones);
-    for (let c = 0; c < N; c++) zones[c] |= reserved[c];
+    if (lean !== null) reserveAisles(env, lean).forEach((v, c) => (zones[c] |= v));
     const taken = prefix(zones);
     const clearance = wallClearance(p);
     const chairs = [0, 1, 2, 3].map((d) => chairOf(0, 0, d, p.chair));

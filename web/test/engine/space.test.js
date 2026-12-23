@@ -9,7 +9,8 @@ import { findPosition } from '../../src/layout/findpos.js';
 import { rowsY } from '../../src/layout/rows.js';
 import { orientations, tableSpecs } from '../../src/layout/specs.js';
 import { zoneMask } from '../../src/plan/floor.js';
-import { QUADRATA } from '../../src/plan/rooms.js';
+import { QUADRATA, RETTANGOLARE } from '../../src/plan/rooms.js';
+import { DEFAULT_ZONES } from '../../src/state/defaults.js';
 import { seeded } from '../../src/reservations/generate.js';
 import { footprintGap } from '../../src/tables/geom.js';
 import { roomOfTable } from '../../src/tables/place.js';
@@ -233,6 +234,19 @@ test('remove undoes add, for the same table or an equal one', () => {
   space.remove(t);
   assert.deepEqual(find(), before);
   assert.throws(() => space.remove(t), /not in the space/);
+});
+
+test('lean null reserves no aisle, and only that', () => {
+  const env = makeEnv({ zones: DEFAULT_ZONES });
+  const spec = { sh: 'I', k: 1, a: 0, rot: 0, mir: 0, h: [0, 0], in: 1 };
+  // Scanned by columns from the left, in the room the aisle to the Saletta crosses.
+  const lean = new Space(env, LEAN).find(spec, RETTANGOLARE, 2, { n: 0 });
+  const free = new Space(env, null).find(spec, RETTANGOLARE, 2, { n: 0 });
+  assert.notDeepEqual(at(free), at(lean));
+  assert.notDeepEqual(at(free), at(new Space(env, 0).find(spec, RETTANGOLARE, 2, { n: 0 })));
+  const blocked = prefix(zoneMask(env.zones));
+  assert.equal(sumR(env.floor.notRoomP[RETTANGOLARE], [free.x, free.y, 80, 80]), 0);
+  assert.equal(sumR(blocked, [free.x, free.y, 80, 80]), 0);
 });
 
 test('a full room returns null', () => {

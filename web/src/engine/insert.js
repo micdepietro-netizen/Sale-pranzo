@@ -1,17 +1,14 @@
 // One more reservation, while the customer is on the phone: whether the group
 // fits at its time without moving anyone, or else which nearest times would do.
-// Tried in this order: the free time of a table already there, a new table set
-// up before opening, then reshape.
+// Tried in this order: the tables it has already, the free time of another one,
+// a new table set up before opening, reshape, and last a new table that leaves
+// the reserved aisle out.
 import { hhmm } from '../core/format.js';
 import { checkEvening } from '../evening/check.js';
-import { interval, moments, standsAt } from '../evening/timeline.js';
-import { lexLess } from '../layout/specs.js';
-import { roomGroup } from '../plan/rules.js';
-import { geometry } from '../tables/geom.js';
-import { roomOfTable } from '../tables/place.js';
+import { interval } from '../evening/timeline.js';
 import { groupOf } from './chains.js';
-import { Places } from './place.js';
-import { Space } from './space.js';
+import { byPlace, chairCounter, onOwn, placeOf, reused } from './existing.js';
+import { newTables, spaceOf } from './newtable.js';
 
 // The other times offered: minutes apart, minutes from the one asked, how many.
 const STEP = 5;
@@ -22,15 +19,6 @@ const ANSWERS = 2;
 const OF_TABLE = /^([SRQ]\d+|\?): /;
 /** A warning without the name of the other table at its end ("verso Q3", "a Q2"). */
 const unnamed = (text) => text.replace(/ (?:[SRQ]\d+|\?)$/, '');
-
-// Records with the same key are one table, at different times.
-const placeOf = (t) => [t.x, t.y, t.sh, t.k, t.a, t.rot || 0, t.mir ? 1 : 0, t.h, t.in].join();
-
-function byPlace(tables) {
-  const places = new Map();
-  for (const t of tables) places.set(placeOf(t), [...(places.get(placeOf(t)) ?? []), t]);
-  return places;
-}
 
 /**
  * Whether checkEvening gives no warning for a list that the evening without the
@@ -62,134 +50,14 @@ function judge(base, others, env, sim, limits) {
 }
 
 /**
- * The fewest chairs that fit at a table while the group would hold it, 0 when it
- * does not stand all that time.
- */
-function chairCounter(tables, env) {
-  const spans = moments(tables);
-  const counted = [];
-  return (place, { from, ready }) => {
-    let fewest = Infinity;
-    spans.forEach((span, k) => {
-      if (!(span.from < ready && from < span.to)) return;
-      const here = place.find((t) => standsAt(t, Math.max(span.from, from)));
-      counted[k] ??= geometry(
-        span.idx.map((i) => tables[i]),
-        env,
-      );
-      fewest = Math.min(fewest, here ? counted[k][span.idx.indexOf(tables.indexOf(here))].n : 0);
-    });
-    return fewest;
-  };
-}
-
-/** Whether a table has the room, shape and heads the group asks for. */
-function suits(t, group, p) {
-  const cap = group.cap || (p.comfort === 'comodo' ? 'no' : '');
-  return (
-    (group.sh === 'A' || t.sh === group.sh) &&
-    (!cap || t.h.every((h) => h === +(cap === 'si'))) &&
-    (group.room < 0 || roomGroup(roomOfTable(t, p.merge), p) === roomGroup(group.room, p))
-  );
-}
-
-/**
- * The free time of one table around the group: the groups before and after it,
- * or null when another group holds the table then.
- */
-function gapAt(place, group, groups) {
-  let before = null;
-  let after = null;
-  for (const t of place) {
-    if (t.p == null) continue;
-    const time = groups.get(t.p);
-    if (!time) return null;
-    if (time.ready <= group.from) {
-      if (!before || time.ready > before.ready) before = { record: t, ...time };
-    } else if (group.ready <= time.from) {
-      if (!after || time.from < after.from) after = { record: t, ...time };
-    } else return null;
-  }
-  return { before, after };
-}
-
-/**
- * The list with the group on this table. The records around it give away free
- * time only: each still covers its own group from arrival until ready.
- */
-function seatAt(tables, place, { before, after }, group) {
-  const start = before ? before.ready : Math.min(...place.map((t) => t.s ?? -Infinity));
-  const end = after ? group.ready : Math.max(...place.map((t) => t.e ?? Infinity));
-  const out = tables.flatMap((t) => {
-    if (!place.includes(t)) return [t];
-    const s = t.s ?? -Infinity;
-    const e = t.e ?? Infinity;
-    if (t === before?.record) return [e > before.ready ? { ...t, e: before.ready } : t];
-    if (t === after?.record) return [s < group.ready ? { ...t, s: group.ready } : t];
-    if (t.p != null || e <= start || s >= end) return [t];
-    // A free record keeps what lies outside the time the group takes.
-    return [...(s < start ? [{ ...t, e: start }] : []), ...(e > end ? [{ ...t, s: end }] : [])];
-  });
-  const record = { ...place[0], h: [...place[0].h], p: group.id };
-  delete record.s;
-  delete record.e;
-  if (Number.isFinite(start)) record.s = start;
-  if (Number.isFinite(end)) record.e = end;
-  return [...out, record];
-}
-
-/**
- * The lists with the group on a table already there, the best first: fewest
- * empty seats, then least time unused next to another group, then position.
- */
-function* reused(tables, places, chairs, group, groups, p) {
-  if (group.tv > 1) return;
-  const found = [];
-  for (const place of places.values()) {
-    const [t] = place;
-    if (!suits(t, group, p)) continue;
-    const gap = gapAt(place, group, groups);
-    if (!gap) continue;
-    const seats = chairs(place, group);
-    if (seats < group.p) continue;
-    const { before, after } = gap;
-    const idle = Math.min(before ? group.from - before.ready : Infinity, after ? after.from - group.ready : Infinity);
-    found.push({ score: [seats - group.p, idle, t.y, t.x], place, gap });
-  }
-  // Equal scores keep the order of the list.
-  found.sort((a, b) => lexLess(b.score, a.score) - lexLess(a.score, b.score));
-  for (const { place, gap } of found) yield seatAt(tables, place, gap, group);
-}
-
-/**
- * The lists with new tables for the group, one for each way of scanning the
- * rooms. They stand the whole evening, so where they go does not depend on the time.
- */
-function* added(tables, group, env, stock) {
-  for (let order = 0; order < 4; order++) {
-    const places = new Places(env, Infinity, tables, stock);
-    Array.from(places.seat(group, { lean: 0, order })); // one group: no need to pause
-    const [unit] = places.units;
-    if (!unit) return;
-    yield [...tables, ...unit.tables.map((t) => ({ ...t, p: group.id }))];
-  }
-}
-
-/** The tables in a Space, for reshape to search in. */
-function spaceOf(tables, env) {
-  const space = new Space(env, 4);
-  tables.forEach((t) => space.add(t));
-  return space;
-}
-
-/**
  * Whether one more reservation fits. Inputs are not changed.
  * @param {object[]} tables the records of the evening; those of the same reservation are freed first
  * @param {{id:number,n:string,p:number,t:string}} reservation as in input.reservations
  * @param {{reservations:object[],env:object,sim:{open:string,reset:number|string},
  *   limits:{stock:number|null,maxMoves:number|null},reshape?:Function}} input as for planEvening;
  *   reshape(group, tables, {env, sim, limits, space, counter}) returns the new records or null,
- *   and leaves space as it found it: the same one serves every time tried
+ *   and leaves space as it found it: the same one serves every time tried. Its tables come
+ *   without those only this reservation had.
  * @returns {{tables:object[]|null,times:string[]}} the new records, or null and the nearest times that would work
  */
 export function fitGroup(tables, reservation, input) {
@@ -202,14 +70,13 @@ export function fitGroup(tables, reservation, input) {
   const env = { ...input.env, resById: (id) => byId.get(id) };
   const groups = new Map(others.map((r) => [r.id, interval(r, sim)]));
   const freed = tables.map((t) => (t.p === reservation.id ? { ...t, p: null } : t));
-  const places = byPlace(freed);
-  const chairs = chairCounter(freed, env);
+  const there = { tables: freed, places: byPlace(freed), chairs: chairCounter(freed, env), groups, p: env.p };
   const accepts = judge(freed, others, env, sim, limits);
+  const before = [...byPlace(tables).values()];
+  const mine = before.filter((place) => place.some((t) => t.p === reservation.id)).map(([t]) => placeOf(t));
   // For new tables, one that only the reservation had goes back to the stock, unless fixed.
   const alone = new Set(
-    [...byPlace(tables).values()]
-      .filter((place) => place.every((t) => t.p === reservation.id && !t.lock))
-      .map((place) => placeOf(place[0])),
+    before.filter((place) => place.every((t) => t.p === reservation.id && !t.lock)).map(([t]) => placeOf(t)),
   );
   const kept = freed.filter((t) => !alone.has(placeOf(t)));
   const counter = { n: 0 };
@@ -223,18 +90,25 @@ export function fitGroup(tables, reservation, input) {
       for (const list of lists) if (accepts(list, all)) return list;
       return null;
     };
-    let found = first(reused(freed, places, chairs, group, groups, env.p));
-    if (!found && anew) found = first(added(kept, group, env, limits.stock));
+    let added = null;
+    let found = first(onOwn(there, mine, group)) ?? first(reused(there, group));
+    if (!found && anew) {
+      added = newTables(kept, group, env, limits.stock);
+      found = first(added.clear());
+    }
     if (!found && reshape) {
-      space ??= spaceOf(freed, env);
-      const list = reshape(group, freed, { env, sim, limits, space, counter });
+      space ??= spaceOf(kept, env, 4);
+      const list = reshape(group, kept, { env, sim, limits, space, counter });
       found = first(list ? [list] : []);
     }
+    if (!found && added) found = first(added.squeezed());
     return found;
   }
 
   const found = attempt(reservation, asked, true);
   if (found) return { tables: found, times: [] };
+  // A group that is already here has no other time to be offered.
+  if (reservation.arr != null || reservation.left != null) return { tables: null, times: [] };
   const [booked, open] = [reservation.t, sim.open].map((t) => interval({ t }, sim).from);
   const times = [];
   for (let d = STEP; d <= REACH && times.length < ANSWERS; d += STEP) {

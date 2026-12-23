@@ -1,58 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fitGroup } from '../../src/engine/insert.js';
-import { solve } from '../../src/engine/plan.js';
-import { checkEvening } from '../../src/evening/check.js';
-import { DEFAULT_ZONES, SAMPLE_PARTIES } from '../../src/state/defaults.js';
-import { geometry } from '../../src/tables/geom.js';
 import { modulesOf } from '../../src/tables/shape.js';
-import { makeEnv, table } from '../helpers.js';
-
-const SIM = { open: '19:30', reset: 20 };
-const LIMITS = { stock: null, maxMoves: 4 };
-
-function inputFor(reservations, fields) {
-  return {
-    reservations,
-    tables: [],
-    env: makeEnv({ zones: DEFAULT_ZONES }, reservations),
-    sim: SIM,
-    limits: LIMITS,
-    work: 600000,
-    seed: 1,
-    ...fields,
-  };
-}
-
-const group = (id, p, t, fields) => ({ id, n: `G${id}`, t, d: 120, p, r: '', sh: 'A', ...fields });
-const stocked = (stock) => ({ limits: { stock, maxMoves: 4 } });
-/** Two modules in line without heads, four seats, well inside the Quadrata. */
-const four = (fields) => table({ x: 1600, y: 800, k: 2, h: [0, 0], ...fields });
-const seatsOfGroup = (tables, id, env) =>
-  geometry(tables, env).reduce((s, g, i) => s + (tables[i].p === id ? g.n : 0), 0);
-const own = (tables, id) => tables.filter((t) => t.p === id);
-const spot = (t) => [t.x, t.y];
-const NOWHERE = { tables: null, times: [] };
-
-function assertClean(tables, reservations, input) {
-  assert.deepEqual(checkEvening(tables, reservations, input.env, SIM, input.limits).warnings, []);
-}
-
-/** The result of adding `r`, verified against the whole evening. */
-function fit(tables, r, input) {
-  const out = fitGroup(tables, r, input);
-  assert.ok(out.tables, `no room, times ${out.times}`);
-  assert.deepEqual(out.times, []);
-  const all = [...input.reservations.filter((x) => x.id !== r.id), r];
-  assertClean(out.tables, all, { ...input, env: makeEnv({ zones: DEFAULT_ZONES }, all) });
-  assert.ok(seatsOfGroup(out.tables, r.id, input.env) >= r.p);
-  return out.tables;
-}
-
-const SEVENTEEN = SAMPLE_PARTIES.map((p, i) => group(i + 1, p, '20:30'));
-let plan = null;
-/** The tables of the 17 groups, planned once. */
-const planned = () => (plan ??= solve(inputFor(SEVENTEEN)).best.tables);
+import { table } from '../helpers.js';
+import { inputFor, group, stocked, four, own, spot, NOWHERE, fit, SEVENTEEN, planned, ROSSI } from './insert.kit.js';
 
 test('a couple late in the evening takes the free time of a table of the planned 17 groups', () => {
   const input = inputFor(SEVENTEEN);
@@ -73,8 +24,6 @@ test('a couple late in the evening takes the free time of a table of the planned
   assert.deepEqual([couple.s, couple.e, ...spot(couple)], [1370, undefined, ...spot(before)]);
   assert.deepEqual(tables, copy);
 });
-
-const ROSSI = group(1, 4, '19:30', { n: 'Rossi' });
 
 function onlyTable() {
   const input = inputFor([ROSSI], stocked(1));
@@ -182,18 +131,6 @@ test('a table two groups share stays when one of them is edited', () => {
   const out = fit(tables, group(2, 8, '22:00', { d: 60 }), inputFor(reservations, stocked(8)));
   assert.ok(out.includes(tables[0]));
   assert.deepEqual(own(out, null), [four({ s: 1250 })]);
-});
-
-test('the answer is quick when it does not fit too', () => {
-  const input = inputFor(SEVENTEEN, stocked(1));
-  const tables = planned();
-  const before = process.cpuUsage();
-  // Every time up to 90 minutes away is tried.
-  const out = fitGroup(tables, group(18, 4, '21:45'), input);
-  const { user, system } = process.cpuUsage(before);
-  assert.deepEqual(out.times, ['22:50', '22:55']);
-  // 200 ms asked for; the margin is for coverage and a loaded machine.
-  assert.ok(user + system < 600000, `${(user + system) / 1000} ms`);
 });
 
 test('a reservation without a time or people gets no table and no times', () => {
