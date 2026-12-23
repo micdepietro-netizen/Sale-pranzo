@@ -48,16 +48,24 @@ export const rebuildFloor = () => (ctx.floor = buildFloor(ctx.S.p));
 /** Sala del tavolo con le impostazioni correnti. */
 export const roomOf = (t) => roomOfTable(t, ctx.S.p.merge);
 
-/** Ricorda i tavoli attuali per «Annulla». */
-export function remember(tables = ctx.S.tables) {
-  ctx.history.push(tables);
+/** Ricorda i tavoli attuali per «Annulla». rules: settings that the step brings back too. */
+export function remember(tables = ctx.S.tables, rules) {
+  ctx.history.push(rules ? { tables, rules } : tables);
   canUndo.value = true;
 }
 
+/** Drops the last step without going back to it. */
+export function forget() {
+  ctx.history.pop();
+  canUndo.value = !ctx.history.empty;
+}
+
 export function undo() {
-  const tables = ctx.history.pop();
-  if (!tables) return;
+  const step = ctx.history.pop();
+  if (!step) return;
+  const { tables, rules } = Array.isArray(step) ? { tables: step } : step;
   ctx.S.tables = tables;
+  Object.assign(ctx.S.p, rules);
   ctx.sel = -1;
   canUndo.value = !ctx.history.empty;
   refresh();

@@ -30,6 +30,8 @@
   --quadrata: light-dark(#007a5c, #00875f);
   --quadrata-floor: light-dark(#c6eadd, #16382f);
   --on-room: #ffffff;
+  --action-shine: rgb(255 255 255 / 30%);
+  --action-shadow: rgb(110 15 35 / 32%);
   --on: var(--quadrata);
   --on-text: light-dark(#007a5c, #7fe0c6);
   --segment-on: light-dark(#ffffff, #5a686e);

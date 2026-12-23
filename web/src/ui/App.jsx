@@ -1,4 +1,5 @@
 // The shell: the four sections and the bottom bar.
+import { Notice } from './controls/Notice.jsx';
 import { TabBar } from './controls/TabBar.jsx';
 import { BookingsSection } from './sections/bookings/BookingsSection.jsx';
 import { EveningSection } from './sections/evening/EveningSection.jsx';
@@ -37,6 +38,7 @@ export function App() {
           ))}
         </main>
         <TabBar sections={SECTIONS} />
+        <Notice />
       </div>
       {upright.value && <p class="turn">Gira il tablet</p>}
     </>

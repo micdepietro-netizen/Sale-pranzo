@@ -7,6 +7,10 @@ export const section = signal('plan');
  * close(), if there, is how it is closed; a new focus moves the focus to it.
  */
 export const panel = signal(null);
+// The options of a section do not stay on for the next one.
+section.subscribe(() => {
+  if (panel.peek()?.kind === 'arrange') panel.value = null;
+});
 /** Tablet view. */
 export const wide = signal(false);
 /** A phone sheet covers the bottom of the screen. */
@@ -35,11 +39,16 @@ export const halfHoursOpen = signal(false);
 
 /** One step back; false when there is nowhere to go, so the Android app can close. */
 export function back() {
-  const open = panel.peek();
-  // A question is over everything: closing it answers no.
-  const question = globalThis.document?.querySelector('dialog[open]');
-  if (question) question.close();
-  else if (halfHoursOpen.peek() && section.peek() === 'evening') halfHoursOpen.value = false;
+  // A question on top is answered first, as "Annulla".
+  const question = globalThis.document?.querySelector('dialog.confirm[open]');
+  if (question) {
+    question.close();
+    return true;
+  }
+  // On a tablet the options of Pianta are part of the right panel.
+  const docked = panel.peek()?.kind === 'arrange' && wide.peek() && section.peek() === 'plan';
+  const open = docked ? null : panel.peek();
+  if (halfHoursOpen.peek() && section.peek() === 'evening') halfHoursOpen.value = false;
   else if (open?.close) open.close();
   else if (open) panel.value = null;
   // A tablet shows Spazi minimi beside the list even with no page chosen.

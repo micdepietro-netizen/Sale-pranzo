@@ -2,13 +2,15 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ROOMS } from '../../../plan/rooms.js';
 import { modulesOf } from '../../../tables/shape.js';
+import { ArrangeButton } from '../../controls/ArrangeButton.jsx';
 import { useGlass } from '../../controls/glass.js';
 import { ctx, resById, rev } from '../../context.js';
 import { othersOnEvening } from '../../live/state.js';
 import { limit, reveal, roomCamera, uncover } from '../../plan/camera.js';
 import { Plan } from '../../plan/Plan.jsx';
 import { bindPlan, draft, press } from '../../plan/pointer.js';
-import { camera, panel, room, wide } from '../../view.js';
+import { camera, panel, room, section, wide } from '../../view.js';
+import { ArrangePanel } from './ArrangePanel.jsx';
 import { EveningCapsule } from './EveningCapsule.jsx';
 import { TablePanel } from './TablePanel.jsx';
 import { Tools, Undo } from './Tools.jsx';
@@ -21,7 +23,7 @@ const MARGIN = 12;
 const PHONE = { top: 124, right: 0, bottom: 140, left: 0 };
 const TABLET = { top: 86, right: 340, bottom: 16, left: 16 };
 /** What a touched table must not lie under on a phone, besides the sheet. */
-const CONTROLS = '.top-row > *, .rooms:not(.away), .dock .tools, .hint span';
+const CONTROLS = '.top-row > *, .rooms:not(.away), .dock .tools, .dock .split, .hint span';
 
 const CLASSES = ['saletta', 'rettangolare', 'quadrata'];
 
@@ -145,6 +147,9 @@ export function PlanSection() {
   if (press.value !== 'drag') cover.current = measured;
   const covered = cover.current;
   const touched = panel.value?.kind === 'table' && S.tables[ctx.sel];
+  // On a tablet the options are there whenever no table is touched.
+  const kind = panel.value?.kind;
+  const options = section.value === 'plan' && (kind === 'arrange' || (tablet && !kind));
   const base = size && areaOf(size, tablet);
   // On a tablet every room is on screen at once. The sheet does not change the
   // scale of the view.
@@ -226,8 +231,11 @@ export function PlanSection() {
         <EveningCapsule />
         <Undo />
       </div>
-      <Tools />
+      <Tools>
+        <ArrangeButton docked={tablet && options} />
+      </Tools>
       {tablet ? <Legend seats={seats} tables={S.tables.length} /> : <Rooms seats={seats} away={!!area?.crowded} />}
+      {options && <ArrangePanel docked={tablet} />}
       {touched && <TablePanel lowered={!tablet && press.value === 'drag'} onCover={setCovered} svgRef={svg} />}
     </div>
   );
