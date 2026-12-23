@@ -19,6 +19,8 @@ import { Tools, Undo } from './Tools.jsx';
 const MARGIN = 12;
 const PHONE = { top: 124, right: 0, bottom: 140, left: 0 };
 const TABLET = { top: 86, right: 340, bottom: 16, left: 16 };
+/** What is left at the top of a phone without the room buttons. */
+const CAPSULE = 60;
 
 const CLASSES = ['saletta', 'rettangolare', 'quadrata'];
 
@@ -50,25 +52,37 @@ function areaOf({ w, h, safeTop, safeBottom }, tablet) {
   return { w, h, ...PHONE, top: clear(PHONE.top, safeTop), bottom: clear(PHONE.bottom, safeBottom) };
 }
 
-/** Under this height the controls at the top cannot be kept out of the free area. */
-const MIN_PLAN = 120;
+/** The space reveal leaves above and below the table. */
+const GAPS = 16;
 
-/** The free area over a sheet that takes covered pixels at the bottom. */
-function above(area, covered, { safeTop }) {
+/**
+ * Under this height the controls at the top cannot be kept out of the free
+ * area: the camera would take a sliver for the whole screen, and stop a table
+ * near the edge of the building under the sheet.
+ */
+const MIN_PLAN = 128;
+
+/**
+ * The free area over a sheet that takes covered pixels at the bottom. crowded:
+ * a table height pixels tall does not fit under the room buttons, which go.
+ */
+function above(area, covered, height, { safeTop }) {
   const bottom = Math.max(area.bottom, covered);
-  const top = area.h - area.top - bottom < MIN_PLAN ? Math.max(MARGIN, safeTop) : area.top;
-  return { ...area, top, bottom };
+  const crowded = area.h - area.top - bottom < height + GAPS;
+  let top = crowded ? CAPSULE + Math.max(MARGIN, safeTop) : area.top;
+  if (area.h - top - bottom < MIN_PLAN) top = Math.max(MARGIN, safeTop);
+  return { ...area, top, bottom, crowded };
 }
 
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-function Rooms({ seats }) {
+function Rooms({ seats, away }) {
   const glass = useGlass();
   const choices = [{ id: 'all', name: 'Tutte', class: 'all' }].concat(
     ROOMS.map((r, i) => ({ id: i, name: r.name, seats: seats[i], class: CLASSES[i] })),
   );
   return (
-    <div class="glass rooms" role="group" aria-label="Sale" ref={glass}>
+    <div class={away ? 'glass rooms away' : 'glass rooms'} role="group" aria-label="Sale" ref={glass}>
       {choices.map((c) => (
         <button
           key={c.id}
@@ -129,10 +143,12 @@ export function PlanSection() {
   const covered = cover.current;
   const touched = panel.value?.kind === 'table' && S.tables[ctx.sel];
   const base = size && areaOf(size, tablet);
-  const area = base && touched && !tablet && covered ? above(base, covered, size) : base;
   // On a tablet every room is on screen at once. The sheet does not change the
   // scale of the view.
   const home = () => roomCamera(tablet ? 'all' : room.peek(), base);
+  const bb = touched && A.g[ctx.sel].bb;
+  const area =
+    base && touched && !tablet && covered ? above(base, covered, bb[3] * (camera.value ?? home()).k, size) : base;
   // A moved view is limited again, as the free area may have shrunk since.
   const seenAs = (moved) => (moved ? limit(moved, area) : home());
   // What the listeners see is always the last render.
@@ -151,7 +167,6 @@ export function PlanSection() {
   }, [shape]);
   // The touched table is brought out from under the panel: when the panel opens,
   // and when the table, the panel or the screen changes, but never under a finger.
-  const bb = touched && A.g[ctx.sel].bb;
   const inSight = touched && base && (tablet || covered) ? [ctx.sel, bb, covered, base.w, base.h, tablet].join() : '';
   const due = press.value ? null : inSight;
   useLayoutEffect(() => {
@@ -187,7 +202,7 @@ export function PlanSection() {
         <Undo />
       </div>
       <Tools />
-      {tablet ? <Legend seats={seats} tables={S.tables.length} /> : <Rooms seats={seats} />}
+      {tablet ? <Legend seats={seats} tables={S.tables.length} /> : <Rooms seats={seats} away={!!area?.crowded} />}
       {touched && <TablePanel lowered={!tablet && press.value === 'drag'} onCover={setCovered} svgRef={svg} />}
     </div>
   );

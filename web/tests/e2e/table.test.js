@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { build } from 'esbuild';
+import { MODULE, shape } from '../../src/tables/shape.js';
 import browserHelpers from '../browser.cjs';
 
-const { fingers, launch, openApp } = browserHelpers;
+const { APP, fingers, launch, openApp } = browserHelpers;
 
 const PHONE = { viewport: { width: 412, height: 892 }, device: { hasTouch: true, isMobile: true } };
 const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: true, isMobile: true } };
@@ -410,6 +411,180 @@ test('the confirmation is modal, starts on Annulla and answers', async () => {
   await button(dialog, 'Svuota').click();
   assert.equal(await answer(), true);
   assert.equal(await page.locator('dialog').count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a placed group given to a second table shows its people, never undefined', async () => {
+  const { page, context, errors } = await openApp(browser, {
+    ...PHONE,
+    ...one([at(1600, 800, { p: 1 }), at(1600, 1300, { k: 1 })], [{ n: 'Rossi', p: 6 }]),
+  });
+  await tap(page, table(page, 'Q2'));
+  await button(panel(page), 'Gruppo').click();
+  await panel(page).getByRole('button', { name: /Rossi/ }).click();
+  assert.equal((await state(page)).tables[1].p, 1);
+  const text = await panel(page).textContent();
+  assert.match(text, /6 persone alle 20:30, 4 posti/);
+  assert.doesNotMatch(text, /undefined/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+const SMALL = { viewport: { width: 360, height: 740 }, device: { hasTouch: true, isMobile: true } };
+
+/** The modules of the table that a finger cannot reach, as [column, row]. */
+async function hidden(page, id, t) {
+  const points = shape(t).c.map(([i, j]) => [t.x + MODULE * (i + 0.5), t.y + MODULE * (j + 0.5), i, j]);
+  return page.locator('.plan > g').evaluate(
+    (g, [points, id]) =>
+      points
+        .filter(([x, y]) => {
+          const p = new DOMPoint(x, y).matrixTransform(g.getScreenCTM());
+          return document.elementFromPoint(p.x, p.y)?.closest('[data-table]')?.dataset.table !== id;
+        })
+        .map(([x, y, i, j]) => {
+          const p = new DOMPoint(x, y).matrixTransform(g.getScreenCTM());
+          const on = document.elementFromPoint(p.x, p.y);
+          return `${i},${j} at ${Math.round(p.x)},${Math.round(p.y)} under ${on?.outerHTML.slice(0, 120)}`;
+        }),
+    [points, id],
+  );
+}
+
+/** A tap on the first module: the middle of an L or a U may be empty floor. */
+async function tapModule(page, t) {
+  const [i, j] = shape(t).c[0];
+  const point = await page.locator('.plan > g').evaluate(
+    (g, [x, y]) => {
+      const p = new DOMPoint(x, y).matrixTransform(g.getScreenCTM());
+      return { x: p.x, y: p.y };
+    },
+    [t.x + MODULE * (i + 0.5), t.y + MODULE * (j + 0.5)],
+  );
+  const touch = await fingers(page);
+  await touch.tap(point);
+  await settled(page);
+  assert.equal(await panel(page).count(), 1);
+}
+
+test('every module of a touched A L or A U table can be touched', async () => {
+  const res = 'Rossi Bianchi Verdi Neri Gialli Russo Ferrari Esposito'.split(' ').map((n) => ({ n, p: 4 }));
+  for (const options of [SMALL, PHONE]) {
+    for (const sh of ['L', 'U']) {
+      for (const y of [700, 1250]) {
+        const t = at(1700, y, { sh, k: 3, a: 2 });
+        const { page, context, errors } = await openApp(browser, { ...options, ...one([t], res) });
+        const rooms = page.getByRole('group', { name: 'Sale', exact: true });
+        const where = `${options.viewport.width} ${sh} ${y}`;
+        await tapModule(page, t);
+        assert.deepEqual(await hidden(page, 'Q1', t), [], where);
+        await button(panel(page), 'Gruppo').click();
+        await settled(page);
+        assert.deepEqual(await hidden(page, 'Q1', t), [], `${where}, groups`);
+        await button(panel(page), 'Chiudi').click();
+        await rooms.waitFor();
+        assert.deepEqual(errors, []);
+        await context.close();
+      }
+    }
+  }
+});
+
+test('the room buttons hide only while the sheet leaves no room for the table', async () => {
+  const t = at(1700, 900, { sh: 'U', k: 3, a: 2 });
+  const { page, context, errors } = await openApp(browser, { ...SMALL, ...one([t]) });
+  const gone = () => page.getByRole('button', { name: 'Tutte', exact: true }).waitFor({ state: 'hidden' });
+  await tapModule(page, t);
+  await gone();
+  await button(panel(page), 'Chiudi').click();
+  await button(page, 'Tutte').waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the drawing and the switches name the same ends of an L with an arm one short', async () => {
+  const cases = [];
+  for (const k of [3, 4, 5, 6, 7]) for (const rot of [0, 1, 2, 3]) cases.push({ k, rot });
+  const { page, context, errors } = await openApp(browser, {
+    ...TABLET,
+    ...one(cases.slice(0, 1).map(() => at(1600, 800, { sh: 'L', k: 3, a: 2 }))),
+  });
+  await tap(page, table(page, 'Q1'));
+  const sheet = panel(page);
+  const names = (role) =>
+    sheet
+      .getByRole(role, { name: /^Capotavola/ })
+      .evaluateAll((all) => all.map((e) => e.getAttribute('aria-label') ?? e.textContent));
+  const same = async (what) => {
+    await settled(page);
+    assert.deepEqual(await names('button'), await names('switch'), what);
+  };
+  for (const [i] of [0, 1, 2, 3, 4].entries()) {
+    for (const rot of [0, 1, 2, 3]) {
+      await same(`k ${3 + i}, rot ${rot}`);
+      await button(sheet, 'Ruota').click();
+    }
+    await button(sheet, 'Aggiungi un modulo').first().click();
+    await button(sheet.getByRole('group', { name: 'Braccio' }), 'Aggiungi un modulo').click();
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('after Elimina with the keys the focus is on the drawing, not on another table', async () => {
+  const { page, context, errors } = await openApp(browser, one([at(1600, 800), at(1600, 1200)]));
+  await table(page, 'Q1').focus();
+  await page.keyboard.press('Enter');
+  await panel(page).waitFor();
+  await button(panel(page), 'Elimina').focus();
+  await page.keyboard.press('Enter');
+  await panel(page).waitFor({ state: 'detached' });
+  await frame(page);
+  assert.equal(
+    await page.evaluate(() => document.activeElement.getAttribute('aria-label')),
+    'Pianta delle tre sale con i tavoli',
+  );
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the list of groups stays open when another device changes the table', async () => {
+  // The hot reload hook gives the page its data again, as new objects.
+  const hot = () => {
+    window.claude = { hot: { ready: (start) => (window.start = start)(JSON.parse(localStorage.getItem('test'))) } };
+  };
+  const given = { tables: [at(1600, 800, { id: 'a' })], res: [] };
+  const context = await browser.newContext({ ...PHONE.device, viewport: PHONE.viewport });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript((s) => localStorage.setItem('test', s), JSON.stringify(given));
+  await page.addInitScript(hot);
+  await page.goto('file://' + APP);
+  await table(page, 'Q1').waitFor();
+  await tap(page, table(page, 'Q1'));
+  await button(panel(page), 'Gruppo').click();
+  await page.evaluate(() => {
+    const now = JSON.parse(localStorage.getItem('simSale2'));
+    now.tables[0].lock = 1;
+    window.start(now);
+  });
+  await settled(page);
+  assert.equal(await button(panel(page), 'Indietro').count(), 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the tap that opens the sheet presses nothing that appears under the finger', async () => {
+  const { page, context, errors } = await openApp(browser, { ...SMALL, ...one([at(1700, 1100, { k: 3 })]) });
+  await page.evaluate(() => {
+    window.pressed = 0;
+    addEventListener('click', (e) => e.target.closest('[role=dialog]') && window.pressed++, true);
+  });
+  await tap(page, table(page, 'Q1'));
+  assert.equal(await panel(page).count(), 1);
+  assert.equal(await page.evaluate(() => window.pressed), 0);
   assert.deepEqual(errors, []);
   await context.close();
 });

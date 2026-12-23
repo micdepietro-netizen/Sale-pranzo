@@ -46,7 +46,9 @@ function heads(edges, k) {
   // A U with two modules on the long side is a block without ends.
   if (!found.length) return found;
   const [a, b] = found;
-  const across = Math.abs(a.x - b.x) >= Math.abs(a.y - b.y);
+  // As far across as down, give or take the rounding of the two scales, is
+  // across: drawing and switches name the same ends.
+  const across = Math.abs(a.x - b.x) >= Math.abs(a.y - b.y) - 0.01;
   const axis = across ? 'x' : 'y';
   found.sort((p, q) => p[axis] - q[axis]);
   const names = across ? ['a sinistra', 'a destra'] : ['in alto', 'in basso'];
