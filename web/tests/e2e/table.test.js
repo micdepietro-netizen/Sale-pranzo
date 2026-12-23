@@ -164,14 +164,22 @@ test('length, heads, shape, rotate, fixed, group and delete change the table', a
   }
 });
 
-test('the steppers stop at their limits', async () => {
+test('the steppers stop at their limits and keep the keyboard focus', async () => {
   const { page, context, errors } = await openApp(browser, {
     ...PHONE,
-    ...one([at(1600, 800, { k: 14 })]),
+    ...one([at(1600, 800, { k: 13 })]),
   });
   await tap(page, table(page, 'Q1'));
-  assert.equal(await button(panel(page), 'Aggiungi un modulo').isDisabled(), true);
+  const more = button(panel(page), 'Aggiungi un modulo');
+  await more.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await more.getAttribute('aria-disabled'), 'true');
   assert.match(await panel(page).textContent(), /1120 cm/);
+  await page.keyboard.press('Enter');
+  assert.equal((await first(page)).k, 14, 'a press at the limit does nothing');
+  assert.equal(await more.evaluate((e) => e === document.activeElement), true);
+  await page.keyboard.press('Escape');
+  await panel(page).waitFor({ state: 'detached' });
   assert.deepEqual(errors, []);
   await context.close();
 });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fitLabel, tableText } from '../../src/ui/plan/labels.js';
+import { fitLabel, fitSingle, tableText } from '../../src/ui/plan/labels.js';
 
 const res = [{ id: 1, n: 'Rossi', p: 10 }];
 const resById = (id) => res.find((r) => r.id === id);
@@ -63,4 +63,23 @@ test('a long group name is cut until it fits, keeping the part', () => {
 test('the lock takes its room from the text', () => {
   const long = { ...label, count: '6 posti' };
   assert.ok(fitLabel(long, 160, true, measure).name < fitLabel(long, 160, false, measure).name);
+});
+
+const even = (text) => text.length * 0.6;
+
+test('a one module table writes the people under its name, or its seats', () => {
+  const line = (count) => fitSingle({ id: 'R7', count, locked: false }, even).group;
+  assert.equal(line('4'), '4');
+  assert.equal(line('3/4'), '3/4');
+  assert.equal(line('4 posti'), '4');
+});
+
+test('on a one module table both lines shrink to fit, and the name leaves the lock its corner', () => {
+  const free = fitSingle({ id: 'R7', count: '4', locked: false }, even);
+  assert.deepEqual([free.name, free.second], [36, 33]);
+  const long = fitSingle({ id: 'R100', count: '100/100', locked: false }, even);
+  assert.equal(long.name, 30);
+  assert.equal(long.second, 72 / even('100/100'));
+  const fixed = fitSingle({ id: 'R12', count: '4', locked: true }, even);
+  assert.deepEqual([fixed.name, fixed.second], [48 / even('R12'), 33]);
 });
