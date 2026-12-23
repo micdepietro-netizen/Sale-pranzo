@@ -9,6 +9,9 @@ for want in \
   "./sale-pranzo-installer-linux-amd64" \
   "simulatore-sale.apk" \
   "sha256sum -c SHA256SUMS" \
+  "si aggiorna da solo ogni giorno alle 7:00 (ora di Roma)" \
+  "installato a mano una volta" \
+  "SHA256SUMS.sig" \
   "disinstallala una volta" \
   "[\`0123456\`](https://github.com/owner/repo/commit/0123456789abcdef0123456789abcdef01234567)"; do
   if [[ "$notes" == *"$want"* ]]; then echo "✓ $want"; else

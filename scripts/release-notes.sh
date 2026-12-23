@@ -20,6 +20,9 @@ cat <<NOTES
   ./sale-pranzo-installer-linux-amd64
   \`\`\`
 - Per aggiornare un server già installato: stessi comandi, tiene codice e serate.
+- Un server con l'aggiornamento automatico si aggiorna da solo ogni giorno alle 7:00 (ora di Roma).
+- Il pulsante «Controlla aggiornamenti» del simulatore lo fa subito.
+- Un server installato senza l'aggiornamento automatico va installato a mano una volta, con i comandi qui sopra.
 
 ## App Android
 
@@ -30,5 +33,6 @@ cat <<NOTES
 ## Controllo dei file
 
 - \`SHA256SUMS\`: impronte dei file, da controllare con \`sha256sum -c SHA256SUMS\`.
+- \`SHA256SUMS.sig\`: firma di \`SHA256SUMS\` con la chiave del ristorante. Il server la controlla prima di aggiornarsi.
 - File compilati dal commit [\`${commit::7}\`](https://github.com/$repo/commit/$commit).
 NOTES
