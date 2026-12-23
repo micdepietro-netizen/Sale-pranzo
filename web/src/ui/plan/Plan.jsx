@@ -118,6 +118,24 @@ function joints(modules, cx, cy) {
 /** Center of a run of modules. */
 const middle = (run) => [(run[0][0] + run.at(-1)[0] + MODULE) / 2, (run[0][1] + run.at(-1)[1] + MODULE) / 2];
 
+/**
+ * "8 posti", where the word goes when the label would touch the edges: that is,
+ * from fit.unit centimeters for each pixel on.
+ */
+function Count({ count, unit }) {
+  const [number, word] = count.split(' ');
+  return (
+    <tspan class="count">
+      {number}
+      {word && (
+        <tspan class="unit" style={{ fontSize: `clamp(0px, calc((${unit} - var(--u)) * 1000px), 1em)` }}>
+          {' ' + word}
+        </tspan>
+      )}
+    </tspan>
+  );
+}
+
 function Label({ modules, run, text, fit }) {
   const [cx, cy] = middle(run);
   if (modules.length === 1) {
@@ -139,7 +157,7 @@ function Label({ modules, run, text, fit }) {
         dy={fit.group ? '-0.2em' : '0.35em'}
         style={{ ...size(12.5, fit.name), ...(fit.group && nameShift(fit.second)) }}
       >
-        <tspan class="id">{text.id}</tspan> <tspan class="count">{text.count}</tspan>
+        <tspan class="id">{text.id}</tspan> <Count count={text.count} unit={fit.unit} />
       </text>
       {fit.group && (
         <text x={x} y={cy} dy="0.95em" class="group" style={groupSize(fit.second)}>
@@ -183,6 +201,8 @@ function TableView({ view, index }) {
       aria-pressed={on ? 'true' : 'false'}
       aria-label={nameOf(text)}
     >
+      {/* The white around the touched table, under its chairs. */}
+      {on && <path class="halo" d={outline(modules, 12)} />}
       {chairs.map((z, i) => (
         <rect key={i} class="chair" {...box(chair(z))} rx="9" />
       ))}
@@ -198,10 +218,14 @@ function TableView({ view, index }) {
 /** What a table shows; the signature of this decides whether it is redrawn. */
 function viewOf(t, g, tables, resById, on) {
   const text = tableText(t, g, tables, resById);
+  const length = longestRun(g.m).length * MODULE;
   const fit =
     g.m.length === 1
       ? { name: Math.min(36, (MODULE - 8) / textWidth(text.id, 700)) }
-      : fitLabel(text, longestRun(g.m).length * MODULE, text.locked, textWidth);
+      : fitLabel(text, length, text.locked, textWidth);
+  // Name and seats at 12.5 px, with 4 px of air on each side.
+  const width = textWidth(text.id, 700) + textWidth(' ' + text.count, 500);
+  fit.unit = ((length - (text.locked ? LOCK : 0)) / (12.5 * width + 8)).toFixed(3);
   return { modules: g.m, chairs: g.ch, text, fit, room: g.r, free: t.p == null || !resById(t.p), on };
 }
 

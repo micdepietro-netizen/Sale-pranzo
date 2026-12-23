@@ -23,12 +23,11 @@ export function moveTo(i, x, y) {
 }
 
 /**
- * The end of a drag. before is the text of the tables when it started, start the
- * place of the dragged one.
+ * The end of a drag of table t, which started at [x, y]. Undo takes back that
+ * move alone, not what other devices did meanwhile.
  */
-export function drop(t, start, before) {
-  if (t.x === start[0] && t.y === start[1]) return;
-  remember(before);
+export function drop(t, [x, y]) {
+  if (t.x !== x || t.y !== y) remember(ctx.S.tables.map((u) => (u === t ? { ...u, x, y } : u)));
   ctx.refresh();
 }
 

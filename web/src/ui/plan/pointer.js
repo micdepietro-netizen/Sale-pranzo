@@ -37,21 +37,37 @@ export function bindPlan(svg, current) {
   const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   const focus = (element) => element.focus({ preventScroll: true, focusVisible: false });
 
+  /**
+   * Where the dragged table is now. Another device may have moved it in the
+   * list, or sent a new copy of it with the same id; -1 when it is gone.
+   */
+  const locate = (g) => {
+    let i = ctx.S.tables.indexOf(g.table);
+    if (i < 0 && g.table.id) i = ctx.S.tables.findIndex((t) => t.id === g.table.id);
+    if (i >= 0) g.table = ctx.S.tables[i];
+    return i;
+  };
+
   /** Moves the dragged table under the pointer. */
   const follow = () => {
     frame = 0;
     const g = gesture;
-    // Another change may have replaced the tables under the drag.
-    if (g?.kind !== 'drag' || ctx.S.tables[g.i] !== g.table) return;
+    if (g?.kind !== 'drag') return;
+    const i = locate(g);
+    if (i < 0) {
+      gesture = { kind: 'none' };
+      return;
+    }
     const [x, y] = onPlan(g.at);
-    moveTo(g.i, snap5(x - g.grab[0]), snap5(y - g.grab[1]));
+    moveTo(i, snap5(x - g.grab[0]), snap5(y - g.grab[1]));
   };
 
   const finishDrag = () => {
     cancelAnimationFrame(frame);
-    if (!gesture.moved || busy.peek() || ctx.S.tables[gesture.i] !== gesture.table) return;
+    frame = 0;
+    if (!gesture.moved || busy.peek()) return;
     follow();
-    drop(gesture.table, gesture.from, gesture.before);
+    if (gesture.kind === 'drag') drop(gesture.table, gesture.from);
   };
 
   /** The center and the spread of the two fingers. */
@@ -101,15 +117,7 @@ export function bindPlan(svg, current) {
     }
     const t = ctx.S.tables[i];
     const [x, y] = onPlan(at);
-    gesture = {
-      ...base,
-      kind: 'drag',
-      i,
-      table: t,
-      from: [t.x, t.y],
-      grab: [x - t.x, y - t.y],
-      before: JSON.stringify(ctx.S.tables),
-    };
+    gesture = { ...base, kind: 'drag', table: t, from: [t.x, t.y], grab: [x - t.x, y - t.y] };
   }
 
   function move(e) {
@@ -187,13 +195,21 @@ export function bindPlan(svg, current) {
   function wheel(e) {
     e.preventDefault();
     const { area } = current();
-    // Lines, in the browsers that count them.
-    const delta = e.deltaY * (e.deltaMode === 1 ? 30 : 1);
-    camera.value = zoomAt(current().camera, ...local(e), Math.exp(-delta * 0.0015), area);
+    // Some browsers count lines or pages instead of pixels.
+    const delta = e.deltaY * [1, 16, area.h][e.deltaMode];
+    // A pinch on a trackpad comes as ctrl and small deltas; a wheel notch with
+    // ctrl must not jump.
+    const factor = e.ctrlKey ? Math.exp(-Math.min(25, Math.max(-25, delta)) * 0.01) : Math.exp(-delta * 0.0015);
+    camera.value = zoomAt(current().camera, ...local(e), factor, area);
   }
 
   function key(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // Nothing changes under a drag; Tab still moves the focus.
+    if (gesture?.kind === 'drag') {
+      if (e.key !== 'Tab') e.preventDefault();
+      return;
+    }
     const table = e.target.closest('[data-table]');
     if (table && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
@@ -201,6 +217,8 @@ export function bindPlan(svg, current) {
       return;
     }
     if (ctx.sel < 0) return;
+    // Keys change the touched table only when it, or the drawing, has the focus.
+    if (e.key !== 'Escape' && e.target !== svg && !(table && +table.dataset.index === ctx.sel)) return;
     const step = e.shiftKey ? 25 : 5;
     const by = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
     if (by) {

@@ -8,6 +8,7 @@ const MAX_SCALE = 1.6;
 // Under these the plan cannot be read: what does not fit is reached by panning.
 const MIN_ROOM_SCALE = 0.3;
 const MIN_ALL_SCALE = 0.1;
+const MIN_FREE = 120;
 
 /** Outer walls of the given rooms: [left, top, right, bottom]. */
 const walls = (rooms) => [
@@ -32,11 +33,21 @@ const PARTS = [
 /** Where a view that has strayed is pulled back to. */
 const ANCHORS = PARTS.concat([[X0, Y0, X1, Y1]]).map(([l, t, r, b]) => [(l + r) / 2, (t + b) / 2]);
 
-/** Square centimeters of building in the free area. */
-function shown({ x, y, k }, a) {
-  const left = x + (a.left + MARGIN) / k;
-  const top = y + (a.top + MARGIN) / k;
+/**
+ * The part of the screen the limit counts: the free area, or all of it when the
+ * controls leave only a sliver.
+ */
+function counted(a) {
   const { w, h } = free(a);
+  if (w < MIN_FREE || h < MIN_FREE) return { left: 0, top: 0, w: a.w, h: a.h };
+  return { left: a.left + MARGIN, top: a.top + MARGIN, w, h };
+}
+
+/** Square centimeters of building in the counted part. */
+function shown({ x, y, k }, a) {
+  const { w, h, ...at } = counted(a);
+  const left = x + at.left / k;
+  const top = y + at.top / k;
   return PARTS.reduce((sum, [l, t, r, b]) => {
     const across = Math.min(left + w / k, r) - Math.max(left, l);
     const down = Math.min(top + h / k, b) - Math.max(top, t);
@@ -44,34 +55,46 @@ function shown({ x, y, k }, a) {
   }, 0);
 }
 
+/** The views with a part of the building in the middle. */
+function centers(k, a) {
+  const { left, top, w, h } = counted(a);
+  return ANCHORS.map(([x, y]) => ({ x: x - (left + w / 2) / k, y: y - (top + h / 2) / k, k }));
+}
+
 /**
- * The closest view with the building on a quarter of the free area, or on as
- * much of it as the zoom allows.
+ * Square centimeters of building a view must show: a quarter of the counted
+ * part, or as much as the zoom allows.
  */
-function inReach(cam, a) {
-  const { w, h } = free(a);
-  const centers = ANCHORS.map(([cx, cy]) => ({
-    x: cx - (a.left + MARGIN + w / 2) / cam.k,
-    y: cy - (a.top + MARGIN + h / 2) / cam.k,
-    k: cam.k,
-  }));
-  const need = Math.min((w * h) / cam.k / cam.k / 4, Math.max(...centers.map((c) => shown(c, a)))) - 1e-6;
+function needed(k, a) {
+  const { w, h } = counted(a);
+  return Math.min((w * h) / k / k / 4, Math.max(...centers(k, a).map((c) => shown(c, a)))) - 1e-6;
+}
+
+/** The last view on the way from one to another that shows enough. */
+function approach(from, to, a, enough) {
+  if (shown(to, a) >= enough) return to;
+  const at = (f) => ({ x: from.x + (to.x - from.x) * f, y: from.y + (to.y - from.y) * f, k: from.k });
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 30; i++) {
+    const mid = (low + high) / 2;
+    if (shown(at(mid), a) >= enough) low = mid;
+    else high = mid;
+  }
+  return at(low);
+}
+
+/** The closest view that shows enough of the building. */
+export function limit(cam, a) {
+  const need = needed(cam.k, a);
   if (shown(cam, a) >= need) return cam;
   let best = cam;
   let shortest = Infinity;
-  for (const center of centers) {
+  for (const center of centers(cam.k, a)) {
     // One axis at a time first, so a view slides along the limit.
     for (const to of [{ ...cam, x: center.x }, { ...cam, y: center.y }, center]) {
       if (shown(to, a) < need) continue;
-      const at = (f) => ({ x: cam.x + (to.x - cam.x) * f, y: cam.y + (to.y - cam.y) * f, k: cam.k });
-      let low = 0;
-      let high = 1;
-      for (let i = 0; i < 30; i++) {
-        const mid = (low + high) / 2;
-        if (shown(at(mid), a) >= need) high = mid;
-        else low = mid;
-      }
-      const found = at(high);
+      const found = approach(to, cam, a, need);
       const length = Math.hypot(found.x - cam.x, found.y - cam.y);
       if (length < shortest) [best, shortest] = [found, length];
     }
@@ -118,12 +141,18 @@ export function roomCamera(room, area) {
 /** Zoom by factor around the screen point px, py. */
 export function zoomAt(cam, px, py, factor, area) {
   const k = clamp(cam.k * factor, allScale(area), MAX_SCALE);
-  return inReach({ x: cam.x + px / cam.k - px / k, y: cam.y + py / cam.k - py / k, k }, area);
+  return limit({ x: cam.x + px / cam.k - px / k, y: cam.y + py / cam.k - py / k, k }, area);
 }
 
-/** Moves the plan by dx, dy screen pixels. */
+/**
+ * Moves the plan by dx, dy screen pixels, or less at the limit, never more. A
+ * view already outside the limit does not go further.
+ */
 export function pan(cam, dx, dy, area) {
-  return inReach({ x: cam.x - dx / cam.k, y: cam.y - dy / cam.k, k: cam.k }, area);
+  const need = needed(cam.k, area);
+  const move = (from, to) => approach(from, to, area, Math.min(need, shown(from, area)));
+  const across = move(cam, { ...cam, x: cam.x - dx / cam.k });
+  return move(across, { ...across, y: across.y - dy / across.k });
 }
 
 /** The smallest move that brings the rectangle bb into the free area. */

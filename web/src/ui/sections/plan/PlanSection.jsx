@@ -4,7 +4,7 @@ import { ROOMS } from '../../../plan/rooms.js';
 import { useGlass } from '../../controls/glass.js';
 import { ctx, resById, rev } from '../../context.js';
 import { othersOnEvening } from '../../live/state.js';
-import { roomCamera } from '../../plan/camera.js';
+import { limit, roomCamera } from '../../plan/camera.js';
 import { Plan } from '../../plan/Plan.jsx';
 import { bindPlan, draft } from '../../plan/pointer.js';
 import { camera, room, wide } from '../../view.js';
@@ -113,9 +113,11 @@ export function PlanSection() {
   const area = size && areaOf(size, tablet);
   // On a tablet every room is on screen at once.
   const home = () => roomCamera(tablet ? 'all' : room.peek(), area);
+  // A moved view is limited again, as the free area may have shrunk since.
+  const seenAs = (moved) => (moved ? limit(moved, area) : home());
   // What the listeners see is always the last render.
   const current = useRef(null);
-  current.current = () => ({ area, camera: camera.peek() ?? home() });
+  current.current = () => ({ area, camera: seenAs(camera.peek()) });
   useLayoutEffect(() => {
     if (area) return bindPlan(svg.current, () => current.current());
   }, [!area]);
@@ -127,7 +129,9 @@ export function PlanSection() {
     if (seen.current && seen.current !== shape) camera.value = null;
     seen.current = shape;
   }, [shape]);
-  const view = area && (camera.value ?? roomCamera(tablet ? 'all' : room.value, area));
+  // Read here, so that choosing a room redraws.
+  void room.value;
+  const view = area && seenAs(camera.value);
   const others = othersOnEvening().map(({ name, sel }) => ({ name, sel }));
   return (
     <div class="plan-section" ref={ref}>

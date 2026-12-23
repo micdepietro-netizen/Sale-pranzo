@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { pan, reveal, roomCamera, zoomAt } from '../../src/ui/plan/camera.js';
+import { limit, pan, reveal, roomCamera, zoomAt } from '../../src/ui/plan/camera.js';
 
 const PHONE = { w: 412, h: 892, top: 174, right: 0, bottom: 152, left: 0 };
 
@@ -131,5 +131,47 @@ test('a phone held sideways: the scale stays readable and the chosen room starts
       const [tx, ty] = [(table[0] - c.x) * c.k, (table[1] - c.y) * c.k];
       assert.ok(tx >= 0 && tx < w && ty >= 136 && ty < h, `room ${room} table ${tx},${ty}`);
     });
+  }
+});
+
+test('a view moved to the limit is limited again when the area shrinks', () => {
+  const far = pan(roomCamera(2, PHONE), 0, 1e5, PHONE);
+  const shorter = { ...PHONE, h: 560 };
+  assert.ok(onBuilding(far, shorter) < 0.2, 'the case needs a view left outside');
+  assert.ok(onBuilding(limit(far, shorter), shorter) >= 0.23);
+});
+
+test('with under 120 px of free height the limit counts the whole screen', () => {
+  const low = { ...PHONE, h: 420 };
+  const whole = { ...low, top: 0, bottom: 0 };
+  for (const dy of [1e5, -1e5]) {
+    const far = pan(roomCamera(2, low), 0, dy, low);
+    assert.ok(onBuilding(far, whole) >= 0.23, String(onBuilding(far, whole)));
+  }
+});
+
+test('a pan never moves the view more than the finger did', () => {
+  const home = roomCamera(2, PHONE);
+  // At the limit, outside it, and in the empty corner under Saletta.
+  const views = [pan(home, 1e5, 1e5, PHONE), { x: 3000, y: 2000, k: 0.36 }, { x: -200, y: 500, k: 1 }];
+  for (const from of views) {
+    for (const [dx, dy] of [
+      [10, 0],
+      [-10, 0],
+      [0, 10],
+      [0, -10],
+      [10, -10],
+      [-10, 10],
+    ]) {
+      const to = pan(from, dx, dy, PHONE);
+      const across = (from.x - to.x) * from.k;
+      const down = (from.y - to.y) * from.k;
+      for (const [moved, finger] of [
+        [across, dx],
+        [down, dy],
+      ]) {
+        assert.ok(moved >= Math.min(0, finger) - 1e-6 && moved <= Math.max(0, finger) + 1e-6, `${moved} for ${finger}`);
+      }
+    }
   }
 });

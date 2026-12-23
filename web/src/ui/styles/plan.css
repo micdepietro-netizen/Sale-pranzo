@@ -147,9 +147,18 @@
 .plan .table.on {
   filter: drop-shadow(0 9px 10px var(--lift-shadow));
 }
-.plan .table.on .top {
+/* Half of each stroke is under the table: 3 px of white show at any zoom. */
+.plan .table .halo {
+  fill: none;
   stroke: var(--touched);
-  stroke-width: 9;
+  stroke-width: calc(var(--u) * 6px);
+}
+/* A free table keeps the room color, inside the white. */
+.plan .table.free .halo {
+  stroke-width: calc(var(--u) * 10px);
+}
+.plan .table.free.on .top {
+  stroke-width: calc(var(--u) * 4px);
 }
 .plan .table.on .chair {
   stroke: var(--room);
@@ -290,9 +299,13 @@
 
 .legend {
   position: absolute;
-  left: calc(var(--left) + 8px);
-  bottom: calc(var(--bottom) + var(--bar-height) + 48px);
-  width: 270px;
+  left: var(--left);
+  bottom: calc(var(--bottom) + var(--bar-height) + 38px);
+  width: 290px;
+  padding: 10px 12px;
+  border-radius: var(--radius-card);
+  /* Readable with the plan panned under it. */
+  background: color-mix(in srgb, var(--ground) 88%, transparent);
   font-size: 0.9375rem;
   pointer-events: none;
 }

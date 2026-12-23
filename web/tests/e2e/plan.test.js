@@ -698,3 +698,197 @@ test('a shorter window keeps the moved view, a turned screen goes back to the ro
   assert.ok(Math.abs((await scale(page)) - 0.3) < 0.001);
   await context.close();
 });
+
+const places = async (page) => (await tables(page)).map((t) => [t.x, t.y, t.rot ?? 0]);
+
+test('during a drag the editing keys and Escape do nothing', async () => {
+  const { page, context, errors } = await two();
+  const start = await places(page);
+  const k = await scale(page);
+  const from = await center(page, 'Q1');
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 100 * k, from.y, { steps: 4 });
+  await frame(page);
+  for (const key of ['Delete', 'r', 'ArrowDown', 'Backspace', 'Escape']) await page.keyboard.press(key);
+  assert.deepEqual(await touched(page), ['Q1']);
+  await page.mouse.up();
+  assert.deepEqual(await places(page), [[1700, 800, 0], start[1]]);
+  await button(page, 'Annulla').click();
+  assert.deepEqual(await places(page), start);
+  assert.ok(await button(page, 'Annulla').isDisabled());
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('editing keys act only from the touched table or the drawing', async () => {
+  const { page, context, errors } = await two();
+  await table(page, 'Q2').focus();
+  await page.keyboard.press('Enter');
+  await table(page, 'Q1').focus();
+  const start = await places(page);
+  for (const key of ['ArrowRight', 'r', 'Delete']) await page.keyboard.press(key);
+  assert.deepEqual(await places(page), start);
+  await plan(page).focus();
+  await page.keyboard.press('Delete');
+  assert.equal((await tables(page)).length, 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+const style = (locator, name) => locator.evaluate((e, name) => getComputedStyle(e)[name], name);
+/** Width in screen pixels of the white that shows around a touched table. */
+const outlineWidth = async (page, id) => {
+  const halo = parseFloat(await style(table(page, id).locator('.halo'), 'strokeWidth'));
+  const top = table(page, id).locator('.top');
+  const inner = (await style(top, 'stroke')) === 'none' ? 0 : parseFloat(await style(top, 'strokeWidth'));
+  return ((halo - inner) / 2) * (await scale(page));
+};
+
+test('a touched free table keeps an outline in the room color inside the white one', async () => {
+  for (const colorScheme of ['light', 'dark']) {
+    const { page, context } = await two({ ...PHONE, device: { ...PHONE.device, colorScheme } });
+    const top = table(page, 'Q1').locator('.top');
+    const room = await style(table(page, 'Q1').locator('.halo, .chair').last(), 'stroke');
+    const color = await style(top, 'stroke');
+    await table(page, 'Q1').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await style(top, 'stroke'), color, `${colorScheme} ${room}`);
+    assert.ok(Math.abs(parseFloat(await style(top, 'strokeWidth')) * (await scale(page)) - 4) < 0.1);
+    assert.equal(await style(table(page, 'Q1').locator('.halo'), 'stroke'), 'rgb(255, 255, 255)');
+    assert.ok((await outlineWidth(page, 'Q1')) >= 2.5);
+    await context.close();
+  }
+});
+
+test('the outline of a touched table keeps its width at every zoom', async () => {
+  const { page, context } = await openApp(browser, PHONE);
+  await table(page, 'Q2').focus();
+  await page.keyboard.press('Enter');
+  const home = await outlineWidth(page, 'Q2');
+  await button(page, 'Tutte').click();
+  await settled(page);
+  for (const width of [home, await outlineWidth(page, 'Q2')]) assert.ok(width >= 2.5 && width < 3.5, String(width));
+  await context.close();
+});
+
+test('a trackpad pinch zooms at a natural speed, in pixels or lines', async () => {
+  const { page, context, errors } = await two();
+  const zoom = async (init) => {
+    const before = await scale(page);
+    await plan(page).dispatchEvent('wheel', { clientX: 600, clientY: 500, ...init });
+    await frame(page);
+    return (await scale(page)) / before;
+  };
+  const pinch = await zoom({ deltaY: -10, ctrlKey: true });
+  assert.ok(pinch > 1.08 && pinch < 1.13, String(pinch));
+  const notch = await zoom({ deltaY: -100, ctrlKey: true });
+  assert.ok(notch > 1.2 && notch < 1.35, String(notch));
+  assert.ok(Math.abs((await zoom({ deltaY: 3, deltaMode: 1 })) - (await zoom({ deltaY: 48 }))) < 0.001);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('while a calculation runs nothing on the plan can be edited', async () => {
+  // The page takes new data through the same door a live preview uses; its
+  // first pause is held, so the calculation it starts never ends.
+  const hot = () => {
+    const later = window.setTimeout;
+    window.setTimeout = (run, ms, ...args) => (window.held && ms === 0 ? 0 : later(run, ms, ...args));
+    window.claude = { hot: { ready: (start) => (window.start = start)(JSON.parse(localStorage.getItem('test'))) } };
+  };
+  const state = { tables: TWO, res: [], zones: [[2000, 1300, 200, 150]] };
+  const context = await browser.newContext({ ...PHONE.device, viewport: PHONE.viewport });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript((s) => localStorage.setItem('test', s), JSON.stringify(state));
+  await page.addInitScript(hot);
+  await page.goto('file://' + APP);
+  await table(page, 'Q1').waitFor();
+  const touch = await fingers(page);
+  await table(page, 'Q1').focus();
+  await page.keyboard.press('Enter');
+  const start = await places(page);
+  const calculate = () =>
+    page.evaluate(() => {
+      window.held = true;
+      localStorage.removeItem('simSale2');
+      window.start();
+      window.start(JSON.parse(localStorage.getItem('test')));
+    });
+  const zones = () => page.locator('[data-zone]').count();
+
+  for (const mode of ['Aggiungi tavolo', 'Zona libera']) {
+    await page.evaluate(() => (window.held = false));
+    await button(page, mode).click();
+    await calculate();
+    await page.locator('html[data-busy]').waitFor();
+    assert.ok(await button(page, mode).isDisabled());
+    await touch.tap(await screenOf(page, 2100, 1000));
+    await touch.drag(await screenOf(page, 1600, 1350), await screenOf(page, 1800, 1500));
+    await touch.tap(await screenOf(page, 2100, 1375));
+    await frame(page);
+    assert.equal((await tables(page)).length, 2, mode);
+    assert.equal(await zones(), 1, mode);
+    // The calculation is given up so that the other mode can be chosen.
+    await page.reload();
+    await table(page, 'Q1').waitFor();
+  }
+  await table(page, 'Q1').focus();
+  await page.keyboard.press('Enter');
+  await calculate();
+  await page.locator('html[data-busy]').waitFor();
+  await table(page, 'Q1').focus();
+  await page.keyboard.press('Enter');
+  const k = await scale(page);
+  let from = await center(page, 'Q1');
+  await touch.drag(from, offset(from, 100 * k, 0));
+  await frame(page);
+  await settled(page);
+  from = await center(page, 'Q1');
+  await mouseDrag(page, from, offset(from, 0, 100 * k));
+  await table(page, 'Q1').focus();
+  for (const key of ['ArrowRight', 'r', 'Delete']) await page.keyboard.press(key);
+  await frame(page);
+  assert.deepEqual(await places(page), start);
+  // Panning and zooming still work.
+  const view = await screenOf(page, 0, 0);
+  await touch.drag({ x: 200, y: 620 }, { x: 150, y: 620 });
+  await frame(page);
+  assert.ok(Math.abs((await screenOf(page, 0, 0)).x - view.x + 50) < 2);
+  await touch.start({ x: 180, y: 500, id: 1 });
+  await touch.start({ x: 180, y: 500, id: 1 }, { x: 240, y: 500, id: 2 });
+  await touch.move({ x: 150, y: 500, id: 1 }, { x: 270, y: 500, id: 2 });
+  await touch.end();
+  await frame(page);
+  assert.ok((await scale(page)) > k * 1.5);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a free table shows its seats without the word when it would touch the edges', async () => {
+  const { page, context } = await two(PHONE);
+  const word = table(page, 'Q1').locator('.unit');
+  assert.equal(await fontSize(word), 0);
+  const air = async () => {
+    const top = await table(page, 'Q1').locator('.top').boundingBox();
+    const text = await table(page, 'Q1').locator('text').first().boundingBox();
+    return Math.min(text.x - top.x, top.x + top.width - (text.x + text.width));
+  };
+  assert.ok((await air()) >= 4, String(await air()));
+  await page.mouse.move(150, 450);
+  await page.mouse.wheel(0, -600);
+  await frame(page);
+  assert.ok((await fontSize(word)) > 9);
+  assert.ok((await air()) >= 4, String(await air()));
+  await context.close();
+});
+
+test('the tablet legend has a ground colored background, not glass', async () => {
+  const { page, context } = await openApp(browser, TABLET);
+  const legend = page.locator('.legend');
+  assert.notEqual(await style(legend, 'backgroundColor'), 'rgba(0, 0, 0, 0)');
+  assert.equal(await style(legend, 'backdropFilter'), 'none');
+  await context.close();
+});
