@@ -5,9 +5,11 @@ import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
 import coverage from '../coverage.cjs';
 import serverHelpers from '../server.cjs';
+import sharing from './sharing.cjs';
 
-const { APP, launch } = browserHelpers;
+const { APP, launch, openApp } = browserHelpers;
 const { PIN, buildServer, startServer } = serverHelpers;
+const { at, button, choose, connected, people, says, share, tab, until } = sharing;
 const CONFIG = path.join(path.dirname(APP), 'config.html');
 
 let browser;
@@ -99,4 +101,65 @@ test('a broken answer from the app is treated as no settings', async () => {
   assert.equal(await page.inputValue('#device'), '');
   assert.deepEqual(errors, []);
   await close();
+});
+
+test('inside the app the simulator connects by itself, with the app settings', async () => {
+  const stored = { device: 'Tablet', name: 'Anna', server: server.url, pin: PIN, client: 'tablet1' };
+  const { page, context, errors } = await openApp(browser, { init: [bridge, stored], allow: server.url });
+  await tab(page, 'Altro');
+  await connected(page);
+  await people(page).filter({ hasText: 'Anna · Tablet' }).filter({ hasText: 'tu' }).waitFor();
+  // This is the copy inside the app.
+  await says(page, /Stai usando la copia del simulatore/);
+  await button(page, 'Usa la versione del server').click();
+  await button(page, 'Impostazioni collegamento').click();
+  assert.deepEqual(await calls(page), [['reloadFromServer'], ['openSettings']]);
+  assert.equal(await page.getByLabel('Il tuo nome').count(), 0, 'the app has its own setup page');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('if the server is off at start, the simulator works alone and connects when it comes back', async () => {
+  const spare = await startServer(build);
+  await spare.stop();
+  const stored = { device: 'Telefono', name: 'Marco', server: spare.url, pin: PIN, client: 'phone1' };
+  const { page, context, errors } = await openApp(browser, { init: [bridge, stored], allow: spare.url });
+  await tab(page, 'Altro');
+  await says(page, /riprovo tra poco/);
+  await tab(page, 'Pianta');
+  assert.ok((await page.locator('[data-table]').count()) > 0, 'the plan works meanwhile');
+  const back = await startServer(build, spare.addr);
+  await tab(page, 'Altro');
+  await connected(page);
+  await back.stop();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('closed and opened again without the server: the changes are sent when it is back', async () => {
+  let spare = await startServer(build);
+  const stored = { device: 'Telefono', name: 'Marco', server: spare.url, pin: PIN, client: 'phone2' };
+  const { page, context, errors } = await openApp(browser, { init: [bridge, stored], allow: spare.url });
+  await tab(page, 'Altro');
+  await connected(page);
+  await share(page, 'fuori');
+  const start = await at(page, 'Q2');
+  await spare.stop();
+  await page.reload();
+  await tab(page, 'Altro');
+  await says(page, /riprovo tra poco/);
+  await choose(page, 'Q2');
+  await page.keyboard.press('Shift+ArrowRight');
+  await until(page, (s, t) => s.tables.find((u) => u.id === t.id).x === t.x + 25, start);
+  spare = await startServer(build, spare.addr);
+  const x = async () => {
+    const r = await fetch(spare.url + '/api/serata?name=fuori', { headers: { 'x-pin': PIN } });
+    return (await r.json()).doc.t[start.id].x;
+  };
+  for (let i = 0; i < 60 && (await x()) !== start.x + 25; i++) await page.waitForTimeout(500);
+  assert.equal(await x(), start.x + 25);
+  await until(page, (s, t) => s.tables.find((u) => u.id === t.id).x === t.x + 25, start);
+  await spare.stop();
+  assert.deepEqual(errors, []);
+  await context.close();
 });

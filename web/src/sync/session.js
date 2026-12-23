@@ -20,9 +20,11 @@ export class Session {
    *        lo stato da mostrare è cambiato per merito di altri; what=null: tutto
    * @param {(status: string, detail?: string) => void} [o.onStatus]
    * @param {(fn: () => void, ms: number) => unknown} [o.later] per i nuovi tentativi
+   * @param {{write: Function, take: Function}} [o.store] keeps on the device the
+   *        changes not yet accepted by the server. Neither function may fail.
    */
-  constructor({ api, client, by, onChange, onStatus = () => {}, later = (fn, ms) => setTimeout(fn, ms) }) {
-    Object.assign(this, { api, client, by, onChange, onStatus, later });
+  constructor({ api, client, by, onChange, onStatus = () => {}, later = (fn, ms) => setTimeout(fn, ms), store }) {
+    Object.assign(this, { api, client, by, onChange, onStatus, later, store });
     this.name = null;
     this.confirmed = null;
     this.seq = 0;
@@ -48,9 +50,51 @@ export class Session {
     this.onStatus('open', name);
   }
 
-  /** Apre una serata del server. Restituisce lo stato da mostrare. */
+  /** Records the base and the changes not yet accepted. */
+  #keep() {
+    if (!this.store) return;
+    if (!this.open) return this.store.write(null);
+    const accepted = this.pending.filter((b) => b.ack !== null);
+    this.store.write({
+      name: this.name,
+      client: this.client,
+      base: accepted.reduce((d, b) => applyOps(d, b.ops), this.confirmed),
+      ops: this.pending.filter((b) => b.ack === null).flatMap((b) => b.ops),
+    });
+  }
+
+  /**
+   * Takes up, without a server, what was kept for an evening: the changes made
+   * from now on are recorded, and sent by the session that opens it.
+   */
+  restore({ name, base, ops }) {
+    this.name = name;
+    this.confirmed = normalizeDoc(base);
+    this.seq = 0;
+    this.pending = ops.length ? [{ ops, sent: false, ack: null }] : [];
+  }
+
+  /**
+   * Apre una serata del server. Restituisce lo stato da mostrare. The changes
+   * kept for it on this device go on top, and are sent.
+   */
   async openSerata(name) {
-    this.#bind(name, await this.api.get(name));
+    let serata;
+    try {
+      serata = await this.api.get(name);
+    } catch (e) {
+      // Deleted while its changes were waiting: they stay on this device.
+      if (e && e.status === 404 && (await this.store?.take(name))?.ops.length) {
+        this.store.write(null);
+        this.onStatus('gone', name);
+      }
+      throw e;
+    }
+    const kept = await this.store?.take(name);
+    this.#bind(name, serata);
+    if (kept?.ops.length) this.pending.push({ ops: kept.ops, sent: false, ack: null });
+    this.#keep();
+    this.#flush();
     return this.view();
   }
 
@@ -63,14 +107,17 @@ export class Session {
     const r = await this.api.put({ name, by: this.by, client: this.client, doc, keep });
     if (r.kept) return this.openSerata(name);
     this.#bind(name, { doc, seq: r.seq });
+    this.#keep();
     return this.view();
   }
 
   /** Chiude la serata: le modifiche non sono più condivise. */
   close() {
+    const was = this.open;
     this.name = null;
     this.confirmed = null;
     this.pending = [];
+    if (was) this.#keep();
     this.onStatus('closed');
   }
 
@@ -83,6 +130,7 @@ export class Session {
     const ops = diff(this.view(), doc);
     if (ops.length) {
       this.pending.push({ ops, sent: false, ack: null });
+      this.#keep();
       this.#flush();
     }
     return ops;
@@ -99,7 +147,7 @@ export class Session {
   }
 
   async #flush() {
-    if (this.sending || !this.open) return;
+    if (this.sending || !this.open || !this.api) return;
     const queued = this.pending.filter((b) => !b.sent);
     if (!queued.length) return;
     // Le modifiche accumulate partono insieme: il server le applica in ordine.
@@ -128,6 +176,7 @@ export class Session {
     batch.ack = r.seq;
     // Già compresa nello stato confermato (riletto dal server nel frattempo).
     if (r.seq <= this.seq) this.#drop(batch);
+    if (this.name === name) this.#keep();
     this.retryMs = 500;
     this.onStatus('saved');
     if (this.name === name) this.#flush();
@@ -159,6 +208,7 @@ export class Session {
     this.confirmed = normalizeDoc(s.doc);
     this.seq = s.seq;
     this.pending = this.pending.filter((b) => !(b.ack !== null && b.ack <= s.seq));
+    this.#keep();
     this.onChange(this.view(), null);
     this.#flush();
   }
@@ -185,7 +235,10 @@ export class Session {
     const own = msg.from === this.client;
     if (msg.seq <= this.seq) {
       // Già compresa nello stato confermato: se è nostra, non è più in attesa.
-      if (own) this.#drop(this.#ownBatch(msg.seq));
+      if (own) {
+        this.#drop(this.#ownBatch(msg.seq));
+        this.#keep();
+      }
       return;
     }
     if (msg.seq !== this.seq + 1) {
@@ -194,10 +247,9 @@ export class Session {
     }
     this.seq = msg.seq;
     this.confirmed = applyOps(this.confirmed, msg.ops);
-    if (own) {
-      this.#drop(this.#ownBatch(msg.seq));
-      return;
-    }
+    if (own) this.#drop(this.#ownBatch(msg.seq));
+    this.#keep();
+    if (own) return;
     this.onChange(this.view(), touched(msg.ops));
   }
 

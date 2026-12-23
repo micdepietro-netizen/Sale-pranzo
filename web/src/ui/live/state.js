@@ -11,13 +11,17 @@ export const live = {
   /** Canale degli aggiornamenti. */
   events: null,
   connected: false,
+  /** The server was lost, or did not answer at the start. */
+  lost: false,
+  /** Records, with no server, the changes to the evening shared last. */
+  offline: null,
   /** Serate sul server. */
   list: [],
   /** Dispositivi collegati (compreso questo). */
   people: [],
   /** Ultimo messaggio di stato da mostrare. */
   message: '',
-  /** Ridisegna il riquadro del server e le serate. Impostata da main. */
+  /** Redraws what shows the connection. Set by connection.js. */
   render: () => {},
 };
 
@@ -28,4 +32,20 @@ export const sharing = () => !!(live.session && live.session.open);
 export function othersOnEvening() {
   if (!sharing()) return [];
   return live.people.filter((p) => p.client !== live.config.client && p.serata === live.session.name);
+}
+
+/** The Android app is showing the copy of the page it carries, not the server's. */
+export const usingCopy = () => !!live.config?.fromApp && globalThis.location?.protocol === 'file:';
+
+/** The short line of the capsule of Pianta, '' when all is well. */
+export function connectionNote() {
+  if (live.lost) return 'Collegamento perso';
+  return usingCopy() ? 'In uso la copia dell’app' : '';
+}
+
+/** The state of the connection: 'collegato', or what there is to say. */
+export function statusText() {
+  if (live.message) return live.message;
+  if (!live.api) return 'Non collegato: la pianta e le serate restano su questo dispositivo.';
+  return live.connected ? 'collegato' : 'Collegamento al server in corso…';
 }

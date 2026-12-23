@@ -57,7 +57,8 @@ export function bindPlan(svg, current) {
     if (g?.kind !== 'drag') return;
     const i = locate(g);
     if (i < 0) {
-      press.value = 'held';
+      // Still held only if the finger is on the drawing.
+      press.value = pointers.size ? 'held' : null;
       gesture = { kind: 'none' };
       return;
     }

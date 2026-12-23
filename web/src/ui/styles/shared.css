@@ -1,0 +1,125 @@
+/* Altro: shared editing, the server form and the updates. */
+.shared-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 12px;
+}
+.shared-head > span,
+.shared-state {
+  margin: 0;
+  padding: 0 6px 7px;
+  font-size: 0.875rem;
+  color: var(--text-2);
+}
+.shared-state.ok {
+  font-weight: 650;
+  color: var(--good-text);
+}
+.more .card > li {
+  list-style: none;
+}
+.more .card[hidden] {
+  display: none;
+}
+.more .card[hidden] + .card {
+  margin-top: 0;
+}
+.more .link .row-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.link.you .row > .icon {
+  background: var(--quadrata);
+}
+.link.them .row > .icon {
+  background: var(--other);
+}
+.more-problem {
+  margin: 0;
+  padding: 8px 8px 0;
+  font-size: 0.875rem;
+  color: var(--problem-text);
+}
+.more-problem:empty {
+  display: none;
+}
+.shared-copy {
+  margin-top: 8px !important;
+}
+
+.more .server-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+.more .server-form > * {
+  margin: 0;
+  border: 0;
+}
+.server-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.875rem;
+  font-weight: 550;
+  color: var(--text-2);
+}
+.server-form input {
+  height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--fill);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.0625rem;
+}
+.server-form .more-problem {
+  padding: 0;
+}
+.server-form button {
+  min-height: 48px;
+  border-radius: 24px;
+  background: var(--fill);
+  font-weight: 650;
+}
+.server-form button.primary {
+  background: var(--action);
+  color: var(--on-room);
+}
+
+.more .updates {
+  padding: 12px 16px;
+}
+.more .updates > * {
+  margin: 0;
+  border: 0;
+}
+.updates p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.updates .updates-version {
+  margin: 0;
+  font-weight: 650;
+}
+.updates-warning {
+  font-size: 0.875rem;
+  color: var(--text-2);
+}
+.updates-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 12px;
+}
+.mini.primary {
+  background: var(--action);
+  color: var(--on-room);
+}
+.updates button:disabled {
+  opacity: 0.5;
+}

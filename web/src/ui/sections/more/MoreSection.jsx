@@ -8,14 +8,18 @@ import { Row } from '../../controls/Rows.jsx';
 import { TextPage } from '../../controls/TextPage.jsx';
 import { ctx, rev } from '../../context.js';
 import { page, section, wide } from '../../view.js';
-import { useEvenings, when } from './evenings.js';
+import { openName, problem, useEvenings, when } from './evenings.js';
 import { EveningsPage } from './EveningsPage.jsx';
 import { SaveButton } from './SaveButton.jsx';
+import { ServerForm } from './ServerForm.jsx';
+import { SharedCard } from './SharedCard.jsx';
 import { SpacesPage } from './SpacesPage.jsx';
+import { UpdatesCard } from './UpdatesCard.jsx';
 
 const PAGES = {
   evenings: { title: 'Serate salvate', Body: EveningsPage },
   spaces: { title: 'Spazi minimi', Body: SpacesPage },
+  shared: { title: 'Impostazioni collegamento', Body: ServerForm },
   // Its own page, with its header and way back.
   layout: { title: 'Copia o carica la disposizione', Text: LayoutText },
 };
@@ -57,7 +61,7 @@ function List({ current }) {
   void rev.value;
   const evenings = useEvenings();
   const { name } = ctx.S;
-  const open = evenings.find((e) => e.name === name);
+  const open = openName() === name ? evenings.find((e) => e.name === name) : undefined;
   return (
     <>
       <h3 class="more-group">Serata aperta</h3>
@@ -72,11 +76,18 @@ function List({ current }) {
         </div>
         <Link id="evenings" icon="bookmark" tint="rettangolare" value={String(evenings.length)} current={current} />
       </div>
+      {problem.value && (
+        <p class="more-problem" role="alert">
+          {problem.value}
+        </p>
+      )}
+      <SharedCard current={current} />
       <h3 class="more-group">Regole e dati</h3>
       <div class="card">
         <Link id="spaces" icon="ruler" tint="ink" current={current} />
         <Link id="layout" icon="file-text" tint="gray" current={current} />
       </div>
+      <UpdatesCard />
     </>
   );
 }

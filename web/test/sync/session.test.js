@@ -274,3 +274,114 @@ test('an evening closed while sending stops there', async () => {
   assert.equal(a.session.waiting, 0);
   assert.deepEqual(applyOps(emptyDoc(), []), emptyDoc());
 });
+
+/** What a tab keeps on the device, in memory. */
+function memory() {
+  const m = { kept: null };
+  m.write = (record) => (m.kept = record && structuredClone(record));
+  m.take = async (name) => (m.kept?.name === name ? structuredClone(m.kept) : null);
+  return m;
+}
+
+function keeping(server, client, store) {
+  const d = { status: [], retries: [] };
+  d.session = new Session({
+    api: server.api(client),
+    client,
+    by: client,
+    store,
+    onChange: () => {},
+    onStatus: (s) => d.status.push(s),
+    later: (fn) => d.retries.push(fn),
+  });
+  d.edit = (fn) => {
+    const next = structuredClone(d.session.view());
+    fn(next);
+    return d.session.change(next);
+  };
+  return d;
+}
+
+/** A device whose changes did not reach the server before the page closed. */
+async function closedOffline() {
+  const server = new FakeServer();
+  const store = memory();
+  const a = keeping(server, 'A', store);
+  await a.session.saveAs('31/12', docWith(table('t1', 100), table('t2', 200)));
+  server.offline = true;
+  a.edit((d) => (d.t.t1.x = 111));
+  await settle();
+  a.edit((d) => (d.t.t3 = table('t3', 300)));
+  server.offline = false;
+  return { server, store };
+}
+
+test('a change not accepted is kept at every change and removed when confirmed', async () => {
+  const server = new FakeServer();
+  const store = memory();
+  const a = keeping(server, 'A', store);
+  await a.session.saveAs('31/12', docWith(table('t1', 100)));
+  a.edit((d) => (d.t.t1.x = 111));
+  assert.equal(store.kept.name, '31/12');
+  assert.equal(store.kept.client, 'A');
+  assert.equal(store.kept.base.t.t1.x, 100, 'the base it started from');
+  assert.deepEqual(store.kept.ops, [{ k: 't', id: 't1', v: table('t1', 111) }]);
+  await settle();
+  assert.deepEqual(store.kept.ops, []);
+  assert.equal(store.kept.base.t.t1.x, 111);
+  server.deliver('A', a.session);
+  assert.equal(store.kept.base.t.t1.x, 111);
+  a.session.close();
+  assert.equal(store.kept, null);
+});
+
+test('changes kept are merged and sent at the next connection', async () => {
+  const { server, store } = await closedOffline();
+  const b = keeping(server, 'B', memory());
+  await b.session.openSerata('31/12');
+  b.edit((d) => (d.t.t2.x = 222));
+  await settle();
+  const again = keeping(server, 'A', store);
+  const view = await again.session.openSerata('31/12');
+  assert.deepEqual([view.t.t1.x, view.t.t2.x, view.t.t3.x], [111, 222, 300]);
+  await settle();
+  const doc = server.serate.get('31/12').doc;
+  assert.deepEqual([doc.t.t1.x, doc.t.t2.x, doc.t.t3.x], [111, 222, 300]);
+  assert.deepEqual(store.kept.ops, []);
+});
+
+test('the evening was deleted meanwhile: told once, nothing kept', async () => {
+  const { server, store } = await closedOffline();
+  server.delete('31/12');
+  const again = keeping(server, 'A', store);
+  await assert.rejects(again.session.openSerata('31/12'), { status: 404 });
+  assert.deepEqual(again.status, ['gone']);
+  assert.equal(store.kept, null);
+});
+
+test('deleted with nothing to send: no message', async () => {
+  const server = new FakeServer();
+  const a = keeping(server, 'A', memory());
+  await assert.rejects(a.session.openSerata('31/12'), { status: 404 });
+  assert.deepEqual(a.status, []);
+});
+
+test('closing a session never opened leaves what is kept', async () => {
+  const { server, store } = await closedOffline();
+  keeping(server, 'A', store).session.close();
+  assert.equal(store.kept.ops.length, 2);
+});
+
+test('without a server the changes are recorded on top of what was kept', async () => {
+  const { server, store } = await closedOffline();
+  const offline = new Session({ client: 'A', by: 'A', store, onChange: () => {} });
+  offline.restore(store.kept);
+  assert.equal(offline.view().t.t3.x, 300);
+  const next = structuredClone(offline.view());
+  next.t.t2.x = 250;
+  offline.change(next);
+  assert.equal(store.kept.ops.length, 3);
+  const again = keeping(server, 'A', store);
+  const view = await again.session.openSerata('31/12');
+  assert.deepEqual([view.t.t1.x, view.t.t2.x, view.t.t3.x], [111, 250, 300]);
+});

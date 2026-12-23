@@ -7,6 +7,7 @@ import { simulate } from '../sim/evening.js';
 import { History } from '../state/history.js';
 import { roomOfTable } from '../tables/place.js';
 import { passageImage } from './draw/overlay.js';
+import { revert, tableChanges } from './live/undo.js';
 import { save } from './storage.js';
 
 export const ctx = {
@@ -30,6 +31,8 @@ export const ctx = {
   overlayURL: '',
   /** Recalculates, saves and redraws (light: only what a drag needs). */
   refresh,
+  /** Told that the plan changed here. Set by main. */
+  changed: () => {},
 };
 
 /** Grows at every refresh: components read it to redraw from ctx. */
@@ -48,16 +51,50 @@ export const rebuildFloor = () => (ctx.floor = buildFloor(ctx.S.p));
 /** Sala del tavolo con le impostazioni correnti. */
 export const roomOf = (t) => roomOfTable(t, ctx.S.p.merge);
 
+/**
+ * One entry for each step of ctx.history: what it changed in a shared evening,
+ * or null for a step made on this device alone.
+ */
+const steps = [];
+/** The last step is waiting for its change to be sent. */
+let waiting = false;
+let stepsOf = null;
+
 /** Ricorda i tavoli attuali per «Annulla». */
 export function remember(tables = ctx.S.tables) {
   ctx.history.push(tables);
+  steps.push(null);
+  if (steps.length > ctx.history.limit) steps.shift();
+  waiting = true;
   canUndo.value = true;
+}
+
+/** The change sent after remember() is the one of that step. */
+export function noteStep(view, ops) {
+  if (!waiting) return;
+  steps[steps.length - 1] = tableChanges(view, ops);
+  waiting = false;
+}
+
+/**
+ * The evening name is now shared: what cannot be taken back without undoing the
+ * work of others is forgotten.
+ */
+export function forgetSteps(name) {
+  if (name !== stepsOf || steps.includes(null)) {
+    ctx.history = new History();
+    steps.length = 0;
+    canUndo.value = false;
+  }
+  stepsOf = name;
 }
 
 export function undo() {
   const tables = ctx.history.pop();
   if (!tables) return;
-  ctx.S.tables = tables;
+  const changes = steps.pop();
+  waiting = false;
+  ctx.S.tables = changes ? revert(ctx.S.tables, changes) : tables;
   ctx.sel = -1;
   canUndo.value = !ctx.history.empty;
   refresh();
@@ -73,6 +110,7 @@ export function refresh(light = false) {
   if (!light) {
     ctx.overlayURL = passageImage(ctx.A);
     runSimulation();
+    ctx.changed();
   }
   save();
   rev.value = rev.peek() + 1;
