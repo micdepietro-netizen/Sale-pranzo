@@ -1,0 +1,66 @@
+// A full page with a text to read, copy, or change and load back.
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { Icon } from './Icon.jsx';
+
+/**
+ * onLoad(text), if there, may return (or resolve to) the error to show; when
+ * the text is good the caller closes the page. onClose is the way back.
+ */
+export function TextPage({ title, text, onLoad, onClose, busy }) {
+  const area = useRef(null);
+  const back = useRef(null);
+  const [error, setError] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    const opener = document.activeElement;
+    back.current.focus({ preventScroll: true });
+    return () => opener?.isConnected && opener.focus({ preventScroll: true });
+  }, []);
+
+  const changed = () => {
+    setError('');
+    setCopied(false);
+  };
+  const copy = async () => {
+    changed();
+    try {
+      await navigator.clipboard.writeText(area.current.value);
+      setCopied(true);
+    } catch {
+      area.current.select();
+      setError('Appunti non disponibili: il testo è selezionato, copialo a mano.');
+    }
+  };
+  const load = async () => setError((await onLoad(area.current.value)) ?? '');
+  const onKeyDown = (event) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    onClose();
+  };
+
+  return (
+    <div class="text-page" role="dialog" aria-label={title} onKeyDown={onKeyDown}>
+      <header>
+        <button type="button" class="round" aria-label="Indietro" onClick={onClose} ref={back}>
+          <Icon name="chevron-left" />
+        </button>
+        <h2>{title}</h2>
+      </header>
+      <textarea aria-label={title} spellcheck={false} defaultValue={text} onInput={changed} ref={area} />
+      <p class="text-error" role="alert">
+        {error}
+      </p>
+      <div class="text-actions">
+        <button type="button" onClick={copy}>
+          {copied ? 'Copiato' : 'Copia'}
+        </button>
+        {onLoad && (
+          <button type="button" class="act" onClick={load} disabled={busy}>
+            Carica dal testo
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

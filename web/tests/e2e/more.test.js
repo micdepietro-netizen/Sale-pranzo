@@ -1,0 +1,760 @@
+// Altro: saved evenings, minimum spaces and room sizes.
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import browserHelpers from '../browser.cjs';
+
+const { APP, fingers, launch, openApp } = browserHelpers;
+
+const PHONE = { viewport: { width: 412, height: 892 }, device: { hasTouch: true, isMobile: true } };
+const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: true, isMobile: true } };
+
+let browser;
+before(async () => {
+  browser = await launch();
+});
+after(async () => {
+  await browser.close();
+});
+
+const at = (x, y, o) => ({ x, y, k: 2, h: [1, 1], p: null, ...o });
+/** A state written once, so that a reload keeps what the page saved. */
+const saved = (state) => ({
+  init: [(s) => localStorage.getItem('simSale2') ?? localStorage.setItem('simSale2', s), JSON.stringify(state)],
+});
+const evening = (savedAt, tables = []) => ({ tables, res: [], zones: [], savedAt });
+const withEvenings = (names, extra) =>
+  saved({
+    tables: [at(1600, 800)],
+    res: [],
+    scen: Object.fromEntries(names.map((n, i) => [n, evening(Date.parse('2026-12-21T11:15+01:00') - i * 60000)])),
+    ...extra,
+  });
+
+const state = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('simSale2')));
+const tab = (page, name) => page.getByRole('tab', { name, exact: true });
+const more = (page) => page.getByRole('tabpanel', { name: 'Altro', exact: true });
+const button = (scope, name) => scope.getByRole('button', { name, exact: true });
+const heading = (page, name) => page.getByRole('heading', { name, exact: true });
+const dialog = (page) => page.getByRole('dialog');
+/** The "Salva" beside the name, not the one of the list on a tablet. */
+const saveForm = (page) => page.getByRole('form', { name: 'Salva la serata' });
+const nameField = (page) => page.getByRole('textbox', { name: 'Nome della serata' });
+const rowOf = (page, name) => page.getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) });
+const capsule = (page, name) => page.getByRole('tabpanel', { name: 'Pianta' }).getByText(name, { exact: true });
+
+async function openMore(browser, options, pageName) {
+  const app = await openApp(browser, options);
+  await tab(app.page, 'Altro').click();
+  if (pageName) await more(app.page).getByRole('button', { name: pageName }).click();
+  return app;
+}
+
+test('the list, a page, and the back button', async () => {
+  const { page, context, errors } = await openMore(browser, PHONE);
+  await heading(page, 'Altro').waitFor();
+  for (const name of ['Serata aperta', 'Regole e dati']) assert.ok(await heading(page, name).isVisible(), name);
+  assert.equal(await page.getByText('Modifica insieme').count(), 0);
+  await more(page)
+    .getByRole('button', { name: /^Spazi minimi/ })
+    .click();
+  await heading(page, 'Spazi minimi').waitFor();
+  assert.equal(await heading(page, 'Altro').count(), 0);
+  assert.equal(await page.evaluate(() => window.appBack()), true);
+  await heading(page, 'Altro').waitFor();
+  assert.equal(await tab(page, 'Altro').getAttribute('aria-selected'), 'true');
+  assert.equal(await page.evaluate(() => window.appBack()), true);
+  assert.equal(await tab(page, 'Pianta').getAttribute('aria-selected'), 'true');
+  await tab(page, 'Altro').click();
+  await more(page)
+    .getByRole('button', { name: /^Serate salvate/ })
+    .click();
+  await button(page, 'Indietro').click();
+  await heading(page, 'Altro').waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('save, open and delete an evening on this device', async () => {
+  const { page, context, errors } = await openMore(browser, {}, /^Serate salvate/);
+  assert.ok(await page.getByText('Nessuna serata salvata').isVisible());
+  assert.equal(await nameField(page).inputValue(), '31/12');
+
+  await nameField(page).fill('   ');
+  await button(saveForm(page), 'Salva').click();
+  assert.deepEqual(Object.keys((await state(page)).scen), []);
+
+  await nameField(page).fill('Capodanno <b>&');
+  await button(saveForm(page), 'Salva').click();
+  await rowOf(page, 'Capodanno <b>&').getByText('aperta').waitFor();
+  assert.ok(
+    await rowOf(page, 'Capodanno <b>&')
+      .getByText(/^salvata oggi alle \d\d:\d\d$/)
+      .isVisible(),
+  );
+  assert.equal((await state(page)).name, 'Capodanno <b>&');
+  assert.equal((await state(page)).scen['Capodanno <b>&'].tables.length, 17);
+  await tab(page, 'Pianta').click();
+  assert.ok(await capsule(page, 'Capodanno <b>&').isVisible());
+  await page.reload();
+  await tab(page, 'Pianta').click();
+  assert.ok(await capsule(page, 'Capodanno <b>&').isVisible());
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('opening an evening brings its tables, and can be undone', async () => {
+  const scen = {
+    Vigilia: { ...evening(Date.parse('2026-12-20T18:40+01:00'), [at(700, 700), at(1600, 800)]), doors: true },
+  };
+  const { page, context, errors } = await openApp(browser, saved({ tables: [at(1600, 800)], res: [], scen }));
+  // Touch the only table, so that opening has something to let go of.
+  await page.locator('[data-table]').click();
+  await dialog(page).waitFor();
+  await tab(page, 'Altro').click();
+  await more(page)
+    .getByRole('button', { name: /^Serate salvate/ })
+    .click();
+  await rowOf(page, 'Vigilia').getByText('salvata il 20/12 alle 18:40').waitFor();
+  await button(rowOf(page, 'Vigilia'), 'Apri').click();
+  await button(dialog(page), 'Apri').click();
+  await rowOf(page, 'Vigilia').getByText('aperta').waitFor();
+  assert.equal((await state(page)).tables.length, 2);
+  assert.equal((await state(page)).p.doors, true);
+  await tab(page, 'Pianta').click();
+  assert.ok(await capsule(page, 'Vigilia').isVisible());
+  assert.equal(await dialog(page).count(), 0);
+  await button(page, 'Annulla').click();
+  assert.equal((await state(page)).tables.length, 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('saving over another evening asks first, over the open one does not', async () => {
+  const { page, context, errors } = await openMore(browser, withEvenings(['26/12']), /^Serate salvate/);
+  await nameField(page).fill('26/12');
+  await button(saveForm(page), 'Salva').click();
+  await dialog(page).waitFor();
+  await button(dialog(page), 'Annulla').click();
+  assert.equal((await state(page)).scen['26/12'].tables.length, 0);
+  assert.equal((await state(page)).name, '31/12');
+  await button(saveForm(page), 'Salva').click();
+  await button(dialog(page), 'Sostituisci').click();
+  await rowOf(page, '26/12').getByText('aperta').waitFor();
+  assert.equal((await state(page)).scen['26/12'].tables.length, 1);
+  await button(saveForm(page), 'Salvata')
+    .or(button(saveForm(page), 'Salva'))
+    .click();
+  assert.equal(await dialog(page).count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the open evening is saved from the list of Altro', async () => {
+  const { page, context, errors } = await openMore(browser, PHONE);
+  assert.ok(await page.getByText('non ancora salvata').isVisible());
+  await button(more(page), 'Salva').click();
+  await page.getByText(/^salvata alle \d\d:\d\d$/).waitFor();
+  assert.deepEqual(Object.keys((await state(page)).scen), ['31/12']);
+  assert.ok(await more(page).getByRole('button', { name: 'Serate salvate 1' }).isVisible());
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a row swiped left shows "Elimina", which asks', async () => {
+  const { page, context, errors } = await openMore(
+    browser,
+    { ...PHONE, ...withEvenings(['26/12', '24/12']) },
+    /^Serate/,
+  );
+  assert.equal(await button(page, 'Elimina').count(), 0);
+  const touch = await fingers(page);
+  const box = await rowOf(page, '26/12').boundingBox();
+  const from = { x: box.x + box.width * 0.7, y: box.y + box.height / 2 };
+  await touch.drag(from, { x: from.x - 150, y: from.y });
+  await button(page, 'Elimina').waitFor();
+  assert.equal(await button(page, 'Elimina').count(), 1);
+  // Swiped back, it hides again.
+  await touch.drag({ x: from.x - 150, y: from.y }, from);
+  await button(page, 'Elimina').waitFor({ state: 'hidden' });
+  await touch.drag(from, { x: from.x - 150, y: from.y });
+  await button(page, 'Elimina').click();
+  await button(dialog(page), 'Annulla').click();
+  assert.equal(Object.keys((await state(page)).scen).length, 2);
+  await button(page, 'Elimina').click();
+  await button(dialog(page), 'Elimina').click();
+  await rowOf(page, '26/12').waitFor({ state: 'detached' });
+  assert.deepEqual(Object.keys((await state(page)).scen), ['24/12']);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a vertical swipe on a row scrolls the page', async () => {
+  const names = Array.from({ length: 14 }, (_, i) => `Serata ${i + 1}`);
+  const { page, context, errors } = await openMore(browser, { ...PHONE, ...withEvenings(names) }, /^Serate/);
+  const touch = await fingers(page);
+  const box = await rowOf(page, 'Serata 5').boundingBox();
+  const from = { x: box.x + box.width * 0.5, y: box.y + box.height / 2 };
+  await touch.drag(from, { x: from.x - 30, y: from.y - 200 }, 12);
+  await page.waitForFunction(() => [...document.querySelectorAll('*')].some((e) => e.scrollTop > 50));
+  assert.equal(await button(page, 'Elimina').count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the same with the keyboard', async () => {
+  const { page, context, errors } = await openMore(browser, withEvenings(['26/12']), /^Serate salvate/);
+  await nameField(page).focus();
+  const menu = button(page, 'Altre azioni per 26/12');
+  for (let i = 0; i < 6 && !(await menu.evaluate((e) => e === document.activeElement)); i++) {
+    await page.keyboard.press('Tab');
+  }
+  assert.equal(await menu.evaluate((e) => getComputedStyle(e).opacity), '1');
+  await page.keyboard.press('Enter');
+  await button(page, 'Elimina').waitFor();
+  assert.ok(await button(page, 'Elimina').evaluate((e) => e === document.activeElement));
+  await page.keyboard.press('Escape');
+  await button(page, 'Elimina').waitFor({ state: 'hidden' });
+  await menu.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await dialog(page).waitFor();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await page.getByText('Nessuna serata salvata').waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+const group = (page, name) => page.getByRole('group', { name, exact: true });
+/** The names of the two buttons of each distance. */
+const BUTTONS = {
+  'Sedia occupata': ['Sedia meno profonda', 'Sedia più profonda'],
+  'Tra le sedie': ['Meno spazio tra le sedie', 'Più spazio tra le sedie'],
+  'Sul lato': ['Meno spazio sul lato', 'Più spazio sul lato'],
+  'Dietro, contro il muro': ['Meno spazio contro il muro', 'Più spazio contro il muro'],
+  'Corsia dagli ingressi': ['Corsia più stretta', 'Corsia più larga'],
+  'Festa: tra le file': ['Meno spazio tra le file', 'Più spazio tra le file'],
+  'Festa: ai lati': ['Meno spazio ai lati', 'Più spazio ai lati'],
+};
+const minus = (page, name) => button(group(page, name), BUTTONS[name][0]);
+const plus = (page, name) => button(group(page, name), BUTTONS[name][1]);
+const drawing = (page) => page.getByRole('img', { name: /^Spazi in scala/ });
+
+test('each space writes its field in steps of 5 cm, within its limits', async () => {
+  const { page, context, errors } = await openMore(browser, {}, /^Spazi minimi/);
+  for (const [name, key, start, low, high] of [
+    ['Sedia occupata', 'chair', 45, 30, 80],
+    ['Tra le sedie', 'seat', 45, 20, 150],
+    ['Sul lato', 'side', 35, 20, 150],
+    ['Dietro, contro il muro', 'wallc', 30, 0, 100],
+    ['Corsia dagli ingressi', 'main', 90, 60, 180],
+  ]) {
+    await plus(page, name).click();
+    await page.waitForFunction(([k, v]) => JSON.parse(localStorage.getItem('simSale2')).p[k] === v, [key, start + 5]);
+    assert.ok((await group(page, name).textContent()).includes(`${start + 5} cm`), name);
+    assert.equal(await drawing(page).getAttribute('aria-label'), `Spazi in scala, evidenziato: ${name}`);
+    for (const [b, end] of [
+      [minus(page, name), low],
+      [plus(page, name), high],
+    ]) {
+      while (await b.isEnabled()) await b.click();
+      await page.waitForFunction(([k, v]) => JSON.parse(localStorage.getItem('simSale2')).p[k] === v, [key, end]);
+    }
+    assert.ok((await drawing(page).textContent()).includes(String(high)), `${name} in the drawing`);
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('touching a row marks its distance', async () => {
+  const { page, context } = await openMore(browser, PHONE, /^Spazi minimi/);
+  assert.equal(await drawing(page).getAttribute('aria-label'), 'Spazi in scala');
+  await page.getByText('passaggio senza sedie').tap();
+  assert.equal(await drawing(page).getAttribute('aria-label'), 'Spazi in scala, evidenziato: Sul lato');
+  await context.close();
+});
+
+test('a button kept pressed repeats, and stops when released', async () => {
+  const { page, context, errors } = await openMore(browser, PHONE, /^Spazi minimi/);
+  const b = plus(page, 'Tra le sedie');
+  const box = await b.boundingBox();
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  // The plan is saved every time it is calculated.
+  await page.evaluate(() => {
+    window.writes = [];
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (...args) {
+      window.writes.push(performance.now());
+      write.apply(this, args);
+    };
+  });
+  const touch = await fingers(page);
+  await touch.start(point);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('simSale2')).p.seat >= 70);
+  await touch.end();
+  const value = async () => Number((await group(page, 'Tra le sedie').textContent()).replace(/\D/g, ''));
+  const stopped = await value();
+  await page.waitForTimeout(500);
+  assert.equal(await value(), stopped);
+  assert.equal((await state(page)).p.seat, stopped);
+  const writes = await page.evaluate(() => window.writes);
+  const most = Math.ceil((writes.at(-1) - writes[0]) / 250) + 2;
+  assert.ok(writes.length <= most && writes.length < (stopped - 45) / 5, `${writes.length} writes, ${stopped} cm`);
+  // One click is still one step.
+  await b.tap();
+  assert.equal(await value(), stopped + 5);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('"Regole da festa" shows its two distances, "Tavoli contro il muro" writes the wall', async () => {
+  const { page, context, errors } = await openMore(browser, {}, /^Spazi minimi/);
+  assert.equal(await group(page, 'Festa: tra le file').count(), 0);
+  const party = page.getByRole('switch', { name: /^Regole da festa/ });
+  await party.click();
+  assert.equal((await state(page)).p.party, true);
+  assert.ok((await party.textContent()).includes('45 cm tra le file, 30 cm ai lati, senza corsia'));
+  await plus(page, 'Festa: tra le file').click();
+  await minus(page, 'Festa: ai lati').click();
+  await page.waitForFunction(() => {
+    const { p } = JSON.parse(localStorage.getItem('simSale2'));
+    return p.frow === 50 && p.fside === 25;
+  });
+  assert.equal(await drawing(page).getAttribute('aria-label'), 'Spazi in scala, evidenziato: Festa: ai lati');
+  await party.click();
+  assert.equal(await group(page, 'Festa: ai lati').count(), 0);
+  const wall = page.getByRole('switch', { name: /^Tavoli contro il muro/ });
+  await wall.click();
+  assert.equal((await state(page)).p.wall, false);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the sizes of the rooms, and the square meters for each seat', async () => {
+  const { page, context, errors } = await openMore(browser, saved({ tables: [at(1600, 800)], res: [] }), /^Spazi/);
+  assert.ok(await heading(page, 'Sale').isVisible());
+  const text = await more(page).textContent();
+  assert.ok(text.includes('8,92 × 4,40 m, 39,25 m²'), text);
+  assert.equal((text.match(/m² a coperto/g) ?? []).length, 1);
+  assert.match(text, /Quadrata.*13,6 m² a coperto/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the drawing fits at every value', async () => {
+  for (const p of [
+    { chair: 80, seat: 150, side: 150, wallc: 100, main: 180 },
+    { chair: 30, seat: 20, side: 20, wallc: 0, main: 60 },
+  ]) {
+    const { page, context, errors } = await openMore(
+      browser,
+      { ...PHONE, ...saved({ tables: [], res: [], p }) },
+      /^Spazi/,
+    );
+    const box = await drawing(page).boundingBox();
+    for (const label of await drawing(page).locator('.measure rect').all()) {
+      const r = await label.boundingBox();
+      assert.ok(r.x >= box.x - 0.5 && r.x + r.width <= box.x + box.width + 0.5, `across ${r.x} ${r.width}`);
+      assert.ok(r.y >= box.y - 0.5 && r.y + r.height <= box.y + box.height + 0.5, `down ${r.y} ${r.height}`);
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('on a tablet the list stays on the left and the page opens on the right', async () => {
+  const { page, context, errors } = await openMore(browser, TABLET);
+  await heading(page, 'Spazi minimi').waitFor();
+  assert.ok(await heading(page, 'Altro').isVisible());
+  assert.equal(await button(page, 'Indietro').count(), 0);
+  await more(page)
+    .getByRole('button', { name: /^Serate salvate/ })
+    .click();
+  await heading(page, 'Serate salvate').waitFor();
+  const list = await heading(page, 'Altro').boundingBox();
+  const right = await heading(page, 'Serate salvate').boundingBox();
+  assert.ok(list.x < 60 && right.x > 440, `${list.x} ${right.x}`);
+  assert.equal(await page.evaluate(() => window.appBack()), true);
+  await heading(page, 'Spazi minimi').waitFor();
+  assert.equal(await tab(page, 'Altro').getAttribute('aria-selected'), 'true');
+  assert.equal(await page.evaluate(() => window.appBack()), true);
+  assert.equal(await tab(page, 'Pianta').getAttribute('aria-selected'), 'true');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+const layoutText = (page) => page.getByRole('textbox', { name: 'Copia o carica la disposizione' });
+
+test('copy the layout as text, and load it back', async () => {
+  const { page, context, errors } = await openMore(browser, PHONE, /^Copia o carica/);
+  await page.evaluate(() => {
+    const writeText = async (text) => (window.copied = text);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  });
+  const text = await layoutText(page).inputValue();
+  assert.equal(JSON.parse(text).length, 17);
+  await button(page, 'Copia').click();
+  await button(page, 'Copiato').waitFor();
+  assert.equal(await page.evaluate(() => window.copied), text);
+
+  await layoutText(page).fill('rotto');
+  await button(page, 'Carica dal testo').click();
+  await page.getByText('Testo non valido: incolla quello ottenuto con «Copia».').waitFor();
+  assert.equal((await state(page)).tables.length, 17);
+
+  await layoutText(page).fill(JSON.stringify(JSON.parse(text).slice(0, 2)));
+  await button(page, 'Carica dal testo').click();
+  await page.getByRole('button', { name: 'Annulla', exact: true }).waitFor();
+  assert.equal(await tab(page, 'Pianta').getAttribute('aria-selected'), 'true');
+  assert.equal((await state(page)).tables.length, 2);
+  await button(page, 'Annulla').click();
+  assert.equal((await state(page)).tables.length, 17);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the layout page closes with the back button, and on a tablet leaves the list', async () => {
+  for (const options of [PHONE, TABLET]) {
+    const { page, context, errors } = await openMore(browser, options, /^Copia o carica/);
+    await layoutText(page).waitFor();
+    if (options === TABLET) {
+      assert.ok((await layoutText(page).boundingBox()).x > 440);
+      assert.ok(await heading(page, 'Altro').isVisible());
+    }
+    assert.equal(await page.evaluate(() => window.appBack()), true);
+    await layoutText(page).waitFor({ state: 'hidden' });
+    assert.equal(await tab(page, 'Altro').getAttribute('aria-selected'), 'true');
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+const isFocused = (locator) => locator.evaluate((e) => e === document.activeElement);
+
+test('an evening of the old app with the same name is not the open one', async () => {
+  const state0 = { tables: [at(1600, 800)], res: [], scen: { '31/12': evening(1e12, [at(700, 700), at(1600, 800)]) } };
+  const { page, context, errors } = await openMore(browser, saved(state0));
+  assert.ok(await page.getByText('non ancora salvata').isVisible());
+  await more(page)
+    .getByRole('button', { name: /^Serate salvate/ })
+    .click();
+  await button(rowOf(page, '31/12'), 'Apri').waitFor();
+  await button(saveForm(page), 'Salva').click();
+  await button(dialog(page), 'Annulla').click();
+  assert.equal((await state(page)).scen['31/12'].tables.length, 2);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('"Ripristina" appears when the open evening changes, asks, and brings it back', async () => {
+  const { page, context, errors } = await openMore(browser, PHONE, /^Serate salvate/);
+  await nameField(page).fill('  Cena   di  gala ');
+  await button(saveForm(page), 'Salva').click();
+  const row = rowOf(page, 'Cena di gala');
+  await row.getByText('aperta').waitFor();
+  assert.equal(await nameField(page).inputValue(), 'Cena di gala');
+  assert.equal(await button(row, 'Ripristina').count(), 0);
+  await page.reload();
+  await tab(page, 'Altro').click();
+  await more(page)
+    .getByRole('button', { name: /^Serate salvate/ })
+    .click();
+  await row.getByText('aperta').waitFor();
+
+  // One table less, as if moved on the plan.
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('simSale2'));
+    s.tables.pop();
+    localStorage.setItem('simSale2', JSON.stringify(s));
+  });
+  await page.reload();
+  await tab(page, 'Altro').click();
+  await more(page)
+    .getByRole('button', { name: /^Serate salvate/ })
+    .click();
+  assert.equal(await row.getByText('aperta').count(), 0);
+  await button(row, 'Ripristina').click();
+  await button(dialog(page), 'Annulla').click();
+  assert.equal((await state(page)).tables.length, 16);
+  await button(row, 'Ripristina').click();
+  await button(dialog(page), 'Ripristina').click();
+  await row.getByText('aperta').waitFor();
+  assert.equal((await state(page)).tables.length, 17);
+  await page.waitForFunction(() => document.activeElement.matches('li.evening'));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('"Apri" asks only when something is not saved', async () => {
+  const { page, context, errors } = await openMore(browser, {}, /^Serate salvate/);
+  await nameField(page).fill('A');
+  await button(saveForm(page), 'Salva').click();
+  await rowOf(page, 'A').getByText('aperta').waitFor();
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('simSale2'));
+    s.scen.B = { ...s.scen.A, tables: s.scen.A.tables.slice(0, 2), savedAt: 1 };
+    localStorage.setItem('simSale2', JSON.stringify(s));
+  });
+  const reopen = async () => {
+    await page.reload();
+    await tab(page, 'Altro').click();
+    await more(page)
+      .getByRole('button', { name: /^Serate salvate/ })
+      .click();
+  };
+  await reopen();
+  await button(rowOf(page, 'B'), 'Apri').click();
+  await rowOf(page, 'B').getByText('aperta').waitFor();
+  assert.equal(await dialog(page).count(), 0);
+  assert.ok(await isFocused(rowOf(page, 'B')));
+
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('simSale2'));
+    s.tables.pop();
+    localStorage.setItem('simSale2', JSON.stringify(s));
+  });
+  await reopen();
+  await button(rowOf(page, 'A'), 'Apri').click();
+  assert.ok(await dialog(page).getByText('Hai modifiche non salvate. Aprire lo stesso?').isVisible());
+  await button(dialog(page), 'Annulla').click();
+  assert.equal((await state(page)).tables.length, 1);
+  await button(rowOf(page, 'A'), 'Apri').click();
+  await button(dialog(page), 'Apri').click();
+  await rowOf(page, 'A').getByText('aperta').waitFor();
+  assert.equal((await state(page)).tables.length, 17);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('after the first start, with nothing touched, "Apri" opens at once', async () => {
+  const { page, context, errors } = await openMore(browser, {}, /^Serate salvate/);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('simSale2')).fresh);
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('simSale2'));
+    s.scen.B = { tables: [], res: [], zones: [], savedAt: 1 };
+    localStorage.setItem('simSale2', JSON.stringify(s));
+  });
+  await page.reload();
+  await tab(page, 'Altro').click();
+  await more(page)
+    .getByRole('button', { name: /^Serate salvate/ })
+    .click();
+  await button(rowOf(page, 'B'), 'Apri').click();
+  await rowOf(page, 'B').getByText('aperta').waitFor();
+  assert.equal(await dialog(page).count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+/** The first opening, held while it arranges the sample groups. */
+async function openArranging(browser) {
+  const context = await browser.newContext(PHONE.device);
+  const page = await context.newPage();
+  await page.setViewportSize(PHONE.viewport);
+  await page.addInitScript(() => {
+    // The live state, to change it as other parts of the app would.
+    window.claude = { hot: { snapshot: (take) => (window.live = take) } };
+    const later = window.setTimeout;
+    const held = [];
+    window.setTimeout = (run, ms, ...args) => (ms === 0 ? held.push(run) : later(run, ms, ...args));
+    window.release = () => {
+      window.setTimeout = later;
+      held.forEach((run) => run());
+    };
+  });
+  await page.goto('file://' + APP);
+  await page.locator('html[data-busy]').waitFor();
+  return { page, context };
+}
+
+test('while the tables are being arranged, no evening is saved or opened and no text loads', async () => {
+  const { page, context } = await openArranging(browser);
+  await page.evaluate(() => (window.live().scen.B = { tables: [], res: [], zones: [], savedAt: 1 }));
+  await tab(page, 'Altro').click();
+  assert.ok(await button(more(page), 'Salva').isDisabled());
+  await more(page)
+    .getByRole('button', { name: /^Copia o carica/ })
+    .click();
+  assert.ok(await button(page, 'Carica dal testo').isDisabled());
+  await page.evaluate(() => window.appBack());
+  await more(page)
+    .getByRole('button', { name: /^Serate salvate/ })
+    .click();
+  assert.ok(await button(saveForm(page), 'Salva').isDisabled());
+  assert.ok(await button(rowOf(page, 'B'), 'Apri').isDisabled());
+  for (const off of [button(saveForm(page), 'Salva'), button(rowOf(page, 'B'), 'Apri')]) {
+    assert.equal(await off.evaluate((e) => getComputedStyle(e).opacity), '0.4');
+  }
+  await nameField(page).press('Enter');
+  assert.deepEqual(await page.evaluate(() => Object.keys(window.live().scen)), ['B']);
+  await page.evaluate(() => window.release());
+  await page.locator('html:not([data-busy])').waitFor();
+  await button(saveForm(page), 'Salva').click();
+  await rowOf(page, '31/12').getByText('aperta').waitFor();
+  await context.close();
+});
+
+test('a reservation added during the first arrangement does not count as untouched', async () => {
+  const { page, context } = await openArranging(browser);
+  await page.evaluate(() => {
+    const { res } = window.live();
+    res.push({ ...res[0], id: 999 });
+    window.release();
+  });
+  await page.locator('html:not([data-busy])').waitFor();
+  await tab(page, 'Altro').click();
+  assert.equal((await state(page)).res.at(-1).id, 999);
+  assert.equal((await state(page)).fresh, undefined);
+  await context.close();
+});
+
+test('a text with something that is not a table leaves the plan alone', async () => {
+  const { page, context, errors } = await openMore(browser, PHONE, /^Copia o carica/);
+  for (const text of ['[1,2,3]', '["a"]', '[{"id":1,"n":"Rossi","p":4}]']) {
+    await layoutText(page).fill(text);
+    await button(page, 'Carica dal testo').click();
+    await page.getByText('Testo non valido: incolla quello ottenuto con «Copia».').waitFor();
+    assert.equal((await state(page)).tables.length, 17, text);
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+/** A pointer event of one finger on the button, without the others knowing. */
+const pointer = (locator, type, pointerId) =>
+  locator.dispatchEvent(type, { pointerId, button: 0, pointerType: 'touch', bubbles: true });
+
+test('a held button stops with a second finger, a cancel, or the app leaving', async () => {
+  const { page, context, errors } = await openMore(browser, PHONE, /^Spazi minimi/);
+  const b = plus(page, 'Tra le sedie');
+  const value = async () => Number((await group(page, 'Tra le sedie').textContent()).replace(/\D/g, ''));
+  const still = async (what) => {
+    const before = await value();
+    await page.waitForTimeout(600);
+    assert.equal(await value(), before, what);
+  };
+  await pointer(b, 'pointerdown', 1);
+  await pointer(b, 'pointerdown', 2);
+  await pointer(b, 'pointerup', 1);
+  await pointer(b, 'pointerup', 2);
+  await still('two overlapping taps');
+  for (const stop of [
+    () => pointer(b, 'pointercancel', 3),
+    () => page.evaluate(() => window.dispatchEvent(new Event('blur'))),
+    () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))),
+  ]) {
+    const before = await value();
+    await pointer(b, 'pointerdown', 3);
+    await page.waitForTimeout(600);
+    await stop();
+    assert.ok((await value()) > before, 'repeats while held');
+    await still(String(stop));
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('on a touch screen the dots take no room and no touches', async () => {
+  const { page, context } = await openMore(browser, { ...PHONE, ...withEvenings(['26/12']) }, /^Serate/);
+  const dots = button(page, 'Altre azioni per 26/12');
+  const [width, events] = await dots.evaluate((e) => [e.offsetWidth, getComputedStyle(e).pointerEvents]);
+  assert.ok(width <= 1 && events === 'none', `${width} ${events}`);
+  await context.close();
+});
+
+test('a swiped row keeps the name of the evening where it can be read', async () => {
+  const name = 'Cena di capodanno della ditta Rossi e figli';
+  const { page, context } = await openMore(browser, { ...PHONE, ...withEvenings([name]) }, /^Serate/);
+  const text = page.getByText(name, { exact: true });
+  const before = await text.boundingBox();
+  const touch = await fingers(page);
+  const from = { x: before.x + before.width * 0.9, y: before.y + before.height / 2 };
+  await touch.drag(from, { x: from.x - 150, y: from.y });
+  const remove = button(page, 'Elimina');
+  await remove.waitFor();
+  await page.waitForTimeout(300);
+  const after = await text.boundingBox();
+  assert.equal(after.x, before.x);
+  assert.ok(after.x + after.width <= (await remove.boundingBox()).x);
+  assert.equal(await button(rowOf(page, name), 'Apri').count(), 0);
+  await context.close();
+});
+
+test('each room has a dot of its color', async () => {
+  const { page, context } = await openMore(browser, PHONE, /^Spazi minimi/);
+  const colors = await page
+    .locator('.room-size .room-dot')
+    .evaluateAll((dots) => dots.map((d) => getComputedStyle(d).backgroundColor));
+  assert.equal(new Set(colors).size, 3, colors.join());
+  assert.ok(!colors.includes('rgba(0, 0, 0, 0)'));
+  await context.close();
+});
+
+test('the line of the open evening says when it has changes to save', async () => {
+  for (const options of [PHONE, TABLET]) {
+    const { page, context, errors } = await openMore(browser, options);
+    const line = (text) => more(page).locator('.action small').filter({ hasText: text });
+    await line(/^non ancora salvata$/).waitFor();
+    await button(more(page), 'Salva').click();
+    await line(/^salvata alle \d\d:\d\d$/).waitFor();
+    if (options === PHONE) {
+      await more(page)
+        .getByRole('button', { name: /^Spazi minimi/ })
+        .click();
+    }
+    await page.getByRole('switch', { name: /^Regole da festa/ }).click();
+    if (options === PHONE) await button(page, 'Indietro').click();
+    await line(/^modifiche non salvate$/).waitFor();
+    await button(more(page), 'Salva')
+      .or(button(more(page), 'Salvata'))
+      .first()
+      .click();
+    await line(/^salvata alle \d\d:\d\d$/).waitFor();
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('an old name with double spaces is written over, not saved twice', async () => {
+  const old = 'Cena  di   gala';
+  const scen = { [old]: evening(1e12) };
+  for (const opened of [true, false]) {
+    const state0 = { tables: [at(1600, 800)], res: [], scen, ...(opened && { name: old, opened: old }) };
+    const { page, context, errors } = await openMore(browser, saved(state0), /^Serate salvate/);
+    if (!opened) await nameField(page).fill('Cena di gala');
+    await button(saveForm(page), 'Salva').click();
+    if (!opened) await button(dialog(page), 'Sostituisci').click();
+    await rowOf(page, 'Cena di gala').getByText('aperta').waitFor();
+    assert.equal(await dialog(page).count(), 0);
+    const now = await state(page);
+    assert.deepEqual(Object.keys(now.scen), ['Cena di gala']);
+    assert.equal(now.scen['Cena di gala'].tables.length, 1);
+    assert.ok(now.scenDel[old]);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('the lines of a room start under its name, not under the dot', async () => {
+  for (const options of [PHONE, TABLET]) {
+    const { page, context } = await openMore(browser, options, /^Spazi minimi/);
+    const lefts = await page.locator('.room-size .row-text').evaluateAll((rooms) =>
+      rooms.map((room) => {
+        const left = (node) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return range.getClientRects()[0].left;
+        };
+        const name = [...room.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent);
+        const small = room.querySelector('small');
+        const lines = [small.firstChild, small.querySelector('.each')].filter(Boolean);
+        return [left(name), ...lines.map(left)];
+      }),
+    );
+    assert.equal(lefts.length, 3);
+    for (const [name, ...lines] of lefts) {
+      for (const line of lines) assert.ok(Math.abs(line - name) < 1, `${line} ${name}`);
+    }
+    await context.close();
+  }
+});

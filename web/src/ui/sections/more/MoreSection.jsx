@@ -1,0 +1,147 @@
+// Altro: a list of pages. A phone shows one of the two, a tablet both.
+import { useLayoutEffect, useRef } from 'preact/hooks';
+import { layoutToText } from '../../../state/layouttext.js';
+import { isChanged, isOpen } from '../../../state/evenings.js';
+import { loadLayout } from '../../actions/layout.js';
+import { useGlass } from '../../controls/glass.js';
+import { Icon } from '../../controls/Icon.jsx';
+import { Row } from '../../controls/Rows.jsx';
+import { TextPage } from '../../controls/TextPage.jsx';
+import { ctx, rev } from '../../context.js';
+import { busy, page, section, wide } from '../../view.js';
+import { useEvenings, when } from './evenings.js';
+import { EveningsPage } from './EveningsPage.jsx';
+import { SaveButton } from './SaveButton.jsx';
+import { SpacesPage } from './SpacesPage.jsx';
+
+const PAGES = {
+  evenings: { title: 'Serate salvate', Body: EveningsPage },
+  spaces: { title: 'Spazi minimi', Body: SpacesPage },
+  // Its own page, with its header and way back.
+  layout: { title: 'Copia o carica la disposizione', Text: LayoutText },
+};
+function LayoutText({ title }) {
+  const load = (text) => {
+    const error = loadLayout(text);
+    if (error !== undefined) return error;
+    page.value = null;
+    section.value = 'plan';
+  };
+  return (
+    <TextPage
+      title={title}
+      text={layoutToText(ctx.S.tables)}
+      onLoad={load}
+      onClose={() => (page.value = null)}
+      busy={!!busy.value}
+    />
+  );
+}
+
+/** Shown beside the list on a tablet when no page is chosen. */
+const FIRST = 'spaces';
+
+/** A row that opens a page, with its colored icon. */
+function Link({ id, icon, tint, value, current }) {
+  return (
+    <div class={`link ${tint}`} data-page={id}>
+      <Row
+        icon={icon}
+        text={PAGES[id].title}
+        value={
+          <>
+            {value}
+            <Icon name="chevron-right" />
+          </>
+        }
+        current={current === id}
+        onClick={() => (page.value = id)}
+      />
+    </div>
+  );
+}
+
+/** The groups of the list, one after the other: new ones go in here. */
+function List({ current }) {
+  void rev.value;
+  const evenings = useEvenings();
+  const { name } = ctx.S;
+  const open = isOpen(ctx.S) && evenings.find((e) => e.name === name);
+  let saved = open?.savedAt ? `salvata ${when(open.savedAt, true)}` : 'non ancora salvata';
+  if (isChanged(ctx.S)) saved = 'modifiche non salvate';
+  return (
+    <>
+      <h3 class="more-group">Serata aperta</h3>
+      <div class="card">
+        <div class="link action">
+          <Row
+            icon="calendar-days"
+            text={name}
+            note={saved}
+            value={<SaveButton type="button" class="mini" name={name} />}
+          />
+        </div>
+        <Link id="evenings" icon="bookmark" tint="rettangolare" value={String(evenings.length)} current={current} />
+      </div>
+      <h3 class="more-group">Regole e dati</h3>
+      <div class="card">
+        <Link id="spaces" icon="ruler" tint="ink" current={current} />
+        <Link id="layout" icon="file-text" tint="gray" current={current} />
+      </div>
+    </>
+  );
+}
+
+function Back() {
+  const glass = useGlass();
+  return (
+    <div class="glass back" ref={glass}>
+      <button type="button" aria-label="Indietro" onClick={() => (page.value = null)}>
+        <Icon name="chevron-left" />
+      </button>
+    </div>
+  );
+}
+
+export function MoreSection() {
+  const tablet = wide.value;
+  const open = page.value;
+  const shown = open ?? (tablet ? FIRST : null);
+  const root = useRef(null);
+  // On a phone the focus follows: to the way back, then to the row it left.
+  const last = useRef(open);
+  useLayoutEffect(() => {
+    const from = last.current;
+    last.current = open;
+    if (
+      tablet ||
+      from === open ||
+      (document.activeElement !== document.body && root.current.contains(document.activeElement))
+    )
+      return;
+    const to = open ? '.back button' : `[data-page="${from}"] button`;
+    root.current.querySelector(to)?.focus({ preventScroll: true });
+  }, [open, tablet]);
+  const current = shown && PAGES[shown];
+  return (
+    <div class={tablet ? 'more two' : 'more'} ref={root}>
+      {(tablet || !current) && (
+        <div class="more-list">
+          <h1>Altro</h1>
+          <List current={tablet ? shown : null} />
+        </div>
+      )}
+      {current?.Text && <current.Text title={current.title} />}
+      {current?.Body && (
+        <div class="more-page" key={shown}>
+          <header>
+            {!tablet && <Back />}
+            <h2>{current.title}</h2>
+          </header>
+          <current.Body />
+        </div>
+      )}
+      <div class="more-fade" aria-hidden="true" />
+    </div>
+  );
+}

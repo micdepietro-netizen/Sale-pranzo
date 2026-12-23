@@ -1,0 +1,470 @@
+/* Altro: the list, its pages, the drawing of the spaces. */
+.more {
+  --under-bar: calc(var(--bar-height) + var(--bottom) + 16px);
+}
+.more-list,
+.more-page {
+  padding: var(--top) var(--right) var(--under-bar) var(--left);
+}
+.more.two {
+  position: absolute;
+  inset: 0;
+}
+.more.two > div:not(.more-fade) {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  overflow: hidden auto;
+}
+.more.two .more-list {
+  left: 0;
+  width: 448px;
+  padding: var(--top) 8px var(--under-bar) 24px;
+}
+.more.two .more-page {
+  left: 448px;
+  right: 0;
+  padding: var(--top) 24px var(--top) 28px;
+}
+.more h1 {
+  margin: 8px 8px 0;
+  font-size: 1.875rem;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+.more-page > header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  margin-bottom: 12px;
+}
+/* On a phone the way back stays while the page scrolls under it. */
+.more:not(.two) .more-page > header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: calc(-1 * var(--top)) 0 4px;
+  padding: var(--top) 0 8px;
+  background: var(--ground);
+}
+.more h2 {
+  margin: 0;
+  font-size: 1.375rem;
+  letter-spacing: -0.025em;
+}
+.more.two h2 {
+  margin-left: 6px;
+  font-size: 1.5rem;
+}
+.back {
+  position: relative;
+  flex: none;
+  border-radius: 24px;
+}
+.back button {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+/* Lists fade under the bar. */
+.more-fade {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  height: calc(var(--bar-height) + var(--bottom) + 24px);
+  background: linear-gradient(transparent, var(--ground) 85%);
+  pointer-events: none;
+}
+.more.two .more-fade {
+  width: 448px;
+}
+/* Over the fade, under a text page. */
+.shell .tabbar {
+  z-index: 2;
+}
+/* Beside the list, not over it. */
+.more.two .text-page {
+  /* Clear of the bar, which is 440 px from 16. */
+  left: 464px;
+  padding-left: 12px;
+  padding-right: 24px;
+}
+/* The layout is one long line. */
+.more .text-page textarea {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.more .card {
+  margin: 0;
+  padding: 0;
+  border-radius: var(--radius-card);
+  background: var(--card);
+  overflow: hidden;
+  list-style: none;
+}
+.more .card + .card {
+  margin-top: 12px;
+}
+.more-group {
+  margin: 0;
+  padding: 16px 6px 7px;
+  font-size: 1.0625rem;
+  letter-spacing: -0.02em;
+}
+.more-hint {
+  margin: 10px 8px 0;
+  font-size: 0.8125rem;
+  color: var(--text-2);
+}
+.more .row {
+  min-height: 52px;
+  padding: 7px 14px 7px 16px;
+  font-size: 1rem;
+}
+.more button.row:focus-visible {
+  outline-offset: -2px;
+}
+.more .row[aria-current] {
+  background: var(--fill);
+}
+.more .row-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 550;
+  color: var(--text-2);
+}
+.more .row-value .icon svg {
+  width: 17px;
+  height: 17px;
+}
+.link .row > .icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: var(--on-room);
+}
+.link .row > .icon svg {
+  width: 18px;
+  height: 18px;
+}
+.link.action .row > .icon {
+  background: var(--action);
+}
+.link.rettangolare .row > .icon {
+  background: var(--rettangolare);
+}
+.link.gray .row > .icon {
+  background: var(--text-2);
+  color: var(--card);
+}
+.link.ink .row > .icon {
+  background: var(--text);
+  color: var(--card);
+}
+.mini {
+  flex: none;
+  min-width: 44px;
+  min-height: 34px;
+  padding: 0 16px;
+  border-radius: 17px;
+  background: var(--fill);
+  color: var(--text);
+  font-size: 0.90625rem;
+  font-weight: 650;
+  position: relative;
+}
+/* A larger place to touch than what is drawn. */
+.mini::after {
+  content: '';
+  position: absolute;
+  inset: -5px 0;
+}
+
+.more button:disabled {
+  opacity: 0.4;
+}
+
+.more .evening-save {
+  padding: 14px 16px;
+}
+.evening-save form {
+  display: flex;
+  gap: 10px;
+}
+.evening-save input {
+  flex: 1;
+  width: 100%;
+  height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--fill);
+  color: inherit;
+  font: inherit;
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+.evening-save .primary {
+  flex: none;
+  min-width: 88px;
+  height: 48px;
+  padding: 0 22px;
+  border-radius: 24px;
+  background: var(--action);
+  color: var(--on-room);
+  font-weight: 650;
+}
+.more .evening-save .more-hint {
+  margin: 10px 0 0;
+  border: 0;
+}
+.evening {
+  position: relative;
+}
+.evening-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 7px 14px 7px 16px;
+  background: var(--card);
+  font-weight: 550;
+  line-height: 1.25;
+  /* A horizontal movement is ours, a vertical one scrolls. */
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* Short of where "Elimina" comes, so that the name can be read beside it. */
+.evening-row .row-text {
+  max-width: calc(100% - 104px);
+}
+.evening-menu {
+  margin-left: auto;
+}
+.evening.revealed .evening-row > :last-child {
+  visibility: hidden;
+}
+.evening-name-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.evening-delete {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 96px;
+  z-index: 1;
+  transition: transform 150ms ease-out;
+  background: var(--problem);
+  color: var(--on-room);
+  font-weight: 650;
+}
+.evening-delete.dragged {
+  transition: none;
+}
+.evening-delete:focus-visible {
+  outline-offset: -4px;
+  outline-color: var(--on-room);
+}
+.evening-menu {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  opacity: 0;
+}
+.evening-menu:focus-visible {
+  opacity: 1;
+}
+/* A touch screen swipes: the dots are only for the keys. */
+@media (hover: none) {
+  .evening-menu:not(:focus-visible) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .evening-menu:not(:focus-visible) + * {
+    margin-left: auto;
+  }
+}
+.evening:focus-visible {
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .evening-row:hover .evening-menu {
+    opacity: 1;
+  }
+}
+.evening-current {
+  flex: none;
+  padding: 0 4px;
+  color: var(--good-text);
+}
+.confirm h2 {
+  overflow-wrap: anywhere;
+}
+
+.more .drawing-card {
+  margin-bottom: 12px;
+}
+.spaces-drawing {
+  display: block;
+  width: 100%;
+  aspect-ratio: 470 / 318;
+}
+.more.two .spaces-drawing {
+  aspect-ratio: 780 / 350;
+}
+.spaces-drawing .floor {
+  fill: var(--quadrata-floor);
+}
+.spaces-drawing .lane {
+  fill: var(--lane);
+}
+.spaces-drawing .lane.marked {
+  fill: var(--lane-marked);
+}
+.spaces-drawing .wall {
+  fill: var(--wall);
+}
+.spaces-drawing .area {
+  fill: var(--marked);
+}
+.spaces-drawing .top {
+  fill: var(--quadrata);
+}
+.spaces-drawing .chair {
+  fill: var(--chair);
+  stroke: var(--chair-line);
+  stroke-width: 2;
+}
+.spaces-drawing .arrow {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.measure path {
+  stroke: var(--text);
+}
+.measure rect {
+  fill: var(--text);
+}
+.measure text {
+  fill: var(--ground);
+  font-weight: 700;
+  text-anchor: middle;
+}
+.measure.marked path {
+  stroke: var(--action);
+}
+.measure.marked rect {
+  fill: var(--action);
+}
+.measure.marked text {
+  fill: var(--on-room);
+}
+
+.space {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 14px 0 16px;
+  font-weight: 550;
+  line-height: 1.2;
+}
+.space.marked {
+  background: var(--marked-row);
+}
+.more .card > * + *,
+.space-list > * + * {
+  border-top: 1px solid var(--fill);
+}
+.space .stepper {
+  flex: none;
+  gap: 2px;
+}
+.space .stepper b {
+  order: -1;
+  min-width: 4em;
+  margin-right: 6px;
+  text-align: right;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+.more .space .stepper .round {
+  width: 40px;
+  height: 34px;
+  border-radius: 17px;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.space button[aria-disabled='true'] {
+  opacity: 0.4;
+}
+.room-size .row > .row-text {
+  color: var(--text);
+}
+.room-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 50%;
+}
+.room-size.saletta .room-dot {
+  background: var(--saletta);
+}
+.room-size.rettangolare .room-dot {
+  background: var(--rettangolare);
+}
+.room-size.quadrata .room-dot {
+  background: var(--quadrata);
+}
+/* Under the name, not under the dot: its width and its space. */
+.room-size small {
+  padding-left: 18px;
+}
+.room-size .each {
+  display: block;
+}
+
+.more.two .spaces {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 14px;
+  align-items: start;
+}
+.more.two .drawing-card {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.more.two .spaces .card + .card {
+  margin-top: 0;
+}
+.more:not(.two) .spaces-rest {
+  margin-top: 12px;
+}
+.more.two .spaces-rest .more-group {
+  padding-top: 12px;
+}

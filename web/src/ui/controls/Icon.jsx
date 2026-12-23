@@ -9,6 +9,11 @@ import plus from 'lucide-static/icons/plus.svg';
 import square from 'lucide-static/icons/square-dashed.svg';
 import undo from 'lucide-static/icons/undo-2.svg';
 import x from 'lucide-static/icons/x.svg';
+import bookmark from 'lucide-static/icons/bookmark.svg';
+import calendar from 'lucide-static/icons/calendar-days.svg';
+import chevronRight from 'lucide-static/icons/chevron-right.svg';
+import fileText from 'lucide-static/icons/file-text.svg';
+import ruler from 'lucide-static/icons/ruler.svg';
 import check from 'lucide-static/icons/check.svg';
 import chevronLeft from 'lucide-static/icons/chevron-left.svg';
 import flip from 'lucide-static/icons/flip-horizontal-2.svg';
@@ -19,6 +24,11 @@ import trash from 'lucide-static/icons/trash-2.svg';
 import users from 'lucide-static/icons/users.svg';
 
 const ICONS = {
+  bookmark,
+  'calendar-days': calendar,
+  'chevron-right': chevronRight,
+  ruler,
+  'file-text': fileText,
   check: check,
   'chevron-left': chevronLeft,
   'flip-horizontal-2': flip,
