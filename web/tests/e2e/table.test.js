@@ -558,6 +558,12 @@ const view = (page) => page.locator('.plan > g').getAttribute('style');
 const scale = (page) => page.locator('.plan > g').evaluate((g) => g.getScreenCTM().a);
 const near = (got, wanted, what) => assert.ok(Math.abs(got - wanted) < 1e-3, `${what}: ${got}, not ${wanted}`);
 
+const matrix = (page) =>
+  page.locator('.plan > g').evaluate((g) => {
+    const { a, e, f } = g.getScreenCTM();
+    return [a, e, f];
+  });
+
 /** A small phone on Quadrata, with Q1 long and Q2 small. */
 async function quadrata(tables = [LONG, LITTLE], device = {}, options = SMALL, room = 'Quadrata') {
   const app = await openApp(browser, {
@@ -706,6 +712,147 @@ test('after a pinch on the touched table the scale is the one of the fingers unt
   await context.close();
 });
 
+test('a table touched after a pinch starts from the scale of the fingers', async () => {
+  const { page, context, errors, touch, open, close } = await quadrata([LONG, LITTLE], {}, PHONE);
+  await open(LONG);
+  const small = await scale(page);
+  const { x, y } = await modulePoint(page, LONG);
+  const at = (d) => [
+    { x: x - d, y, id: 1 },
+    { x: x + d, y, id: 2 },
+  ];
+  await touch.start(at(50)[0]);
+  await touch.start(...at(50));
+  for (const d of [56, 62, 68]) await touch.move(...at(d));
+  await touch.end();
+  await settled(page);
+  const chosen = await scale(page);
+  assert.ok(chosen > small * 1.2, `pinched from ${small} to ${chosen}`);
+  await open(LITTLE);
+  assert.deepEqual(await touched(page), ['Q2']);
+  near(await scale(page), chosen, 'the neighbor');
+  await close();
+  near(await scale(page), chosen, 'closed');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('after a pan with a table open, closing keeps the place and gives back the size', async () => {
+  const { page, context, errors, home, touch, open, close } = await quadrata();
+  await open(LONG);
+  assert.ok((await scale(page)) < home.k * 0.9, 'drawn smaller');
+  const { y } = await panel(page).boundingBox();
+  // Towards the building, so that the view stays inside its limit.
+  await touch.drag({ x: 70, y: y - 60 }, { x: 40, y: y + 40 });
+  await settled(page);
+  // The middle of what was in sight above the sheet.
+  const spot = [180, (12 + (await panel(page).boundingBox()).y) / 2];
+  const onPlan = () =>
+    page.locator('.plan > g').evaluate((g, [px, py]) => {
+      const { x, y } = new DOMPoint(px, py).matrixTransform(g.getScreenCTM().inverse());
+      return [x, y];
+    }, spot);
+  const seen = await onPlan();
+  await close();
+  near(await scale(page), home.k, 'the size');
+  (await onPlan()).forEach((v, i) => assert.ok(Math.abs(v - seen[i]) < 2, `the place: ${v}, not ${seen[i]}`));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a table grabbed while the view glides stays under the finger', async () => {
+  const { page, context, errors, touch, open } = await quadrata([THIRD, LITTLE], {}, PHONE);
+  // The second table touched comes to the middle, with a glide to catch.
+  await open(LITTLE);
+  await page.locator('.plan > g').evaluate((g) => {
+    g.addEventListener('transitionrun', () => {
+      for (const a of g.getAnimations()) {
+        a.pause();
+        a.currentTime = 60;
+      }
+      window.gliding = true;
+    });
+  });
+  await touch.tap(await modulePoint(page, THIRD));
+  await page.waitForFunction(() => window.gliding);
+  const from = await modulePoint(page, THIRD);
+  const on = await page.evaluate(
+    (p) => document.elementFromPoint(p.x, p.y).closest('[data-table]')?.dataset.index,
+    from,
+  );
+  assert.equal(on, '0', 'the finger is on the table');
+  /** From the corner of the table to the point of the plan under p, in cm. */
+  const grip = async (p) => {
+    const t = await first(page);
+    const [a, e, f] = await matrix(page);
+    return [(p.x - e) / a - t.x, (p.y - f) / a - t.y];
+  };
+  const held = await grip(from);
+  await touch.start(from);
+  const to = { x: from.x + 10, y: from.y + 30 };
+  await touch.move({ x: from.x + 5, y: from.y + 15 });
+  await touch.move(to);
+  await frame(page);
+  await frame(page);
+  (await grip(to)).forEach((v, i) => assert.ok(Math.abs(v - held[i]) < 6, `${v} cm from the finger, not ${held[i]}`));
+  await touch.end();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('opened with Enter the plan moves once', async () => {
+  const { page, context, errors } = await quadrata([LONG]);
+  await page.locator('.plan > g').evaluate((g) => {
+    window.views = new Set([g.getAttribute('style')]);
+    new MutationObserver(() => window.views.add(g.getAttribute('style'))).observe(g, { attributes: true });
+  });
+  await table(page, 'Q1').focus();
+  await page.keyboard.press('Enter');
+  await panel(page).waitFor();
+  await settled(page);
+  await settled(page);
+  assert.equal(await page.evaluate(() => window.views.size), 2);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a phone turned and turned back shows the open table again, also after a pinch', async () => {
+  const { page, context, errors, touch, open } = await quadrata([LONG], {}, PHONE);
+  await open(LONG);
+  await pinch(page, touch, LONG);
+  for (const viewport of [{ width: 892, height: 412 }, PHONE.viewport]) {
+    await page.setViewportSize(viewport);
+    await frame(page);
+    await settled(page);
+  }
+  assert.deepEqual(await underControls(page, LONG), []);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('on a tablet a change that keeps the table where it is does not move a panned view', async () => {
+  const { page, context, errors } = await openApp(browser, {
+    ...TABLET,
+    ...one([at(1600, 800, { sh: 'L', k: 4, a: 2 })]),
+  });
+  await tapModule(page, at(1600, 800, { sh: 'L', k: 4, a: 2 }));
+  await panel(page).waitFor();
+  await settled(page);
+  const touch = await fingers(page);
+  await touch.drag({ x: 500, y: 600 }, { x: 20, y: 600 });
+  await touch.drag({ x: 500, y: 600 }, { x: 20, y: 600 });
+  await settled(page);
+  const moved = await view(page);
+  await panel(page).getByRole('switch', { name: 'Sedie anche sul lato interno' }).click();
+  await settled(page);
+  assert.equal(await view(page), moved);
+  await button(panel(page), 'Chiudi').click();
+  await settled(page);
+  assert.equal(await view(page), moved, 'closed');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('dragging the table and the arrow keys keep the scale', async () => {
   const { page, context, errors, touch, open } = await quadrata();
   await open(LONG);
@@ -794,10 +941,16 @@ test('the view glides back, a touch ends the glide, and with reduced motion ther
     } else {
       await page.waitForFunction(() => window.glides.length > 0);
       assert.deepEqual(await page.evaluate(() => window.glides[0]), [200, 'ease-out']);
-      assert.notEqual(await scale(page), home.k);
+      await page.locator('.plan > g').evaluate((g) => g.getAnimations().forEach((a) => (a.currentTime = 100)));
+      const halfway = await matrix(page);
+      assert.ok(Math.abs(halfway[0] - home.k) > 0.01, 'still gliding');
       await touch.start({ x: 30, y: 200 });
-      near(await scale(page), home.k, 'under the finger');
+      await frame(page);
+      (await matrix(page)).forEach((v, i) => near(v, halfway[i], 'stopped under the finger'));
       await touch.end();
+      // A finger that did nothing lets the view go on.
+      await frame(page);
+      assert.equal(await view(page), home.view);
     }
     assert.deepEqual(errors, []);
     await context.close();

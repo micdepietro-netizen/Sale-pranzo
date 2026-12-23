@@ -5,13 +5,12 @@ import { ctx } from '../context.js';
 import { snap5 } from '../dom.js';
 import { busy, camera, mode, panel } from '../view.js';
 import { pan, zoomAt } from './camera.js';
+import { chosen, panned, stopped, zoomed } from './home.js';
 
 /** The free zone being drawn, [x, y, w, h], or null. */
 export const draft = signal(null);
 /** null, 'held' while a table is pressed, 'drag' once it moves. */
 export const press = signal(null);
-/** Counts the zooms and pans made by hand. */
-export const hand = { n: 0 };
 
 /** Under this many pixels a press is a tap, not a movement. */
 const SLOP = { mouse: 3, touch: 6 };
@@ -19,14 +18,17 @@ const DOUBLE_MS = 350;
 const DOUBLE_PX = 30;
 
 /**
- * Listens on the drawing. current() gives the camera on screen and the area it
- * is in. Returns the function that stops listening.
+ * Listens on the drawing. current() gives the camera on screen, the one of the
+ * chosen room and the area they are in. Returns the function that stops
+ * listening.
  */
 export function bindPlan(svg, current) {
   const pointers = new Map();
   let gesture = null;
   let lastTap = null;
   let frame = 0;
+  // A glide a touch has stopped: the view it was going to, and where it is.
+  let interrupted = null;
 
   const local = (e) => {
     const box = svg.getBoundingClientRect();
@@ -40,6 +42,27 @@ export function bindPlan(svg, current) {
   const snapped = (p) => onPlan(p).map(snap5);
   const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   const focus = (element) => element.focus({ preventScroll: true, focusVisible: false });
+
+  /** Stops a glide of the view where it is. */
+  const stop = () => {
+    const glide = svg
+      .getAnimations?.({ subtree: true })
+      .find((a) => a.transitionProperty === 'transform' && a.effect.target.parentNode === svg);
+    if (!glide) return;
+    const going = camera.peek();
+    // scale(k) translate(-x, -y)
+    const { a: k, e, f } = new DOMMatrix(getComputedStyle(glide.effect.target).transform);
+    camera.value = stopped(going, { x: -e / k, y: -f / k, k });
+    interrupted = { going, at: camera.peek() };
+  };
+
+  /** The fingers are gone: a glide they stopped and did nothing with goes on. */
+  const resume = () => {
+    const dragged = gesture.kind === 'drag' && gesture.moved;
+    if (interrupted && !dragged && camera.peek() === interrupted.at)
+      camera.value = { ...interrupted.going, glide: true };
+    interrupted = null;
+  };
 
   /**
    * Where the dragged table is now. Another device may have moved it in the
@@ -84,8 +107,7 @@ export function bindPlan(svg, current) {
   function down(e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
-    // A touch ends a glide of the view at once.
-    svg.getAnimations?.({ subtree: true }).forEach((a) => a.finish());
+    stop();
     const at = local(e);
     pointers.set(e.pointerId, at);
     svg.setPointerCapture(e.pointerId);
@@ -139,9 +161,9 @@ export function bindPlan(svg, current) {
     if (gesture.kind === 'pinch') {
       if (pointers.size < 2) return;
       const { center, spread } = pinch();
-      hand.n++;
-      const zoomed = zoomAt(current().camera, ...gesture.center, spread / gesture.spread, area);
-      camera.value = pan(zoomed, center[0] - gesture.center[0], center[1] - gesture.center[1], area);
+      const scaled = zoomAt(current().camera, ...gesture.center, spread / gesture.spread, area);
+      const view = pan(scaled, center[0] - gesture.center[0], center[1] - gesture.center[1], area);
+      camera.value = zoomed(camera.peek(), view);
       Object.assign(gesture, { center, spread });
       return;
     }
@@ -149,8 +171,9 @@ export function bindPlan(svg, current) {
     if (!gesture.moved && distance(at, gesture.start) < gesture.slop) return;
     gesture.moved = true;
     if (gesture.kind === 'pan') {
-      hand.n++;
-      camera.value = pan(current().camera, at[0] - gesture.last[0], at[1] - gesture.last[1], area);
+      const now = current();
+      const view = pan(now.camera, at[0] - gesture.last[0], at[1] - gesture.last[1], area);
+      camera.value = panned(camera.peek(), view, area, now.room);
       gesture.last = at;
     } else if (gesture.kind === 'drag') {
       press.value = 'drag';
@@ -170,8 +193,7 @@ export function bindPlan(svg, current) {
     }
     if (lastTap && e.timeStamp - lastTap.time < DOUBLE_MS && distance(at, lastTap.at) < DOUBLE_PX) {
       // Back to the chosen room.
-      hand.n++;
-      camera.value = null;
+      camera.value = chosen(camera.peek());
       lastTap = null;
       return;
     }
@@ -185,6 +207,7 @@ export function bindPlan(svg, current) {
     if (e.type === 'lostpointercapture' && e.target !== svg) return;
     if (!pointers.delete(e.pointerId) || !gesture) return;
     const cancelled = e.type !== 'pointerup';
+    if (!pointers.size) resume();
     if (gesture.kind === 'pinch') {
       // The finger that stays goes on panning.
       const [rest] = pointers.values();
@@ -220,8 +243,7 @@ export function bindPlan(svg, current) {
     // A pinch on a trackpad comes as ctrl and small deltas; a wheel notch with
     // ctrl must not jump.
     const factor = e.ctrlKey ? Math.exp(-Math.min(25, Math.max(-25, delta)) * 0.01) : Math.exp(-delta * 0.0015);
-    hand.n++;
-    camera.value = zoomAt(current().camera, ...local(e), factor, area);
+    camera.value = zoomed(camera.peek(), zoomAt(current().camera, ...local(e), factor, area));
   }
 
   function key(e) {
