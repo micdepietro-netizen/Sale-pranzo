@@ -68,10 +68,10 @@ called() {
   for arg; do grep -qxF -- "$arg" "$file" || return 1; done
 }
 no_pr() { [[ ! -e "$work/gh-pr-create" && ! -e "$work/gh-pr-edit" ]]; }
-body() { echo "Merging this pull request publishes $1. Use a merge commit."; }
+body="Merging this pull request publishes the version in the title. Use a merge commit."
 
 run v3.0.1
-if ((rc == 0)) && called create --base main --head feature/one --title "Release v3.0.1" --body "$(body v3.0.1)"; then
+if ((rc == 0)) && called create --base main --head feature/one --title "Release v3.0.1" --body "$body"; then
   pass "a tag on the last commit opens the pull request"
 else miss "a tag on the last commit opens the pull request"; fi
 if called list --head feature/one --base main --state open; then
@@ -105,9 +105,12 @@ else miss "an unknown tag is refused"; fi
 
 echo 12 >"$work/open"
 run v3.0.2
-if ((rc == 0)) && called edit 12 --title "Release v3.0.2" --body "$(body v3.0.2)" && [[ ! -e "$work/gh-pr-create" ]]; then
+if ((rc == 0)) && called edit 12 --title "Release v3.0.2" && [[ ! -e "$work/gh-pr-create" ]]; then
   pass "an open pull request is updated, not duplicated"
 else miss "an open pull request is updated, not duplicated"; fi
+if ((rc == 0)) && [[ -f "$work/gh-pr-edit" ]] && ! grep -q -- '^--body' "$work/gh-pr-edit"; then
+  pass "a hand-written description is kept"
+else miss "a hand-written description is kept"; fi
 
 echo edit >"$work/broken"
 run v3.0.2
