@@ -2,19 +2,19 @@
 // largest first; then, until the work is used up, a few chains are taken away
 // and placed again, and the result is kept when it is not worse. All tables
 // stand from before opening to the end. The same input gives the same plan.
+import { clone } from '../core/clone.js';
 import { lexLess } from '../layout/specs.js';
 import { seeded } from '../reservations/generate.js';
 import { roomOfTable } from '../tables/place.js';
 import { heightOf, widthOf } from '../tables/shape.js';
 import { buildChains, groupOf } from './chains.js';
 import { Judge, records } from './judge.js';
-import { Places, seatsOf, single, tableRange } from './place.js';
+import { Places } from './place.js';
+import { proven } from './prove.js';
+import { scoreOf, single, tableRange } from './unit.js';
 
 /** Work done on improving the first plan before the search stops. */
 export const DEFAULT_WORK = 3000000;
-/** Work charged for a full analyze. */
-const CHECK_COST = 20000;
-
 /** Chains taken away at a time. */
 const REMOVED = 4;
 
@@ -27,22 +27,6 @@ const EMPTY_ROUNDS = 8;
  */
 
 const byPeople = (a, b) => Math.ceil(b.p / b.tv) - Math.ceil(a.p / a.tv) || b.p - a.p || a.id - b.id;
-
-/** Smaller is better: people left out, groups divided beyond need, empty seats. No table moves. */
-export function scoreOf(units, chair) {
-  let people = 0;
-  let divided = 0;
-  let empty = 0;
-  for (const u of units) {
-    const seats = seatsOf(u.tables, { chair }).reduce((s, n) => s + n, 0);
-    for (const g of u.chain.groups) {
-      people += g.p;
-      empty += seats - g.p;
-    }
-    if (u.tables.length > tableRange(u.chain).least) divided++;
-  }
-  return [-people, divided, empty];
-}
 
 class Search {
   constructor(input) {
@@ -58,7 +42,7 @@ class Search {
     };
     this.reservations = reservations;
     this.rnd = seeded(seed);
-    this.fixed = tables.filter((t) => t.lock).map((t) => structuredClone(t));
+    this.fixed = tables.filter((t) => t.lock).map((t) => clone(t));
     this.places = new Places(this.env, this.fixed, limits.stock);
     this.work = Number.isFinite(work) ? work : DEFAULT_WORK;
     this.judge = new Judge(this.fixed, reservations, this.env, { ...sim }, { ...limits });
@@ -159,41 +143,8 @@ class Search {
       .filter((r) => !seated.has(r.id) && !taken.has(r.id))
       .map((r) => ({ id: r.id, why: this.refused.get(r.id) ?? 'room' }));
     const people = this.groups.reduce((s, g) => s + (seated.has(g.id) ? g.p : 0), this.seatedByHand);
-    const tables = [...this.fixed.map((t) => structuredClone(t)), ...this.units.flatMap(records)];
+    const tables = [...this.fixed.map((t) => clone(t)), ...this.units.flatMap(records)];
     return { tables, missing, people, moves: [], work: this.places.work };
-  }
-
-  /**
-   * Takes out what is wrong with the arrangement until the judge accepts it. A
-   * warning that names no table sends the search back to the accepted
-   * arrangement; before there is one, Judge.nearest chooses the unit to give up.
-   * @returns {{plan:Plan,score:number[],units:object[]}|null} the arrangement now
-   *   accepted, or null when the work ran out or the search went back
-   */
-  *proven(accepted) {
-    const { places, judge } = this;
-    for (;;) {
-      if (accepted && places.spent) return null;
-      places.charge(CHECK_COST);
-      let { bad, about } = judge.analyze(this.units);
-      yield* places.breathe();
-      if (!bad.length && !about) {
-        const plan = this.plan();
-        places.charge(CHECK_COST);
-        const verdict = judge.accepts(this.units, plan.tables);
-        yield* places.breathe();
-        if (verdict.ok) return { plan: { ...plan, work: places.work }, score: this.score(), units: [...this.units] };
-        ({ bad, about } = verdict);
-      }
-      if (!bad.length) {
-        if (accepted) {
-          places.restore([...accepted.units]);
-          return null;
-        }
-        bad = [judge.nearest(this.units, about)];
-      }
-      places.take(bad);
-    }
   }
 }
 
@@ -215,8 +166,8 @@ export function* planEvening(input) {
   let best = null;
   function* keep() {
     if (best && !lexLess(search.score(), best.score)) return;
-    const found = yield* search.proven(best);
-    if (!found || (best && !lexLess(found.score, best.score))) return;
+    const found = yield* proven(search, best);
+    if (!found) return;
     best = found;
     yield best.plan;
   }
@@ -230,7 +181,7 @@ export function* planEvening(input) {
     yield* places.breathe();
     yield* keep();
   }
-  return { ...structuredClone(best.plan), work: places.work };
+  return { ...clone(best.plan), work: places.work };
 }
 
 /**

@@ -6,10 +6,12 @@ import { rowCapacity, rowsY } from '../layout/rows.js';
 import { orientations, split, tableSpecs } from '../layout/specs.js';
 import { QUADRATA, ROOMS } from '../plan/rooms.js';
 import { fillOrder, roomGroup, roomGroups } from '../plan/rules.js';
-import { roomOfTable } from '../tables/place.js';
-import { chairZones, modulesOf, shape } from '../tables/shape.js';
+import { modulesOf, shape } from '../tables/shape.js';
 import { fitsChain, joinChain } from './chains.js';
 import { Space } from './space.js';
+import { holds, seatsOf, single, tableRange } from './unit.js';
+
+/** @typedef {import('./unit.js').Unit} Unit */
 
 /** Work charged for taking a table out and putting one in, and for a new list of positions. */
 const SWAP_COST = 250;
@@ -23,41 +25,6 @@ const LEAN = 4;
 
 /** Shapes tried for a table, the best first. */
 const SPECS = 3;
-
-/** Seats of the largest table, and how many more tables than needed a divided group may get. */
-const MAX_PER_TABLE = 26;
-const MORE_TABLES = 6;
-
-/** The fewest and the most tables of a chain. */
-export function tableRange({ people, tv }) {
-  const least = Math.max(tv, Math.ceil(people / MAX_PER_TABLE));
-  return { least, most: Math.max(least, Math.min(least + MORE_TABLES, Math.floor(people / 6))) };
-}
-
-/**
- * @typedef {{chain:import('./chains.js').Chain,tables:object[]}} Unit the tables of a chain,
- * or the several tables of one divided group
- */
-
-/** The chain of one group. */
-export const single = (group) => joinChain({ groups: [], people: 0, room: -1, sh: 'A', cap: '', tv: group.tv }, group);
-
-/** Seats planned at each table. */
-export const seatsOf = (tables, { chair }) => tables.map((t) => chairZones(t, chair).length);
-
-/** Whether the tables of a unit suit a chain as they are. */
-function holds({ tables }, chain, p) {
-  const parts = split(chain.people, tables.length);
-  const seats = seatsOf(tables, p);
-  const cap = chain.cap || (p.comfort === 'comodo' ? 'no' : '');
-  return tables.every(
-    (t, k) =>
-      seats[k] >= parts[k] &&
-      (chain.sh === 'A' || t.sh === chain.sh) &&
-      (!cap || t.h.every((h) => h === +(cap === 'si'))) &&
-      (chain.room < 0 || roomGroup(roomOfTable(t, p.merge), p) === roomGroup(chain.room, p)),
-  );
-}
 
 /** Whether position a comes before b when scanning in this order. */
 function before(a, b, order) {
@@ -73,6 +40,8 @@ export class Places {
     this.budget = Infinity;
     this.space = new Space(env, LEAN);
     this.lists = new Set();
+    // Shape and room pairs with no position left: true until a table is taken out.
+    this.failed = new Set();
     // Space.find adds the positions it tests to n: the other costs go there too.
     this.counter = { n: 0 };
     this.breathed = 0;
@@ -112,16 +81,22 @@ export class Places {
     for (const t of tables) {
       this.charge(SWAP_COST);
       this.space.remove(t);
+      this.failed.clear();
     }
   }
 
   #find(spec, r, order) {
+    // Whatever the order of the scan, what found nothing finds nothing while tables are only added.
+    const tried = [r, spec.sh, spec.k, spec.a, spec.rot, spec.mir, spec.h, spec.in].join();
+    if (this.failed.has(tried)) return null;
     const key = [r, spec.sh, spec.k, spec.a, spec.rot, spec.mir, spec.h, order & 2].join();
     if (!this.lists.has(key)) {
       this.lists.add(key);
       this.charge(LIST_COST);
     }
-    return this.space.find(spec, r, order, this.counter);
+    const found = this.space.find(spec, r, order, this.counter);
+    if (!found) this.failed.add(tried);
+    return found;
   }
 
   /** The room groups a request may go to: the requested room first, then those joined to it. */
@@ -161,7 +136,7 @@ export class Places {
    * @returns {object[]|null} the tables, added to the spaces; null and nothing added when they do not fit
    */
   *#place(chain, n, order) {
-    const used = this.units.flatMap((u) => u.tables).flatMap(modulesOf).length;
+    const used = this.units.flatMap((u) => u.tables).reduce((sum, t) => sum + shape(t).n, 0);
     const { p, zones } = this.env;
     const { people } = chain;
     const { most } = tableRange(chain);

@@ -67,7 +67,8 @@ export class Judge {
 
   /**
    * checkEvening on the records of a plan, the fixed ones first.
-   * @returns {{ok:boolean,bad:object[],about:About|null}} as for analyze
+   * @returns {{ok:boolean,bad:object[]}} bad: the units whose records have texts;
+   *   empty when a refusal names none
    */
   accepts(units, plan) {
     const n = this.fixed.length;
@@ -80,7 +81,7 @@ export class Judge {
     });
     const before = new Set(this.judged.general);
     const ok = !bad.size && !wrong.length && general.every((w) => before.has(w));
-    return { ok, bad: [...bad], about: ok || bad.size ? null : this.about(wrong) };
+    return { ok, bad: [...bad] };
   }
 
   /**

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Judge } from '../../src/engine/judge.js';
-import { Places, single } from '../../src/engine/place.js';
-import { DEFAULT_WORK, planEvening, scoreOf, solve } from '../../src/engine/plan.js';
+import { Places } from '../../src/engine/place.js';
+import { DEFAULT_WORK, planEvening, solve } from '../../src/engine/plan.js';
+import { scoreOf, single } from '../../src/engine/unit.js';
 import { groupOf } from '../../src/engine/chains.js';
 import { lexLess } from '../../src/layout/specs.js';
 import { checkEvening } from '../../src/evening/check.js';
@@ -299,6 +300,56 @@ test('a warning that names no table goes back to the last accepted arrangement',
   assert.deepEqual(best.tables, first.tables);
 });
 
+test('after going back the search goes on from the accepted arrangement', (t) => {
+  const { analyze: faults } = Judge.prototype;
+  const { take } = Places.prototype;
+  const tablesOf = (units) => units.flatMap((u) => u.tables);
+  let accepted;
+  let refused = false;
+  let checked = 0;
+  t.mock.method(Judge.prototype, 'analyze', function (units) {
+    const found = faults.call(this, units);
+    if (!accepted) {
+      accepted = tablesOf(units);
+      return found;
+    }
+    refused = true;
+    return { bad: [], about: this.about() };
+  });
+  t.mock.method(Places.prototype, 'take', function (units) {
+    if (refused) {
+      assert.deepEqual(new Set(tablesOf(this.units)), new Set(accepted));
+      refused = false;
+      checked++;
+    }
+    return take.call(this, units);
+  });
+  solve(inputFor(fullEvening(1).reservations));
+  assert.ok(checked > 0);
+});
+
+test('cleaning stops as soon as the arrangement cannot win', (t) => {
+  const { analyze: faults } = Judge.prototype;
+  let first;
+  let calls = 0;
+  t.mock.method(Judge.prototype, 'analyze', function (units) {
+    const score = scoreOf(units, this.env.p.chair);
+    const found = faults.call(this, units);
+    if (!first) {
+      first = score;
+      return found;
+    }
+    calls++;
+    assert.ok(lexLess(score, first), 'only what can still win is analyzed');
+    // Every unit is at fault: without them the arrangement is worse than the accepted one.
+    return { bad: [...units], about: null };
+  });
+  const input = inputFor(fullEvening(1).reservations);
+  const { first: plan, best } = solve(input);
+  assert.ok(calls > 0);
+  assert.deepEqual(best.tables, plan.tables);
+});
+
 test('in the first plan the unit nearest to what is wrong is given up', (t) => {
   const { analyze: faults } = Judge.prototype;
   let calls = 0;
@@ -328,24 +379,48 @@ const changing = [
   table({ x: 2257, y: 1475, lock: true, e: 1200 }),
 ];
 
-test('a plan the judge refuses gives up the tables it names, or goes back', (t) => {
+test('a plan the judge refuses gives up the tables it names', (t) => {
   const { accepts } = Judge.prototype;
-  const refused = [];
   t.mock.method(Judge.prototype, 'accepts', function (units, records) {
-    // Refused: any arrangement with group 1 (first by name) and, after the first plan, every one.
     const named = units.filter((u) => u.chain.groups.some((g) => g.id === 1));
-    if (named.length) {
-      refused.push(named);
-      return { ok: false, bad: named, about: null };
-    }
-    return accepts.call(this, units, records);
+    return named.length ? { ok: false, bad: named } : accepts.call(this, units, records);
   });
   const input = inputFor([group(1, 4), group(2, 4), group(3, 30)], { tables: changing, work: 100000 });
   const { best } = solve(input);
-  assert.ok(refused.length > 0);
   assert.deepEqual(best.missing, [{ id: 1, why: 'room' }]);
   assert.equal(best.people, 34);
 });
+
+// Evenings with fixed tables that leave at 20:30 (e) or come then (s), on which
+// the whole plan is refused for a warning that names no table.
+const REFUSED = [
+  {
+    parties: '5R 2R 2 5 6 6 5 6 9 4R 5 6',
+    tables: '1382,270,4,0,s 1172,295,2,1,s 2012,545,1,1,e 1992,280,3,0,s 1837,370,2,0,e',
+    least: 54,
+  },
+  { parties: '3R 6 7 8R 6 3R 6R 3 7R 9R 6R 9R', tables: '1282,1015,3,1,s 1372,1030,4,1,e', least: 61 },
+];
+
+for (const { parties, tables, least } of REFUSED) {
+  test(`a plan refused without naming a table loses as little as needed (${least})`, () => {
+    const reservations = parties
+      .split(' ')
+      .map((party, i) => group(i + 1, parseInt(party), { d: 90, r: party.endsWith('R') ? 'R' : '' }));
+    const fixed = tables.split(' ').map((text) => {
+      const [x, y, k, rot, when] = text.split(',');
+      return table({ x: +x, y: +y, k: +k, rot: +rot, lock: true, [when]: 1230 });
+    });
+    const input = inputFor(reservations, { tables: fixed });
+    const { first, best } = solve(input);
+    assert.ok(best.people >= least, `${first.people} then ${best.people} people`);
+    const alone = checkEvening(fixed, reservations, input.env, SIM, LIMITS);
+    assert.deepEqual(
+      check(best, input).general.filter((w) => !alone.general.includes(w)),
+      [],
+    );
+  });
+}
 
 test('fixed tables that come and go during the evening are kept as they are', () => {
   const input = inputFor(fullEvening(1).reservations, { tables: changing, work: DEFAULT_WORK });
@@ -370,6 +445,24 @@ function seated(reservations, spacing) {
   for (const r of reservations) [...places.seat(groupOf(r, SIM), 0)];
   return places.units;
 }
+
+test('a search that failed is not repeated until a table is taken out', (t) => {
+  const places = new Places(makeEnv({ zones: DEFAULT_ZONES }), [], null);
+  const seat = (id) => [...places.seat(groupOf(group(id, 8, { r: 'S' }), SIM), 0)].length >= 0;
+  const find = t.mock.method(places.space, 'find');
+  let id = 1;
+  for (let before = -1; before < places.units.length; id++) {
+    before = places.units.length;
+    seat(id);
+  }
+  find.mock.resetCalls();
+  const work = places.work;
+  seat(id);
+  assert.deepEqual([find.mock.callCount(), places.work], [0, work]);
+  places.take([places.units[0]]);
+  seat(id);
+  assert.ok(find.mock.callCount() > 0);
+});
 
 test('a group shares a table only if the one standing has its seats and is in its room', () => {
   const early = group(1, 4, { t: '19:00', d: 60 });
