@@ -5,6 +5,7 @@ import { applyView, nextReservationId } from '../../sync/apply.js';
 import { CONFIG_KEY, complete, newClientId, saveConfig } from '../../sync/config.js';
 import { toDoc } from '../../sync/doc.js';
 import { Session } from '../../sync/session.js';
+import { Updates } from '../../sync/update.js';
 import { ctx, rebuildFloor } from '../context.js';
 import { $ } from '../dom.js';
 import { live, sharing } from './state.js';
@@ -66,6 +67,8 @@ function onMessage(msg) {
     say('');
     if (sharing()) live.session.reconnected();
     sendPresence();
+    // Also after a restart: the server may have a new version.
+    live.updates.refresh();
   } else if (msg.type === 'list') {
     live.list = msg.list || [];
     live.render();
@@ -126,6 +129,7 @@ export async function connect(config) {
   live.api = api;
   if (!c.fromApp) saveConfig(localStorage, c);
   live.session = new Session({ api, client: c.client, by: c.name, onChange: showRemote, onStatus });
+  live.updates = new Updates({ api, onChange: () => live.render() });
   openEvents();
   presenceTimer = setInterval(sendPresence, PRESENCE_MS);
   const last = localStorage.getItem(OPEN_KEY);
@@ -140,7 +144,17 @@ export function disconnect() {
   clearInterval(presenceTimer);
   clearTimeout(reconnectTimer);
   live.session?.close();
-  Object.assign(live, { api: null, session: null, events: null, connected: false, list: [], people: [], message: '' });
+  live.updates?.stop();
+  Object.assign(live, {
+    api: null,
+    session: null,
+    updates: null,
+    events: null,
+    connected: false,
+    list: [],
+    people: [],
+    message: '',
+  });
   live.render();
 }
 
