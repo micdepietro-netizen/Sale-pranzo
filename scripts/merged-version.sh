@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Prints the version to release after a merge into main: the vX.Y.Z tag on the
-# merged branch (the second parent of HEAD). Prints nothing if there is no
-# release to make. Fails if the merged content differs from the tagged one,
-# which is the content CI tested.
+# Prints the version of the branch merged by HEAD: the vX.Y.Z tag on any of its
+# commits, so commits pushed on top of the tag belong to that version. Prints
+# nothing if there is no release to make. Fails if main moved on, because the
+# merged content is then not the content of the branch.
 # Needs the full history and the tags (fetch-depth: 0).
 # Usage: merged-version.sh   (run inside the repository)
 set -euo pipefail
@@ -17,7 +17,8 @@ fi
 git rev-parse --verify --quiet 'HEAD^2' >/dev/null || exit 0
 
 # Same pattern as release-version.sh; with more than one tag, the highest wins.
-tags="$(git tag --points-at 'HEAD^2')"
+# Tags already in main belong to past releases.
+tags="$(git tag --merged 'HEAD^2' --no-merged 'HEAD^1')"
 tag="$(sed -nE '/^v[0-9]+\.[0-9]{1,2}\.[0-9]{1,2}$/p' <<<"$tags" | sort -V | tail -1)"
 [[ -n "$tag" ]] || exit 0
 
@@ -26,7 +27,7 @@ rc=0
 git diff --quiet 'HEAD^2' HEAD || rc=$?
 if ((rc == 1)); then
   echo "The merged content differs from what was tested with $tag: no release." >&2
-  echo "Update the branch from main and tag it with a new version number." >&2
+  echo "Update the branch from main and push it again." >&2
 fi
 ((rc == 0)) || exit "$rc"
 echo "$tag"

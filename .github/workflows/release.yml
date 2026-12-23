@@ -1,7 +1,7 @@
 name: Release
 
-# After a merge into main: the vX.Y.Z tag on the merged branch gives the
-# version, then signed build and publication. No tag, no release.
+# After a merge into main: the vX.Y.Z tag on any commit of the merged branch
+# gives the version, then signed build and publication. No tag, no release.
 on:
   push:
     branches: [main]
