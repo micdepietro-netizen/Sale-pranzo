@@ -288,6 +288,39 @@ test('paste asks before replacing; wrong text changes nothing and says so', asyn
   await finish(app);
 });
 
+test('paste with a bad time loads nothing, keeps the text and names the row', async () => {
+  const app = await open(PHONE, three());
+  const { page } = app;
+  await item(page, 'Altre azioni', 'Incolla prenotazioni');
+  const text = panel(page).getByRole('textbox');
+  const written = 'Rosa;20:00;3\n\nNeri;venti;2\nGialli;25:00;2';
+  await text.fill(written);
+  await button(panel(page), 'Carica dal testo').click();
+  await panel(page)
+    .getByRole('alert')
+    .getByText('Riga 3: orario «venti» non valido (e un’altra riga).', { exact: true })
+    .waitFor();
+  assert.equal(await page.locator('dialog.confirm').count(), 0);
+  assert.equal(await text.inputValue(), written);
+  assert.deepEqual(
+    (await state(page)).res.map((r) => r.n),
+    ['Verdi', 'Bassi', 'Alti'],
+  );
+  await finish(app);
+});
+
+test('a time pasted as 20.30 is saved as 20:30', async () => {
+  const app = await open(PHONE, three());
+  const { page } = app;
+  await item(page, 'Altre azioni', 'Incolla prenotazioni');
+  await panel(page).getByRole('textbox').fill('Rosa;20.30;3');
+  await button(panel(page), 'Carica dal testo').click();
+  await answer(page, 'Sostituisci');
+  assert.deepEqual(await times(page), ['20:30']);
+  assert.equal((await state(page)).res[0].t, '20:30');
+  await finish(app);
+});
+
 test('list from the plan and random example ask first', async () => {
   const app = await open(PHONE, three());
   const { page } = app;

@@ -60,8 +60,15 @@ async function fromPlan() {
   if (await askReplace('Ricavare l’elenco dai tavoli?', 'Sostituisci')) listFromPlan();
 }
 
+function badTimeError([{ row, time }, ...more]) {
+  const shown = time.length > 20 ? `${time.slice(0, 20)}…` : time;
+  const others = more.length === 1 ? ' (e un’altra riga)' : more.length ? ` (e altre ${more.length} righe)` : '';
+  return `Riga ${row}: orario «${shown}» non valido${others}.`;
+}
+
 async function load(text) {
-  const list = parseReservations(text, newReservationId);
+  const { list, bad } = parseReservations(text, newReservationId);
+  if (bad.length) return badTimeError(bad);
   if (!list.length) {
     return 'Nessuna prenotazione nel testo. Una riga per gruppo: nome; ora; persone; durata; sala; forma; capotavola; tavoli';
   }
