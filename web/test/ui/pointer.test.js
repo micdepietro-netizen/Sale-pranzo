@@ -5,7 +5,7 @@ import { restore } from '../../src/state/restore.js';
 import { applyView } from '../../src/sync/apply.js';
 import { toDoc } from '../../src/sync/doc.js';
 import { ctx, rebuildFloor } from '../../src/ui/context.js';
-import { bindPlan } from '../../src/ui/plan/pointer.js';
+import { bindPlan, press } from '../../src/ui/plan/pointer.js';
 import { busy } from '../../src/ui/view.js';
 
 let frames = [];
@@ -121,6 +121,15 @@ test('the drag ends when another device removes the dragged table', () => {
     ['a', 1500],
     ['c', 2150],
   ]);
+});
+
+test('a finger lifted right after the dragged table is gone leaves nothing pressed', () => {
+  const plan = drawing();
+  plan.down(1820, 820, 1);
+  plan.move(1850, 820);
+  remote((view) => delete view.t.b, ['b']);
+  plan.up(1850, 820);
+  assert.equal(press.value, null);
 });
 
 test('a calculation that starts during a drag leaves nothing to undo', () => {
