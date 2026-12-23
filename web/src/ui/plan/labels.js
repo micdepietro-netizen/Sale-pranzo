@@ -1,8 +1,10 @@
 // What is written on the plan and about it: the text of a table, the distances
 // to show and the problems.
-import { nearest, rdist } from '../../core/geometry.js';
-import { ROOMS } from '../../plan/rooms.js';
-import { seatGap } from '../../plan/rules.js';
+import { bbox, nearest, rdist } from '../../core/geometry.js';
+import { buildFloor } from '../../plan/floor.js';
+import { OBSTACLES, ROOMS } from '../../plan/rooms.js';
+import { seatGap, wallClearance } from '../../plan/rules.js';
+import { modulesOverlap, tooCloseToWall } from '../../tables/geom.js';
 import { MODULE } from '../../tables/shape.js';
 
 /**
@@ -74,9 +76,34 @@ const NEIGHBORS = 180;
 const WALL_FROM = 5;
 const WALL_TO = 130;
 
+/** The floor the walls are checked on, built again only when doors or rooms change. */
+let built;
+function floorFor({ doors, merge }) {
+  if (built?.doors !== doors || built.merge !== merge) built = { doors, merge, floor: buildFloor({ doors, merge }) };
+  return built.floor;
+}
+
+/** From the back of a chair to the wall or the pillar behind it. */
+function toWall([x, y, w, h, side], room) {
+  const midX = x + w / 2;
+  const midY = y + h / 2;
+  const R = ROOMS.find((r) => midX > r.x && midX < r.x + r.w && midY > r.y && midY < r.y + r.h) ?? ROOMS[room];
+  const upright = side === 0 || side === 2;
+  const sign = side === 0 || side === 3 ? -1 : 1;
+  const back = [y, x + w, y + h, x][side];
+  const edge = [R.y, R.x + R.w, R.y + R.h, R.x][side];
+  const pillars = OBSTACLES.filter(([ox, oy, ow, oh]) =>
+    upright ? ox < x + w && ox + ow > x : oy < y + h && oy + oh > y,
+  ).map(([ox, oy, ow, oh]) => ([oy + oh, ox, oy, ox + ow][side] - back) * sign);
+  const cm = Math.min(Math.max(0, (edge - back) * sign), ...pillars.filter((d) => d >= 0));
+  const end = back + sign * cm;
+  return { cm, line: upright ? [midX, back, midX, end] : [back, midY, end, midY] };
+}
+
 /**
- * Distances between near tables of one room (bad under the minimum) and from
- * tables to walls; tables are their indexes.
+ * Distances between near tables of one room and from tables to walls; tables
+ * are their indexes. Every distance analyze() reports is here as bad, wherever
+ * the tables are.
  */
 export function allDistances(g, p) {
   const gap = seatGap(p);
@@ -84,30 +111,53 @@ export function allDistances(g, p) {
   const add = ([x1, y1, x2, y2], cm, bad, tables) => all.push({ x1, y1, x2, y2, cm, bad, tables });
   for (let i = 0; i < g.length; i++) {
     for (let j = i + 1; j < g.length; j++) {
-      if (g[i].grp === g[j].grp || g[i].r !== g[j].r) continue;
-      if (rdist(g[i].bb, g[j].bb) >= NEIGHBORS) continue;
+      if (g[i].grp === g[j].grp) continue;
+      const apart = rdist(g[i].bb, g[j].bb);
+      const near = g[i].r === g[j].r && apart < NEIGHBORS;
+      if (!near && apart >= gap) continue;
       let best = null;
+      const contacts = [];
       for (const a of g[i].fp)
         for (const b of g[j].fp) {
           const q = nearest(a, b);
           if (!best || q[4] < best[4]) best = q;
+          if (q[4] === 0) contacts.push([q[0], q[1], 0, 0]);
         }
-      if (best && best[4] > 0) add(best, best[4], best[4] < gap - 0.5, [i, j]);
+      if (!best) continue;
+      // The same limit as analyze().
+      const bad = best[4] < gap - 0.01;
+      if (!bad && !near) continue;
+      if (best[4] > 0) add(best, best[4], bad, [i, j]);
+      // Tables that overlap are said so, and have no number.
+      else if (!modulesOverlap(g[i].m, g[j].m)) {
+        const [x, y, w, h] = bbox(contacts);
+        const at = [x + w / 2, y + h / 2];
+        add([...at, ...at], 0, true, [i, j]);
+      }
     }
   }
+  const clearance = wallClearance(p);
   g.forEach((table, i) => {
     if (table.r < 0) return;
+    // By side, the chair closest to a wall among those the checks report.
+    const tight = [];
+    for (const z of table.ch) {
+      if (!clearance || !tooCloseToWall(z, table.r, clearance, floorFor(p))) continue;
+      const found = toWall(z, table.r);
+      if (!tight[z[4]] || found.cm < tight[z[4]].cm) tight[z[4]] = found;
+    }
+    tight.forEach(({ line, cm }) => add(line, cm, true, [i]));
     const R = ROOMS[table.r];
     const [x, y, w, h] = table.bb;
     const midX = x + w / 2;
     const midY = y + h / 2;
-    for (const [cm, line] of [
-      [x - R.x, [R.x, midY, x, midY]],
-      [R.x + R.w - x - w, [x + w, midY, R.x + R.w, midY]],
-      [y - R.y, [midX, R.y, midX, y]],
-      [R.y + R.h - y - h, [midX, y + h, midX, R.y + R.h]],
+    for (const [side, cm, line] of [
+      [3, x - R.x, [R.x, midY, x, midY]],
+      [1, R.x + R.w - x - w, [x + w, midY, R.x + R.w, midY]],
+      [0, y - R.y, [midX, R.y, midX, y]],
+      [2, R.y + R.h - y - h, [midX, y + h, midX, R.y + R.h]],
     ]) {
-      if (cm >= WALL_FROM && cm < WALL_TO) add(line, cm, false, [i]);
+      if (!tight[side] && cm >= WALL_FROM && cm < WALL_TO) add(line, cm, false, [i]);
     }
   });
   return all;
@@ -118,6 +168,13 @@ export function pillSize(bad, k) {
   if (k > 0.5) return { w: 25, h: 18 };
   return bad ? { w: 22, h: 17 } : { w: 19, h: 14.5 };
 }
+
+/**
+ * The zoom the labels are chosen for: a step under k, so that a zoom does not
+ * choose them again at each movement, on the same side of the change of size.
+ */
+export const zoomStep = (k) =>
+  Math.max(0.5 * 1.1 ** (Math.ceil(Math.log(k / 0.5) / Math.log(1.1)) - 1), k > 0.5 ? 0.5001 : 0);
 
 /** What is shown without a problem, on the touched table or with the road. */
 const SHOWN = 90;
@@ -252,9 +309,9 @@ export function problems({ S, A, unplaced, autoSplit }) {
       }
       const party = S.tables[i].p != null && resById(S.tables[i].p);
       if (party && m.startsWith(`I tavoli di ${party.n} `)) {
-        once(m, i, m, fitted('', party.n, ': sale diverse'));
+        once(`${party.id} ${m}`, i, m, fitted('', party.n, ': sale diverse'));
       } else if (party && m.startsWith(`${party.n}: servono `)) {
-        once(m, i, m, fitted('', party.n, ': mancano posti'));
+        once(`${party.id} ${m}`, i, m, fitted('', party.n, ': mancano posti'));
       } else {
         const short = TABLE_SHORTS.find(([start]) => m.startsWith(start));
         add(false, `${id}: ${m}`, `${id}: ${short ? short[1] : 'da controllare'}`, [i]);

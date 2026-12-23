@@ -8,6 +8,7 @@ import {
   problems,
   tableText,
   withGrid,
+  zoomStep,
 } from '../../src/ui/plan/labels.js';
 
 const res = [{ id: 1, n: 'Rossi', p: 10 }];
@@ -134,7 +135,7 @@ test('labels apart at a near zoom are both shown, and overlap at a far one', () 
 });
 
 const box = (x, y, w, h) => [x, y, w, h];
-const geom = (grp, x, y) => ({ grp, r: 2, fp: [box(x, y, 100, 100)], bb: box(x, y, 100, 100) });
+const geom = (grp, x, y) => ({ grp, r: 2, ch: [], fp: [box(x, y, 100, 100)], bb: box(x, y, 100, 100) });
 
 test('distances between tables and to the walls, as data', () => {
   const g = [geom(0, 1600, 800), geom(1, 1720, 800)];
@@ -276,4 +277,45 @@ test('during a drag what needs the grid stays as it was', () => {
     msgs: full.msgs,
     V: [['Solo 1 cm di passaggio verso Q3'], ['Non raggiungibile con un passaggio da 35 cm']],
   });
+});
+
+test('two groups with the same name and the same shortage are two problems', () => {
+  const res = [
+    { id: 1, n: 'Rossi', p: 20 },
+    { id: 2, n: 'Rossi', p: 20 },
+  ];
+  const message = 'Rossi: servono 20 posti, ce ne sono 8';
+  const list = check({ res, tables: [{ p: 1 }, { p: 2 }], V: [[message], [message]] });
+  assert.deepEqual(
+    list.map((p) => p.tables),
+    [[0], [1]],
+  );
+});
+
+test('a reservation that no longer exists is not spoken of', () => {
+  const res = [{ id: 1, n: 'Rossi', p: 4 }];
+  assert.deepEqual(check({ res, tables: [{ p: 1 }], unplaced: [7], autoSplit: [[8, 2]] }), []);
+});
+
+/** Two tables of one module each, the second dx centimeters to the right. */
+const pair = (dx) => [0, dx].map((x, grp) => ({ ...geom(grp, 1600 + x, 800), m: [box(1620 + x, 820, 60, 60)] }));
+const between = (g) => allDistances(g, { seat: 45 }).filter((d) => d.tables.length === 2);
+
+test('tables that touch have a bad 0 at the middle of the contact', () => {
+  assert.deepEqual(between(pair(100)), [{ x1: 1700, y1: 850, x2: 1700, y2: 850, cm: 0, bad: true, tables: [0, 1] }]);
+  // Chairs that cross, with the tables apart, are a contact too.
+  assert.deepEqual(between(pair(90)), [{ x1: 1695, y1: 850, x2: 1695, y2: 850, cm: 0, bad: true, tables: [0, 1] }]);
+});
+
+test('tables that overlap have no number', () => {
+  assert.deepEqual(between(pair(30)), []);
+});
+
+test('the zoom steps are never above the zoom and keep the size of the labels', () => {
+  for (const k of [0.1, 0.3, 0.49, 0.5, 0.501, 0.53, 0.8, 1.6]) {
+    const step = zoomStep(k);
+    assert.ok(step <= k && step > k / 1.11, `${k} ${step}`);
+    assert.equal(step > 0.5, k > 0.5, String(k));
+  }
+  assert.equal(zoomStep(0.3), zoomStep(0.305));
 });

@@ -229,16 +229,18 @@ function shortest(boxes, controls, region, accept) {
  * The view with every rectangle of rects, in cm, inside region and under none
  * of the controls, both [left, top, right, bottom] in screen pixels: the
  * shortest move at the closest scale that allows one, from scale start down to
- * scale least. null if there is none.
+ * scale least. null if there is none. rects may be a function of the scale.
  */
 export function uncover(cam, rects, region, controls, area, start = cam.k, least = MIN_ALL_SCALE) {
-  const middle = (at) => (Math.min(...rects.map((r) => r[at])) + Math.max(...rects.map((r) => r[at] + r[at + 2]))) / 2;
+  const of = typeof rects === 'function' ? rects : () => rects;
+  const first = of(start);
+  const middle = (at) => (Math.min(...first.map((r) => r[at])) + Math.max(...first.map((r) => r[at] + r[at + 2]))) / 2;
   const [cx, cy] = [middle(0), middle(1)];
   for (let k = start; ; k = Math.max(least, k * SHRINK)) {
     // The middle of the table stays where it is while the scale changes.
     const x = cx - ((cx - cam.x) * cam.k) / k;
     const y = cy - ((cy - cam.y) * cam.k) / k;
-    const boxes = rects.map(([l, t, w, h]) => [(l - x) * k, (t - y) * k, (l + w - x) * k, (t + h - y) * k]);
+    const boxes = of(k).map(([l, t, w, h]) => [(l - x) * k, (t - y) * k, (l + w - x) * k, (t + h - y) * k]);
     const at = ([dx, dy]) => ({ x: x - dx / k, y: y - dy / k, k });
     const enough = needed(k, area);
     const move = shortest(boxes, controls, region, (dx, dy) => shown(at([dx, dy]), area) >= enough);

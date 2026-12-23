@@ -220,6 +220,33 @@ function Distances({ distances, selected, k }) {
   );
 }
 
+/**
+ * The "!" of the tables with a problem, over their top left corner, of one size
+ * on screen. Above every table, so nothing covers it.
+ */
+function Alarms({ geometry, problems, k }) {
+  // Further out on a far view, where a table is only a few pixels.
+  const inside = Math.min(4, 14 * k);
+  return geometry.map((g, i) => {
+    if (!problems[i]) return null;
+    const [x, y] = g.m.reduce((a, b) => ((b[1] - a[1] || b[0] - a[0]) < 0 ? b : a));
+    return (
+      <g
+        key={i}
+        class="alarm"
+        data-of={g.id}
+        aria-hidden="true"
+        style={{ transform: `translate(${x}px, ${y}px) scale(var(--u))` }}
+      >
+        <circle cx={inside - 7} cy={inside - 7} r="7" />
+        <text x={inside - 7} y={inside - 7} dy="0.35em">
+          !
+        </text>
+      </g>
+    );
+  });
+}
+
 /** What a screen reader says of a table. count is "10", "6/8" or "8 posti". */
 function nameOf({ id, group, part, count, locked }, problem) {
   const [people, seats] = count.split('/');
@@ -318,7 +345,7 @@ function useKeptFocus() {
  * the others. far widens the space between name and count, which small labels
  * lose. problems says what is wrong with each table, by index; distances are
  * those to write. With road the floors fade and passages, an image of the
- * building, is drawn on them, faded out while fading.
+ * building, is drawn on them, faded out while fading and faded while stale.
  */
 export function Plan({
   tables,
@@ -336,6 +363,7 @@ export function Plan({
   distances = [],
   road = false,
   passages = null,
+  stale = false,
   fading = false,
   svgRef,
 }) {
@@ -363,7 +391,7 @@ export function Plan({
         <Building doorsOpen={doorsOpen}>
           {road && passages && (
             <image
-              class={fading ? 'passages away' : 'passages'}
+              class={`passages${stale ? ' stale' : ''}${fading ? ' away' : ''}`}
               href={passages}
               width="2400"
               height="1600"
@@ -382,6 +410,7 @@ export function Plan({
           </g>
         )}
         <Distances distances={distances} selected={selected} k={k} />
+        <Alarms geometry={geometry} problems={problems} k={k} />
         <Others others={others} tables={tables} geometry={geometry} />
       </g>
     </svg>

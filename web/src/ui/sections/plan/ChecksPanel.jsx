@@ -49,7 +49,6 @@ export function ChecksPanel({ list, onShow }) {
   return (
     <Panel title="Controlli" onClose={close} focus={panel.value?.focus}>
       <div class="panel-content checks">
-        {!tablet && <Totals />}
         {group('Problemi', 'circle-alert', wrong)}
         {!wrong.length && <p>Passaggi rispettati</p>}
         {group(
@@ -57,6 +56,7 @@ export function ChecksPanel({ list, onShow }) {
           'info',
           list.filter((p) => p.ok),
         )}
+        {!tablet && <Totals />}
       </div>
     </Panel>
   );

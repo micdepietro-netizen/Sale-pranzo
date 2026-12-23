@@ -1,5 +1,5 @@
 // The plan section: the drawing, and what floats on it.
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { bbox } from '../../../core/geometry.js';
 import { ROOMS } from '../../../plan/rooms.js';
 import { modulesOf } from '../../../tables/shape.js';
@@ -8,11 +8,11 @@ import { useGlass } from '../../controls/glass.js';
 import { ctx, resById, rev } from '../../context.js';
 import { othersOnEvening } from '../../live/state.js';
 import { bringIn, center, limit, reveal, roomCamera, uncover } from '../../plan/camera.js';
-import { allDistances, pickDistances, problems, withGrid } from '../../plan/labels.js';
+import { allDistances, pickDistances, pillSize, problems, withGrid, zoomStep } from '../../plan/labels.js';
 import { passageImage, theme } from '../../plan/passages.js';
 import { Plan } from '../../plan/Plan.jsx';
 import { bindPlan, draft, hand, press } from '../../plan/pointer.js';
-import { busy, camera, mode, panel, road, room, section, wide } from '../../view.js';
+import { busy, camera, mode, panel, road, room, section, upright, wide } from '../../view.js';
 import { ArrangePanel } from './ArrangePanel.jsx';
 import { ChecksPanel } from './ChecksPanel.jsx';
 import { EveningCapsule } from './EveningCapsule.jsx';
@@ -106,21 +106,25 @@ const LEGEND = 318;
 function useChecked(A) {
   const full = useRef(null);
   if (A.main) full.current = A;
-  return A.main || !full.current ? A : withGrid(A, full.current);
+  return useMemo(() => (A.main || !full.current ? A : withGrid(A, full.current)), [A]);
 }
 
 /**
- * The image of the passages, made only when the road shows it, once for each
- * full analysis and theme, and never during a drag.
+ * The image of the passages of a full analysis, made while the road shows it on
+ * screen. stale: it is still the one of before, while the new one is built.
  */
-function usePassages(A, on, dragging) {
-  const made = useRef({});
+function usePassages(A, on) {
+  const [made, setMade] = useState({});
   const colors = theme.value;
-  const last = made.current;
-  if (on && !dragging && A.main && (last.A !== A || last.colors !== colors)) {
-    made.current = { A, colors, url: passageImage(A) };
-  }
-  return made.current.url;
+  const stale = made.A !== A || made.colors !== colors;
+  const due = on && !!A.main && stale;
+  useEffect(() => {
+    if (!due) return;
+    let dropped = false;
+    passageImage(A, () => dropped).then((url) => url && setMade({ A, colors, url }));
+    return () => (dropped = true);
+  }, [due, A, colors]);
+  return { url: made.url, stale };
 }
 
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -194,14 +198,20 @@ export function PlanSection({ note }) {
   const covered = cover.current;
   const touched = panel.value?.kind === 'table' && S.tables[ctx.sel];
   const checked = useChecked(A);
-  const list = problems({ S, A: checked, unplaced: ctx.unplaced, autoSplit: ctx.autoSplit });
-  const wrong = list.filter((p) => !p.ok);
-  // What is wrong with each table.
-  const marked = S.tables.map((_, i) => {
-    const about = wrong.filter((p) => p.tables.includes(i)).map((p) => p.short.replace(/^.*?: /, ''));
-    return [...new Set(about)].join(', ');
-  });
-  const passages = usePassages(A, road.value, press.value === 'drag');
+  // Not at each pan: everything they are made from comes with a new analysis.
+  const { list, wrong, marked } = useMemo(() => {
+    const list = problems({ S, A: checked, unplaced: ctx.unplaced, autoSplit: ctx.autoSplit });
+    const wrong = list.filter((p) => !p.ok);
+    // What is wrong with each table.
+    const marked = S.tables.map((_, i) => {
+      const about = wrong.filter((p) => p.tables.includes(i)).map((p) => p.short.replace(/^.*?: /, ''));
+      return [...new Set(about)].join(', ');
+    });
+    return { list, wrong, marked };
+  }, [checked, ctx.unplaced, ctx.autoSplit]);
+  const near = useMemo(() => allDistances(A.g, S.p), [A]);
+  const onScreen = section.value === 'plan' && !upright.value;
+  const passages = usePassages(A, road.value && onScreen && press.value !== 'drag');
   // The list belongs to Pianta.
   const checking = panel.value?.kind === 'checks';
   useLayoutEffect(() => {
@@ -276,6 +286,15 @@ export function PlanSection({ note }) {
     touched && base && (tablet || covered) ? [ctx.sel, bb, form, covered, base.w, base.h, tablet].join() : '';
   const due = press.value ? null : inSight;
 
+  /** The rectangles of the labels of the touched table's distances at scale k. */
+  const labelsAt = (k) =>
+    pickDistances(near, { road: road.peek(), selected: ctx.sel, k: zoomStep(k) })
+      .filter((d) => d.tables.includes(ctx.sel))
+      .map((d) => {
+        const { w, h } = pillSize(d.bad, k);
+        return [(d.x1 + d.x2 - w / k) / 2, (d.y1 + d.y2 - h / k) / 2, w / k, h / k];
+      });
+
   /** Brings the touched table clear of the controls of a phone. */
   function place(now) {
     const v = visit.current;
@@ -302,15 +321,15 @@ export function PlanSection({ note }) {
     const { k } = now.camera;
     // A dragged table and one that shrinks keep the scale: the view only slides.
     const rescale = resized && !byHand();
-    const to = uncover(
-      now.camera,
-      rects,
-      region,
-      controls,
-      now.area,
-      rescale ? homeScale() : k,
-      rescale ? undefined : k,
-    );
+    const fit = (what) =>
+      uncover(now.camera, what, region, controls, now.area, rescale ? homeScale() : k, rescale ? undefined : k);
+    // With the labels of its distances; the table alone where those do not fit.
+    let keep = (at) => [...rects, ...labelsAt(at)];
+    let to = fit(keep);
+    if (!to) {
+      keep = rects;
+      to = fit(keep);
+    }
     // Where nothing clears every control, at least out from under the panel.
     let placed = to ?? reveal(now.camera, bb, now.area);
     // Another table comes to the middle of the space left free above the sheet,
@@ -318,7 +337,7 @@ export function PlanSection({ note }) {
     if (v.again && !last && !byHand()) {
       const top = Math.max(safeTop, ...controls.filter((c) => c[1] < region[3] / 2).map((c) => c[3]));
       const middle = [w / 2, (top + region[3]) / 2];
-      placed = center(placed, modulesOf(S.tables[ctx.sel]), middle, rects, region, controls, now.area) ?? placed;
+      placed = center(placed, modulesOf(S.tables[ctx.sel]), middle, keep, region, controls, now.area) ?? placed;
     }
     if (placed !== now.camera) show(placed);
   }
@@ -327,21 +346,30 @@ export function PlanSection({ note }) {
     if (!due) return;
     const now = current.current();
     if (!tablet) return place(now);
-    const to = reveal(now.camera, bb, now.area);
+    const to = reveal(now.camera, bbox([bb, ...labelsAt(now.camera.k)]), now.area);
     if (to !== now.camera) camera.value = to;
   }, [due]);
   // Read here, so that choosing a room redraws.
   void room.value;
   const view = area && seenAs(camera.value);
   const others = othersOnEvening().map(({ name, sel }) => ({ name, sel }));
-  const distances = view
-    ? pickDistances(allDistances(A.g, S.p), { road: road.value, selected: ctx.sel, k: view.k })
-    : [];
+  const step = view && zoomStep(view.k);
+  const distances = useMemo(
+    () => (step ? pickDistances(near, { road: road.value, selected: ctx.sel, k: step }) : []),
+    [near, road.value, ctx.sel, step],
+  );
   const showTables = (indexes) => {
     const clear = tablet ? { ...base, left: LEGEND } : base;
-    const from = current.current().camera;
-    const to = bringIn(from, bbox(indexes.map((i) => A.g[i].bb)), clear);
-    if (to !== from) camera.value = to;
+    const bb = bbox(indexes.map((i) => A.g[i].bb));
+    // A table's sheet that is closing brings back the view from before it, over
+    // this one: that view is then the one to move.
+    const v = visit.current;
+    const returning = v && hand.n === v.opened;
+    const from = returning ? (v.home ?? home()) : current.current().camera;
+    const to = bringIn(from, bb, clear);
+    if (to === from) return;
+    if (returning) v.home = to;
+    else camera.value = to;
   };
   return (
     <div class="plan-section" ref={ref}>
@@ -360,14 +388,21 @@ export function PlanSection({ note }) {
           problems={marked}
           distances={distances}
           road={road.value}
-          passages={passages}
+          passages={passages.url}
+          stale={passages.stale}
           fading={press.value === 'drag'}
           doorsOpen={S.p.doors}
           svgRef={svg}
         />
       )}
       <div class="top-row">
-        <EveningCapsule wrong={wrong} note={note} compact={!!area?.tight} onShow={showTables} />
+        <EveningCapsule
+          wrong={wrong}
+          notes={list.length - wrong.length}
+          note={note}
+          compact={!!area?.tight}
+          onShow={showTables}
+        />
         <Undo />
       </div>
       <Tools>

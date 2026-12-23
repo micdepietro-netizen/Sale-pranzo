@@ -58,6 +58,21 @@ button.evening-name {
   font-weight: 800;
 }
 
+/* The narrowest tablet, where "Passaggi rispettati, 1 nota" just fits on two lines. */
+@media (max-width: 1039px) {
+  .wide button.evening-name {
+    padding-inline: 10px;
+  }
+  .wide .evening-state {
+    gap: 4px;
+    font-size: 0.75rem;
+  }
+  .wide .evening-state .icon svg {
+    width: 12px;
+    height: 12px;
+  }
+}
+
 /* Only the name and the mark, when a sheet leaves the plan no room. */
 button.evening-name.compact {
   flex-direction: row;
@@ -110,6 +125,20 @@ button.evening-name.compact {
   stroke-width: calc(var(--u) * 6px + 22px);
 }
 
+.plan .alarm {
+  pointer-events: none;
+}
+.plan .alarm circle {
+  fill: var(--problem);
+  stroke: var(--on-problem);
+  stroke-width: 1.5px;
+}
+.plan .alarm text {
+  font-size: 10.5px;
+  font-weight: 800;
+  fill: var(--on-problem);
+}
+
 .plan .distances {
   pointer-events: none;
 }
@@ -154,6 +183,9 @@ button.evening-name.compact {
 .plan .passages {
   pointer-events: none;
   transition: opacity 150ms;
+}
+.plan .passages.stale {
+  opacity: 0.4;
 }
 .plan .passages.away {
   opacity: 0;
