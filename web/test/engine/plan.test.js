@@ -132,6 +132,29 @@ test('every plan yielded is valid and better, with pauses between them', (t) => 
   });
 });
 
+test('a round stops seating once it has lost more people than were missing', (t) => {
+  const input = inputFor(fullEvening(3).reservations);
+  const total = people(input.reservations);
+  const { seat, take } = Places.prototype;
+  // People missing before the round, and those it has failed to seat since.
+  let out = Infinity;
+  let lost = 0;
+  let late = 0;
+  t.mock.method(Places.prototype, 'take', function (units) {
+    out = total - this.units.flatMap((u) => u.chain.groups).reduce((n, g) => n + g.p, 0);
+    lost = 0;
+    return take.call(this, units);
+  });
+  t.mock.method(Places.prototype, 'seat', function* (who, order) {
+    if (lost > out) late++;
+    const found = yield* seat.call(this, who, order);
+    if (!found) lost += who.p;
+    return found;
+  });
+  solve(input);
+  assert.equal(late, 0);
+});
+
 test('a reservation without a time or people is left out with the reason', () => {
   const input = inputFor([group(1, 4), group(2, 4, { t: '' }), group(3, 0), group(4, 6)]);
   const { best } = solve(input);

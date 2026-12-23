@@ -116,7 +116,7 @@ export class Space {
           ok[((y - oy) / G) * W + (x - ox) / G] = bits;
         }
       }
-      // First cell of the room, and the rows of the Quadrata counted from it.
+      // First cell of the room.
       const x0 = Math.floor(R.x / G);
       const y0 = Math.floor(R.y / G);
       return { R, ok, ox, oy, x0, y0, count: this.grids.get(phase).count };

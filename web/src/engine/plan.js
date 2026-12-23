@@ -139,8 +139,13 @@ class Search {
     const missing = this.missing();
     const removed = this.pick();
     this.places.take(removed);
-    for (const g of missing.sort(byPeople)) yield* this.places.seat(g, order);
-    for (const g of removed.flatMap((u) => u.chain.groups).sort(byPeople)) yield* this.places.seat(g, order);
+    const back = removed.flatMap((u) => u.chain.groups).sort(byPeople);
+    // Once more people are lost than were missing the round is worse whatever follows.
+    let spare = missing.reduce((s, g) => s + g.p, 0);
+    for (const g of [...missing.sort(byPeople), ...back]) {
+      if (!(yield* this.places.seat(g, order))) spare -= g.p;
+      if (spare < 0) break;
+    }
     const any = saved.length > 0 || this.units.length > 0;
     if (lexLess(score, this.score())) this.places.restore(saved);
     return any;

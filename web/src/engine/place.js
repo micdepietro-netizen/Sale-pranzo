@@ -13,7 +13,7 @@ import { Space } from './space.js';
 
 /** Work charged for taking a table out and putting one in, and for a new list of positions. */
 const SWAP_COST = 250;
-const LIST_COST = 1000;
+const LIST_COST = 150;
 
 /** Work between two pauses, with room for the largest step, a full analyze, before the next one. */
 const BREATH = 20000;
@@ -214,14 +214,18 @@ export class Places {
     return !!best;
   }
 
-  /** Seats one group: with others, on a table of its own or divided over more. */
+  /**
+   * Seats one group: with others, on a table of its own or divided over more.
+   * @returns {boolean} false when it found no place
+   */
   *seat(group, order) {
-    if (this.#join(group)) return;
+    if (this.#join(group)) return true;
     const chain = single(group);
     const { least, most } = tableRange(chain);
     for (let n = least; n <= most && !this.spent; n++) {
-      if (yield* this.open(chain, n, order)) return;
+      if (yield* this.open(chain, n, order)) return true;
     }
+    return false;
   }
 
   /** Takes units away, with their tables. */
