@@ -15,9 +15,11 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
+import android.util.DisplayMetrics;
 import android.view.Display;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebBackForwardList;
 import android.webkit.WebHistoryItem;
 import android.webkit.WebResourceError;
@@ -64,20 +66,13 @@ public class MainActivity extends ComponentActivity {
   private Config config;
   private final ShownPage page = new ShownPage();
 
-  @SuppressLint("SetJavaScriptEnabled") // Il simulatore è una pagina web: senza JavaScript non funziona.
   @Override
   protected void onCreate(Bundle state) {
     super.onCreate(state);
     lockOrientation();
     prefs = getSharedPreferences("collegamento", MODE_PRIVATE);
     config = load();
-    web = new WebView(this);
-    WebSettings s = web.getSettings();
-    s.setJavaScriptEnabled(true);
-    s.setDomStorageEnabled(true);
-    s.setAllowFileAccess(true);
-    web.setWebViewClient(new Client());
-    web.addJavascriptInterface(new Bridge(), "AndroidApp");
+    web = newWebView();
     frame = insideSystemBars(web);
     setContentView(frame);
     paint();
@@ -96,6 +91,34 @@ public class MainActivity extends ComponentActivity {
     }
     if (config.complete()) openSimulator();
     else openSettings();
+  }
+
+  @SuppressLint("SetJavaScriptEnabled") // Il simulatore è una pagina web: senza JavaScript non funziona.
+  private WebView newWebView() {
+    WebView view = new WebView(this);
+    WebSettings s = view.getSettings();
+    s.setJavaScriptEnabled(true);
+    s.setDomStorageEnabled(true);
+    s.setAllowFileAccess(true);
+    view.setWebViewClient(new Client());
+    view.addJavascriptInterface(new Bridge(), "AndroidApp");
+    return view;
+  }
+
+  /**
+   * The process that drew the page is gone, and its WebView cannot be used
+   * again: a new one takes its place and loads the page that was wanted.
+   */
+  private void rebuildPage() {
+    main.removeCallbacks(noBackAnswer);
+    backButton.forget();
+    frame.removeView(web);
+    web.destroy();
+    web = newWebView();
+    frame.addView(web);
+    paint();
+    if (page.settingsWanted() || !config.complete()) openSettings();
+    else openSimulator();
   }
 
   /**
@@ -152,7 +175,7 @@ public class MainActivity extends ComponentActivity {
   private void lockOrientation() {
     Display.Mode mode = display().getMode();
     boolean tablet = Screen.tablet(
-        mode.getPhysicalWidth(), mode.getPhysicalHeight(), getResources().getDisplayMetrics().density);
+        mode.getPhysicalWidth(), mode.getPhysicalHeight(), DisplayMetrics.DENSITY_DEVICE_STABLE);
     int wanted = tablet
         ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
@@ -312,6 +335,13 @@ public class MainActivity extends ComponentActivity {
       } catch (android.content.ActivityNotFoundException e) {
         // Nessuna app per aprirlo: si resta dove si è.
       }
+      return true;
+    }
+
+    /** Without this the app is closed when the system takes the page's process. */
+    @Override
+    public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
+      if (v == web) rebuildPage();
       return true;
     }
 
