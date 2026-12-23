@@ -8,6 +8,7 @@ import {
   bookingState,
   columnsOf,
   example,
+  flushCount,
   groupByTime,
   listFromPlan,
   remove,
@@ -200,6 +201,32 @@ export function BookingsSection() {
     },
     [],
   );
+  // A calculation still waiting is done before the page or the section is left.
+  useEffect(() => {
+    const hidden = () => document.visibilityState === 'hidden' && flushCount();
+    addEventListener('pagehide', flushCount);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      removeEventListener('pagehide', flushCount);
+      document.removeEventListener('visibilitychange', hidden);
+      flushCount();
+    };
+  }, []);
+  // How many rows a column of the tablet shows.
+  const [fits, setFits] = useState(0);
+  const measure = () => {
+    const column = list.current.querySelector('.bookings-column');
+    const row = column?.querySelector('.booking-row');
+    if (!wide.peek() || !row) return;
+    const under = parseFloat(getComputedStyle(column).paddingBottom) || 0;
+    setFits((list.current.clientHeight - under) / row.offsetHeight);
+  };
+  useLayoutEffect(measure);
+  useEffect(() => {
+    const observer = new ResizeObserver(measure);
+    observer.observe(list.current);
+    return () => observer.disconnect();
+  }, []);
   // Another device may delete the touched reservation.
   const gone = !!chosen && !touched;
   useEffect(() => {
@@ -279,24 +306,29 @@ export function BookingsSection() {
     </ul>
   );
   const timesOf = (groups) =>
-    groups.map(({ time, list: items, people }) => (
-      <section key={time} aria-label={time}>
-        <header class="bookings-time">
-          <h2>{time}</h2>
-          <span>
-            {count(items.length, 'gruppo', 'gruppi')}, {count(people, 'persona', 'persone')}
-          </span>
-        </header>
-        {rowsOf(items)}
-      </section>
-    ));
+    groups.map(({ time, list: items, people, total = items.length, continued }) => {
+      const heading = continued ? `${time}, segue` : time;
+      return (
+        <section key={time} aria-label={heading}>
+          <header class="bookings-time">
+            <h2>{heading}</h2>
+            {!continued && (
+              <span>
+                {count(total, 'gruppo', 'gruppi')}, {count(people, 'persona', 'persone')}
+              </span>
+            )}
+          </header>
+          {rowsOf(items)}
+        </section>
+      );
+    });
 
   let content;
   if (!res.length) content = <Empty onAdd={onAdd} />;
   else if (order.value === 'ora') {
     const groups = groupByTime(res);
     content = tablet ? (
-      columnsOf(groups).map((column, i) => (
+      columnsOf(groups, fits).map((column, i) => (
         <div class="bookings-column" key={i}>
           {timesOf(column)}
         </div>

@@ -6,6 +6,7 @@ import { generateReservations } from '../../reservations/generate.js';
 import { newReservation, sortReservations } from '../../reservations/model.js';
 import { ctx, remember, resById, rev } from '../context.js';
 import { newReservationId } from '../live/connection.js';
+import { save } from '../storage.js';
 import { busy, panel, room, section, wide } from '../view.js';
 import { autoArrange } from './layout.js';
 import { select } from './tables.js';
@@ -14,9 +15,13 @@ const SHAPE_NAMES = { I: 'in linea', L: 'a L', U: 'a U' };
 
 const peopleOf = (list) => list.reduce((sum, r) => sum + (+r.p || 0), 0);
 
-/** An arrival before six in the morning belongs to the end of the evening. */
+/**
+ * Where an arrival falls in the evening: before six in the morning is its end,
+ * and a time that cannot be read, which pasted text may give, comes after that.
+ */
 const inEvening = (time) => {
   const minutes = toMinutes(time);
+  if (Number.isNaN(minutes)) return Number.MAX_SAFE_INTEGER;
   return minutes < 6 * 60 ? minutes + 24 * 60 : minutes;
 };
 
@@ -59,17 +64,33 @@ export function bookingState(r, k, { S, A, SIM, unplaced }) {
   return { mark: first.id + more, room: first.r, state: 'table', note };
 }
 
-/** The time groups in two columns of about the same height, in their order. */
-export function columnsOf(groups) {
+/**
+ * The time groups in two columns of about the same height, in their order. A
+ * time may go on in the second column, marked continued, with at least 2 rows
+ * on each side; the first part keeps the total of its rows. fits is how many
+ * rows a column shows: one time that fits stays whole.
+ */
+export function columnsOf(groups, fits = 0) {
   // A heading is about as high as this much of a row.
   const height = (list) => list.reduce((sum, g) => sum + g.list.length + 0.8, 0);
-  let best = 0;
+  if (groups.length === 1 && height(groups) <= fits) return [groups, []];
+  let best = [groups, []];
   let tallest = Infinity;
-  for (let i = 1; i <= groups.length; i++) {
-    const h = Math.max(height(groups.slice(0, i)), height(groups.slice(i)));
-    if (h < tallest) [best, tallest] = [i, h];
-  }
-  return [groups.slice(0, best), groups.slice(best)];
+  const consider = (left, right) => {
+    const h = Math.max(height(left), height(right));
+    if (h < tallest) [best, tallest] = [[left, right], h];
+  };
+  // Between two times first, so that it wins when it is as good.
+  for (let i = 1; i <= groups.length; i++) consider(groups.slice(0, i), groups.slice(i));
+  groups.forEach((g, i) => {
+    for (let k = g.list.length - 2; k >= 2; k--) {
+      consider(
+        [...groups.slice(0, i), { ...g, list: g.list.slice(0, k), total: g.list.length }],
+        [{ ...g, list: g.list.slice(k), continued: true }, ...groups.slice(i + 1)],
+      );
+    }
+  });
+  return best;
 }
 
 /** The list in one of the orders of the menu; 'come' is as it was entered. */
@@ -117,6 +138,8 @@ export function setCount(id, key, value) {
   r[key] = value;
   const wait = last + PAUSE - performance.now();
   if (wait <= 0) return calculate();
+  // Saved now: the app may be closed before the calculation.
+  save();
   timer ||= setTimeout(calculate, wait);
   rev.value = rev.peek() + 1;
 }

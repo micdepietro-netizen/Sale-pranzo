@@ -73,14 +73,14 @@ test('the second line tells a late seating, the end past midnight and what was a
   assert.equal(bookingState(asked, 0, ctx()).note, 'fino alle 22:30, Saletta, a L, su 2 tavoli');
 });
 
-test('two columns, balanced by height, never splitting a time', () => {
+test('two columns, balanced by height', () => {
   const of = (...sizes) => sizes.map((n, i) => ({ time: String(i), list: Array(n).fill(0) }));
   const sizes = (cols) => cols.map((c) => c.map((g) => g.list.length));
-  assert.deepEqual(sizes(columnsOf(of(3, 5, 5, 4, 5, 8))), [
-    [3, 5, 5],
-    [4, 5, 8],
+  assert.deepEqual(sizes(columnsOf(of(5, 3, 4, 4))), [
+    [5, 3],
+    [4, 4],
   ]);
-  assert.deepEqual(sizes(columnsOf(of(4))), [[4], []]);
+  assert.deepEqual(sizes(columnsOf(of(3))), [[3], []]);
 });
 
 test('with no tables a group never arranged is not marked as lost', () => {
@@ -126,4 +126,70 @@ test('a held button writes at once, and calculates again at most four times a se
   assert.equal(calls.refresh, 2);
   actions.flushCount();
   assert.equal(calls.refresh, 2);
+});
+
+const times = (...sizes) =>
+  sizes.map((n, i) => ({ time: String(i), list: Array.from({ length: n }, (_, j) => j), people: n }));
+const cut = (cols) => cols.map((c) => c.map((g) => [g.time, g.list.length, ...(g.continued ? ['segue'] : [])]));
+
+test('a time goes on in the second column when the balance falls inside it', () => {
+  const [left, right] = columnsOf(times(17), 10);
+  assert.deepEqual(cut([left, right]), [[['0', 9]], [['0', 8, 'segue']]]);
+  // The first heading keeps the totals of the whole time.
+  assert.deepEqual([left[0].total, left[0].people], [17, 17]);
+  assert.deepEqual([...left[0].list, ...right[0].list], times(17)[0].list);
+  assert.deepEqual(cut(columnsOf(times(2, 12, 2), 30)), [
+    [
+      ['0', 2],
+      ['1', 6],
+    ],
+    [
+      ['1', 6, 'segue'],
+      ['2', 2],
+    ],
+  ]);
+});
+
+test('never fewer than 2 rows of a time on a side of the split', () => {
+  // The balance falls after the first row of the second time: the break goes to its edge.
+  assert.deepEqual(cut(columnsOf(times(6, 3, 3), 5)), [
+    [['0', 6]],
+    [
+      ['1', 3],
+      ['2', 3],
+    ],
+  ]);
+  for (let n = 1; n < 12; n++) {
+    for (const column of columnsOf(times(3, n, 2), 1)) {
+      for (const g of column) assert.ok(g.list.length >= Math.min(2, n), `${n}: ${g.list.length}`);
+    }
+  }
+});
+
+test('one time that fits the height of a column stays in one column', () => {
+  assert.deepEqual(cut(columnsOf(times(8), 10)), [[['0', 8]], []]);
+  assert.deepEqual(cut(columnsOf(times(8), 8)), [[['0', 4]], [['0', 4, 'segue']]]);
+  assert.deepEqual(cut(columnsOf(times(3), 1)), [[['0', 3]], []]);
+});
+
+test('a time that cannot be read comes last and leaves the others in order', () => {
+  const list = ['21:00', '20h30', '00:30', '19:00', 'boh', '20:00'].map((t, i) => res(i, { t }));
+  assert.deepEqual(
+    groupByTime(list).map((g) => g.time),
+    ['19:00', '20:00', '21:00', '00:30', '20h30', 'boh'],
+  );
+});
+
+test('a count is saved at once, the calculation may wait', (t) => {
+  const saved = [];
+  globalThis.localStorage = { setItem: (key, value) => saved.push(JSON.parse(value).res[0].p) };
+  t.after(() => delete globalThis.localStorage);
+  actions.flushCount();
+  const calls = fake([res(1)]);
+  app.S.sim = {};
+  actions.setCount(1, 'p', 3);
+  actions.setCount(1, 'p', 4);
+  assert.equal(saved.at(-1), 4);
+  assert.ok(calls.refresh <= 1);
+  actions.flushCount();
 });

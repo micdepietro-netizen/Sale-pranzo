@@ -451,3 +451,102 @@ test('on a phone 360 x 740 the panel fields are 44 px high and its two buttons a
   }
   await finish(app);
 });
+
+const timeHeadings = (page) => section(page).locator('.bookings-time h2').allTextContents();
+const evening = (n) => ({
+  tables: [],
+  res: Array.from({ length: n }, (_, i) => booking(i + 1, `G${i + 1}`, '20:30', 2)),
+  nid: n + 1,
+});
+
+test('on a tablet a long time goes on in the second column, in time order', async () => {
+  const app = await open(TABLET, evening(30));
+  const { page } = app;
+  const columns = section(page).locator('.bookings-column');
+  const inColumn = async (i) => (await columns.nth(i).locator('.booking-row b').allTextContents()).map(String);
+  const focused = (locator) => locator.evaluate((e) => e === document.activeElement);
+  const later = () => page.evaluate(() => new Promise((done) => setTimeout(done, 100)));
+  assert.deepEqual(await timeHeadings(page), ['20:30', '20:30, segue']);
+  assert.equal(await section(page).locator('.bookings-time span').count(), 1);
+  assert.deepEqual(
+    [...(await inColumn(0)), ...(await inColumn(1))],
+    evening(30).res.map((r) => r.n),
+  );
+  const first = await inColumn(0);
+  const last = first.at(-1);
+  const next = (await inColumn(1))[0];
+
+  // Tab goes on from the bottom of the first column to the top of the second.
+  await row(page, last).focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await focused(row(page, next)), true);
+
+  // Opening a group does not move the list; closing gives the focus back.
+  const scroll = section(page).locator('.bookings-list');
+  await scroll.evaluate((e) => (e.scrollTop = 40));
+  await row(page, next).evaluate((e) => e.click());
+  await panel(page).waitFor();
+  await later();
+  assert.equal(await scroll.evaluate((e) => e.scrollTop), 40);
+  assert.deepEqual(await inColumn(0), first);
+  await button(panel(page), 'Chiudi').click();
+  await later();
+  assert.equal(await focused(row(page, next)), true);
+
+  // The row after the removed one is in the other column, and may change column.
+  await row(page, last).click();
+  await button(panel(page), 'Elimina').click();
+  await answer(page, 'Elimina');
+  await later();
+  assert.equal(await focused(row(page, next)), true);
+  await finish(app);
+});
+
+test('on a tablet "Aggiungi" scrolls to the new group, and focus returns after columns change', async () => {
+  const app = await open(TABLET, evening(30));
+  const { page } = app;
+  const scroll = section(page).locator('.bookings-list');
+  await scroll.evaluate((e) => (e.scrollTop = e.scrollHeight));
+  await button(section(page), 'Aggiungi').click();
+  await panel(page).waitFor();
+  await page.waitForFunction(() => {
+    const row = document.querySelector('[aria-current="true"]').getBoundingClientRect();
+    const list = document.querySelector('.bookings-list').getBoundingClientRect();
+    return row.top >= list.top && row.bottom <= list.bottom;
+  });
+  await button(panel(page), 'Chiudi').click();
+  assert.equal(await row(page, 'Nuova').evaluate((e) => e === document.activeElement), true);
+  await finish(app);
+});
+
+test('a few groups at one time stay in one column; a phone never splits', async () => {
+  for (const [size, n] of [
+    [TABLET, 5],
+    [PHONE, 17],
+  ]) {
+    const app = await open(size, evening(n));
+    const { page } = app;
+    assert.deepEqual(await timeHeadings(page), ['20:30']);
+    assert.equal(await section(page).locator('.bookings-column .booking-row').count(), n);
+    assert.equal(await section(page).locator('.bookings-column:has(.booking-row)').count(), 1);
+    await finish(app);
+  }
+});
+
+test('a count is in the storage as soon as the button is pressed', async () => {
+  const app = await open(PHONE, three());
+  const { page } = app;
+  await row(page, 'Verdi').click();
+  const p = await button(panel(page), 'Una persona in più').evaluate((e) => {
+    const read = () => JSON.parse(localStorage.getItem('simSale2')).res[0].p;
+    e.click();
+    return new Promise((done) =>
+      setTimeout(() => {
+        e.click();
+        done(read());
+      }, 20),
+    );
+  });
+  assert.equal(p, 6);
+  await finish(app);
+});

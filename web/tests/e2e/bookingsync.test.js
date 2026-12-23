@@ -17,7 +17,11 @@ ctx.S = { res: [booking(1, 'Verdi'), booking(2, 'Bassi')], tables: [], gen: { n:
 ctx.A = { g: [] };
 ctx.SIM = { open: 1155, out: [] };
 const redraw = () => rev.value++;
-ctx.refresh = redraw;
+ctx.refresh = () => {
+  window.calculations = (window.calculations ?? 0) + 1;
+  redraw();
+};
+window.leave = () => render(null, document.body);
 window.res = () => ctx.S.res;
 window.change = (id, key, value) => { ctx.S.res.find((r) => r.id === id)[key] = value; redraw(); };
 window.drop = (id) => { ctx.S.res = ctx.S.res.filter((r) => r.id !== id); redraw(); };
@@ -102,5 +106,37 @@ test('the paste page keeps its text when the group under it is deleted elsewhere
   await page.getByRole('button', { name: 'Indietro' }).click();
   await settle(page);
   assert.equal(await page.getByRole('dialog').count(), 0);
+  await done();
+});
+
+test('a calculation still waiting is done when the page or the section is left', async () => {
+  const { page, done } = await open();
+  await row(page, 'Verdi').click();
+  const leaving = {
+    pagehide: () => dispatchEvent(new Event('pagehide')),
+    hidden: () => {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    },
+    section: () => window.leave(),
+  };
+  for (const [name, leave] of Object.entries(leaving)) {
+    await settle(page);
+    await page.waitForTimeout(300);
+    const before = await page.evaluate(() => window.calculations ?? 0);
+    const more = page.getByRole('button', { name: 'Una persona in più' });
+    const waiting = await more.evaluate((e) => {
+      e.click();
+      return new Promise((done) =>
+        setTimeout(() => {
+          e.click();
+          done(window.calculations);
+        }, 20),
+      );
+    });
+    assert.equal(waiting, before + 1, name);
+    await page.evaluate(leave);
+    assert.equal(await page.evaluate(() => window.calculations), before + 2, name);
+  }
   await done();
 });
