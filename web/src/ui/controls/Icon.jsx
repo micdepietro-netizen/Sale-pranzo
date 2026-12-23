@@ -15,8 +15,22 @@ import minus from 'lucide-static/icons/minus.svg';
 import rotate from 'lucide-static/icons/rotate-cw.svg';
 import trash from 'lucide-static/icons/trash-2.svg';
 import users from 'lucide-static/icons/users.svg';
+import sort from 'lucide-static/icons/arrow-up-down.svg';
+import chevronDown from 'lucide-static/icons/chevron-down.svg';
+import paste from 'lucide-static/icons/clipboard-paste.svg';
+import copy from 'lucide-static/icons/copy.svg';
+import grid from 'lucide-static/icons/layout-grid.svg';
+import scan from 'lucide-static/icons/scan.svg';
+import shuffle from 'lucide-static/icons/shuffle.svg';
 
 const ICONS = {
+  'arrow-up-down': sort,
+  'chevron-down': chevronDown,
+  'clipboard-paste': paste,
+  copy,
+  'layout-grid': grid,
+  scan,
+  shuffle,
   check: check,
   'chevron-left': chevronLeft,
   'flip-horizontal-2': flip,

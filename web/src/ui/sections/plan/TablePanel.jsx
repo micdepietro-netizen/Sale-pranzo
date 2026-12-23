@@ -43,7 +43,7 @@ const PICTURES = {
     [2, 1],
   ],
 };
-const picture = (sh) => (
+export const picture = (sh) => (
   <svg viewBox="-1 -1 38 26" width="38" height="26" aria-hidden="true">
     {PICTURES[sh].map(([x, y]) => (
       <rect key={`${x} ${y}`} x={x * 12} y={y * 12} width="11" height="11" rx="2.5" fill="currentColor" />

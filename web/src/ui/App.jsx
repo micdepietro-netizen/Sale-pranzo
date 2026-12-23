@@ -1,5 +1,6 @@
 // The shell: the four sections and the bottom bar.
 import { TabBar } from './controls/TabBar.jsx';
+import { BookingsSection } from './sections/bookings/BookingsSection.jsx';
 import { PlanSection } from './sections/plan/PlanSection.jsx';
 import { section, upright, wide } from './view.js';
 
@@ -26,6 +27,7 @@ export function App() {
               hidden={section.value !== id}
             >
               {id === 'plan' && <PlanSection />}
+              {id === 'bookings' && section.value === id && <BookingsSection />}
             </section>
           ))}
         </main>
