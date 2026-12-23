@@ -35,6 +35,13 @@ function keep(write) {
   rev.value = rev.peek() + 1;
 }
 
+/** The order is the one of the evening too, which is simulated again. */
+function reorder(order) {
+  if (busy.peek()) return;
+  ctx.S.sim.order = order;
+  ctx.refresh();
+}
+
 /** Changes a setting of the rooms themselves. */
 function rebuild(key, on) {
   if (busy.peek()) return;
@@ -81,6 +88,9 @@ export function ArrangePanel({ docked }) {
     if (await action()) onArranged?.();
   };
 
+  // The empty plan is shown, unless the question was answered with no.
+  const clear = async () => (await clearPlan()) && close();
+
   return (
     <Panel title="Come disporli" docked={docked} onClose={close} focus={panel.value?.focus} disabled={!!busy.value}>
       <div class="panel-content arrange" ref={body}>
@@ -93,8 +103,9 @@ export function ArrangePanel({ docked }) {
                 icon={sim.order === order ? 'check' : null}
                 text={names(order)}
                 note={marks(order)}
+                pressed={sim.order === order}
                 onClick={() => {
-                  keep((S) => (S.sim.order = order));
+                  reorder(order);
                   show(false);
                 }}
               />
@@ -144,7 +155,7 @@ export function ArrangePanel({ docked }) {
                 <span>Festa </span>
                 <span>4 file da 20</span>
               </button>
-              <button type="button" class="delete" onClick={clearPlan}>
+              <button type="button" class="delete" onClick={clear}>
                 <span>Svuota </span>
                 <span>la pianta</span>
               </button>

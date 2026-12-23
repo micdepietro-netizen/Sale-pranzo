@@ -4,7 +4,8 @@ import { packParties } from '../../layout/pack.js';
 import { partyRows } from '../../layout/rows.js';
 import { QUADRATA } from '../../plan/rooms.js';
 import { ask } from '../controls/Confirm.jsx';
-import { ctx, env, remember, roomOf } from '../context.js';
+import { ctx, env, forget, remember, resById, rev, roomOf } from '../context.js';
+import { save } from '../storage.js';
 import { busy, notice } from '../view.js';
 
 const FAILED = 'Non sono riuscito a disporre i tavoli. Riprova.';
@@ -12,12 +13,36 @@ const FAILED = 'Non sono riuscito a disporre i tavoli. Riprova.';
 /** Lets the page draw between two steps of a long calculation. */
 const pause = () => new Promise((done) => setTimeout(done, 0));
 
-/** Replaces the tables, remembering them for undo. */
-function place(tables, unplaced = []) {
-  remember();
+/** Replaces the tables, remembering them, and rules if given, for undo. */
+function place(tables, unplaced = [], rules) {
+  remember(ctx.S.tables, rules);
+  // A group may have been removed while its table was being placed.
+  for (const t of tables) {
+    if (t.p != null && !resById(t.p)) {
+      t.p = null;
+      delete t.pp;
+    }
+  }
   ctx.S.tables = tables;
   ctx.unplaced = unplaced;
   ctx.sel = -1;
+}
+
+/** Returns a function that goes back to the plan as it is now, if it was replaced. */
+function checkpoint() {
+  const { S, sel, unplaced, autoSplit, A, SIM, overlayURL, tNow } = ctx;
+  const { tables } = S;
+  const { party } = S.p;
+  return () => {
+    if (S.tables === tables) return;
+    forget();
+    S.tables = tables;
+    S.p.party = party;
+    // What was calculated for them, as calculating it again may fail again.
+    Object.assign(ctx, { sel, unplaced, autoSplit, A, SIM, overlayURL, tNow });
+    save();
+    rev.value = rev.peek() + 1;
+  };
 }
 
 /** Runs a long calculation; false if it failed, leaving everything as it was. */
@@ -25,6 +50,7 @@ async function calculate(progress, work) {
   if (busy.peek()) return false;
   notice.value = '';
   busy.value = { progress };
+  const restore = checkpoint();
   try {
     await pause();
     await work();
@@ -32,6 +58,7 @@ async function calculate(progress, work) {
     return true;
   } catch (error) {
     console.error(error);
+    restore();
     notice.value = FAILED;
     return false;
   } finally {
@@ -63,7 +90,8 @@ export function fillCapacity() {
 export function partyInQuadrata() {
   if (busy.peek()) return false;
   const kept = ctx.S.tables.filter((t) => roomOf(t) !== QUADRATA);
-  place(kept.concat(partyRows(ctx.S.p)));
+  const { party, frow, fside } = ctx.S.p;
+  place(kept.concat(partyRows(ctx.S.p)), [], { party, frow, fside });
   ctx.S.p.party = true;
   ctx.refresh();
   return true;

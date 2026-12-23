@@ -1,4 +1,4 @@
-/* The arrange button, its options, the empty plan and the notice. */
+/* The arrange button, its options and the notice. */
 
 /* The main action: solid wine, not glass. */
 .pri {
@@ -171,44 +171,6 @@ button.pri,
 }
 .others .delete {
   color: var(--problem-text);
-}
-
-.no-tables {
-  position: absolute;
-  display: flex;
-  overflow: auto;
-  pointer-events: none;
-}
-.no-tables > div {
-  margin: auto;
-  width: min(260px, 100%);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 18px;
-  border-radius: var(--radius-card);
-  background: var(--card);
-  box-shadow: 0 10px 28px var(--glass-shadow);
-  pointer-events: auto;
-}
-.no-tables p {
-  margin: 0 0 4px;
-  font-size: 1.3125rem;
-  font-weight: 700;
-  text-align: center;
-}
-.no-tables button {
-  flex: none;
-}
-.no-tables .plain {
-  min-height: 52px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  border-radius: var(--radius-capsule);
-  background: var(--fill);
-  font-weight: 650;
 }
 
 /* The order fits one line in the narrow panel of a tablet. */

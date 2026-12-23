@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
 
-const { idle, launch, openApp } = browserHelpers;
+const { fingers, idle, launch, openApp } = browserHelpers;
 
 const PHONE = { viewport: { width: 412, height: 892 }, device: { hasTouch: true, isMobile: true } };
 const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: true, isMobile: true } };
@@ -190,32 +190,25 @@ test('clearing the plan asks first and can be undone', async () => {
   await button(options(page), 'Svuota la pianta').click();
   await button(confirm, 'Svuota').click();
   await page.waitForFunction(() => !document.querySelector('[data-table]'));
-  await button(options(page), 'Chiudi').click();
+  assert.equal(await options(page).count(), 0, 'the sheet closes, to show the empty plan');
   await button(page, 'Annulla').click();
   assert.equal(await tables(page), before);
   assert.deepEqual(errors, []);
   await context.close();
 });
 
-test('with no tables the plan offers to arrange or to add, clear of the other controls', async () => {
+test('an empty plan is empty of any card', async () => {
   const sizes = [PHONE.viewport, { width: 360, height: 740 }, TABLET.viewport, { width: 1000, height: 600 }];
   for (const viewport of sizes) {
     const { page, context, errors } = await openApp(browser, { ...PHONE, viewport, ...empty });
-    const card = page.locator('.no-tables');
-    assert.match(await card.textContent(), /Nessun tavolo/);
-    const box = await card.locator('> div').boundingBox();
-    for (const other of await page.locator('.rooms, .legend, .top-row > .glass, .dock .glass, .split').all()) {
-      const b = await other.boundingBox();
-      const apart =
-        box.x + box.width <= b.x || b.x + b.width <= box.x || box.y + box.height <= b.y || b.y + b.height <= box.y;
-      assert.ok(apart, `${JSON.stringify(viewport)} ${JSON.stringify(box)} over ${JSON.stringify(b)}`);
-    }
-    await button(card, 'Aggiungi tavolo').click();
-    assert.equal(await card.count(), 0, 'the plan is free for the tap');
-    assert.equal(await page.locator('.dock [aria-label="Aggiungi tavolo"]').getAttribute('aria-pressed'), 'true');
-    await page.locator('.dock [aria-label="Aggiungi tavolo"]').click();
-    await button(card, 'Disponi i tavoli').click();
-    await idle(page);
+    assert.equal(await page.getByText('Nessun tavolo').count(), 0);
+    assert.equal(await button(page, 'Aggiungi tavolo').count(), 1, 'the tool alone');
+    assert.equal(await button(page, 'Disponi i tavoli').count(), 1, 'the main button alone');
+    // Across the middle of the screen there is only the drawing.
+    const covered = await page.evaluate(() =>
+      [0.3, 0.4, 0.5].filter((x) => !document.elementFromPoint(innerWidth * x, innerHeight / 2).closest('svg.plan')),
+    );
+    assert.deepEqual(covered, [], JSON.stringify(viewport));
     assert.deepEqual(errors, []);
     await context.close();
   }
@@ -255,5 +248,250 @@ test('while arranging, the panel of the touched table cannot be edited', async (
     assert.ok(await button(panel, name).isDisabled(), name);
   await idle(page);
   assert.deepEqual(errors, []);
+  await context.close();
+});
+
+/** The sample groups already in their places, with nothing to undo; p changes the rules. */
+async function arranged(p) {
+  const { page, context } = await openApp(browser, PHONE);
+  const sample = await state(page);
+  await context.close();
+  return saved({ ...sample, p: { ...sample.p, ...p } });
+}
+
+/** Presses one of the options of the phone sheet and waits for it. */
+async function choose(page, name) {
+  await arrow(page).click();
+  await button(options(page), name).click();
+  await idle(page);
+}
+
+const FESTA = 'Festa 4 file da 20';
+const rules = ({ party, frow, fside }) => ({ party, frow, fside });
+
+/** The hot reload hook hands out the live state; text is a state to start from. */
+const HOOK = (text) => {
+  if (text) localStorage.setItem('simSale2', text);
+  window.claude = { hot: { snapshot: (read) => (window.live = read) } };
+};
+
+test('a second start while arranging does nothing', async () => {
+  const { page, context, errors } = await openApp(browser, { ...PHONE, ...(await arranged()) });
+  const undo = button(page, 'Annulla');
+  await main(page).click();
+  assert.equal(await busy(page), true);
+  await main(page).dispatchEvent('click');
+  await idle(page);
+  await undo.click();
+  assert.equal(await undo.isDisabled(), true, 'one calculation, one step back');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('leaving Pianta while arranging still places the tables', async () => {
+  const start = await arranged();
+  for (const o of [PHONE, TABLET]) {
+    const { page, context, errors } = await openApp(browser, { ...o, ...start });
+    await main(page).click();
+    await page.getByRole('tab', { name: 'Serata' }).click();
+    assert.equal(await busy(page), true);
+    await idle(page);
+    await page.getByRole('tab', { name: 'Pianta' }).click();
+    assert.equal(await main(page).innerText(), 'Disponi i tavoli');
+    assert.equal(await button(page, 'Annulla').isDisabled(), false);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('Festa and Capienza massima can be undone', async () => {
+  const { page, context, errors } = await openApp(browser, { ...PHONE, ...(await arranged()) });
+  const before = (await state(page)).tables;
+  for (const name of [FESTA, 'Capienza massima']) {
+    await choose(page, name);
+    assert.notDeepEqual((await state(page)).tables, before, name);
+    await button(page, 'Annulla').click();
+    assert.deepEqual((await state(page)).tables, before, name);
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('undo after Festa brings back the party rules that were off', async () => {
+  const { page, context, errors } = await openApp(browser, { ...PHONE, ...(await arranged()) });
+  const before = await state(page);
+  await choose(page, FESTA);
+  assert.equal((await state(page)).p.party, true);
+  await button(page, 'Annulla').click();
+  const after = await state(page);
+  assert.deepEqual([after.tables, rules(after.p)], [before.tables, rules(before.p)]);
+  assert.equal(after.p.party, false);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('undo after Festa brings back the party rules that were on, with their values', async () => {
+  const start = await arranged({ party: true, frow: 50, fside: 35 });
+  const { page, context, errors } = await openApp(browser, { ...PHONE, init: [HOOK, start.init[1]] });
+  const before = await state(page);
+  assert.deepEqual(rules(before.p), { party: true, frow: 50, fside: 35 });
+  await choose(page, FESTA);
+  // The values are part of the rules that come back.
+  await page.evaluate(() => Object.assign(window.live().p, { frow: 60, fside: 40 }));
+  await button(page, 'Annulla').click();
+  const after = await state(page);
+  assert.deepEqual([after.tables, rules(after.p)], [before.tables, rules(before.p)]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('undo of other actions leaves the party rules alone', async () => {
+  const { page, context, errors } = await openApp(browser, { ...PHONE, ...(await arranged()) });
+  const before = (await state(page)).tables;
+  await choose(page, FESTA);
+  const festa = (await state(page)).tables;
+  await choose(page, 'Capienza massima');
+  await button(page, 'Annulla').click();
+  let now = await state(page);
+  assert.deepEqual([now.tables, now.p.party], [festa, false]);
+  // The step of Festa still carries what was before it.
+  await button(page, 'Annulla').click();
+  now = await state(page);
+  assert.deepEqual([now.tables, now.p.party], [before, false]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('on a phone a tap on an empty spot closes the options, a pan or a pinch does not', async () => {
+  const { page, context, errors } = await openApp(browser, { ...PHONE, ...empty });
+  await arrow(page).click();
+  const spot = { x: 206, y: 230 };
+  assert.ok(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y).closest('svg.plan'), spot));
+  const touch = await fingers(page);
+  await touch.drag(spot, { x: 260, y: 200 });
+  assert.equal(await options(page).count(), 1, 'after a pan');
+  const two = (d) => [
+    { x: spot.x - d, y: spot.y, id: 1 },
+    { x: spot.x + d, y: spot.y, id: 2 },
+  ];
+  await touch.start(...two(40));
+  await touch.move(...two(80));
+  await touch.end();
+  assert.equal(await options(page).count(), 1, 'after a pinch');
+  await touch.tap(spot);
+  await options(page).waitFor({ state: 'detached' });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('on a tablet a tap on an empty spot leaves the docked options', async () => {
+  const { page, context, errors } = await openApp(browser, { ...TABLET, ...empty });
+  const touch = await fingers(page);
+  await touch.tap({ x: 500, y: 300 });
+  assert.equal(await options(page, true).count(), 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a new fill order recalculates the whole evening', async () => {
+  const { page, context, errors } = await openApp(browser, TABLET);
+  // Only a full recalculation draws the passages again, and simulates the evening.
+  await page.evaluate(() => {
+    window.full = 0;
+    const draw = HTMLCanvasElement.prototype.toDataURL;
+    HTMLCanvasElement.prototype.toDataURL = function (...args) {
+      // The passages are the only image as wide as the floor grid.
+      if (this.width === 480) window.full++;
+      return draw.apply(this, args);
+    };
+  });
+  const panel = options(page, true);
+  await panel.getByRole('button', { name: /^Riempi in ordine/ }).click();
+  await button(panel, 'Saletta, Rettangolare, Quadrata').click();
+  assert.equal(await page.evaluate(() => window.full), 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the current fill order is told as pressed', async () => {
+  const { page, context, errors } = await openApp(browser, TABLET);
+  const panel = options(page, true);
+  await panel.getByRole('button', { name: /^Riempi in ordine/ }).click();
+  await button(panel, 'Saletta, Rettangolare, Quadrata').click();
+  await panel.getByRole('button', { name: /^Riempi in ordine/ }).click();
+  const pressed = panel.getByRole('button', { pressed: true });
+  assert.equal(await pressed.count(), 1);
+  assert.match(await pressed.textContent(), /Saletta, Rettangolare, Quadrata/);
+  assert.equal(await panel.locator('[aria-pressed="false"]').count(), 5);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the options do not follow to another section', async () => {
+  const { page, context, errors } = await openApp(browser, TABLET);
+  const tab = (name) => page.getByRole('tab', { name });
+  const leave = async () => {
+    await page.locator('[data-table="Q2"]').click();
+    await arrow(page).click();
+    await tab('Serata').click();
+  };
+  await leave();
+  // The first step back is one that can be seen.
+  assert.equal(await page.evaluate(() => window.appBack()), true);
+  assert.equal(await tab('Pianta').getAttribute('aria-selected'), 'true');
+
+  await leave();
+  await page.setViewportSize(PHONE.viewport);
+  await page.waitForFunction(() => !document.querySelector('.shell.wide'));
+  assert.equal(await page.getByRole('tablist').evaluate((e) => e.inert), false);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a reservation removed while arranging leaves no table of its own', async () => {
+  const { page, context, errors } = await openApp(browser, { ...PHONE, init: HOOK });
+  await main(page).click();
+  await idle(page);
+  // This timer comes after the one the calculation waits on before reading the groups.
+  const gone = await page.evaluate(
+    () =>
+      new Promise((done) => {
+        document.querySelector('.dock .split button').click();
+        setTimeout(() => {
+          const running = document.documentElement.hasAttribute('data-busy');
+          done({ running, id: window.live().res.shift().id });
+        });
+      }),
+  );
+  assert.equal(gone.running, true);
+  await idle(page);
+  const { tables: placed, res } = await state(page);
+  const known = new Set(res.map((r) => r.id));
+  assert.equal(known.has(gone.id), false);
+  assert.deepEqual(
+    placed.filter((t) => t.p != null && !known.has(t.p)),
+    [],
+  );
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a redraw that fails puts the tables back', async () => {
+  const start = await arranged({ party: true });
+  const { page, context } = await openApp(browser, { ...PHONE, ...start });
+  const before = await state(page);
+  const shown = await tables(page);
+  await page.evaluate(() => {
+    const draw = HTMLCanvasElement.prototype.toDataURL;
+    HTMLCanvasElement.prototype.toDataURL = function (...args) {
+      if (this.width === 480) throw new Error('broken');
+      return draw.apply(this, args);
+    };
+  });
+  await choose(page, 'Capienza massima');
+  await page.getByText('Non sono riuscito a disporre i tavoli. Riprova.').waitFor();
+  assert.deepEqual(await state(page), before);
+  assert.equal(await tables(page), shown);
+  assert.equal(await button(page, 'Annulla').isDisabled(), true, 'nothing was done');
   await context.close();
 });

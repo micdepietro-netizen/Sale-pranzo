@@ -3,7 +3,7 @@ import { signal } from '@preact/signals';
 import { addAt, addZone, change, deleteSelected, deleteZone, drop, moveTo, rotate, select } from '../actions/tables.js';
 import { ctx } from '../context.js';
 import { snap5 } from '../dom.js';
-import { busy, camera, mode, panel } from '../view.js';
+import { busy, camera, mode, panel, wide } from '../view.js';
 import { pan, zoomAt } from './camera.js';
 
 /** The free zone being drawn, [x, y, w, h], or null. */
@@ -169,6 +169,8 @@ export function bindPlan(svg, current) {
     }
     lastTap = { time: e.timeStamp, at };
     select(-1);
+    // The sheet of the arranging options closes as the one of a table does.
+    if (panel.peek()?.kind === 'arrange' && !wide.peek()) panel.value = null;
   }
 
   /** The pointer is lifted, or the system took it. */
