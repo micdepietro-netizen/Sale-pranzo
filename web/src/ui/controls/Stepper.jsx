@@ -1,5 +1,6 @@
-// Less and more around a value. Without onLess or onMore that side is at its
-// limit. children replace the text on screen, which is then only announced.
+// Less and more around a value, named by less and more. Without onLess or
+// onMore that side is at its limit: the button ignores the press but stays
+// enabled, so it keeps the keyboard focus. children replace the text on screen, which is then only announced.
 // With repeat a button kept pressed goes on, and onRelease tells when it stops.
 import { useEffect, useRef } from 'preact/hooks';
 import { Icon } from './Icon.jsx';
@@ -31,7 +32,7 @@ function useRepeat(handlers) {
         timer.current = setTimeout(again, EVERY);
       };
       timer.current = setTimeout(again, DELAY);
-      // On the window: a button that reaches its limit stops telling.
+      // On the window, as the pointer may be released elsewhere.
       addEventListener('pointerup', stop.current);
       addEventListener('pointercancel', stop.current);
     },
@@ -46,17 +47,7 @@ function useRepeat(handlers) {
   });
 }
 
-export function Stepper({
-  label,
-  text,
-  onLess,
-  onMore,
-  lessName = 'Togli un modulo',
-  moreName = 'Aggiungi un modulo',
-  repeat,
-  onRelease,
-  children,
-}) {
+export function Stepper({ label, text, less, more, onLess, onMore, repeat, onRelease, children }) {
   const held = useRepeat({ onLess, onMore, onRelease });
   const button = (side, name, icon, onClick) => (
     <button
@@ -64,7 +55,7 @@ export function Stepper({
       class="round"
       aria-label={name}
       title={name}
-      disabled={!onClick}
+      aria-disabled={onClick ? undefined : 'true'}
       {...(repeat ? held(side) : { onClick })}
     >
       <Icon name={icon} />
@@ -72,12 +63,12 @@ export function Stepper({
   );
   return (
     <div class="stepper" role="group" aria-label={label}>
-      {button('onLess', lessName, 'minus', onLess)}
+      {button('onLess', less, 'minus', onLess)}
       {children}
       <b class={children ? 'sr-only' : undefined} aria-live="polite">
         {text}
       </b>
-      {button('onMore', moreName, 'plus', onMore)}
+      {button('onMore', more, 'plus', onMore)}
     </div>
   );
 }

@@ -387,7 +387,7 @@
   -webkit-user-select: none;
   user-select: none;
 }
-.space button:disabled {
+.space button[aria-disabled='true'] {
   opacity: 0.4;
 }
 .room-size .row > .row-text {

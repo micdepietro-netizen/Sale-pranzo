@@ -1,4 +1,5 @@
 // The text written on a table.
+import { MODULE } from '../../tables/shape.js';
 
 /**
  * @returns {{id: string, count: string, group: string, part: string, locked: boolean}}
@@ -46,4 +47,19 @@ export function fitLabel({ id, count, group, part }, length, locked, measure) {
   }
   const second = line(shown);
   return { name, group: second, second: second ? Math.min(GROUP, space / measure(second, 500)) : 0 };
+}
+
+/**
+ * The same for a table of one module, which has the people under its name, or
+ * the seats of a table nobody has. A lock sits in a corner, so the name of a
+ * fixed table is narrower.
+ */
+export function fitSingle({ id, count, locked }, measure) {
+  const space = MODULE - 8;
+  const people = count.split(' ')[0];
+  return {
+    name: Math.min(NAME, (locked ? space - LOCK : space) / measure(id, 700)),
+    group: people,
+    second: Math.min(GROUP, space / measure(people, 500)),
+  };
 }

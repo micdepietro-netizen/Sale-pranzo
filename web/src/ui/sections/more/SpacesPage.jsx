@@ -10,17 +10,17 @@ import { ctx, rev } from '../../context.js';
 import { SpacesDrawing } from './SpacesDrawing.jsx';
 
 const STEP = 5;
-/** [field, name, note, least, most], in centimeters. */
+/** [field, name, note, least, most, button for less, button for more], in centimeters. */
 const SPACES = [
-  ['chair', 'Sedia occupata', 'profondità', 30, 80],
-  ['seat', 'Tra le sedie', 'passaggio tra due tavoli', 20, 150],
-  ['side', 'Sul lato', 'passaggio senza sedie', 20, 150],
-  ['wallc', 'Dietro, contro il muro', '', 0, 100],
-  ['main', 'Corsia dagli ingressi', '', 60, 180],
+  ['chair', 'Sedia occupata', 'profondità', 30, 80, 'Sedia meno profonda', 'Sedia più profonda'],
+  ['seat', 'Tra le sedie', 'passaggio tra due tavoli', 20, 150, 'Meno spazio tra le sedie', 'Più spazio tra le sedie'],
+  ['side', 'Sul lato', 'passaggio senza sedie', 20, 150, 'Meno spazio sul lato', 'Più spazio sul lato'],
+  ['wallc', 'Dietro, contro il muro', '', 0, 100, 'Meno spazio contro il muro', 'Più spazio contro il muro'],
+  ['main', 'Corsia dagli ingressi', '', 60, 180, 'Corsia più stretta', 'Corsia più larga'],
 ];
 const PARTY = [
-  ['frow', 'Festa: tra le file', '', 20, 150],
-  ['fside', 'Festa: ai lati', '', 20, 150],
+  ['frow', 'Festa: tra le file', '', 20, 150, 'Meno spazio tra le file', 'Più spazio tra le file'],
+  ['fside', 'Festa: ai lati', '', 20, 150, 'Meno spazio ai lati', 'Più spazio ai lati'],
 ];
 const NAMES = Object.fromEntries([...SPACES, ...PARTY].map(([key, name]) => [key, name]));
 const CLASSES = ['saletta', 'rettangolare', 'quadrata'];
@@ -28,7 +28,7 @@ const CLASSES = ['saletta', 'rettangolare', 'quadrata'];
 /** The value of a field as the calculations read it. */
 const valueOf = (p, key) => (key === 'side' ? p.side || 35 : p[key] || 0);
 
-function Space({ field: [key, name, note, least, most], hot, onHot }) {
+function Space({ field: [key, name, note, least, most, less, more], hot, onHot }) {
   const value = valueOf(ctx.S.p, key);
   const step = (by) => () => setSpacing(key, Math.min(most, Math.max(least, value + by)));
   return (
@@ -40,8 +40,8 @@ function Space({ field: [key, name, note, least, most], hot, onHot }) {
       <Stepper
         label={name}
         text={`${value} cm`}
-        lessName="Diminuisci"
-        moreName="Aumenta"
+        less={less}
+        more={more}
         onLess={value > least ? step(-STEP) : undefined}
         onMore={value < most ? step(STEP) : undefined}
         repeat

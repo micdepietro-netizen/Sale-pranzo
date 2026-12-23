@@ -225,10 +225,18 @@ test('the same with the keyboard', async () => {
 });
 
 const group = (page, name) => page.getByRole('group', { name, exact: true });
-const press = async (page, name, way, times = 1) => {
-  const b = button(group(page, name), way);
-  for (let i = 0; i < times; i++) await b.click();
+/** The names of the two buttons of each distance. */
+const BUTTONS = {
+  'Sedia occupata': ['Sedia meno profonda', 'Sedia più profonda'],
+  'Tra le sedie': ['Meno spazio tra le sedie', 'Più spazio tra le sedie'],
+  'Sul lato': ['Meno spazio sul lato', 'Più spazio sul lato'],
+  'Dietro, contro il muro': ['Meno spazio contro il muro', 'Più spazio contro il muro'],
+  'Corsia dagli ingressi': ['Corsia più stretta', 'Corsia più larga'],
+  'Festa: tra le file': ['Meno spazio tra le file', 'Più spazio tra le file'],
+  'Festa: ai lati': ['Meno spazio ai lati', 'Più spazio ai lati'],
 };
+const minus = (page, name) => button(group(page, name), BUTTONS[name][0]);
+const plus = (page, name) => button(group(page, name), BUTTONS[name][1]);
 const drawing = (page) => page.getByRole('img', { name: /^Spazi in scala/ });
 
 test('each space writes its field in steps of 5 cm, within its limits', async () => {
@@ -240,15 +248,14 @@ test('each space writes its field in steps of 5 cm, within its limits', async ()
     ['Dietro, contro il muro', 'wallc', 30, 0, 100],
     ['Corsia dagli ingressi', 'main', 90, 60, 180],
   ]) {
-    await press(page, name, 'Aumenta');
+    await plus(page, name).click();
     await page.waitForFunction(([k, v]) => JSON.parse(localStorage.getItem('simSale2')).p[k] === v, [key, start + 5]);
     assert.ok((await group(page, name).textContent()).includes(`${start + 5} cm`), name);
     assert.equal(await drawing(page).getAttribute('aria-label'), `Spazi in scala, evidenziato: ${name}`);
-    for (const [way, end] of [
-      ['Diminuisci', low],
-      ['Aumenta', high],
+    for (const [b, end] of [
+      [minus(page, name), low],
+      [plus(page, name), high],
     ]) {
-      const b = button(group(page, name), way);
       while (await b.isEnabled()) await b.click();
       await page.waitForFunction(([k, v]) => JSON.parse(localStorage.getItem('simSale2')).p[k] === v, [key, end]);
     }
@@ -268,7 +275,7 @@ test('touching a row marks its distance', async () => {
 
 test('a button kept pressed repeats, and stops when released', async () => {
   const { page, context, errors } = await openMore(browser, PHONE, /^Spazi minimi/);
-  const b = button(group(page, 'Tra le sedie'), 'Aumenta');
+  const b = plus(page, 'Tra le sedie');
   const box = await b.boundingBox();
   const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   // The plan is saved every time it is calculated.
@@ -306,8 +313,8 @@ test('"Regole da festa" shows its two distances, "Tavoli contro il muro" writes 
   await party.click();
   assert.equal((await state(page)).p.party, true);
   assert.ok((await party.textContent()).includes('45 cm tra le file, 30 cm ai lati, senza corsia'));
-  await press(page, 'Festa: tra le file', 'Aumenta');
-  await press(page, 'Festa: ai lati', 'Diminuisci');
+  await plus(page, 'Festa: tra le file').click();
+  await minus(page, 'Festa: ai lati').click();
   await page.waitForFunction(() => {
     const { p } = JSON.parse(localStorage.getItem('simSale2'));
     return p.frow === 50 && p.fside === 25;
