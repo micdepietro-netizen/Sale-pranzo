@@ -217,7 +217,7 @@
   color: var(--on-room);
   font-weight: 650;
 }
-.evening-save .more-hint {
+.more .evening-save .more-hint {
   margin: 10px 0 0;
   border: 0;
 }
