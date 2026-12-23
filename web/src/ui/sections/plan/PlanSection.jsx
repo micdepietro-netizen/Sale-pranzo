@@ -5,7 +5,7 @@ import { modulesOf } from '../../../tables/shape.js';
 import { useGlass } from '../../controls/glass.js';
 import { ctx, resById, rev } from '../../context.js';
 import { othersOnEvening } from '../../live/state.js';
-import { limit, reveal, roomCamera, uncover } from '../../plan/camera.js';
+import { center, limit, reveal, roomCamera, uncover } from '../../plan/camera.js';
 import { Plan } from '../../plan/Plan.jsx';
 import { bindPlan, draft, hand, press } from '../../plan/pointer.js';
 import { camera, panel, room, wide } from '../../view.js';
@@ -160,7 +160,8 @@ export function PlanSection() {
     const v = visit.current;
     // Another device may send a new copy of a table, with the same id.
     const same = v.table === touched || (touched.id ? v.table?.id === touched.id : v.sel === ctx.sel);
-    if (!same) Object.assign(v, { since: hand.n, placed: null });
+    // again: another table touched while the sheet is up.
+    if (!same) Object.assign(v, { since: hand.n, placed: null, again: v.table !== undefined });
     Object.assign(v, { table: touched, sel: ctx.sel });
   }
   // The scale the app starts from for a table: the one from before the sheet,
@@ -214,6 +215,11 @@ export function PlanSection() {
   /** Brings the touched table clear of the controls of a phone. */
   function place(now) {
     const v = visit.current;
+    // The sheet of a new table may not be measured yet. The height it really
+    // has decides the free space and whether the room buttons stay: wait for
+    // it, so that the plan moves once.
+    const real = ref.current.clientHeight - ref.current.querySelector('.sheet.panel').offsetTop;
+    if (real !== covered) return setCovered(real);
     const next = { form, w: bb[2], h: bb[3], at: String(bb), sheet: String([covered, base.w, base.h]) };
     const last = v.placed;
     v.placed = next;
@@ -242,7 +248,14 @@ export function PlanSection() {
       rescale ? undefined : k,
     );
     // Where nothing clears every control, at least out from under the panel.
-    const placed = to ?? reveal(now.camera, bb, now.area);
+    let placed = to ?? reveal(now.camera, bb, now.area);
+    // Another table comes to the middle of the space left free above the sheet,
+    // unless the finger that touched it has moved the plan.
+    if (v.again && !last && !byHand()) {
+      const top = Math.max(safeTop, ...controls.filter((c) => c[1] < region[3] / 2).map((c) => c[3]));
+      const middle = [w / 2, (top + region[3]) / 2];
+      placed = center(placed, modulesOf(S.tables[ctx.sel]), middle, rects, region, controls, now.area) ?? placed;
+    }
     if (placed !== now.camera) show(placed);
   }
 

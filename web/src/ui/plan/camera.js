@@ -231,3 +231,15 @@ export function uncover(cam, rects, region, controls, area, start = cam.k, least
     if (k <= least) return null;
   }
 }
+
+/**
+ * The view at the scale of cam with the middle of the rectangles of body, in
+ * cm, on the screen point at, or as close as the limit of the view allows, with
+ * every rectangle of rects clear as for uncover(). null if there is none.
+ */
+export function center(cam, body, at, rects, region, controls, area) {
+  const middle = (i) => (Math.min(...body.map((r) => r[i])) + Math.max(...body.map((r) => r[i] + r[i + 2]))) / 2;
+  const { k } = cam;
+  const near = limit({ x: middle(0) - at[0] / k, y: middle(1) - at[1] / k, k }, area);
+  return uncover(near, rects, region, controls, area, k, k);
+}

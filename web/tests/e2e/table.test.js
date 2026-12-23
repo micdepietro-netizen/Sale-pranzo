@@ -559,13 +559,13 @@ const scale = (page) => page.locator('.plan > g').evaluate((g) => g.getScreenCTM
 const near = (got, wanted, what) => assert.ok(Math.abs(got - wanted) < 1e-3, `${what}: ${got}, not ${wanted}`);
 
 /** A small phone on Quadrata, with Q1 long and Q2 small. */
-async function quadrata(tables = [LONG, LITTLE], device = {}) {
+async function quadrata(tables = [LONG, LITTLE], device = {}, options = SMALL, room = 'Quadrata') {
   const app = await openApp(browser, {
-    ...SMALL,
-    device: { ...SMALL.device, ...device },
+    ...options,
+    device: { ...options.device, ...device },
     ...one(tables),
   });
-  await app.page.getByRole('button', { name: /^Quadrata/ }).click();
+  await app.page.getByRole('button', { name: new RegExp('^' + room) }).click();
   await settled(app.page);
   const home = { view: await view(app.page), k: await scale(app.page) };
   const touch = await fingers(app.page);
@@ -609,6 +609,79 @@ test('a small table touched after a long one gets the scale of before the sheet'
   await open(LITTLE);
   assert.deepEqual(await touched(page), ['Q2']);
   near(await scale(page), home.k, 'the small table');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+/** How far the middle of the modules is from the middle of the space left free above the sheet. */
+async function fromMiddle(page, t) {
+  const sheet = await panel(page).boundingBox();
+  return page.locator('.plan > g').evaluate(
+    (g, [modules, side, bottom]) => {
+      const middle = (at) => (Math.min(...modules.map((m) => m[at])) + Math.max(...modules.map((m) => m[at]))) / 2;
+      const p = new DOMPoint(middle(0) + side / 2, middle(1) + side / 2).matrixTransform(g.getScreenCTM());
+      const top = Math.max(
+        ...[...document.querySelectorAll('.top-row > *, .rooms:not(.away)')].map(
+          (e) => e.getBoundingClientRect().bottom,
+        ),
+      );
+      return Math.hypot(p.x - innerWidth / 2, p.y - (top + bottom) / 2);
+    },
+    [shape(t).c.map(([i, j]) => [t.x + MODULE * i, t.y + MODULE * j]), MODULE, sheet.y],
+  );
+}
+
+const THIRD = at(1800, 1100, { k: 1 });
+
+test('another table touched while the sheet is up comes to the middle of the free space', async () => {
+  for (const options of [SMALL, PHONE]) {
+    const where = options.viewport.width;
+    const { page, context, errors, home, touch, open, close } = await quadrata([LONG, LITTLE, THIRD], {}, options);
+    await open(LONG);
+    const stays = await view(page);
+    await page.locator('.plan > g').evaluate((g) => {
+      window.views = new Set([g.getAttribute('style')]);
+      new MutationObserver(() => window.views.add(g.getAttribute('style'))).observe(g, { attributes: true });
+    });
+    await open(LITTLE);
+    const off = await fromMiddle(page, LITTLE);
+    assert.ok(off <= 24, `${where}: ${off} px from the middle`);
+    near(await scale(page), home.k, `${where}: scale`);
+    assert.deepEqual(await underControls(page, LITTLE), [], `${where}`);
+    assert.notEqual(await view(page), stays);
+    assert.equal(await page.evaluate(() => window.views.size), 2, `${where}: the plan moves once`);
+    // A pan by hand ends with the sheet's table, not with the next one.
+    await touch.drag({ x: 60, y: 180 }, { x: 80, y: 200 });
+    await settled(page);
+    await open(THIRD);
+    assert.deepEqual(await touched(page), ['Q3']);
+    const third = await fromMiddle(page, THIRD);
+    assert.ok(third <= 24, `${where}: ${third} px from the middle after a pan`);
+    assert.deepEqual(await underControls(page, THIRD), [], `${where}`);
+    await close();
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+/** In the top left corner of the building the limit of the view stops the table short of the middle. */
+test('another table comes as close to the middle as the limit of the view allows', async () => {
+  const corner = at(75, 75, { k: 1 });
+  const first = at(300, 200, { k: 1 });
+  const { page, context, errors, touch, open } = await quadrata([first, corner], {}, PHONE, 'Saletta');
+  await open(first);
+  const before = await fromMiddle(page, corner);
+  await open(corner);
+  assert.deepEqual(await touched(page), ['S1']);
+  const after = await fromMiddle(page, corner);
+  assert.ok(after > 24 && after < before / 2, `${before} px before, ${after} after`);
+  assert.deepEqual(await underControls(page, corner), []);
+  // The plan cannot be pushed any further towards the middle.
+  const across = async () => (await view(page)).match(/translate\((-?[\d.]+)px/)[1];
+  const stopped = await across();
+  await touch.drag({ x: 100, y: 200 }, { x: 160, y: 200 });
+  await settled(page);
+  assert.equal(await across(), stopped);
   assert.deepEqual(errors, []);
   await context.close();
 });
