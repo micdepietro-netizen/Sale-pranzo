@@ -10,7 +10,19 @@ import { Icon } from './Icon.jsx';
  * the bottom of the parent, 0 when the panel goes. docked is a part of the
  * screen rather than a dialog, and cannot be closed.
  */
-export function Panel({ title, subtitle, badge, onClose, focus, fallback, lowered, onCover, disabled, docked, children }) {
+export function Panel({
+  title,
+  subtitle,
+  badge,
+  onClose,
+  focus,
+  fallback,
+  lowered,
+  onCover,
+  disabled,
+  docked,
+  children,
+}) {
   const glass = useGlass();
   const head = useRef(null);
   const close = useRef(null);

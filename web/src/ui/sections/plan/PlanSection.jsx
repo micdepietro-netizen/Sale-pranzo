@@ -8,7 +8,7 @@ import { othersOnEvening } from '../../live/state.js';
 import { limit, reveal, roomCamera } from '../../plan/camera.js';
 import { Plan } from '../../plan/Plan.jsx';
 import { bindPlan, draft, press } from '../../plan/pointer.js';
-import { camera, mode, panel, room, section, wide } from '../../view.js';
+import { busy, camera, mode, panel, room, section, wide } from '../../view.js';
 import { ArrangePanel } from './ArrangePanel.jsx';
 import { EveningCapsule } from './EveningCapsule.jsx';
 import { NoTables } from './NoTables.jsx';
@@ -196,7 +196,7 @@ export function PlanSection() {
         <ArrangeButton docked={tablet && options} />
       </Tools>
       {tablet ? <Legend seats={seats} tables={S.tables.length} /> : <Rooms seats={seats} />}
-      {area && !S.tables.length && !mode.value && <NoTables area={area} tablet={tablet} />}
+      {area && !S.tables.length && !mode.value && !busy.value && <NoTables area={area} tablet={tablet} />}
       {options && <ArrangePanel docked={tablet} />}
       {touched && <TablePanel lowered={!tablet && press.value === 'drag'} onCover={setCovered} svgRef={svg} />}
     </div>

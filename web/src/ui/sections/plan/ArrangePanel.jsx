@@ -92,7 +92,7 @@ export function ArrangePanel({ docked }) {
                 key={order}
                 icon={sim.order === order ? 'check' : null}
                 text={names(order)}
-                value={marks(order)}
+                note={marks(order)}
                 onClick={() => {
                   keep((S) => (S.sim.order = order));
                   show(false);
@@ -122,7 +122,11 @@ export function ArrangePanel({ docked }) {
                 checked={p.rows !== false}
                 onChange={(on) => keep((S) => (S.p.rows = on))}
               />
-              <Switch label="Saletta e Rettangolare unite" checked={!!p.merge} onChange={(on) => rebuild('merge', on)} />
+              <Switch
+                label="Saletta e Rettangolare unite"
+                checked={!!p.merge}
+                onChange={(on) => rebuild('merge', on)}
+              />
               <Switch label="Porte della Quadrata aperte" checked={!!p.doors} onChange={(on) => rebuild('doors', on)} />
             </div>
             {!docked && (

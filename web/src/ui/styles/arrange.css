@@ -64,6 +64,8 @@ button.pri,
 .shell:not(.wide) .split {
   flex: 1;
   min-width: 0;
+  /* On a wide screen it does not stretch over the plan. */
+  max-width: 300px;
   container-type: inline-size;
 }
 /* A narrow button keeps its words. */
@@ -207,4 +209,21 @@ button.pri,
   border-radius: var(--radius-capsule);
   background: var(--fill);
   font-weight: 650;
+}
+
+/* The order fits one line in the narrow panel of a tablet. */
+.arrange .order {
+  gap: 8px;
+}
+.arrange .order > .icon,
+.order .icon svg {
+  width: 18px;
+  height: 18px;
+}
+.order .marks i {
+  width: 24px;
+  height: 24px;
+}
+.arrange small .marks {
+  margin-top: 4px;
 }

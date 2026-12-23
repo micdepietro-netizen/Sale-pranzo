@@ -251,7 +251,8 @@ test('while arranging, the panel of the touched table cannot be edited', async (
   await main(page).click();
   const panel = page.getByRole('dialog');
   assert.equal(await busy(page), true);
-  for (const name of ['Ruota', 'Elimina', 'Aggiungi un modulo']) assert.ok(await button(panel, name).isDisabled(), name);
+  for (const name of ['Ruota', 'Elimina', 'Aggiungi un modulo'])
+    assert.ok(await button(panel, name).isDisabled(), name);
   await idle(page);
   assert.deepEqual(errors, []);
   await context.close();
