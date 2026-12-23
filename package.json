@@ -1,0 +1,15 @@
+{
+  "name": "sale-pranzo",
+  "private": true,
+  "description": "Strumenti di controllo per l'app web del simulatore sale da pranzo",
+  "scripts": {
+    "lint": "eslint . && html-validate index.html server/web/*.html && prettier --check \"**/*.{js,mjs,json,md,yml}\""
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "html-validate": "^11.30.0",
+    "prettier": "^3.10.3"
+  }
+}

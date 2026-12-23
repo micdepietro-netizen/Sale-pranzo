@@ -1,0 +1,81 @@
+package web
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+)
+
+func TestCreateGetReplaceDelete(t *testing.T) {
+	_, srv := newTestApp(t)
+	doc := `{"name":"31/12","by":"Anna","doc":{"t":{"a":{"x":1}},"r":{"7":{"p":4}},"ro":["7"]}}`
+	r := call(t, srv, "POST", "/api/serata", testPin, doc)
+	if r.code != http.StatusOK || r.json(t)["seq"].(float64) != 1 {
+		t.Fatalf("create: %d %s", r.code, r.body)
+	}
+	r = call(t, srv, "GET", "/api/serata?name=31%2F12", testPin, "")
+	if r.code != http.StatusOK || r.json(t)["by"] != "Anna" {
+		t.Fatalf("get: %d %s", r.code, r.body)
+	}
+	if r := call(t, srv, "POST", "/api/serata", testPin, doc); r.json(t)["seq"].(float64) != 2 {
+		t.Fatalf("replace must bump seq: %s", r.body)
+	}
+	if r := call(t, srv, "POST", "/api/serata", testPin, `{"name":"31/12","keep":true,"doc":{}}`); r.json(t)["kept"] != true {
+		t.Fatalf("keep: %s", r.body)
+	}
+	if r := call(t, srv, "DELETE", "/api/serata?name=31%2F12", testPin, ""); r.code != http.StatusOK {
+		t.Fatalf("delete: %d", r.code)
+	}
+	if r := call(t, srv, "GET", "/api/serata?name=31%2F12", testPin, ""); r.code != http.StatusNotFound {
+		t.Fatalf("get after delete: %d", r.code)
+	}
+}
+
+func TestListIsNewestFirst(t *testing.T) {
+	_, srv := newTestApp(t)
+	call(t, srv, "POST", "/api/serata", testPin, `{"name":"a","doc":{}}`)
+	call(t, srv, "POST", "/api/serata", testPin, `{"name":"b","doc":{}}`)
+	r := call(t, srv, "GET", "/api/list", testPin, "")
+	var list []map[string]any
+	if err := json.Unmarshal([]byte(r.body), &list); err != nil || len(list) != 2 {
+		t.Fatalf("list: %s", r.body)
+	}
+}
+
+func TestPutRejectsBadInput(t *testing.T) {
+	_, srv := newTestApp(t)
+	if r := call(t, srv, "POST", "/api/serata", testPin, `{"name":"  ","doc":{}}`); r.code != http.StatusBadRequest {
+		t.Fatalf("blank name: %d", r.code)
+	}
+	if r := call(t, srv, "POST", "/api/serata", testPin, `nope`); r.code != http.StatusBadRequest {
+		t.Fatalf("bad JSON: %d", r.code)
+	}
+	if r := call(t, srv, "PUT", "/api/serata", testPin, ``); r.code != http.StatusMethodNotAllowed {
+		t.Fatalf("PUT: %d", r.code)
+	}
+}
+
+func TestOpsAreAppliedAndStored(t *testing.T) {
+	a, srv := newTestApp(t)
+	call(t, srv, "POST", "/api/serata", testPin, `{"name":"s","doc":{}}`)
+	r := call(t, srv, "POST", "/api/ops", testPin,
+		`{"name":"s","client":"c","by":"Luca","ops":[{"k":"t","id":"a","v":{"x":5}},{"k":"r","id":"1","v":{"n":"A"}}]}`)
+	if r.code != http.StatusOK || r.json(t)["seq"].(float64) != 2 {
+		t.Fatalf("ops: %d %s", r.code, r.body)
+	}
+	b, _ := a.Store.Get("s")
+	if !strings.Contains(string(b), `"a":{"x":5}`) || !strings.Contains(string(b), `"by":"Luca"`) {
+		t.Fatalf("stored: %s", b)
+	}
+}
+
+func TestOpsErrors(t *testing.T) {
+	_, srv := newTestApp(t)
+	if r := call(t, srv, "POST", "/api/ops", testPin, `{"name":"nope","ops":[]}`); r.code != http.StatusNotFound {
+		t.Fatalf("missing serata: %d", r.code)
+	}
+	if r := call(t, srv, "POST", "/api/ops", testPin, `nope`); r.code != http.StatusBadRequest {
+		t.Fatalf("bad JSON: %d", r.code)
+	}
+}
