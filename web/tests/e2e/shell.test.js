@@ -148,19 +148,112 @@ test('no turn message with a mouse, or on a phone', async () => {
   }
 });
 
-const backdrop = (page) =>
-  page.getByRole('tablist').evaluate((e) => [getComputedStyle(e).backdropFilter, e.getBoundingClientRect().height]);
+const barWidth = async (page) => (await page.getByRole('tablist').boundingBox()).width;
+
+test('on a touch screen the keyboard shrinking the window does not change the view', async () => {
+  for (const [touch, width] of [
+    [true, 440],
+    [false, 1280 - 2 * 12],
+  ]) {
+    const { page, context } = await openApp(browser, {
+      viewport: { width: 1280, height: 420 },
+      device: { hasTouch: touch, isMobile: touch, screen: { width: 1280, height: 800 } },
+    });
+    assert.deepEqual(await page.evaluate(() => [screen.height, window.innerHeight]), [800, 420]);
+    assert.equal(await barWidth(page), width, touch ? 'tablet view' : 'phone view');
+    await context.close();
+  }
+});
+
+test('the arrows, Home and End move between the tabs', async () => {
+  const { page, context, errors } = await openApp(browser);
+  await tab(page, 'Pianta').focus();
+  for (const [key, name] of [
+    ['ArrowRight', 'Prenotazioni'],
+    ['End', 'Altro'],
+    ['ArrowRight', 'Pianta'],
+    ['ArrowLeft', 'Altro'],
+    ['Home', 'Pianta'],
+  ]) {
+    await page.keyboard.press(key);
+    await assertOpen(page, name);
+    assert.ok(await tab(page, name).evaluate((e) => e === document.activeElement), `${key} focuses ${name}`);
+  }
+  // The Tab key enters the bar on the open section only.
+  assert.deepEqual(await page.getByRole('tab').evaluateAll((all) => all.map((e) => e.tabIndex)), [0, -1, -1, -1]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+/** A page as Claude runs it: the data comes from window.claude.hot. */
+const insideClaude = ([data, stored]) => {
+  if (stored) localStorage.setItem('simSale2', stored);
+  window.claude = { hot: { ready: (start) => start(data), snapshot: (get) => (window.__snapshot = get) } };
+};
+
+test('inside Claude: starts from the data the page was given, and offers its state', async () => {
+  const data = {
+    tables: [{ x: 1600, y: 800, k: 2, h: [1, 1], p: 1 }],
+    res: [{ id: 1, n: 'Rossi', t: '20:30', p: 6, d: 120, r: '' }],
+    tab: 'sim',
+  };
+  const { page, context, errors } = await openApp(browser, { init: [insideClaude, [data]] });
+  await assertOpen(page, 'Serata');
+  assert.equal(await page.evaluate(() => window.__snapshot().res[0].n), 'Rossi');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('inside Claude: with no data the page was given, it opens what this device saved', async () => {
+  const stored = JSON.stringify({ tables: [], res: [{ id: 1, n: 'Bianchi' }], tab: 'bookings' });
+  const { page, context, errors } = await openApp(browser, { init: [insideClaude, [{}, stored]] });
+  await assertOpen(page, 'Prenotazioni');
+  assert.equal(await page.evaluate(() => window.__snapshot().res[0].n), 'Bianchi');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+const bar = (page) =>
+  page.getByRole('tablist').evaluate((e) => ({
+    shown: getComputedStyle(e).backdropFilter,
+    own: e.style.backdropFilter,
+    height: e.getBoundingClientRect().height,
+  }));
+const refracting = (page) =>
+  page.waitForFunction(() =>
+    getComputedStyle(document.querySelector('[role=tablist]')).backdropFilter.startsWith('url('),
+  );
+const released = (page) => page.waitForFunction(() => !document.querySelector('[role=tablist]').style.backdropFilter);
+
+async function transparency(page) {
+  const cdp = await page.context().newCDPSession(page);
+  return (value) =>
+    cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value }] });
+}
 
 test('floating controls refract at the edge, and turn solid with reduced transparency', async () => {
   const { page, context } = await openApp(browser, { viewport: SIZES[0] });
-  await page.waitForFunction(() => getComputedStyle(document.querySelector('[role=tablist]')).backdropFilter !== '');
-  const [filter, height] = await backdrop(page);
-  assert.match(filter, /^url\(/);
-  assert.equal(height, 66);
-  const cdp = await context.newCDPSession(page);
-  await cdp.send('Emulation.setEmulatedMedia', {
-    features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }],
+  await refracting(page);
+  assert.equal((await bar(page)).height, 66);
+  const reduce = await transparency(page);
+  await reduce('reduce');
+  await released(page);
+  assert.equal((await bar(page)).shown, 'none');
+  await reduce('no-preference');
+  await refracting(page);
+  await context.close();
+});
+
+test('the refraction starts when reduced transparency is turned off', async () => {
+  let reduce;
+  const { page, context } = await openApp(browser, {
+    routes: async (p) => {
+      reduce = await transparency(p);
+      await reduce('reduce');
+    },
   });
-  assert.equal((await backdrop(page))[0], 'none');
+  assert.deepEqual([(await bar(page)).shown, (await bar(page)).own], ['none', '']);
+  await reduce('no-preference');
+  await refracting(page);
   await context.close();
 });

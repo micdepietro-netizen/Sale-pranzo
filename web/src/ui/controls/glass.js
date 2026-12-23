@@ -12,8 +12,8 @@ const filters = new Map();
 let defs = null;
 let count = 0;
 
-const refracts = () =>
-  /Chrome\//.test(navigator.userAgent) && !matchMedia('(prefers-reduced-transparency: reduce)').matches;
+const chromium = /Chrome\//.test(navigator.userAgent);
+const reducedTransparency = matchMedia('(prefers-reduced-transparency: reduce)');
 
 /** Red and green say how far each pixel looks sideways: inwards, near the edge. */
 function displacementMap(w, h, r) {
@@ -85,9 +85,15 @@ function release(key) {
 
 /** Gives the element the filter of its size while it lives; returns the release. */
 function refract(el) {
-  if (!refracts()) return undefined;
+  if (!chromium) return undefined;
   let key = null;
-  const observer = new ResizeObserver(() => {
+  const drop = () => {
+    release(key);
+    key = null;
+    el.style.backdropFilter = '';
+  };
+  const apply = () => {
+    if (reducedTransparency.matches) return drop();
     const w = el.offsetWidth;
     const h = el.offsetHeight;
     if (!w || !h) return; // not shown: keep the last one
@@ -98,12 +104,14 @@ function refract(el) {
     el.style.backdropFilter = `url(#${acquire(next, w, h, r, blur)}) saturate(1.7)`;
     release(key);
     key = next;
-  });
+  };
+  const observer = new ResizeObserver(apply);
   observer.observe(el, { box: 'border-box' });
+  reducedTransparency.addEventListener('change', apply);
   return () => {
     observer.disconnect();
-    release(key);
-    el.style.backdropFilter = '';
+    reducedTransparency.removeEventListener('change', apply);
+    drop();
   };
 }
 

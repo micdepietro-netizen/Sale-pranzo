@@ -18,7 +18,7 @@ const run = (args) => {
 
 rmSync(options.outputDir, { recursive: true, force: true });
 run(['web/build.mjs']);
-run(['--test', '--test-concurrency=1', 'web/tests/e2e/']);
+run(['--test', '--test-concurrency=1', 'web/tests/e2e/*.test.js']);
 const result = await new CoverageReport({ ...options, reports: ['console-details', 'lcovonly'] }).generate();
 const lines = result.summary.lines.pct;
 console.log(`Righe dell'interfaccia eseguite: ${lines}% (minimo ${minimum}%)`);
