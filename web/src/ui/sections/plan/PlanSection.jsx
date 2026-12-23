@@ -1,10 +1,11 @@
 // The plan section: the drawing, and what floats on it.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ROOMS } from '../../../plan/rooms.js';
+import { modulesOf } from '../../../tables/shape.js';
 import { useGlass } from '../../controls/glass.js';
 import { ctx, resById, rev } from '../../context.js';
 import { othersOnEvening } from '../../live/state.js';
-import { limit, reveal, roomCamera } from '../../plan/camera.js';
+import { limit, reveal, roomCamera, uncover } from '../../plan/camera.js';
 import { Plan } from '../../plan/Plan.jsx';
 import { bindPlan, draft, press } from '../../plan/pointer.js';
 import { camera, panel, room, wide } from '../../view.js';
@@ -19,8 +20,8 @@ import { Tools, Undo } from './Tools.jsx';
 const MARGIN = 12;
 const PHONE = { top: 124, right: 0, bottom: 140, left: 0 };
 const TABLET = { top: 86, right: 340, bottom: 16, left: 16 };
-/** What is left at the top of a phone without the room buttons. */
-const CAPSULE = 60;
+/** What a touched table must not lie under on a phone, besides the sheet. */
+const CONTROLS = '.top-row > *, .rooms:not(.away), .dock .tools, .hint span';
 
 const CLASSES = ['saletta', 'rettangolare', 'quadrata'];
 
@@ -56,22 +57,24 @@ function areaOf({ w, h, safeTop, safeBottom }, tablet) {
 const GAPS = 16;
 
 /**
- * Under this height the controls at the top cannot be kept out of the free
- * area: the camera would take a sliver for the whole screen, and stop a table
- * near the edge of the building under the sheet.
- */
-const MIN_PLAN = 128;
-
-/**
- * The free area over a sheet that takes covered pixels at the bottom. crowded:
- * a table height pixels tall does not fit under the room buttons, which go.
+ * The free area over a sheet that takes covered pixels at the bottom. The
+ * controls at the top are not a band across it: uncover() goes around them.
+ * crowded: a table height pixels tall does not fit under the room buttons,
+ * which go.
  */
 function above(area, covered, height, { safeTop }) {
   const bottom = Math.max(area.bottom, covered);
   const crowded = area.h - area.top - bottom < height + GAPS;
-  let top = crowded ? CAPSULE + Math.max(MARGIN, safeTop) : area.top;
-  if (area.h - top - bottom < MIN_PLAN) top = Math.max(MARGIN, safeTop);
-  return { ...area, top, bottom, crowded };
+  return { ...area, top: Math.max(MARGIN, safeTop), bottom, crowded };
+}
+
+/** The rectangles of the controls, in the pixels of the drawing. */
+function controlsOn(section, svg) {
+  const origin = svg.getBoundingClientRect();
+  return [...section.querySelectorAll(CONTROLS)].map((e) => {
+    const { left, top, right, bottom } = e.getBoundingClientRect();
+    return [left - origin.left, top - origin.top, right - origin.left, bottom - origin.top];
+  });
 }
 
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -147,8 +150,15 @@ export function PlanSection() {
   // scale of the view.
   const home = () => roomCamera(tablet ? 'all' : room.peek(), base);
   const bb = touched && A.g[ctx.sel].bb;
-  const area =
-    base && touched && !tablet && covered ? above(base, covered, bb[3] * (camera.value ?? home()).k, size) : base;
+  // The scale the touched table had before it was drawn smaller to fit: the
+  // room buttons do not come back over it because of that.
+  const shrunk = useRef(null);
+  const sheetArea = () => {
+    const { k } = camera.value ?? home();
+    const was = shrunk.current;
+    return above(base, covered, bb[3] * (was?.sel === ctx.sel && was.to === k ? was.from : k), size);
+  };
+  const area = base && touched && !tablet && covered ? sheetArea() : base;
   // A moved view is limited again, as the free area may have shrunk since.
   const seenAs = (moved) => (moved ? limit(moved, area) : home());
   // What the listeners see is always the last render.
@@ -172,7 +182,22 @@ export function PlanSection() {
   useLayoutEffect(() => {
     if (!due) return;
     const now = current.current();
-    const to = reveal(now.camera, bb, now.area);
+    let to = null;
+    if (!tablet) {
+      const { w, h, safeTop } = size;
+      const region = [0, safeTop, w, h - now.area.bottom];
+      const controls = controlsOn(ref.current, svg.current);
+      // The modules and the chairs, so that the whole table stays in sight.
+      const rects = [...modulesOf(S.tables[ctx.sel]), ...A.g[ctx.sel].ch];
+      to = uncover(now.camera, rects, region, controls, now.area);
+      if (to && to.k < now.camera.k) {
+        const was = shrunk.current;
+        const from = was?.sel === ctx.sel && was.to === now.camera.k ? was.from : now.camera.k;
+        shrunk.current = { sel: ctx.sel, from, to: to.k };
+      }
+    }
+    // Where nothing clears every control, at least out from under the panel.
+    to ??= reveal(now.camera, bb, now.area);
     if (to !== now.camera) camera.value = to;
   }, [due]);
   // Read here, so that choosing a room redraws.

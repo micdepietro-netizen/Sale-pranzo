@@ -167,3 +167,66 @@ export function reveal(cam, [x, y, w, h], area) {
   const dy = shift((y - cam.y) * cam.k, h * cam.k, area.top + gap, area.h - area.bottom - gap);
   return dx || dy ? pan(cam, -dx, -dy, area) : cam;
 }
+
+/** Screen pixels kept between a table and what would hide it. */
+const GAP = 2 * MARGIN;
+const SHRINK = 0.97;
+
+/** The moves along one axis worth trying: none, and against each edge. */
+function moves(boxes, controls, region, from, to) {
+  const min = region[from] + GAP - Math.min(...boxes.map((b) => b[from]));
+  const max = region[to] - GAP - Math.max(...boxes.map((b) => b[to]));
+  if (min > max) return [];
+  const found = new Set([clamp(0, min, max), min, max]);
+  for (const c of controls) {
+    for (const b of boxes) {
+      for (const d of [c[to] + GAP - b[from], c[from] - GAP - b[to]]) if (d >= min && d <= max) found.add(d);
+    }
+  }
+  return [...found].sort((a, b) => Math.abs(a) - Math.abs(b));
+}
+
+/** The shortest move of the boxes that leaves them all clear of the controls. */
+function shortest(boxes, controls, region, accept) {
+  const down = moves(boxes, controls, region, 1, 3);
+  const near = GAP - 1e-6;
+  const hidden = (dx, dy) =>
+    boxes.some((b) =>
+      controls.some(
+        (c) => b[0] + dx < c[2] + near && b[2] + dx > c[0] - near && b[1] + dy < c[3] + near && b[3] + dy > c[1] - near,
+      ),
+    );
+  let best = null;
+  let length = Infinity;
+  for (const dx of moves(boxes, controls, region, 0, 2)) {
+    for (const dy of down) {
+      const d = Math.hypot(dx, dy);
+      if (d >= length) break;
+      if (hidden(dx, dy) || !accept(dx, dy)) continue;
+      best = [dx, dy];
+      length = d;
+    }
+  }
+  return best;
+}
+
+/**
+ * The view with every rectangle of rects, in cm, inside region and under none
+ * of the controls, both [left, top, right, bottom] in screen pixels: the
+ * shortest move at the closest scale that allows one. null if there is none.
+ */
+export function uncover(cam, rects, region, controls, area) {
+  const middle = (at) => (Math.min(...rects.map((r) => r[at])) + Math.max(...rects.map((r) => r[at] + r[at + 2]))) / 2;
+  const [cx, cy] = [middle(0), middle(1)];
+  for (let k = cam.k; ; k = Math.max(MIN_ALL_SCALE, k * SHRINK)) {
+    // The middle of the table stays where it is while the scale changes.
+    const x = cx - ((cx - cam.x) * cam.k) / k;
+    const y = cy - ((cy - cam.y) * cam.k) / k;
+    const boxes = rects.map(([l, t, w, h]) => [(l - x) * k, (t - y) * k, (l + w - x) * k, (t + h - y) * k]);
+    const at = ([dx, dy]) => ({ x: x - dx / k, y: y - dy / k, k });
+    const enough = needed(k, area);
+    const move = shortest(boxes, controls, region, (dx, dy) => shown(at([dx, dy]), area) >= enough);
+    if (move) return k === cam.k && !move[0] && !move[1] ? cam : at(move);
+    if (k <= MIN_ALL_SCALE) return null;
+  }
+}

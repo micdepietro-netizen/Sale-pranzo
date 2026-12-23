@@ -491,6 +491,61 @@ test('every module of a touched A L or A U table can be touched', async () => {
   }
 });
 
+/** Each module of the touched table with what it lies under, if anything. */
+function underControls(page, t) {
+  const modules = shape(t).c.map(([i, j]) => [t.x + MODULE * i, t.y + MODULE * j, `${i},${j}`]);
+  return page.locator('.plan > g').evaluate(
+    (g, [modules, side]) => {
+      const controls = [...document.querySelectorAll('.top-row > *, .rooms, .dock .tools, .hint span, .sheet.panel')]
+        .filter((e) => getComputedStyle(e).visibility !== 'hidden')
+        .map((e) => [e.getAttribute('aria-label') || e.className, e.getBoundingClientRect()]);
+      return modules.flatMap(([x, y, name]) => {
+        const a = new DOMPoint(x, y).matrixTransform(g.getScreenCTM());
+        const b = new DOMPoint(x + side, y + side).matrixTransform(g.getScreenCTM());
+        const under = controls
+          .filter(([, c]) => a.x < c.right - 0.5 && b.x > c.left + 0.5 && a.y < c.bottom - 0.5 && b.y > c.top + 0.5)
+          .map(([what]) => what);
+        if (a.x < 0 || a.y < 0 || b.x > innerWidth || b.y > innerHeight) under.push('off screen');
+        return under.length ? [`${name}: ${under.join(', ')}`] : [];
+      });
+    },
+    [modules, MODULE],
+  );
+}
+
+test('a touched table lies under no control, moved aside or drawn smaller', async () => {
+  const res = 'Rossi Bianchi Verdi Neri Gialli Russo Ferrari Esposito'.split(' ').map((n) => ({ n, p: 4 }));
+  const cases = [
+    ['Saletta', at(60, 60, { sh: 'L', k: 3, a: 2 })],
+    ['Saletta', at(300, 300, { sh: 'L', k: 4, a: 3 })],
+    ['Quadrata', at(1900, 900, { sh: 'L', k: 4, a: 3 })],
+    ['Quadrata', at(1800, 800, { sh: 'L', k: 6, a: 3, rot: 1 })],
+  ];
+  const failures = [];
+  for (const options of [SMALL, PHONE]) {
+    for (const [name, t] of cases) {
+      const { page, context, errors } = await openApp(browser, { ...options, ...one([t], res) });
+      const where = `${options.viewport.width} at ${t.x},${t.y} k${t.k}`;
+      const check = async (what) => {
+        await settled(page);
+        const under = await underControls(page, t);
+        if (under.length) failures.push(`${where} ${what}: ${under.join('; ')}`);
+      };
+      await page.getByRole('button', { name: new RegExp('^' + name) }).click();
+      await settled(page);
+      await tapModule(page, t);
+      await check('touched');
+      await button(panel(page), 'Gruppo').click();
+      await check('groups');
+      await button(panel(page), 'Indietro').click();
+      await check('back');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+  }
+  assert.deepEqual(failures, []);
+});
+
 test('the room buttons hide only while the sheet leaves no room for the table', async () => {
   const t = at(1700, 900, { sh: 'U', k: 3, a: 2 });
   const { page, context, errors } = await openApp(browser, { ...SMALL, ...one([t]) });
