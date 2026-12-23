@@ -78,8 +78,9 @@ function pair(options) {
 
 /**
  * The slides that turn the tables standing before a change into those after it.
- * Positions are whole centimetres on any alignment to the 5 cm grid, and moves
- * keep them as they are; two records on the same place are left to analyze.
+ * Positions lie on the 5 cm grid or on the grid of a room, whose corner need not
+ * be on it, and moves keep them as they are; two records on the same place are
+ * left to analyze.
  * @param {object[]} before table records just before the change
  * @param {object[]} after table records just after it
  * @param {number[][]} seated footprints [x, y, w, h] of the groups at the table then

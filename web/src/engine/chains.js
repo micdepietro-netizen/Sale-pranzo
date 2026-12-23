@@ -20,7 +20,7 @@ import { shape } from '../tables/shape.js';
 export function groupOf(reservation, sim) {
   const span = interval(reservation, sim);
   const p = +reservation.p;
-  if (!span || !(p > 0)) return null;
+  if (!span || !Number.isFinite(p) || p <= 0) return null;
   return {
     id: reservation.id,
     p,
@@ -34,6 +34,9 @@ export function groupOf(reservation, sim) {
 
 const byArrival = (a, b) => a.from - b.from || (a.id > b.id) - (a.id < b.id);
 
+/** The order of a chain: at the same minute, the table that is ready first was used first. */
+const inTurn = (a, b) => a.from - b.from || a.ready - b.ready || byArrival(a, b);
+
 /** Modules of the tv tables of `people`, each as large as the largest one. */
 function modulesFor(people, { sh, cap, tv }, settings) {
   return shape(tableSpecs({ p: Math.ceil(people / tv), sh, cap }, settings)[0]).n * tv;
@@ -45,7 +48,7 @@ function modulesFor(people, { sh, cap, tv }, settings) {
  */
 export function joinChain(chain, group) {
   return {
-    groups: [...chain.groups, group].sort(byArrival),
+    groups: [...chain.groups, group].sort(inTurn),
     people: Math.max(chain.people, group.p),
     room: chain.room < 0 ? group.room : chain.room,
     sh: chain.sh === 'A' ? group.sh : chain.sh,
@@ -57,17 +60,18 @@ export function joinChain(chain, group) {
 /**
  * Whether the group can share the table of the chain: same number of tables,
  * requests that agree, the table ready before the next arrival, and a table at
- * most one module larger than what each group would need alone.
+ * most one module larger than what each group would need alone. With comfort
+ * 'comodo' no request for heads means no heads, as in tableSpecs.
  * @param {Chain} chain
  * @param {Group} group
  * @param {{chair:number,comfort:string}} settings as env.p: they size the tables
  */
 export function fitsChain(chain, group, settings) {
   const agree = (a, b, free) => a === free || b === free || a === b;
+  const heads = (cap) => cap || (settings.comfort === 'comodo' ? 'no' : '');
   if (group.tv !== chain.tv) return false;
-  if (!agree(chain.room, group.room, -1) || !agree(chain.sh, group.sh, 'A') || !agree(chain.cap, group.cap, '')) {
-    return false;
-  }
+  if (!agree(chain.room, group.room, -1) || !agree(chain.sh, group.sh, 'A')) return false;
+  if (!agree(heads(chain.cap), heads(group.cap), '')) return false;
   if (!chain.groups.every((g) => g.ready <= group.from || group.ready <= g.from)) return false;
   const joined = joinChain(chain, group);
   const size = modulesFor(joined.people, joined, settings);
@@ -83,11 +87,10 @@ function idle(chain, group) {
  * Puts the groups in chains, those that need the larger tables first. Each goes
  * to the chain where it leaves fewest seats empty, then waits least.
  * @param {Group[]} groups
- * @param {object} sim        not read: the reset time is already in each group's ready
  * @param {{chair:number,comfort:string}} settings as env.p
  * @returns {Chain[]} in the order they were started, the larger tables first
  */
-export function buildChains(groups, sim, settings) {
+export function buildChains(groups, settings) {
   const sized = groups.map((group) => ({ group, n: modulesFor(group.p, group, settings) }));
   sized.sort((a, b) => b.n - a.n || byArrival(a.group, b.group));
   const chains = [];

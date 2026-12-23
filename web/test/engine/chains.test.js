@@ -9,7 +9,7 @@ const { p: P } = makeEnv();
 /** A group of `people` arriving at `t` for an hour: the table is free again 80 minutes later. */
 const group = (id, t, people, extra = {}) => groupOf({ id, t, p: people, d: 60, ...extra }, SIM);
 
-const chains = (...groups) => buildChains(groups, SIM, P);
+const chains = (...groups) => buildChains(groups, P);
 const ids = (list) => list.map((c) => c.groups.map((g) => g.id));
 
 function freeze(x) {
@@ -40,7 +40,7 @@ test('the number of tables is a whole number from 1 to the people', () => {
 
 test('a reservation without a time or without people is not a group', () => {
   assert.equal(group(1, '', 4), null);
-  for (const people of [0, -1, '', 'x', undefined]) assert.equal(group(1, '19:30', people), null);
+  for (const people of [0, -1, '', 'x', undefined, 'Infinity', '1e999']) assert.equal(group(1, '19:30', people), null);
 });
 
 test('the table is used again only once it is ready', () => {
@@ -98,6 +98,57 @@ test('requested shape and heads must be equal or one of them free', () => {
   }
 });
 
+test('with the comfortable setting a group with no request is not seated at the heads', () => {
+  const settings = makeEnv({ comfort: 'comodo' }).p;
+  const free = () => group(1, '19:30', 6);
+  const heads = (cap) => group(2, '21:30', 6, { cap });
+  assert.equal(buildChains([free(), heads('si')], settings).length, 2);
+  assert.equal(buildChains([heads('si'), group(3, '23:30', 6)], settings).length, 2);
+  assert.equal(buildChains([free(), heads('no')], settings).length, 1);
+  assert.equal(buildChains([free(), group(2, '21:30', 6)], settings).length, 1);
+});
+
+test('with any other setting a group with no request takes the heads that another asks for', () => {
+  for (const cap of ['si', 'no']) {
+    const [chain, ...others] = chains(group(1, '19:30', 6), group(2, '21:30', 6, { cap }));
+    assert.deepEqual([chain.cap, others], [cap, []]);
+  }
+});
+
+test('groups that arrive at the same minute are ordered by when the table is ready, then id', () => {
+  const sim = { open: '19:30', reset: 0 };
+  const stay = (id, left) => groupOf({ id, t: '19:30', p: 4, d: 60, left }, sim);
+  const gone = stay(2, 1170);
+  const [chain, ...others] = buildChains([stay(1), gone], P);
+  assert.deepEqual([ids([chain]), others], [[[2, 1]], []]);
+  // With the same ready time the id decides.
+  assert.deepEqual(ids([joinChain(joinChain(chain, stay(4, 1170)), stay(3, 1170))]), [[2, 3, 4, 1]]);
+});
+
+test('the wait after a group counts as much as the wait before it', () => {
+  const arrivals = ['17:00', '17:05', '21:00', '22:00'];
+  const got = chains(...arrivals.map((t, i) => group(i + 1, t, 6)), group(5, '19:30', 4));
+  assert.deepEqual(ids(got), [
+    [1, 4],
+    [2, 5, 3],
+  ]);
+  // Ten minutes after the first chain, five before the second: the rooms keep them apart.
+  const near = chains(group(1, '18:00', 6, { r: 'S' }), group(2, '20:55', 6, { r: 'Q' }), group(3, '19:30', 4));
+  assert.deepEqual(ids(near), [[1], [3, 2]]);
+});
+
+test('a requested shape sizes the table of those already in the chain', () => {
+  const [chain] = chains(group(1, '19:30', 2));
+  assert.ok(fitsChain(chain, group(2, '21:30', 2), P));
+  assert.ok(!fitsChain(chain, group(2, '21:30', 2, { sh: 'U' }), P));
+});
+
+test('the module rule counts all the tables of a group', () => {
+  // 8 people on 2 tables take 2 modules, 12 people take 4.
+  const [chain] = chains(group(1, '19:30', 8, { tv: 2 }));
+  assert.ok(!fitsChain(chain, group(2, '21:30', 12, { tv: 2 }), P));
+});
+
 test('a requested shape that needs a larger table is counted', () => {
   // A U takes 4 modules even for 2 people, a free table for 2 takes 1.
   assert.deepEqual(ids(chains(group(1, '19:30', 2, { sh: 'U' }), group(2, '21:30', 2))), [[1], [2]]);
@@ -132,9 +183,9 @@ test('the same groups in another order give the same chains, inputs unchanged', 
       group(i + 1, ['19:30', '20:00', '21:00', '22:30'][i % 4], 2 + (i % 7), { r: i % 5 ? '' : 'R' }),
     ),
   );
-  const got = buildChains(groups, SIM, P);
+  const got = buildChains(groups, P);
   assert.ok(got.length < groups.length);
-  assert.deepEqual(buildChains(groups.toReversed(), SIM, P), got);
+  assert.deepEqual(buildChains(groups.toReversed(), P), got);
   const chain = freeze(got[0]);
   assert.ok(fitsChain(chain, freeze(group(99, '18:00', chain.people, { d: 15, tv: chain.tv })), P));
   assert.equal(joinChain(chain, group(99, '18:00', 2)).groups.length, chain.groups.length + 1);
