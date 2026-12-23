@@ -1,0 +1,117 @@
+// Minimum spaces, the two rules that go with them, and the rooms.
+import { useState } from 'preact/hooks';
+import { decimal } from '../../../core/format.js';
+import { ROOMS } from '../../../plan/rooms.js';
+import { flushSpacing, setSpacing } from '../../actions/spacing.js';
+import { Row } from '../../controls/Rows.jsx';
+import { Stepper } from '../../controls/Stepper.jsx';
+import { Switch } from '../../controls/Switch.jsx';
+import { ctx, rev } from '../../context.js';
+import { SpacesDrawing } from './SpacesDrawing.jsx';
+
+const STEP = 5;
+/** [field, name, note, least, most], in centimeters. */
+const SPACES = [
+  ['chair', 'Sedia occupata', 'profondità', 30, 80],
+  ['seat', 'Tra le sedie', 'passaggio tra due tavoli', 20, 150],
+  ['side', 'Sul lato', 'passaggio senza sedie', 20, 150],
+  ['wallc', 'Dietro, contro il muro', '', 0, 100],
+  ['main', 'Corsia dagli ingressi', '', 60, 180],
+];
+const PARTY = [
+  ['frow', 'Festa: tra le file', '', 20, 150],
+  ['fside', 'Festa: ai lati', '', 20, 150],
+];
+const NAMES = Object.fromEntries([...SPACES, ...PARTY].map(([key, name]) => [key, name]));
+const CLASSES = ['saletta', 'rettangolare', 'quadrata'];
+
+/** The value of a field as the calculations read it. */
+const valueOf = (p, key) => (key === 'side' ? p.side || 35 : p[key] || 0);
+
+function Space({ field: [key, name, note, least, most], hot, onHot }) {
+  const value = valueOf(ctx.S.p, key);
+  const step = (by) => () => setSpacing(key, Math.min(most, Math.max(least, value + by)));
+  return (
+    <div class={hot === key ? 'space marked' : 'space'} onPointerDown={() => onHot(key)} onFocusIn={() => onHot(key)}>
+      <span class="row-text" aria-hidden="true">
+        {name}
+        {note && <small>{note}</small>}
+      </span>
+      <Stepper
+        label={name}
+        text={`${value} cm`}
+        lessName="Diminuisci"
+        moreName="Aumenta"
+        onLess={value > least ? step(-STEP) : undefined}
+        onMore={value < most ? step(STEP) : undefined}
+        repeat
+        onRelease={flushSpacing}
+      />
+    </div>
+  );
+}
+
+function RoomSizes() {
+  return (
+    <>
+      <h3 class="more-group">Sale</h3>
+      <div class="card">
+        {ROOMS.map((r, i) => {
+          const seats = ctx.A.g.reduce((sum, g) => sum + (g.r === i ? g.n : 0), 0);
+          const each = seats ? `${decimal((r.w * r.h) / 1e4 / seats, 1)} m² a coperto` : '';
+          return (
+            <div key={r.k} class={'room-size ' + CLASSES[i]}>
+              <Row
+                text={r.name}
+                note={
+                  <>
+                    {`${decimal(r.w / 100, 2)} × ${decimal(r.h / 100, 2)} m, ${r.mq} m²`}
+                    {each && <span class="each">{each}</span>}
+                  </>
+                }
+              />
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+export function SpacesPage() {
+  void rev.value;
+  const { p } = ctx.S;
+  const [hot, setHot] = useState(null);
+  const rules = (key) => (on) => {
+    p[key] = on;
+    ctx.refresh();
+  };
+  const row = (field) => <Space key={field[0]} field={field} hot={hot} onHot={setHot} />;
+  const label = hot ? `Spazi in scala, evidenziato: ${NAMES[hot]}` : 'Spazi in scala';
+  return (
+    <div class="spaces">
+      <div class="card drawing-card">
+        <SpacesDrawing p={{ ...p, side: valueOf(p, 'side'), wallc: valueOf(p, 'wallc') }} hot={hot} label={label} />
+      </div>
+      <div class="card space-list">{SPACES.map(row)}</div>
+      <div class="spaces-rest">
+        <div class="card">
+          <Switch
+            label="Regole da festa"
+            note={`${p.frow} cm tra le file, ${p.fside} cm ai lati, senza corsia`}
+            checked={!!p.party}
+            onChange={rules('party')}
+          />
+          {p.party && PARTY.map(row)}
+          <Switch
+            label="Tavoli contro il muro"
+            note="solo per «Capienza massima»"
+            checked={!!p.wall}
+            onChange={rules('wall')}
+          />
+        </div>
+        <RoomSizes />
+      </div>
+    </div>
+  );
+}

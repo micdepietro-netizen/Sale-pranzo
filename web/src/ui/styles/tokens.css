@@ -13,6 +13,11 @@
   --glass-shadow: rgb(15 30 35 / 16%);
   --glass-shadow-near: rgb(15 30 35 / 8%);
   --fill: light-dark(rgb(30 45 50 / 7.5%), rgb(255 255 255 / 10%));
+  --lane: light-dark(#fbe0a3, #5d4a1f);
+  --lane-marked: light-dark(#fac95c, #8a6a22);
+  --marked: light-dark(#f1c6cc, #6d2a38);
+  --marked-row: light-dark(rgb(138 28 48 / 9%), rgb(194 58 82 / 18%));
+  --good-text: light-dark(#007a5c, #7fe0c6);
   --wall: light-dark(#3b4145, #59646a);
   --action: light-dark(#8a1c30, #c23a52);
   --action-text: light-dark(#8a1c30, #ff9aaa);

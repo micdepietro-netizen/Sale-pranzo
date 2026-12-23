@@ -1,7 +1,9 @@
 // Arranging the tables.
 import { packParties } from '../../layout/pack.js';
+import { layoutFromText } from '../../state/layouttext.js';
 import { ctx, env, remember } from '../context.js';
 import { busy } from '../view.js';
+import { select } from './tables.js';
 
 /** Lets the page draw between two steps of a long calculation. */
 const pause = () => new Promise((done) => setTimeout(done, 0));
@@ -22,4 +24,20 @@ export async function autoArrange() {
   } finally {
     busy.value = null;
   }
+}
+
+/** Puts the tables of the text on the plan. Returns the error to show, if any. */
+export function loadLayout(text) {
+  let tables;
+  try {
+    tables = layoutFromText(text);
+  } catch {
+    return 'Testo non valido: incolla quello ottenuto con «Copia».';
+  }
+  select(-1);
+  remember();
+  ctx.S.tables = tables;
+  ctx.unplaced = [];
+  ctx.autoSplit = [];
+  ctx.refresh();
 }

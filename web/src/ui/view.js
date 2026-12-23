@@ -31,6 +31,8 @@ export function back() {
   const open = panel.peek();
   if (open?.close) open.close();
   else if (open) panel.value = null;
+  // A tablet shows Spazi minimi beside the list even with no page chosen.
+  else if (section.peek() === 'more' && page.peek() && !(wide.peek() && page.peek() === 'spaces')) page.value = null;
   else if (section.peek() !== 'plan') section.value = 'plan';
   else return false;
   return true;
