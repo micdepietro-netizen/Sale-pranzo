@@ -1,4 +1,6 @@
 // Lucide icons; only the ones imported here end up in the page.
+import chevronDown from 'lucide-static/icons/chevron-down.svg';
+import layoutGrid from 'lucide-static/icons/layout-grid.svg';
 import clock from 'lucide-static/icons/clock-3.svg';
 import ellipsis from 'lucide-static/icons/ellipsis.svg';
 import map from 'lucide-static/icons/map.svg';
@@ -17,6 +19,8 @@ import trash from 'lucide-static/icons/trash-2.svg';
 import users from 'lucide-static/icons/users.svg';
 
 const ICONS = {
+  'chevron-down': chevronDown,
+  'layout-grid': layoutGrid,
   check: check,
   'chevron-left': chevronLeft,
   'flip-horizontal-2': flip,

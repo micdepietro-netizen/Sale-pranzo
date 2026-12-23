@@ -27,7 +27,7 @@ const MODES = [
   { id: 'zone', icon: 'square-dashed', label: 'Zona libera', hint: 'Trascina sulla pianta…' },
 ];
 
-export function Tools() {
+export function Tools({ children }) {
   const glass = useGlass();
   const active = MODES.find((m) => m.id === mode.value);
   return (
@@ -44,6 +44,7 @@ export function Tools() {
           />
         ))}
       </div>
+      {children}
       {/* Always there, so that screen readers hear the change. */}
       <p class="hint" role="status">
         {active && <span>{active.hint}</span>}

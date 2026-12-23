@@ -7,9 +7,10 @@ import { Icon } from './Icon.jsx';
  * focus: a new truthy value moves the focus into the panel, which gives it back
  * when it closes; fallback() is where to, if the element that had it is gone.
  * lowered leaves only the header on screen. onCover gets the height taken from
- * the bottom of the parent, 0 when the panel goes.
+ * the bottom of the parent, 0 when the panel goes. docked is a part of the
+ * screen rather than a dialog, and cannot be closed.
  */
-export function Panel({ title, subtitle, badge, onClose, focus, fallback, lowered, onCover, disabled, children }) {
+export function Panel({ title, subtitle, badge, onClose, focus, fallback, lowered, onCover, disabled, docked, children }) {
   const glass = useGlass();
   const head = useRef(null);
   const close = useRef(null);
@@ -20,8 +21,10 @@ export function Panel({ title, subtitle, badge, onClose, focus, fallback, lowere
   useEffect(() => {
     if (!focus) return;
     const active = document.activeElement;
-    if (!glass.current.contains(active)) opener.current = active;
-    close.current.focus({ preventScroll: true });
+    // The opener may say who it is, as turning inert takes the focus from it.
+    if (!glass.current.contains(active)) opener.current = focus.opener ?? active;
+    const first = close.current ?? glass.current.querySelector('fieldset button:not([tabindex="-1"])');
+    first.focus({ preventScroll: true });
   }, [focus]);
 
   useLayoutEffect(() => {
@@ -32,7 +35,9 @@ export function Panel({ title, subtitle, badge, onClose, focus, fallback, lowere
       // Give the focus back only if it was still inside the panel, or nowhere.
       if (!to || (active !== document.body && !panel.contains(active))) return;
       // After the drawing is updated, which may move the table in the page.
-      queueMicrotask(() => (to.isConnected ? to : last.current.fallback?.())?.focus({ preventScroll: true }));
+      const give = () => (to.isConnected ? to : last.current.fallback?.())?.focus({ preventScroll: true });
+      // What opened a sheet may still be inert until it is drawn again.
+      queueMicrotask(() => (to.closest('[inert]') ? setTimeout(give) : give()));
     };
   }, []);
 
@@ -58,7 +63,7 @@ export function Panel({ title, subtitle, badge, onClose, focus, fallback, lowere
   }, []);
 
   const onKeyDown = (event) => {
-    if (event.key !== 'Escape') return;
+    if (docked || event.key !== 'Escape') return;
     event.preventDefault();
     onClose();
   };
@@ -66,7 +71,7 @@ export function Panel({ title, subtitle, badge, onClose, focus, fallback, lowere
   return (
     <div
       class={lowered ? 'glass sheet panel lowered' : 'glass sheet panel'}
-      role="dialog"
+      role={docked ? 'region' : 'dialog'}
       aria-label={title}
       ref={glass}
       onKeyDown={onKeyDown}
@@ -78,9 +83,11 @@ export function Panel({ title, subtitle, badge, onClose, focus, fallback, lowere
           <h2>{title}</h2>
           {subtitle && <p>{subtitle}</p>}
         </div>
-        <button type="button" class="round" aria-label="Chiudi" onClick={onClose} ref={close}>
-          <Icon name="x" />
-        </button>
+        {!docked && (
+          <button type="button" class="round" aria-label="Chiudi" onClick={onClose} ref={close}>
+            <Icon name="x" />
+          </button>
+        )}
       </header>
       {/* A fieldset does not scroll well, so it sits inside the scrolled box. */}
       <div class="panel-body">

@@ -28,7 +28,15 @@ export const page = signal(null);
 
 /** One step back; false when there is nowhere to go, so the Android app can close. */
 export function back() {
-  const open = panel.peek();
+  // A question on top is answered first, as "Annulla".
+  const question = globalThis.document?.querySelector('dialog.confirm[open]');
+  if (question) {
+    question.close();
+    return true;
+  }
+  // On a tablet the options of Pianta are part of the right panel.
+  const docked = panel.peek()?.kind === 'arrange' && wide.peek() && section.peek() === 'plan';
+  const open = docked ? null : panel.peek();
   if (open?.close) open.close();
   else if (open) panel.value = null;
   else if (section.peek() !== 'plan') section.value = 'plan';

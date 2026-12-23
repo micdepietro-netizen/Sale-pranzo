@@ -1,14 +1,17 @@
 // The plan section: the drawing, and what floats on it.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ROOMS } from '../../../plan/rooms.js';
+import { ArrangeButton } from '../../controls/ArrangeButton.jsx';
 import { useGlass } from '../../controls/glass.js';
 import { ctx, resById, rev } from '../../context.js';
 import { othersOnEvening } from '../../live/state.js';
 import { limit, reveal, roomCamera } from '../../plan/camera.js';
 import { Plan } from '../../plan/Plan.jsx';
 import { bindPlan, draft, press } from '../../plan/pointer.js';
-import { camera, panel, room, wide } from '../../view.js';
+import { camera, mode, panel, room, section, wide } from '../../view.js';
+import { ArrangePanel } from './ArrangePanel.jsx';
 import { EveningCapsule } from './EveningCapsule.jsx';
+import { NoTables } from './NoTables.jsx';
 import { TablePanel } from './TablePanel.jsx';
 import { Tools, Undo } from './Tools.jsx';
 
@@ -128,6 +131,9 @@ export function PlanSection() {
   if (press.value !== 'drag') cover.current = measured;
   const covered = cover.current;
   const touched = panel.value?.kind === 'table' && S.tables[ctx.sel];
+  // On a tablet the options are there whenever no table is touched.
+  const kind = panel.value?.kind;
+  const options = section.value === 'plan' && (kind === 'arrange' || (tablet && !kind));
   const base = size && areaOf(size, tablet);
   const area = base && touched && !tablet && covered ? above(base, covered, size) : base;
   // On a tablet every room is on screen at once. The sheet does not change the
@@ -186,8 +192,12 @@ export function PlanSection() {
         <EveningCapsule />
         <Undo />
       </div>
-      <Tools />
+      <Tools>
+        <ArrangeButton docked={tablet && options} />
+      </Tools>
       {tablet ? <Legend seats={seats} tables={S.tables.length} /> : <Rooms seats={seats} />}
+      {area && !S.tables.length && !mode.value && <NoTables area={area} tablet={tablet} />}
+      {options && <ArrangePanel docked={tablet} />}
       {touched && <TablePanel lowered={!tablet && press.value === 'drag'} onCover={setCovered} svgRef={svg} />}
     </div>
   );
