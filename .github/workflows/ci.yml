@@ -112,6 +112,11 @@ jobs:
         with:
           node-version: latest
           cache: npm
+      # Per la prova di due dispositivi con il server vero.
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.mod
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - name: Test della pagina, copertura minima 95%

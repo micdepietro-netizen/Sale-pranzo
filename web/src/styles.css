@@ -16,6 +16,7 @@
   --r2: light-dark(#00b894, #00a888);
   --bad: #dc3c3d;
   --good: light-dark(#0b7a20, #0aac23);
+  --other: light-dark(#6a3fd1, #a58bf0);
 }
 :root[data-theme='light'] {
   color-scheme: light;
@@ -297,6 +298,28 @@ button:disabled {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+.who {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+  font-size: 14px;
+}
+.who li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 3px 0;
+}
+.who i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: none;
+}
+.who li.same i {
+  background: var(--other);
 }
 .msgs {
   list-style: none;

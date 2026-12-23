@@ -9,7 +9,7 @@ const enabled = process.env.COVERAGE === '1';
 const options = {
   name: 'Copertura interfaccia',
   outputDir: path.resolve(__dirname, '..', '..', 'coverage', 'ui'),
-  entryFilter: (entry) => entry.url.endsWith('/index.html'),
+  entryFilter: (entry) => entry.url.endsWith('/index.html') || entry.url.endsWith('/app'),
   sourceFilter: (sourcePath) => sourcePath.includes('src/ui/'),
 };
 

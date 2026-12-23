@@ -123,6 +123,31 @@
               >
               <button type="button" class="b u-mt6" id="del">Elimina tavolo</button>
             </div>
+            <div class="box" id="srvbox">
+              <h3>Modifica insieme</h3>
+              <p class="note" id="srvSt"></p>
+              <ul class="who" id="who"></ul>
+              <div id="srvForm">
+                <label class="f"
+                  >Indirizzo del server<input type="text" id="srvAddr" placeholder="100.64.0.5" autocomplete="off"
+                /></label>
+                <label class="f">Il tuo nome<input type="text" id="srvName" autocomplete="name" /></label>
+                <label class="f">Dispositivo<input type="text" id="srvDev" placeholder="Tablet sala" /></label>
+                <label class="f"
+                  >Codice di accesso<input
+                    type="password"
+                    id="srvPin"
+                    inputmode="numeric"
+                    maxlength="6"
+                    autocomplete="current-password"
+                /></label>
+                <div class="row"><button type="button" class="b p" id="srvConnect">Collega</button></div>
+              </div>
+              <div class="row hide" id="srvOn">
+                <button type="button" class="b hide" id="srvLeave">Smetti di modificare insieme</button
+                ><button type="button" class="b" id="srvOff">Scollega</button>
+              </div>
+            </div>
             <div class="box">
               <h3>Serate salvate</h3>
               <label class="f">Nome<input type="text" id="scName" value="31/12" /></label>

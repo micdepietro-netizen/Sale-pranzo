@@ -19,6 +19,9 @@ import { bindSettings, fillSettings } from './panels/settings.js';
 import { renderSummary } from './panels/summary.js';
 import { watchStackLabels } from './stacklabels.js';
 import { currentSnapshot, load, save } from './storage.js';
+import { localChanged, sendPresence } from './live/connection.js';
+import { live } from './live/state.js';
+import { bindServer, renderServer, startServer } from './panels/server.js';
 
 ctx.refresh = (light = false) => {
   ctx.A = analyze(ctx.S.tables, env(), light);
@@ -33,6 +36,18 @@ ctx.refresh = (light = false) => {
   drawPlan();
   syncEditCursor();
   save();
+  if (!light) localChanged();
+  const selected = ctx.S.tables[ctx.sel]?.id || '';
+  if (selected !== lastSelected) {
+    lastSelected = selected;
+    sendPresence();
+  }
+};
+
+let lastSelected = '';
+live.render = () => {
+  renderServer();
+  renderEvenings();
 };
 
 function bindAll() {
@@ -46,6 +61,7 @@ function bindAll() {
   bindReservations();
   bindEvenings();
   bindEvening();
+  bindServer();
 }
 
 function start(data) {
@@ -62,6 +78,7 @@ function start(data) {
   showTab((saved && saved.tab) || 'layout');
   if (!saved) autoArrange();
   window.claude?.hot?.snapshot?.(currentSnapshot);
+  startServer();
 }
 
 watchStackLabels();

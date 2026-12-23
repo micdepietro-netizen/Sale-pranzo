@@ -1,0 +1,54 @@
+// Server vero per i test della modifica condivisa: lo costruisce con
+// dentro la pagina appena costruita e lo avvia su una porta libera.
+const { execFileSync, spawn } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const ROOT = path.resolve(__dirname, '..', '..');
+const PIN = '123456';
+
+/** Costruisce il programma del server con la pagina web/dist/index.html dentro. */
+function buildServer() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sale-pranzo-'));
+  fs.copyFileSync(
+    path.join(ROOT, 'web', 'dist', 'index.html'),
+    path.join(ROOT, 'server', 'internal', 'web', 'assets', 'index.html'),
+  );
+  const bin = path.join(dir, 'sale-pranzo-server');
+  execFileSync('go', ['build', '-o', bin, './cmd/sale-pranzo-server'], {
+    cwd: path.join(ROOT, 'server'),
+    stdio: 'inherit',
+  });
+  return { bin, data: path.join(dir, 'data') };
+}
+
+/** Avvia il server; addr vuoto: porta libera. Restituisce { url, addr, stop }. */
+function startServer({ bin, data }, addr = '127.0.0.1:0') {
+  const child = spawn(bin, [], {
+    env: { ...process.env, PIN, ADDR: addr, DATA: data },
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  return new Promise((resolve, reject) => {
+    let log = '';
+    child.stderr.on('data', (b) => {
+      log += b;
+      const m = log.match(/in ascolto su ([^\s,]+)/);
+      if (m) {
+        const at = m[1];
+        resolve({
+          addr: at,
+          url: 'http://' + at,
+          stop: () =>
+            new Promise((done) => {
+              child.once('exit', done);
+              child.kill('SIGTERM');
+            }),
+        });
+      }
+    });
+    child.once('exit', (code) => reject(new Error(`server exited (${code}): ${log}`)));
+  });
+}
+
+module.exports = { PIN, buildServer, startServer };

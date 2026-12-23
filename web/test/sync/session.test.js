@@ -1,0 +1,274 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Session } from '../../src/sync/session.js';
+import { applyOps, emptyDoc } from '../../src/sync/doc.js';
+import { FakeServer, settle } from './fakeserver.js';
+
+const table = (id, x) => ({ id, x, y: 0 });
+const docWith = (...tables) => ({ ...emptyDoc(), t: Object.fromEntries(tables.map((t) => [t.id, t])) });
+
+/** Un dispositivo: sessione più quello che mostra. */
+function device(server, client) {
+  const d = { client, shown: null, changes: [], status: [], retries: [] };
+  d.session = new Session({
+    api: server.api(client),
+    client,
+    by: client,
+    onChange: (view, what) => {
+      d.shown = view;
+      d.changes.push(what);
+    },
+    onStatus: (s, x) => d.status.push(x === undefined ? s : `${s}:${x}`),
+    later: (fn, ms) => d.retries.push([fn, ms]),
+  });
+  /** Il dispositivo modifica la pianta partendo da quello che vede. */
+  d.edit = (fn) => {
+    const next = structuredClone(d.session.view());
+    fn(next);
+    return d.session.change(next);
+  };
+  return d;
+}
+
+async function twoDevices() {
+  const server = new FakeServer();
+  const a = device(server, 'A');
+  const b = device(server, 'B');
+  await a.session.saveAs('31/12', docWith(table('t1', 100), table('t2', 200)));
+  await b.session.openSerata('31/12');
+  server.queue('A').length = 0;
+  server.queue('B').length = 0;
+  return { server, a, b };
+}
+
+test('save and open a shared evening', async () => {
+  const { a, b } = await twoDevices();
+  assert.equal(a.session.open, true);
+  assert.equal(b.session.seq, 1);
+  assert.deepEqual(b.session.view().t.t1, table('t1', 100));
+  assert.deepEqual(a.status, ['open:31/12']);
+});
+
+test('a change reaches the other device; the sender is confirmed', async () => {
+  const { server, a, b } = await twoDevices();
+  const ops = a.edit((d) => (d.t.t1.x = 150));
+  assert.deepEqual(ops, [{ k: 't', id: 't1', v: table('t1', 150) }]);
+  assert.equal(a.session.waiting, 1);
+  await settle();
+  server.deliver('A', a.session);
+  assert.equal(a.session.waiting, 0);
+  assert.deepEqual(a.changes, [], 'own changes are not shown again');
+  server.deliver('B', b.session);
+  assert.equal(b.shown.t.t1.x, 150);
+  assert.deepEqual([...b.changes[0].t], ['t1']);
+  assert.deepEqual(a.session.view(), b.session.view());
+  assert.ok(a.status.includes('saved'));
+});
+
+test('no change, nothing sent', async () => {
+  const { a } = await twoDevices();
+  assert.deepEqual(
+    a.edit(() => {}),
+    [],
+  );
+  assert.equal(a.session.waiting, 0);
+});
+
+test('two people on different tables at the same time: both changes stay', async () => {
+  const { server, a, b } = await twoDevices();
+  a.edit((d) => (d.t.t1.x = 111));
+  b.edit((d) => (d.t.t2.x = 222));
+  await settle();
+  server.deliver('A', a.session);
+  server.deliver('B', b.session);
+  for (const d of [a, b]) {
+    assert.deepEqual([d.session.view().t.t1.x, d.session.view().t.t2.x], [111, 222]);
+    assert.equal(d.session.waiting, 0);
+  }
+});
+
+test('two people on the same table: the one the server takes last wins everywhere', async () => {
+  const { server, a, b } = await twoDevices();
+  a.edit((d) => (d.t.t1.x = 111));
+  b.edit((d) => (d.t.t1.x = 999));
+  await settle();
+  // B sees A's change arrive while its own is still pending: B keeps showing its own.
+  server.deliver('B', b.session, 1);
+  assert.equal(b.session.view().t.t1.x, 999);
+  server.deliver('B', b.session);
+  server.deliver('A', a.session);
+  assert.equal(a.session.view().t.t1.x, 999);
+  assert.equal(b.session.view().t.t1.x, 999);
+  assert.equal(a.shown.t.t1.x, 999, 'A is told to show it');
+});
+
+test('changes made while one is being sent go together in the next request', async () => {
+  const { server, a, b } = await twoDevices();
+  a.edit((d) => (d.t.t1.x = 1));
+  a.edit((d) => (d.t.t1.x = 2));
+  a.edit((d) => (d.t.t2.x = 3));
+  assert.equal(a.session.waiting, 3, 'the first is in flight, the other two wait');
+  await settle();
+  await settle();
+  assert.equal(server.queue('B').length, 2, 'the two waiting ones left in one request');
+  server.deliver('A', a.session);
+  server.deliver('B', b.session);
+  assert.equal(a.session.waiting, 0);
+  assert.deepEqual([b.session.view().t.t1.x, b.session.view().t.t2.x], [2, 3]);
+});
+
+test('a lost message makes the device reread the evening', async () => {
+  const { server, a, b } = await twoDevices();
+  a.edit((d) => (d.t.t1.x = 1));
+  await settle();
+  a.edit((d) => (d.t.t1.x = 2));
+  await settle();
+  server.queue('B').shift();
+  server.deliver('B', b.session);
+  await settle();
+  assert.equal(b.session.seq, 3);
+  assert.equal(b.shown.t.t1.x, 2);
+  assert.equal(b.changes.at(-1), null, 'everything is shown again');
+});
+
+test('messages out of order: the late one is ignored after rereading', async () => {
+  const { server, a, b } = await twoDevices();
+  a.edit((d) => (d.t.t1.x = 1));
+  await settle();
+  a.edit((d) => (d.t.t1.x = 2));
+  await settle();
+  const q = server.queue('B');
+  q.reverse();
+  server.deliver('B', b.session);
+  await settle();
+  assert.equal(b.session.view().t.t1.x, 2);
+  assert.equal(b.session.seq, 3);
+});
+
+test('a reread while a change is in flight does not leave it pending', async () => {
+  const { server, a, b } = await twoDevices();
+  b.edit((d) => (d.t.t2.x = 5));
+  await settle();
+  // B's channel dropped and came back: it rereads, which already contains its change.
+  await b.session.reconnected();
+  server.deliver('B', b.session);
+  assert.equal(b.session.waiting, 0);
+  assert.equal(b.session.view().t.t2.x, 5);
+  assert.deepEqual(a.session.view().t.t2.x, 200, 'A has not received it yet');
+});
+
+test('the confirmation arriving after a reread drops the pending change', async () => {
+  const server = new FakeServer();
+  const a = device(server, 'A');
+  await a.session.saveAs('s', docWith(table('t1', 0)));
+  server.queue('A').length = 0;
+  const api = server.api('A');
+  let release;
+  const slow = new Promise((r) => (release = r));
+  a.session.api = { ...api, ops: async (body) => (await slow, api.ops(body)) };
+  server.queues.set('A', []);
+  a.edit((d) => (d.t.t1.x = 7));
+  // Meanwhile the server already has it (another path) and A rereads.
+  await api.ops({ name: 's', ops: [{ k: 't', id: 't1', v: table('t1', 7) }], client: 'other' });
+  await a.session.resync();
+  release();
+  await settle();
+  await settle();
+  assert.equal(a.session.view().t.t1.x, 7);
+  server.deliver('A', a.session);
+  assert.equal(a.session.waiting, 0);
+});
+
+test('offline: the change waits and is sent again later', async () => {
+  const { server, a, b } = await twoDevices();
+  server.offline = true;
+  a.edit((d) => (d.t.t1.x = 42));
+  await settle();
+  assert.equal(a.session.waiting, 1);
+  assert.match(a.status.at(-1), /^offline:rete assente/);
+  assert.equal(a.retries[0][1], 500);
+  a.retries.shift()[0]();
+  await settle();
+  assert.equal(a.retries[0][1], 1000, 'waits longer each time');
+  server.offline = false;
+  a.retries.shift()[0]();
+  await settle();
+  server.deliver('A', a.session);
+  server.deliver('B', b.session);
+  assert.equal(a.session.waiting, 0);
+  assert.equal(b.session.view().t.t1.x, 42);
+});
+
+test('the retry wait has a ceiling', async () => {
+  const { server, a } = await twoDevices();
+  server.offline = true;
+  a.edit((d) => (d.t.t1.x = 1));
+  for (let i = 0; i < 8; i++) {
+    await settle();
+    a.retries.shift()[0]();
+  }
+  await settle();
+  assert.equal(a.retries.at(-1)[1], 10000);
+});
+
+test('an evening deleted elsewhere closes the session', async () => {
+  const { server, a, b } = await twoDevices();
+  server.delete('31/12');
+  server.deliver('B', b.session);
+  assert.equal(b.session.open, false);
+  assert.deepEqual(b.status.slice(-2), ['gone:31/12', 'closed']);
+  a.edit((d) => (d.t.t1.x = 1));
+  await settle();
+  assert.equal(a.session.open, false, 'sending to a deleted evening closes it too');
+  assert.ok(a.status.includes('gone:31/12'));
+  assert.deepEqual(a.session.change(docWith()), [], 'closed: nothing is sent');
+});
+
+test('rereading a deleted evening closes it; other errors keep it open', async () => {
+  const { server, a } = await twoDevices();
+  server.offline = true;
+  await a.session.resync();
+  assert.equal(a.session.open, true);
+  server.offline = false;
+  server.serate.clear();
+  await a.session.resync();
+  assert.equal(a.session.open, false);
+  await a.session.resync();
+});
+
+test('someone saves over the evening: the others reread it', async () => {
+  const { server, a, b } = await twoDevices();
+  await a.session.saveAs('31/12', docWith(table('n', 5)));
+  server.deliver('A', a.session);
+  server.deliver('B', b.session);
+  await settle();
+  assert.deepEqual(Object.keys(b.shown.t), ['n']);
+  assert.deepEqual(a.changes, [], 'the saver does not reload');
+});
+
+test('saving with keep opens the existing evening instead', async () => {
+  const { server } = await twoDevices();
+  const c = device(server, 'C');
+  const view = await c.session.saveAs('31/12', docWith(), true);
+  assert.deepEqual(Object.keys(view.t), ['t1', 't2']);
+});
+
+test('messages for another evening or of other kinds are ignored', async () => {
+  const { a } = await twoDevices();
+  a.session.receive({ type: 'ops', name: 'altra', seq: 5, ops: [] });
+  a.session.receive({ type: 'list', name: '31/12' });
+  assert.equal(a.session.seq, 1);
+  a.session.close();
+  a.session.receive({ type: 'ops', name: '31/12', seq: 2, ops: [] });
+  assert.equal(a.session.seq, 1);
+});
+
+test('an evening closed while sending stops there', async () => {
+  const { server, a } = await twoDevices();
+  a.edit((d) => (d.t.t1.x = 1));
+  a.session.close();
+  await settle();
+  assert.equal(server.serate.get('31/12').doc.t.t1.x, 1, 'the request already left');
+  assert.equal(a.session.waiting, 0);
+  assert.deepEqual(applyOps(emptyDoc(), []), emptyDoc());
+});

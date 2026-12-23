@@ -11,16 +11,19 @@ function launch() {
 }
 
 /**
- * Apre l'app in un contesto nuovo, senza rete, e aspetta che la prima
+ * Apre l'app (il file, o url se viene da un server) in un contesto nuovo,
+ * senza altra rete, e aspetta che la prima
  * disposizione sia finita. init è uno script da eseguire prima della pagina,
  * anche come [funzione, argomento]. Restituisce la pagina e gli errori raccolti.
  */
-async function openApp(browser, { file = APP, viewport = { width: 1300, height: 1000 }, init } = {}) {
+async function openApp(browser, { file = APP, url, viewport = { width: 1300, height: 1000 }, init } = {}) {
   const context = await browser.newContext({ viewport, timezoneId: 'Europe/Rome', locale: 'it-IT' });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.route(/^https?:/, (r) => r.abort());
+  // Niente rete, salvo il server della prova se la pagina viene da lì.
+  const allowed = url ? new URL(url).origin : null;
+  await page.route(/^https?:/, (r) => (allowed && r.request().url().startsWith(allowed) ? r.continue() : r.abort()));
   if (init) await page.addInitScript(...(Array.isArray(init) ? init : [init]));
   await coverage.start(page);
   const close = context.close.bind(context);
@@ -28,7 +31,7 @@ async function openApp(browser, { file = APP, viewport = { width: 1300, height: 
     await coverage.stop(page);
     return close(...args);
   };
-  await page.goto('file://' + file, { waitUntil: 'domcontentloaded' });
+  await page.goto(url || 'file://' + file, { waitUntil: 'domcontentloaded' });
   await idle(page);
   return { page, context, errors };
 }
