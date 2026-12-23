@@ -74,6 +74,6 @@ Una release parte da un tag `vX.Y.Z` (ad esempio `v3.0.0`): la CI fa gli stessi 
 3. Installer con dentro il server, provato su un Debian pulito.
 4. Pubblicazione su GitHub: installer, APK e `SHA256SUMS`.
 
-Servono quattro segreti del repository (Settings → Secrets and variables → Actions): `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
+Servono due segreti del repository (Settings → Secrets and variables → Actions): `ANDROID_KEYSTORE_BASE64` (il file della chiave in base64) e `ANDROID_KEYSTORE_PASSWORD`. La chiave è PKCS12, quindi file e chiave hanno la stessa password; il nome della chiave (`simulatore`) non è un segreto.
 
 Per fare una release: `git tag v3.0.0 && git push origin v3.0.0`.

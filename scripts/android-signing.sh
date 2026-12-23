@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
 # Prepara la firma dell'APK dai segreti di GitHub.
-# Legge ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS e
-# ANDROID_KEY_PASSWORD; scrive la chiave e keystore.properties nella cartella
-# indicata (di solito android/), senza mai stamparli.
+#
+# Due segreti: ANDROID_KEYSTORE_BASE64 (il file della chiave in base64) e
+# ANDROID_KEYSTORE_PASSWORD. La chiave è PKCS12: file e chiave hanno la stessa
+# password. Il nome della chiave (alias) non è un segreto.
+# Scrive la chiave e keystore.properties nella cartella indicata (di solito
+# android/), senza mai stamparli.
 # Uso: android-signing.sh <cartella>
 set -euo pipefail
 
+ALIAS=simulatore
+
 dir="${1:?cartella del progetto Android}"
 missing=()
-for v in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+for v in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD; do
   [[ -n "${!v:-}" ]] || missing+=("$v")
 done
 if ((${#missing[@]})); then
@@ -24,7 +29,7 @@ fi
 {
   echo "storeFile=release.keystore"
   echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
-  echo "keyAlias=$ANDROID_KEY_ALIAS"
-  echo "keyPassword=$ANDROID_KEY_PASSWORD"
+  echo "keyAlias=$ALIAS"
+  echo "keyPassword=$ANDROID_KEYSTORE_PASSWORD"
 } >"$dir/keystore.properties"
 echo "Chiave di firma pronta."
