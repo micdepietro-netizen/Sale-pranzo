@@ -61,12 +61,18 @@ function heldIn(t, span, groups) {
  * @param {{p:object,floor:object,zones:number[][],resById:(id:number)=>object|undefined}} env as for analyze
  * @param {{open:string,reset:number|string}} sim
  * @param {{stock:number|null,maxMoves:number|null}} limits null means no limit
- * @returns {{warnings:string[],byTable:string[][],moves:{at:number,from:number[],to:number[]}[],moments:{from:number,to:number,idx:number[]}[]}}
- *   byTable holds, for each record by index, only the texts analyze gives it, without
- *   the table name; stock, time and move warnings are only in warnings
+ * @returns {{warnings:string[],general:string[],byTable:string[][],moves:{at:number,from:number[],to:number[]}[],moments:{from:number,to:number,idx:number[]}[]}}
+ *   general holds the warnings that name no table: analyze's general messages and
+ *   the stock, time and move texts. byTable holds, for each record by index, only the texts analyze gives it, without
+ *   the table name.
  */
 export function checkEvening(tables, reservations, env, sim, limits) {
   const warnings = new Set();
+  const general = new Set();
+  const say = (text) => {
+    warnings.add(text);
+    general.add(text);
+  };
   const groups = new Map(reservations.map((r) => [r.id, { name: r.n, time: interval(r, sim) }]));
   const spans = moments(tables);
   const standing = spans.map((span) => span.idx.map((i) => tables[i]));
@@ -77,7 +83,7 @@ export function checkEvening(tables, reservations, env, sim, limits) {
   spans.forEach((span, k) => {
     const list = standing[k].map((t) => heldIn(t, span, groups));
     const { g, V, msgs } = analysed(list);
-    msgs.forEach((m) => warnings.add(m));
+    msgs.forEach(say);
     V.forEach((v, i) =>
       v.forEach((m) => {
         warnings.add(`${g[i].id}: ${m}`);
@@ -90,7 +96,7 @@ export function checkEvening(tables, reservations, env, sim, limits) {
     );
   });
   if (limits.stock != null && used > limits.stock) {
-    warnings.add(`Servono ${used} tavoli da 80 × 80, ne avete ${limits.stock}`);
+    say(`Servono ${used} tavoli da 80 × 80, ne avete ${limits.stock}`);
   }
 
   for (const t of tables) {
@@ -99,7 +105,7 @@ export function checkEvening(tables, reservations, env, sim, limits) {
     const { from, ready } = group.time;
     // Stated as what must hold, so that a time that is not a number fails it.
     if (!((t.s ?? -Infinity) <= from && (t.e ?? Infinity) >= ready)) {
-      warnings.add(`${group.name}: il suo tavolo non è pronto alle ${hhmm(from)}`);
+      say(`${group.name}: il suo tavolo non è pronto alle ${hhmm(from)}`);
     }
   }
 
@@ -125,7 +131,7 @@ export function checkEvening(tables, reservations, env, sim, limits) {
     // Free tables move only to make room for a table that starts now.
     const starting = firstStarting(after, at, groups);
     if (change.blocked || (change.moves.length && !starting)) {
-      warnings.add(`Alle ${hhmm(at)}: un tavolo non può arrivare al suo posto`);
+      say(`Alle ${hhmm(at)}: un tavolo non può arrivare al suo posto`);
     }
     for (const move of change.moves) {
       const group = destination(move, after, groups) ?? starting;
@@ -138,8 +144,14 @@ export function checkEvening(tables, reservations, env, sim, limits) {
   }
   for (const [group, { n, over }] of slides) {
     if (over !== undefined) {
-      warnings.add(`Alle ${hhmm(over)}: servono ${n} spostamenti per ${group.name}, il limite è ${limits.maxMoves}`);
+      say(`Alle ${hhmm(over)}: servono ${n} spostamenti per ${group.name}, il limite è ${limits.maxMoves}`);
     }
   }
-  return { warnings: [...warnings], byTable: byTable.map((texts) => [...texts]), moves, moments: spans };
+  return {
+    warnings: [...warnings],
+    general: [...general],
+    byTable: byTable.map((texts) => [...texts]),
+    moves,
+    moments: spans,
+  };
 }

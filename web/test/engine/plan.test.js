@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_WORK, planEvening, solve } from '../../src/engine/plan.js';
+import { Judge } from '../../src/engine/judge.js';
+import { Places, single } from '../../src/engine/place.js';
+import { DEFAULT_WORK, planEvening, scoreOf, solve } from '../../src/engine/plan.js';
+import { groupOf } from '../../src/engine/chains.js';
+import { lexLess } from '../../src/layout/specs.js';
 import { checkEvening } from '../../src/evening/check.js';
 import { interval, moments } from '../../src/evening/timeline.js';
-import { QUADRATA, SALETTA } from '../../src/plan/rooms.js';
+import { N, cells, prefix, sumR } from '../../src/core/grid.js';
+import { reserveAisles } from '../../src/layout/aisles.js';
+import { QUADRATA, RETTANGOLARE, SALETTA } from '../../src/plan/rooms.js';
 import { DEFAULT_ZONES, SAMPLE_PARTIES } from '../../src/state/defaults.js';
 import { geometry } from '../../src/tables/geom.js';
 import { roomOfTable } from '../../src/tables/place.js';
@@ -76,7 +82,7 @@ test('a full evening is planned with few people left out and no warnings', () =>
   assert.deepEqual(best.moves, []);
   assertSeats(best, input);
   assert.ok(best.people >= first.people);
-  assert.ok(best.work <= input.work + 50000, `work ${best.work}`);
+  assert.ok(best.work <= first.work + input.work + 50000, `work ${best.work}`);
 });
 
 for (const seed of [1, 2]) {
@@ -99,15 +105,25 @@ test('the same input gives the same plan, however slow the device', (t) => {
   assert.deepEqual(solve(input), before);
 });
 
-test('every plan yielded is valid and better, with pauses between them', () => {
+test('every plan yielded is valid and better, with pauses between them', (t) => {
   const input = inputFor(fullEvening(5).reservations, { work: DEFAULT_WORK });
-  let pauses = 0;
+  // The work done each time the search lets go.
+  const at = [0];
+  const { breathe } = Places.prototype;
+  t.mock.method(Places.prototype, 'breathe', function* () {
+    for (const pause of breathe.call(this)) {
+      at.push(this.work);
+      yield pause;
+    }
+  });
   const plans = [];
-  for (const plan of planEvening(input)) {
-    if (!plan) pauses++;
-    else plans.push(plan);
-  }
-  assert.ok(pauses > 10, `${pauses} pauses`);
+  const run = planEvening(input);
+  let step = run.next();
+  for (; !step.done; step = run.next()) if (step.value) plans.push(step.value);
+  at.push(step.value.work);
+  const longest = Math.max(...at.slice(1).map((work, i) => work - at[i]));
+  assert.ok(longest <= 50000, `${longest} between two pauses`);
+  assert.equal(new Set(plans.flatMap((plan) => plan.tables)).size, plans.flatMap((plan) => plan.tables).length);
   assert.ok(plans.length > 1);
   plans.forEach((plan, i) => {
     assert.deepEqual(check(plan, input).warnings, []);
@@ -141,6 +157,12 @@ test('a group larger than every room finds no room', () => {
   assert.equal(best.people, 4);
 });
 
+test('a group too large for the rooms it may use is refused at once', () => {
+  const { best } = solve(inputFor([group(1, 60, { r: 'S' }), group(2, 4)], { work: DEFAULT_WORK }));
+  assert.deepEqual(best.missing, [{ id: 1, why: 'room' }]);
+  assert.ok(best.work < 60000, `work ${best.work}`);
+});
+
 test('a group too large for one table is divided, and every group gets the room it asks for', () => {
   const input = inputFor([group(1, 40, { r: 'Q' }), group(2, 4, { r: 'S' })]);
   const { best } = solve(input);
@@ -149,12 +171,6 @@ test('a group too large for one table is divided, and every group gets the room 
   for (const t of best.tables) assert.equal(roomOfTable(t, false), t.p === 1 ? QUADRATA : SALETTA);
   assert.deepEqual(check(best, input).warnings, []);
   assertSeats(best, input);
-});
-
-test('a requested room is never exchanged for another', () => {
-  const input = inputFor([group(1, 60, { r: 'S' }), group(2, 4)]);
-  const { best } = solve(input);
-  assert.deepEqual(best.missing, [{ id: 1, why: 'room' }]);
 });
 
 test('a table that fits but cannot be reached is taken out again', () => {
@@ -207,11 +223,222 @@ test('a fixed table is not offered to a later group', () => {
   assert.notDeepEqual([best.tables[1].x, best.tables[1].y], [1600, 800]);
 });
 
-test('a search with nothing that can be placed, or no work to do it, still ends with a plan', () => {
-  const none = inputFor([group(1, 4)], { limits: { stock: 0, maxMoves: 4 } });
-  const idle = inputFor([group(1, 4)], { work: 0 });
-  for (const input of [none, idle]) {
+test('a search with nothing that can be placed still ends with a plan', () => {
+  const { first, best } = solve(inputFor([group(1, 4)], { limits: { stock: 0, maxMoves: 4 } }));
+  assert.deepEqual([first.tables, best.tables, best.missing], [[], [], [{ id: 1, why: 'room' }]]);
+});
+
+test('the first plan is finished and proven however little work there is', () => {
+  for (const work of [0, 100000]) {
+    const input = inputFor(fullEvening(1).reservations, { work });
     const { first, best } = solve(input);
-    assert.deepEqual([first.tables, best.tables, best.missing], [[], [], [{ id: 1, why: 'room' }]]);
+    assert.ok(first.people > 100, `${first.people} people`);
+    assert.deepEqual(check(best, input).warnings, []);
+    assertSeats(best, input);
+    // The limit starts counting once the first plan is there.
+    assert.ok(best.work >= first.work + work, `work ${best.work} after ${first.work}`);
+    assert.ok(best.work <= first.work + work + 50000, `work ${best.work} after ${first.work}`);
   }
+});
+
+test('work that is not a number means the default', () => {
+  // One group can never be placed: the search goes on until the work is used up.
+  const reservations = [group(1, 4), group(2, 4)];
+  for (const work of [undefined, NaN, Infinity]) {
+    const { best } = solve(inputFor(reservations, { work, limits: { stock: 1, maxMoves: 4 } }));
+    assert.ok(best.work >= DEFAULT_WORK && best.work <= DEFAULT_WORK + 100000, `${work}: ${best.work}`);
+  }
+});
+
+test('one aisle is kept for the whole room: no table of any plan stands on it', () => {
+  const input = inputFor(fullEvening(3).reservations, { work: DEFAULT_WORK });
+  const aisle = prefix(reserveAisles(input.env, 4));
+  const { first, best } = solve(input);
+  for (const t of [...first.tables, ...best.tables]) {
+    for (const module of modulesOf(t)) assert.equal(sumR(aisle, module), 0, `${t.x},${t.y}`);
+  }
+});
+
+test('a warning that names no table goes back to the last accepted arrangement', (t) => {
+  const { analyze: faults } = Judge.prototype;
+  // After the first plan every arrangement is said to block a way.
+  let calls = 0;
+  let taken = 0;
+  t.mock.method(Judge.prototype, 'analyze', function (units) {
+    const found = faults.call(this, units);
+    return calls++ ? { bad: [], about: this.about() } : found;
+  });
+  t.mock.method(Judge.prototype, 'nearest', () => taken++);
+  const input = inputFor(fullEvening(1).reservations);
+  const { first, best } = solve(input);
+  assert.ok(calls > 1, 'a better arrangement was found');
+  assert.equal(taken, 0);
+  assert.deepEqual(best.tables, first.tables);
+});
+
+test('in the first plan the unit nearest to what is wrong is given up', (t) => {
+  const { analyze: faults } = Judge.prototype;
+  let calls = 0;
+  let before;
+  // The first arrangement is said to block the way to a corner of the Quadrata.
+  const corner = { cells: new Uint8Array(N), rooms: [QUADRATA] };
+  cells([2250, 1470, 90, 90], (c) => (corner.cells[c] = 1));
+  t.mock.method(Judge.prototype, 'analyze', function (units) {
+    const found = faults.call(this, units);
+    if (calls++) return found;
+    before = units.flatMap((u) => u.tables);
+    return { bad: [], about: corner };
+  });
+  const input = inputFor(fullEvening(1).reservations, { work: 0 });
+  const { first } = solve(input);
+  const far = (table) => Math.hypot(table.x - 2295, table.y - 1515);
+  const nearest = [...before].sort((a, b) => far(a) - far(b))[0];
+  const kept = first.tables.map((table) => `${table.x},${table.y}`);
+  assert.ok(!kept.includes(`${nearest.x},${nearest.y}`));
+  assert.equal(new Set(kept).size, before.length - 1);
+});
+
+// A table that changes place while dinner goes on, and one that is taken away.
+const changing = [
+  table({ x: 1462, y: 700, lock: true, e: 1250 }),
+  table({ x: 1462, y: 860, lock: true, s: 1250 }),
+  table({ x: 2257, y: 1475, lock: true, e: 1200 }),
+];
+
+test('a plan the judge refuses gives up the tables it names, or goes back', (t) => {
+  const { accepts } = Judge.prototype;
+  const refused = [];
+  t.mock.method(Judge.prototype, 'accepts', function (units, records) {
+    // Refused: any arrangement with group 1 (first by name) and, after the first plan, every one.
+    const named = units.filter((u) => u.chain.groups.some((g) => g.id === 1));
+    if (named.length) {
+      refused.push(named);
+      return { ok: false, bad: named, about: null };
+    }
+    return accepts.call(this, units, records);
+  });
+  const input = inputFor([group(1, 4), group(2, 4), group(3, 30)], { tables: changing, work: 100000 });
+  const { best } = solve(input);
+  assert.ok(refused.length > 0);
+  assert.deepEqual(best.missing, [{ id: 1, why: 'room' }]);
+  assert.equal(best.people, 34);
+});
+
+test('fixed tables that come and go during the evening are kept as they are', () => {
+  const input = inputFor(fullEvening(1).reservations, { tables: changing, work: DEFAULT_WORK });
+  const alone = checkEvening(changing, input.reservations, input.env, SIM, LIMITS);
+  const plans = [...planEvening(input)].filter(Boolean);
+  assert.ok(plans.length > 1);
+  assert.equal(new Set(plans.flatMap((plan) => plan.tables.slice(0, 3))).size, 3 * plans.length, 'records of its own');
+  for (const plan of [plans[0], plans.at(-1)]) {
+    assert.deepEqual(plan.tables.slice(0, 3), changing);
+    assert.ok(plan.people > 100);
+    assert.deepEqual(
+      check(plan, input).general.filter((w) => !alone.general.includes(w)),
+      [],
+    );
+  }
+});
+
+/** Seats the groups one after the other and returns the units. */
+function seated(reservations, spacing) {
+  const env = makeEnv({ zones: DEFAULT_ZONES, ...spacing }, reservations);
+  const places = new Places(env, [], null);
+  for (const r of reservations) [...places.seat(groupOf(r, SIM), 0)];
+  return places.units;
+}
+
+test('a group shares a table only if the one standing has its seats and is in its room', () => {
+  const early = group(1, 4, { t: '19:00', d: 60 });
+  assert.equal(seated([early, group(2, 4)]).length, 1);
+  assert.equal(seated([early, group(2, 5)]).length, 2, 'seats');
+  const units = seated([early, group(2, 4, { r: 'S' })]);
+  assert.deepEqual(
+    units.map((u) => roomOfTable(u.tables[0], false)),
+    [QUADRATA, SALETTA],
+  );
+});
+
+test('the rooms joined to the requested one take what does not fit in it', () => {
+  for (const [spacing, room, rooms, people] of [
+    [{ merge: true }, 'S', [SALETTA, RETTANGOLARE], 60],
+    [{ doors: true }, 'R', [RETTANGOLARE, QUADRATA], 100],
+  ]) {
+    const input = inputFor([group(1, people, { r: room })], {
+      env: makeEnv({ zones: DEFAULT_ZONES, ...spacing }),
+    });
+    const { best } = solve(input);
+    assert.deepEqual(best.missing, [], room);
+    const used = new Set(best.tables.map((t) => roomOfTable(t, !!spacing.merge)));
+    assert.ok([...used].every((r) => rooms.includes(r)) && used.size > 1, `${room}: ${[...used]}`);
+  }
+});
+
+test('a group larger than a row of the Quadrata is divided over more rows', () => {
+  const { best } = solve(inputFor([group(1, 24, { r: 'Q', sh: 'L' })]));
+  assert.deepEqual(best.missing, []);
+  assert.ok(best.tables.length > 1);
+});
+
+test('plans with doors open or rooms merged are valid', () => {
+  for (const spacing of [{ doors: true }, { merge: true }]) {
+    const { reservations } = fullEvening(1);
+    const input = inputFor(reservations, { env: makeEnv({ zones: DEFAULT_ZONES, ...spacing }, reservations) });
+    const { best } = solve(input);
+    assert.ok(best.people > 120);
+    assert.deepEqual(check(best, input).warnings, []);
+    assertSeats(best, input);
+  }
+});
+
+test('of two arrangements with the same people the one with fewer empty seats is better', () => {
+  const unit = (people, k) => ({
+    chain: single({ id: 1, p: people, tv: 1 }),
+    tables: [table({ x: 1600, y: 800, k })],
+  });
+  assert.ok(lexLess(scoreOf([unit(4, 1)], 45), scoreOf([unit(4, 2)], 45)));
+  assert.ok(lexLess(scoreOf([unit(5, 2)], 45), scoreOf([unit(4, 1)], 45)), 'people first');
+});
+
+const freeze = (value) => {
+  if (value && typeof value === 'object' && !ArrayBuffer.isView(value))
+    Object.values(Object.freeze(value)).forEach(freeze);
+  return value;
+};
+
+test('the input is not changed, and the plans share nothing with it', () => {
+  const input = inputFor([group(1, 4), group(2, 8)], { tables: [table({ x: 1600, y: 800, p: 1, lock: true })] });
+  freeze([input.reservations, input.tables, input.env.p, input.env.zones, input.sim, input.limits]);
+  const { first, best } = solve(input);
+  assert.deepEqual(best.tables[0], input.tables[0]);
+  assert.notEqual(best.tables[0], input.tables[0]);
+  assert.notEqual(best.tables[0], first.tables[0]);
+});
+
+test('reservations and fixed tables edited while the search pauses do not reach it', () => {
+  const fields = () => ({ tables: [table({ x: 1600, y: 800, lock: true })] });
+  const input = inputFor(fullEvening(1).reservations, fields());
+  const expected = solve(inputFor(fullEvening(1).reservations, fields())).best;
+  const run = planEvening(input);
+  let step = run.next();
+  for (const r of input.reservations) r.p += 3;
+  input.tables[0].x += 300;
+  for (; !step.done; step = run.next());
+  assert.deepEqual(step.value, expected);
+});
+
+test('a table that closes the door of the Saletta is the one given up', () => {
+  const env = makeEnv();
+  const judge = new Judge([], [], env, SIM, LIMITS);
+  const unit = (x, y) => ({ chain: single({ id: x, p: 4, tv: 1 }), tables: [table({ x, y })] });
+  // By the opening: one inside the Saletta, one nearer to it but in the Rettangolare.
+  const units = [unit(780, 255), unit(1000, 255), unit(300, 100)];
+  // The aisle reaches the Rettangolare and the Quadrata only.
+  const main = new Uint8Array(N);
+  cells([1100, 300, 50, 50], (c) => (main[c] = 1));
+  cells([1700, 900, 50, 50], (c) => (main[c] = 1));
+  const about = judge.about([], main);
+  assert.deepEqual(about.rooms, [SALETTA]);
+  assert.equal(judge.nearest(units, about), units[0]);
+  assert.equal(judge.nearest(units.slice(1), about), units[2], 'a unit of that room first');
 });

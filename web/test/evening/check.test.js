@@ -25,7 +25,13 @@ const joined = () => [at(1600, 860, { e: 1250 }), at(1760, 1140, { e: 1250 }), a
 
 test('the same place reused by a second group needs nothing', () => {
   const tables = [at(1600, 800, { p: 1, e: 1250 }), at(1600, 800, { p: 2, s: 1250 })];
-  assert.deepEqual(check(tables), { warnings: [], byTable: [[], []], moves: [], moments: moments(tables) });
+  assert.deepEqual(check(tables), {
+    warnings: [],
+    general: [],
+    byTable: [[], []],
+    moves: [],
+    moments: moments(tables),
+  });
 });
 
 test('two records on the same place at the same time overlap', () => {
@@ -331,4 +337,23 @@ test('one full check per layout of the room gives the texts of a full check at e
       part,
     );
   }
+});
+
+test('the texts that name no table are also given on their own', () => {
+  // Two tables on the same place, one too few modules, a table set up late.
+  const tables = [at(1600, 800, { p: 1, s: 1180 }), at(1600, 800)];
+  const out = check(tables, { stock: 1, maxMoves: null });
+  assert.deepEqual(
+    out.general,
+    [
+      'Servono 2 tavoli da 80 × 80, ne avete 1',
+      'G1: il suo tavolo non è pronto alle 19:30',
+      'Alle 19:40: un tavolo non può arrivare al suo posto',
+    ].filter((w) => out.warnings.includes(w)),
+  );
+  assert.ok(out.general.length >= 2);
+  assert.deepEqual(
+    out.warnings.filter((w) => !out.general.includes(w)),
+    ['Q1: Sovrapposto a Q2', 'Q2: Sovrapposto a Q1'],
+  );
 });

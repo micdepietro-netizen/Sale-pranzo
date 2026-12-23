@@ -1,14 +1,43 @@
 // What the search may keep and yield: nothing that the fixed tables do not
-// already have by themselves.
+// already have by themselves. When something is wrong it says which units to
+// give up.
 import { analyze } from '../checks/analyze.js';
+import { edt } from '../core/distance.js';
+import { N, cells } from '../core/grid.js';
 import { checkEvening } from '../evening/check.js';
+import { ENTRANCES, LINKS, ROOMS } from '../plan/rooms.js';
+import { roomOfTable } from '../tables/place.js';
+import { chairZones, modulesOf, rectOf } from '../tables/shape.js';
+
+/** Where the aisle enters each room: the opening of the Saletta, the two entrances. */
+const DOORS = [LINKS[0], ENTRANCES[0].seed, ENTRANCES[1].seed];
 
 /** A warning without the name of the other table at its end ("verso Q3", "a Q2"). */
 const unnamed = (text) => text.replace(/ (?:[SRQ]\d+|\?)$/, '');
 
+/**
+ * @typedef {{cells:Uint8Array,rooms:number[]}} About what a warning naming no unit
+ * is about: the cells marked, and the rooms the main aisle no longer reaches
+ */
+
+/** The records of a unit: at each table, one group after the other. */
+export function records({ chain, tables }) {
+  const { groups } = chain;
+  return tables.flatMap((t) =>
+    groups.map((g, i) => ({
+      ...t,
+      h: [...t.h],
+      p: g.id,
+      ...(i > 0 && { s: groups[i - 1].ready }),
+      ...(i < groups.length - 1 && { e: g.ready }),
+    })),
+  );
+}
+
 export class Judge {
   constructor(fixed, reservations, env, sim, limits) {
     this.fixed = fixed;
+    this.env = env;
     this.args = [reservations, env, sim, limits];
     const alone = analyze(fixed, env);
     this.base = { V: alone.V.map((v) => new Set(v.map(unnamed))), msgs: new Set(alone.msgs) };
@@ -16,34 +45,84 @@ export class Judge {
   }
 
   /**
-   * One full analyze of all the tables, each with the group of its unit that
-   * needs the most seats: where it fits, the others do.
-   * @param {{table:object,id:number}[]} placed the tables that are not fixed
-   * @returns {{bad:number[],other:boolean}} which of them have warnings, and
-   *   whether there is a new warning that names none of them
+   * One full analyze of all the tables, each with the largest group of its unit:
+   * where it fits, the others do.
+   * @returns {{bad:object[],about:About|null}} the units whose tables have
+   *   warnings; if there is none, `about` tells what a new warning naming no unit
+   *   is about, or is null when nothing is wrong
    */
-  analyze(placed) {
+  analyze(units) {
     const n = this.fixed.length;
-    const tables = [...this.fixed, ...placed.map(({ table, id }) => ({ ...table, p: id }))];
-    const { V, msgs } = analyze(tables, this.args[1]);
-    return {
-      bad: placed.flatMap((_, i) => (V[n + i].length ? [i] : [])),
-      other:
-        msgs.some((m) => !this.base.msgs.has(m)) ||
-        this.fixed.some((_, i) => V[i].some((m) => !this.base.V[i].has(unnamed(m)))),
-    };
+    const owners = units.flatMap((unit) => unit.tables.map((table) => ({ unit, table })));
+    const tables = owners.map(({ unit, table }) => {
+      const { id } = unit.chain.groups.find((g) => g.p === unit.chain.people);
+      return { ...table, p: id };
+    });
+    const { V, msgs, main } = analyze([...this.fixed, ...tables], this.env);
+    const bad = new Set(owners.filter((_, i) => V[n + i].length).map(({ unit }) => unit));
+    const wrong = this.fixed.filter((_, i) => V[i].some((m) => !this.base.V[i].has(unnamed(m))));
+    const general = msgs.some((m) => !this.base.msgs.has(m));
+    return { bad: [...bad], about: !bad.size && (general || wrong.length) ? this.about(wrong, main) : null };
   }
 
-  /** Whether checkEvening accepts the records of a plan, the fixed ones first. */
-  accepts(records) {
-    const { warnings, byTable } = checkEvening(records, ...this.args);
-    const before = new Set(this.judged.warnings);
-    return (
-      byTable.every((texts, i) => {
-        if (i >= this.fixed.length) return !texts.length;
-        const own = new Set(this.judged.byTable[i].map(unnamed));
-        return texts.every((m) => own.has(unnamed(m)));
-      }) && warnings.every((w) => /^([SRQ]\d+|\?): /.test(w) || before.has(w))
-    );
+  /**
+   * checkEvening on the records of a plan, the fixed ones first.
+   * @returns {{ok:boolean,bad:object[],about:About|null}} as for analyze
+   */
+  accepts(units, plan) {
+    const n = this.fixed.length;
+    const { general, byTable } = checkEvening(plan, ...this.args);
+    const owners = units.flatMap((unit) => records(unit).map(() => unit));
+    const bad = new Set(owners.filter((_, i) => byTable[n + i].length));
+    const wrong = this.fixed.filter((_, i) => {
+      const own = new Set(this.judged.byTable[i].map(unnamed));
+      return byTable[i].some((m) => !own.has(unnamed(m)));
+    });
+    const before = new Set(this.judged.general);
+    const ok = !bad.size && !wrong.length && general.every((w) => before.has(w));
+    return { ok, bad: [...bad], about: ok || bad.size ? null : this.about(wrong) };
+  }
+
+  /**
+   * The fixed tables named, and the doors of the rooms the main aisle does not
+   * reach; with neither, everything counts alike.
+   * @param {object[]} [wrong] fixed tables with a new warning
+   * @param {Uint8Array} [main] cells the main aisle reaches, as analyze gives them
+   * @returns {About}
+   */
+  about(wrong = [], main) {
+    const marked = new Uint8Array(N);
+    const mark = (rect) => cells(rect, (c) => (marked[c] = 1));
+    const rooms = ROOMS.flatMap((R, r) => {
+      let reached = !main;
+      cells([R.x, R.y, R.w, R.h], (c) => (reached ||= !!main[c]));
+      return reached ? [] : [r];
+    });
+    for (const r of rooms) mark(DOORS[r]);
+    for (const t of wrong) mark(rectOf(t));
+    return { cells: marked, rooms };
+  }
+
+  /**
+   * The unit to give up when a warning names none: among those in a room the
+   * aisle does not reach, or else among all, the one with a table or chair
+   * nearest to what the warning is about; the latest of equals.
+   * @param {About} about
+   */
+  nearest(units, { cells: marked, rooms }) {
+    const d = edt(marked);
+    const { merge, chair } = this.env.p;
+    const inside = units.filter((u) => u.tables.some((t) => rooms.includes(roomOfTable(t, merge))));
+    let best = null;
+    let least = Infinity;
+    for (const unit of inside.length ? inside : units) {
+      let near = Infinity;
+      for (const t of unit.tables) {
+        for (const rect of [...modulesOf(t), ...chairZones(t, chair)])
+          cells(rect, (c) => (near = Math.min(near, d[c])));
+      }
+      if (near <= least) [best, least] = [unit, near];
+    }
+    return best;
   }
 }

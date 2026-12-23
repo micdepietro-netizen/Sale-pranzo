@@ -1,5 +1,5 @@
-// Puts the tables of the chains in the room. The search keeps one Space for
-// each way of reserving the aisles and counts its work here: a position tested is 1.
+// Puts the tables of the chains in the room. The search keeps one Space for the
+// whole run and counts its work here: a position tested is 1.
 import { moments } from '../evening/timeline.js';
 import { roughCapacity } from '../layout/pack.js';
 import { rowCapacity, rowsY } from '../layout/rows.js';
@@ -15,11 +15,11 @@ import { Space } from './space.js';
 const SWAP_COST = 250;
 const LIST_COST = 1000;
 
-/** Work between two pauses, with room for what one search may add before the next one. */
-const BREATH = 40000;
+/** Work between two pauses, with room for the largest step, a full analyze, before the next one. */
+const BREATH = 20000;
 
-/** How far the aisles are kept from the walls, in turn. */
-const LEANS = [4, 0];
+/** How far the reserved aisle is kept from the walls. One for all the tables: each way has its own. */
+const LEAN = 4;
 
 /** Shapes tried for a table, the best first. */
 const SPECS = 3;
@@ -67,18 +67,17 @@ function before(a, b, order) {
 
 export class Places {
   /** fixed: tables that stay; stock: modules owned, null for no limit. */
-  constructor(env, budget, fixed, stock) {
+  constructor(env, fixed, stock) {
     this.env = env;
-    this.budget = budget;
-    this.spaces = LEANS.map(() => null);
-    this.tables = [];
+    // No limit until the search sets one.
+    this.budget = Infinity;
+    this.space = new Space(env, LEAN);
     this.lists = new Set();
     // Space.find adds the positions it tests to n: the other costs go there too.
     this.counter = { n: 0 };
     this.breathed = 0;
     this.rowYs = env.p.rows ? rowsY(env.p) : [];
     this.order = fillOrder(env.order, ROOMS);
-    this.largest = Math.max(...roomGroups(this.order, env.p).map((g) => roughCapacity(g, env.zones)));
     const standing = moments(fixed).map(({ idx }) => idx.reduce((n, i) => n + modulesOf(fixed[i]).length, 0));
     this.stock = stock == null ? Infinity : stock - Math.max(...standing);
     /** @type {Unit[]} replaced, never changed: restore() compares their tables. */
@@ -106,59 +105,51 @@ export class Places {
   }
 
   add(tables) {
-    for (const t of tables) {
-      this.tables.push(t);
-      this.spaces.forEach((space) => space?.add(t));
-    }
+    for (const t of tables) this.space.add(t);
   }
 
   remove(tables) {
     for (const t of tables) {
       this.charge(SWAP_COST);
-      this.tables.splice(this.tables.lastIndexOf(t), 1);
-      this.spaces.forEach((space) => space?.remove(t));
+      this.space.remove(t);
     }
   }
 
-  #space(lean) {
-    if (!this.spaces[lean]) {
-      const space = new Space(this.env, LEANS[lean]);
-      this.tables.forEach((t) => space.add(t));
-      this.spaces[lean] = space;
-    }
-    return this.spaces[lean];
-  }
-
-  #find(spec, r, { lean, order }) {
-    const key = [lean, r, spec.sh, spec.k, spec.a, spec.rot, spec.mir, spec.h, order & 2].join();
+  #find(spec, r, order) {
+    const key = [r, spec.sh, spec.k, spec.a, spec.rot, spec.mir, spec.h, order & 2].join();
     if (!this.lists.has(key)) {
       this.lists.add(key);
       this.charge(LIST_COST);
     }
-    return this.#space(lean).find(spec, r, order, this.counter);
+    return this.space.find(spec, r, order, this.counter);
   }
 
-  /** The room groups the chain may go to: the requested room first, then those joined to it. */
-  #rooms({ room }) {
+  /** The room groups a request may go to: the requested room first, then those joined to it. */
+  #rooms(room) {
     const { p } = this.env;
     const rooms =
       room < 0 ? this.order : [room, ...this.order.filter((r) => r !== room && roomGroup(r, p) === roomGroup(room, p))];
     return roomGroups(rooms, p);
   }
 
+  /** The people of the largest room group a request may go to. */
+  capacity(room) {
+    return Math.max(...this.#rooms(room).map((rooms) => roughCapacity(rooms, this.env.zones)));
+  }
+
   /** A position in room r for one of the specs, the first spec that has one. */
-  *#one(specs, r, variant, modules) {
+  *#one(specs, r, order, modules) {
     for (const spec of specs) {
       if (shape(spec).n > modules) continue;
       let best = null;
       for (const [rot, mir] of orientations(spec)) {
         if (this.spent) return null;
-        const t = this.#find({ ...spec, rot, mir }, r, variant);
+        const t = this.#find({ ...spec, rot, mir }, r, order);
         yield* this.breathe();
         if (!t) continue;
         // Straight tables of the Quadrata go on its rows when they can.
         if (r === QUADRATA && t.sh === 'I' && !rot && this.rowYs.includes(t.y)) return t;
-        if (!best || before(t, best, variant.order)) best = t;
+        if (!best || before(t, best, order)) best = t;
       }
       if (best) return best;
     }
@@ -169,13 +160,13 @@ export class Places {
    * Places the n tables of a chain, all in one room group, within the stock.
    * @returns {object[]|null} the tables, added to the spaces; null and nothing added when they do not fit
    */
-  *#place(chain, n, variant) {
+  *#place(chain, n, order) {
     const used = this.units.flatMap((u) => u.tables).flatMap(modulesOf).length;
     const { p, zones } = this.env;
     const { people } = chain;
     const { most } = tableRange(chain);
     const parts = split(people, n);
-    for (const rooms of this.#rooms(chain)) {
+    for (const rooms of this.#rooms(chain.room)) {
       if (roughCapacity(rooms, zones) < people) continue;
       // Large tables stay out of the Quadrata when more of them would fit its rows.
       const rows = p.rows && rooms.includes(QUADRATA);
@@ -186,7 +177,7 @@ export class Places {
         const specs = tableSpecs({ p: part, sh: chain.sh, cap: chain.cap }, p).slice(0, SPECS);
         let got = null;
         for (const r of rooms) {
-          got = yield* this.#one(specs, r, variant, left);
+          got = yield* this.#one(specs, r, order, left);
           if (got) break;
         }
         if (!got) break;
@@ -201,8 +192,8 @@ export class Places {
   }
 
   /** Puts a chain on new tables of its own, n of them; false when they do not fit. */
-  *open(chain, n, variant) {
-    const tables = yield* this.#place(chain, n, variant);
+  *open(chain, n, order) {
+    const tables = yield* this.#place(chain, n, order);
     if (tables) this.units.push({ chain, tables });
     return !!tables;
   }
@@ -224,12 +215,12 @@ export class Places {
   }
 
   /** Seats one group: with others, on a table of its own or divided over more. */
-  *seat(group, variant) {
+  *seat(group, order) {
     if (this.#join(group)) return;
     const chain = single(group);
     const { least, most } = tableRange(chain);
     for (let n = least; n <= most && !this.spent; n++) {
-      if (yield* this.open(chain, n, variant)) return;
+      if (yield* this.open(chain, n, order)) return;
     }
   }
 
