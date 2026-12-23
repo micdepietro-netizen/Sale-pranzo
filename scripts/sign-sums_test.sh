@@ -130,4 +130,19 @@ out="$(env -i PATH="$PATH" TMPDIR="$work/tmp" ANDROID_KEYSTORE_BASE64="$key" AND
 if ((rc != 0)) && [[ "$(cat "$sums")" == "$before" ]]; then
   pass "the input is never overwritten"
 else miss "the input is never overwritten"; fi
+
+# A keystore made by an old tool: RC2 and 3DES, off by default in OpenSSL 3.
+reset
+PASS="$password" openssl pkcs12 -export -legacy -name simulatore -passout env:PASS \
+  -inkey "$work/trial.pem" -in "$work/trial-cert.pem" -out "$work/legacy.p12"
+run ANDROID_KEYSTORE_BASE64="$(base64 -w0 "$work/legacy.p12")" ANDROID_KEYSTORE_PASSWORD="$password"
+if ((rc == 0)) && [[ -s "$sig" ]] && no_key_left; then
+  pass "a keystore with old encryption works"
+else miss "a keystore with old encryption works"; fi
+
+reset
+run ANDROID_KEYSTORE_BASE64="$key" ANDROID_KEYSTORE_PASSWORD=wrong
+if ((rc != 0)) && [[ "$out" == *"cannot be opened"* && ! -e "$sig" ]] && no_key_left; then
+  pass "a wrong password is named"
+else miss "a wrong password is named"; fi
 exit "$fail"

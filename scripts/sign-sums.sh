@@ -46,8 +46,15 @@ if ! base64 -d <<<"$ANDROID_KEYSTORE_BASE64" >"$keydir/release.keystore" 2>/dev/
   echo "ANDROID_KEYSTORE_BASE64 is not valid base64." >&2
   exit 1
 fi
-openssl pkcs12 -in "$keydir/release.keystore" -passin env:ANDROID_KEYSTORE_PASSWORD \
-  -nocerts -noenc -out "$keydir/key.pem"
+# extract [-legacy]: older tools encrypt the file in ways OpenSSL 3 has off.
+extract() {
+  openssl pkcs12 "$@" -in "$keydir/release.keystore" -passin env:ANDROID_KEYSTORE_PASSWORD \
+    -nocerts -noenc -out "$keydir/key.pem" 2>/dev/null
+}
+if ! extract && ! extract -legacy; then
+  echo "The key file cannot be opened: wrong password, or not a PKCS12 file." >&2
+  exit 1
+fi
 # Sign inside the temporary folder, so an unchecked signature is never outside.
 openssl dgst -sha256 -sign "$keydir/key.pem" -out "$keydir/sums.sig" "$sums"
 openssl x509 -in "$cert" -pubkey -noout >"$keydir/public.pem"
