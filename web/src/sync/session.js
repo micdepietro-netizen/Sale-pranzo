@@ -88,6 +88,11 @@ export class Session {
     return ops;
   }
 
+  /** Some change has not reached the server: leaving the page would lose it. */
+  get unsent() {
+    return this.pending.some((b) => b.ack === null);
+  }
+
   /** Modifiche in attesa di conferma. */
   get waiting() {
     return this.pending.length;

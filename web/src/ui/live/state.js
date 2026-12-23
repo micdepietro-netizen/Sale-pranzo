@@ -6,6 +6,8 @@ export const live = {
   api: null,
   /** Serata aperta in modifica condivisa. */
   session: null,
+  /** Updates of the server, when connected. */
+  updates: null,
   /** Canale degli aggiornamenti. */
   events: null,
   connected: false,
