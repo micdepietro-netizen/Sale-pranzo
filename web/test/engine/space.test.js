@@ -1,0 +1,231 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { analyze } from '../../src/checks/analyze.js';
+import { bbox } from '../../src/core/geometry.js';
+import { N, prefix, sumR } from '../../src/core/grid.js';
+import { Space } from '../../src/engine/space.js';
+import { reserveAisles } from '../../src/layout/aisles.js';
+import { findPosition } from '../../src/layout/findpos.js';
+import { rowsY } from '../../src/layout/rows.js';
+import { orientations, tableSpecs } from '../../src/layout/specs.js';
+import { zoneMask } from '../../src/plan/floor.js';
+import { QUADRATA } from '../../src/plan/rooms.js';
+import { seeded } from '../../src/reservations/generate.js';
+import { footprintGap } from '../../src/tables/geom.js';
+import { roomOfTable } from '../../src/tables/place.js';
+import { chairZones, modulesOf } from '../../src/tables/shape.js';
+import { makeEnv, table } from '../helpers.js';
+
+const LEAN = 4;
+
+/** Blocked cells of each room, built as pack.js does. */
+function blockedOf(env, lean = LEAN) {
+  const reserved = reserveAisles(env, lean);
+  const zones = zoneMask(env.zones);
+  return env.floor.notRoom.map((notRoom) => {
+    const m = new Uint8Array(N);
+    for (let c = 0; c < N; c++) m[c] = notRoom[c] || reserved[c] || zones[c];
+    return prefix(m);
+  });
+}
+
+/** Modules and the chairs inside the room, with their bounding box. */
+function footprint(t, env) {
+  const r = roomOfTable(t, env.p.merge);
+  const chairs = chairZones(t, env.p.chair).filter((z) => r >= 0 && !sumR(env.floor.notRoomP[r], z));
+  const fp = [...modulesOf(t), ...chairs];
+  return [fp, bbox(fp)];
+}
+
+/** What findPosition answers: rows first in the Quadrata, then the scan order. */
+function reference(spec, r, env, blocked, tables, order) {
+  const t = { ...spec, x: 0, y: 0 };
+  const opts = { blocked: blocked[r], placed: tables.map((u) => footprint(u, env)) };
+  if (r === QUADRATA && env.p.rows && spec.sh === 'I' && !spec.rot) {
+    const f = findPosition(t, r, env, { ...opts, rows: rowsY(env.p) });
+    if (f) return f[0];
+  }
+  // order: bit 0 from the end, bit 1 by columns (findPosition: 1 right, 2 bottom, 4 columns).
+  const f = findPosition(t, r, env, { ...opts, order: (order & 1 ? 3 : 0) | (order & 2 ? 4 : 0) });
+  return f && f[0];
+}
+
+const at = (t) => t && [t.x, t.y];
+
+function randomSpec(rnd, env) {
+  const specs = tableSpecs({ p: 2 + Math.floor(rnd() * 15) }, env.p);
+  const sp = specs[Math.floor(rnd() * specs.length)];
+  const turns = orientations(sp);
+  const [rot, mir] = turns[Math.floor(rnd() * turns.length)];
+  return { ...sp, rot, mir };
+}
+
+test('empty Quadrata: the same position as findPosition', () => {
+  const env = makeEnv({ rows: false });
+  const sp = { ...tableSpecs({ p: 4 }, env.p)[0], rot: 0, mir: 0 };
+  const got = new Space(env, LEAN).find(sp, QUADRATA, 0, { n: 0 });
+  assert.deepEqual(at(got), at(reference(sp, QUADRATA, env, blockedOf(env), [], 0)));
+  assert.deepEqual(got, { ...sp, x: got.x, y: got.y });
+  assert.notEqual(got.h, sp.h, 'the record does not share arrays with the spec');
+});
+
+test('rows: straight tables in the Quadrata try the rows first', () => {
+  const env = makeEnv();
+  const sp = { ...tableSpecs({ p: 4 }, env.p)[0], rot: 0, mir: 0 };
+  const space = new Space(env, LEAN);
+  for (const order of [0, 1, 2, 3]) {
+    const got = space.find(sp, QUADRATA, order, { n: 0 });
+    assert.ok(rowsY(env.p).includes(got.y), `order ${order}: y ${got.y}`);
+    assert.deepEqual(at(got), at(reference(sp, QUADRATA, env, blockedOf(env), [], order)));
+  }
+});
+
+test('200 random placements keep the gap and raise no warning', () => {
+  const env = makeEnv();
+  const rnd = seeded(1);
+  const space = new Space(env, LEAN);
+  const all = [];
+  let placed = 0;
+  for (let step = 0; step < 200; step++) {
+    const sp = randomSpec(rnd, env);
+    const got = space.find(sp, Math.floor(rnd() * 3), Math.floor(rnd() * 4), { n: 0 });
+    if (!got) {
+      if (all.length) space.remove(all.splice(Math.floor(rnd() * all.length), 1)[0]);
+      continue;
+    }
+    for (const other of all) {
+      assert.ok(footprintGap(footprint(got, env)[0], footprint(other, env)[0]) >= 45, `step ${step}`);
+    }
+    space.add(got);
+    all.push(got);
+    placed++;
+    assert.deepEqual(analyze(all, env, true).V.flat(), [], `step ${step}`);
+  }
+  assert.ok(placed > 60, `only ${placed} placed`);
+});
+
+for (const [name, settings] of [
+  ['default settings', {}],
+  ['merged rooms, open doors, a free zone', { merge: true, doors: true, rows: false, zones: [[75, 75, 210, 440]] }],
+  ['wider gap', { seat: 60, wallc: 0 }],
+]) {
+  test(`with tables placed, the same answer as findPosition: ${name}`, () => {
+    const env = makeEnv(settings);
+    const blocked = blockedOf(env);
+    const rnd = seeded(2);
+    const space = new Space(env, LEAN);
+    const all = [];
+    let found = 0;
+    let none = 0;
+    for (let step = 0; step < 90; step++) {
+      const sp = randomSpec(rnd, env);
+      const r = Math.floor(rnd() * 3);
+      const order = step % 4;
+      const got = space.find(sp, r, order, { n: 0 });
+      assert.deepEqual(at(got), at(reference(sp, r, env, blocked, all, order)), `step ${step}`);
+      if (got) {
+        found++;
+        space.add(got);
+        all.push(got);
+      } else {
+        none++;
+        if (all.length) space.remove(all.shift());
+      }
+    }
+    assert.ok(found > 20 && none > 5, `found ${found}, none ${none}`);
+  });
+}
+
+test('hand-placed tables off the grid are kept at distance exactly', () => {
+  const env = makeEnv();
+  const blocked = blockedOf(env);
+  const space = new Space(env, LEAN);
+  const fixed = [table({ x: 151, y: 153 }), table({ x: 1203, y: 201, k: 3 }), table({ x: 1741, y: 902 })];
+  fixed.forEach((t) => space.add(t));
+  const sp = { ...tableSpecs({ p: 6 }, env.p)[0], rot: 0, mir: 0 };
+  for (let r = 0; r < 3; r++) {
+    for (let order = 0; order < 4; order++) {
+      assert.deepEqual(at(space.find(sp, r, order, { n: 0 })), at(reference(sp, r, env, blocked, fixed, order)));
+    }
+  }
+});
+
+test('a chair that does not fit a fixed table does not take room', () => {
+  const env = makeEnv();
+  const space = new Space(env, LEAN);
+  // Against the left wall of the Saletta: the chair on that side is outside the room.
+  const against = table({ x: 75, y: 200 });
+  space.add(against);
+  const sp = { ...table({}), rot: 0, mir: 0 };
+  assert.deepEqual(at(space.find(sp, 0, 0, { n: 0 })), at(reference(sp, 0, env, blockedOf(env), [against], 0)));
+});
+
+test('sizes off the grid: never closer than the gap', () => {
+  const env = makeEnv({ chair: 42, seat: 47 });
+  const rnd = seeded(3);
+  const space = new Space(env, LEAN);
+  const all = [];
+  for (let step = 0; step < 60; step++) {
+    const got = space.find(randomSpec(rnd, env), Math.floor(rnd() * 3), Math.floor(rnd() * 4), { n: 0 });
+    if (!got) continue;
+    for (const other of all) {
+      assert.ok(footprintGap(footprint(got, env)[0], footprint(other, env)[0]) >= 47, `step ${step}`);
+    }
+    space.add(got);
+    all.push(got);
+  }
+  assert.ok(all.length > 10);
+});
+
+test('remove undoes add, for the same table or an equal one', () => {
+  const env = makeEnv();
+  const space = new Space(env, LEAN);
+  const sp = { ...tableSpecs({ p: 8 }, env.p)[0], rot: 0, mir: 0 };
+  const find = () => at(space.find(sp, 1, 0, { n: 0 }));
+  const before = find();
+  const t = space.find(sp, 1, 0, { n: 0 });
+  space.add(t);
+  assert.notDeepEqual(find(), before);
+  space.remove({ ...t, h: [...t.h] });
+  assert.deepEqual(find(), before);
+
+  space.add(t);
+  t.x += 300; // changed after add: remove still takes away what was added
+  space.remove(t);
+  assert.deepEqual(find(), before);
+  assert.throws(() => space.remove(t), /not in the space/);
+});
+
+test('a full room returns null', () => {
+  const env = makeEnv();
+  const space = new Space(env, LEAN);
+  const sp = { ...table({}), rot: 0, mir: 0 };
+  let count = 0;
+  for (;;) {
+    const got = space.find(sp, 0, 0, { n: 0 });
+    if (!got) break;
+    space.add(got);
+    assert.ok(++count < 100);
+  }
+  assert.ok(count > 3);
+  assert.equal(space.find(sp, 0, 2, { n: 0 }), null);
+});
+
+test('the counter is the same on two identical runs', () => {
+  const run = () => {
+    const env = makeEnv();
+    const rnd = seeded(4);
+    const space = new Space(env, LEAN);
+    const counter = { n: 0 };
+    const out = [];
+    for (let step = 0; step < 40; step++) {
+      const got = space.find(randomSpec(rnd, env), step % 3, step % 4, counter);
+      if (got) space.add(got);
+      out.push([at(got), counter.n]);
+    }
+    return out;
+  };
+  const first = run();
+  assert.deepEqual(run(), first);
+  assert.ok(first.at(-1)[1] > 0);
+});
