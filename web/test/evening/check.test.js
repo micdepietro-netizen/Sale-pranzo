@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { analyze, countWarnings } from '../../src/checks/analyze.js';
 import { checkEvening } from '../../src/evening/check.js';
-import { moments } from '../../src/evening/timeline.js';
+import { interval, moments } from '../../src/evening/timeline.js';
+import { seeded } from '../../src/reservations/generate.js';
 import { layoutFromText } from '../../src/state/layouttext.js';
 import { makeEnv, table } from '../helpers.js';
 
@@ -265,4 +266,69 @@ test('the texts of each record are given by its index, without the table name', 
   const { byTable, warnings } = check(tables);
   assert.deepEqual(byTable, [[], ['Sovrapposto a Q2'], ['Sovrapposto a Q1'], []]);
   assert.deepEqual(warnings, ['Q1: Sovrapposto a Q2', 'Q2: Sovrapposto a Q1']);
+});
+
+/** A random evening, faulty on purpose: overlaps, walls, narrow passages, divided groups, blocked aisles. */
+function randomEvening(seed) {
+  const rnd = seeded(seed);
+  const int = (n) => Math.floor(rnd() * n);
+  const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const res = Array.from({ length: 6 }, (_, i) => ({
+    id: i + 1,
+    n: `G${i + 1}`,
+    t: rnd() < 0.1 ? '' : hm(1170 + 5 * int(36)),
+    d: 60,
+    p: 2 + int(14),
+  }));
+  const tables = Array.from({ length: 9 }, () => {
+    const spot = rnd() < 0.5 ? [1460 + 5 * int(150), 660 + 5 * int(160)] : [5 * int(470), 5 * int(130)];
+    const s = rnd() < 0.3 ? 1170 + 5 * int(24) : undefined;
+    const e = rnd() < 0.3 ? (s ?? 1170) + 5 * int(30) : undefined;
+    return at(...spot, { k: 1 + int(5), rot: int(2), p: rnd() < 0.3 ? null : 1 + int(6), s, e });
+  });
+  return { res, tables };
+}
+
+/** The texts of analyze when it runs in full at every moment. */
+function everyMoment(tables, res, env) {
+  const warnings = new Set();
+  const byTable = tables.map(() => new Set());
+  for (const span of moments(tables)) {
+    const list = span.idx.map((i) => {
+      const t = tables[i];
+      const group = res.find((r) => r.id === t.p);
+      const time = group && interval(group, SIM);
+      return !time || (span.from < time.ready && time.from < span.to) ? t : { ...t, p: null };
+    });
+    const { g, V, msgs } = analyze(list, env);
+    msgs.forEach((m) => warnings.add(m));
+    V.forEach((v, i) =>
+      v.forEach((m) => {
+        warnings.add(`${g[i].id}: ${m}`);
+        byTable[span.idx[i]].add(m);
+      }),
+    );
+  }
+  return { warnings: [...warnings], byTable: byTable.map((texts) => [...texts]) };
+}
+
+test('one full check per layout of the room gives the texts of a full check at every moment', () => {
+  const seen = new Set();
+  for (let seed = 1; seed <= 30; seed++) {
+    const { res, tables } = randomEvening(seed);
+    const env = makeEnv({ zones: [[75, 75, 210, 440]] }, res);
+    const expected = everyMoment(tables, res, env);
+    const out = checkEvening(tables, res, env, SIM, NONE);
+    assert.deepEqual(out.warnings.slice(0, expected.warnings.length), expected.warnings, `seed ${seed}`);
+    for (const w of out.warnings.slice(expected.warnings.length)) assert.match(w, /^Alle |non è pronto/);
+    assert.deepEqual(out.byTable, expected.byTable, `seed ${seed}`);
+    for (const w of expected.warnings) seen.add(w.replace(/^\w+\d*: |\d+/g, ''));
+  }
+  // The evenings must reach the texts that depend on the groups and those of the slow part.
+  for (const part of ['servono', 'sale diverse', 'Non raggiungibile', 'Ingresso', 'Sovrapposto', 'Fuori sala']) {
+    assert.ok(
+      [...seen].some((w) => w.includes(part)),
+      part,
+    );
+  }
 });

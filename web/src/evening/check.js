@@ -7,8 +7,34 @@ import { modulesOf } from '../tables/shape.js';
 import { movesBetween } from './moves.js';
 import { interval, moments } from './timeline.js';
 
-/** What analyze reads of a record: equal keys give equal warnings. */
-const look = (t) => JSON.stringify([t.x, t.y, t.sh, t.k, t.a, t.rot, t.mir, t.h, t.in, t.p]);
+/** What analyze reads of a record, its group apart: equal keys give equal geometry. */
+const shapeKey = (t) => JSON.stringify([t.x, t.y, t.sh, t.k, t.a, t.rot, t.mir, t.h, t.in]);
+
+/**
+ * analyze for one evening. The checks on the grid depend only on where the
+ * tables are, so they run once per layout of the room; the light checks run
+ * once per layout and seated groups. A table's texts are the light ones,
+ * followed by those only the full run adds.
+ * @returns {(list:object[])=>{g:object[],V:string[][],msgs:string[]}}
+ */
+function judge(env) {
+  const layouts = new Map();
+  const seatings = new Map();
+  return (list) => {
+    const layout = list.map(shapeKey).join();
+    if (!layouts.has(layout)) {
+      const free = list.map((t) => ({ ...t, p: null }));
+      const own = analyze(free, env, true).V;
+      const full = analyze(free, env);
+      layouts.set(layout, { msgs: full.msgs, more: full.V.map((v, i) => v.slice(own[i].length)) });
+    }
+    const { msgs, more } = layouts.get(layout);
+    const seating = layout + JSON.stringify(list.map((t) => t.p));
+    if (!seatings.has(seating)) seatings.set(seating, analyze(list, env, true));
+    const { g, V } = seatings.get(seating);
+    return { g, V: V.map((v, i) => [...v, ...more[i]]), msgs };
+  };
+}
 
 /** The first group, by id, among those of `list` whose table starts at minute `at`. */
 function firstStarting(list, at, groups) {
@@ -36,7 +62,8 @@ function heldIn(t, span, groups) {
  * @param {{open:string,reset:number|string}} sim
  * @param {{stock:number|null,maxMoves:number|null}} limits null means no limit
  * @returns {{warnings:string[],byTable:string[][],moves:{at:number,from:number[],to:number[]}[],moments:{from:number,to:number,idx:number[]}[]}}
- *   byTable holds, for each record by index, its own texts without the table name
+ *   byTable holds, for each record by index, only the texts analyze gives it, without
+ *   the table name; stock, time and move warnings are only in warnings
  */
 export function checkEvening(tables, reservations, env, sim, limits) {
   const warnings = new Set();
@@ -45,13 +72,11 @@ export function checkEvening(tables, reservations, env, sim, limits) {
   const standing = spans.map((span) => span.idx.map((i) => tables[i]));
 
   const byTable = tables.map(() => new Set());
-  const analysed = new Map();
+  const analysed = judge(env);
   let used = 0;
   spans.forEach((span, k) => {
     const list = standing[k].map((t) => heldIn(t, span, groups));
-    const key = list.map(look).join();
-    if (!analysed.has(key)) analysed.set(key, analyze(list, env));
-    const { g, V, msgs } = analysed.get(key);
+    const { g, V, msgs } = analysed(list);
     msgs.forEach((m) => warnings.add(m));
     V.forEach((v, i) =>
       v.forEach((m) => {
