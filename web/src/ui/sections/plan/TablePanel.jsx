@@ -245,7 +245,7 @@ export function TablePanel({ lowered, onCover, svgRef }) {
 
   return (
     <Panel
-      title={res ? String(res.n) : 'Tavolo libero'}
+      title={res ? groupName(res.n) : 'Tavolo libero'}
       subtitle={subtitle}
       badge={<span class={'badge ' + room}>{g.id}</span>}
       onClose={() => select(-1)}

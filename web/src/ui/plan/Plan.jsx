@@ -4,7 +4,7 @@ import { Component } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { ENTRANCES, OBSTACLES, OPENINGS, ROOMS, RQ_DOORS } from '../../plan/rooms.js';
 import { MODULE } from '../../tables/shape.js';
-import { fitLabel, fitSingle, LOCK, momentText, tableText } from './labels.js';
+import { fitLabel, fitSingle, LOCK, momentText, peopleText, seatsText, tableText } from './labels.js';
 import { fontLoaded, textWidth } from './measure.js';
 import { longestRun, outline } from './outline.js';
 
@@ -194,7 +194,8 @@ function Lock({ x, y, turn, scale = 1 }) {
 /** What a screen reader says of a table. count is "10", "6/8" or "8 posti". */
 function nameOf({ id, group, part, count, locked }) {
   const [people, seats] = count.split('/');
-  const size = count.endsWith('posti') ? [count] : [`${people} persone`, seats && `${seats} posti`];
+  // A count of seats has its word; one of people is a number, or two.
+  const size = count.includes(' ') ? [count] : [peopleText(people), seats && seatsText(+seats)];
   return [id, group, ...size, part, locked && 'fisso'].filter(Boolean).join(', ');
 }
 

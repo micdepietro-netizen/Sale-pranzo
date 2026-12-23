@@ -239,7 +239,7 @@ function Evening({ size }) {
           </Capsule>
         ) : (
           <Capsule key="time" title={hhmm(tNow)}>
-            {moment.seated} seduti
+            {moment.seated} {moment.seated === 1 ? 'seduto' : 'seduti'}
             {moment.waiting > 0 && (
               <>
                 , <em>{moment.waiting} in attesa</em>

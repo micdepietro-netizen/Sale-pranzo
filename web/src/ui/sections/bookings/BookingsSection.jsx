@@ -389,7 +389,9 @@ export function BookingsSection() {
           onCover={tablet ? undefined : setCovered}
         />
       )}
-      {open?.kind === 'paste' && <TextPage title="Incolla prenotazioni" text="" onLoad={load} onClose={shut} />}
+      {open?.kind === 'paste' && (
+        <TextPage title="Incolla prenotazioni" text="" onLoad={load} onClose={shut} busy={!!busy.value} />
+      )}
       {open?.kind === 'copy' && <TextPage title="Copia come testo" text={open.text} onClose={shut} />}
       {open?.kind === 'example' && <ExamplePage initial={gen} onGenerate={generate} onClose={shut} />}
     </div>

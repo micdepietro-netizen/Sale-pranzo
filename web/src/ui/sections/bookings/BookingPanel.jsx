@@ -9,6 +9,7 @@ import { Segmented } from '../../controls/Segmented.jsx';
 import { Stepper } from '../../controls/Stepper.jsx';
 import { ctx, resById } from '../../context.js';
 import { busy } from '../../view.js';
+import { groupName, peopleText } from '../../plan/labels.js';
 import { picture } from '../plan/TablePanel.jsx';
 import { markClass } from './BookingRow.jsx';
 
@@ -88,7 +89,7 @@ async function confirmRemove(id, onRemove) {
   const r = resById(id);
   const yes = await ask({
     title: 'Eliminare la prenotazione?',
-    text: `${r.n}, ${r.p} ${+r.p === 1 ? 'persona' : 'persone'} alle ${r.t}.`,
+    text: `${groupName(r.n)}, ${peopleText(r.p)} alle ${r.t}.`,
     action: 'Elimina',
   });
   if (yes) onRemove(id);
@@ -129,7 +130,7 @@ export function BookingPanel({ booking: r, state, open, row, onClose, onRemove, 
   const tables = +r.tv || 1;
   return (
     <Panel
-      title={String(r.n)}
+      title={groupName(r.n)}
       heading={
         <h2>
           <Field

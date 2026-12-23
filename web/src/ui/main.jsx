@@ -38,10 +38,12 @@ function start(data) {
   // First opening: the sample groups take their places.
   // Remembered, so that leaving it untouched loses nothing.
   if (!saved) {
-    const list = JSON.stringify(ctx.S.res);
+    // All that a saved evening keeps, but the tables.
+    const rest = () => fingerprint({ ...ctx.S, tables: [] });
+    const atStart = rest();
     autoArrange().then(() => {
-      // Not when a reservation arrived meanwhile: it would count as untouched.
-      if (JSON.stringify(ctx.S.res) !== list) return;
+      // Not when something arrived meanwhile: it would count as untouched.
+      if (rest() !== atStart) return;
       ctx.S.fresh = fingerprint(ctx.S);
       save();
     });

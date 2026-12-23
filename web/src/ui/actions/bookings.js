@@ -1,9 +1,10 @@
 // The list of reservations: how it reads, and what can be done to it.
-import { hhmm, toMinutes } from '../../core/format.js';
+import { eveningMinutes, hhmm, toMinutes } from '../../core/format.js';
 import { ROOMS } from '../../plan/rooms.js';
 import { reservationsFromPlan } from '../../reservations/fromplan.js';
 import { generateReservations } from '../../reservations/generate.js';
 import { newReservation, sortReservations } from '../../reservations/model.js';
+import { DEFAULT_SIM } from '../../state/defaults.js';
 import { ctx, remember, resById, rev } from '../context.js';
 import { newReservationId } from '../live/connection.js';
 import { save } from '../storage.js';
@@ -16,21 +17,20 @@ const SHAPE_NAMES = { I: 'in linea', L: 'a L', U: 'a U' };
 const peopleOf = (list) => list.reduce((sum, r) => sum + (+r.p || 0), 0);
 
 /**
- * Where an arrival falls in the evening: before six in the morning is its end,
- * and a time that cannot be read, which pasted text may give, comes after that.
+ * Where an arrival falls in an evening that opens at `open`; a time that cannot
+ * be read, which an older list may hold, comes last.
  */
-const inEvening = (time) => {
-  const minutes = toMinutes(time);
-  if (Number.isNaN(minutes)) return Number.MAX_SAFE_INTEGER;
-  return minutes < 6 * 60 ? minutes + 24 * 60 : minutes;
+const inEvening = (time, open) => {
+  const minutes = eveningMinutes(time, open);
+  return Number.isNaN(minutes) ? Number.MAX_SAFE_INTEGER : minutes;
 };
 
 /** The reservations of each arrival time, earliest first. */
-export function groupByTime(res) {
+export function groupByTime(res, open = ctx.SIM?.open ?? toMinutes(DEFAULT_SIM.open)) {
   const times = new Map();
   for (const r of res) times.set(r.t, [...(times.get(r.t) ?? []), r]);
   return [...times]
-    .sort(([a], [b]) => inEvening(a) - inEvening(b))
+    .sort(([a], [b]) => inEvening(a, open) - inEvening(b, open))
     .map(([time, list]) => ({ time, list, people: peopleOf(list) }));
 }
 
@@ -47,7 +47,7 @@ export function bookingState(r, k, { S, A, SIM, unplaced }) {
     const note = reason ? 'senza tavolo, ' + reason : 'senza tavolo';
     return { mark: '!', room: -1, state: 'lost', note };
   }
-  const arrival = toMinutes(r.t);
+  const arrival = eveningMinutes(r.t, SIM.open);
   const end = out?.e ?? arrival + +r.d;
   const note = [
     out?.s > Math.max(SIM.open, arrival) && 'al tavolo alle ' + hhmm(out.s),

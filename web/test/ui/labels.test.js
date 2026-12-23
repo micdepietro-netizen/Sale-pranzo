@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fitLabel, fitSingle, tableText } from '../../src/ui/plan/labels.js';
+import { fitLabel, fitSingle, momentText, tableText } from '../../src/ui/plan/labels.js';
 
 const res = [{ id: 1, n: 'Rossi', p: 10 }];
 const resById = (id) => res.find((r) => r.id === id);
@@ -82,4 +82,10 @@ test('on a one module table both lines shrink to fit, and the name leaves the lo
   assert.equal(long.second, 72 / even('100/100'));
   const fixed = fitSingle({ id: 'R12', count: '4', locked: true }, even);
   assert.deepEqual([fixed.name, fixed.second], [48 / even('R12'), 33]);
+});
+
+test('one seat is said in the singular', () => {
+  assert.equal(text({ p: null }, 1).count, '1 posto');
+  const free = momentText({ id: 'Q2', m: [[0, 0]], n: 1 }, { state: 'free' });
+  assert.equal(free.say, 'Q2, 1 posto, libero');
 });

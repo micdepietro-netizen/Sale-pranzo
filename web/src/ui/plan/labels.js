@@ -5,6 +5,8 @@ export const groupName = (name) => String(name ?? '').trim() || 'Senza nome';
 
 export const peopleText = (n) => `${n} ${+n === 1 ? 'persona' : 'persone'}`;
 
+export const seatsText = (n) => `${n} ${n === 1 ? 'posto' : 'posti'}`;
+
 /**
  * @returns {{id: string, count: string, group: string, part: string, locked: boolean}}
  * count is the people, or people/seats when they differ; part is "1/2" for a
@@ -15,7 +17,7 @@ export function tableText(t, g, tables, resById) {
   const same = res ? tables.filter((u) => u.p === t.p) : [];
   const divided = same.length > 1;
   const people = res && (divided ? t.pp : res.p);
-  let count = `${g.n} posti`;
+  let count = seatsText(g.n);
   if (people) count = +people === g.n ? String(g.n) : `${people}/${g.n}`;
   return {
     id: g.id,
@@ -44,7 +46,7 @@ export function momentText(g, { state, people, name }) {
     };
   }
   if (state === 'reset') return { ...text, id: single ? g.id : 'riassetto', say: `${g.id}, riassetto` };
-  return { ...text, count: single ? String(g.n) : `${g.n} posti`, say: `${g.id}, ${g.n} posti, libero` };
+  return { ...text, count: single ? String(g.n) : seatsText(g.n), say: `${g.id}, ${seatsText(g.n)}, libero` };
 }
 
 /** Largest font sizes on a table, in centimeters, and the smallest a group name is cut for. */

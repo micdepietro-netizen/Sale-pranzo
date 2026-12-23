@@ -36,7 +36,10 @@ export const halfHoursOpen = signal(false);
 /** One step back; false when there is nowhere to go, so the Android app can close. */
 export function back() {
   const open = panel.peek();
-  if (halfHoursOpen.peek() && section.peek() === 'evening') halfHoursOpen.value = false;
+  // A question is over everything: closing it answers no.
+  const question = globalThis.document?.querySelector('dialog[open]');
+  if (question) question.close();
+  else if (halfHoursOpen.peek() && section.peek() === 'evening') halfHoursOpen.value = false;
   else if (open?.close) open.close();
   else if (open) panel.value = null;
   // A tablet shows Spazi minimi beside the list even with no page chosen.

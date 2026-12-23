@@ -193,3 +193,20 @@ test('a count is saved at once, the calculation may wait', (t) => {
   assert.ok(calls.refresh <= 1);
   actions.flushCount();
 });
+
+test('after midnight is still the same evening, on time and after the others', () => {
+  const night = ctx({ SIM: { open: 1155, out: [seated(1470, 1590)] } });
+  assert.equal(bookingState(res(1, { t: '00:30' }), 0, night).note, 'fino alle 02:30');
+  const waiting = ctx({ SIM: { open: 1155, out: [seated(1480, 1600)] } });
+  assert.equal(bookingState(res(1, { t: '00:30' }), 0, waiting).note, 'al tavolo alle 00:40, fino alle 02:40');
+  const list = [res(1, { t: '00:30' }), res(2, { t: '23:00' })];
+  assert.deepEqual(
+    groupByTime(list, 1155).map((g) => g.time),
+    ['23:00', '00:30'],
+  );
+  // With an opening before six, the small hours come first.
+  assert.deepEqual(
+    groupByTime(list, 300).map((g) => g.time),
+    ['00:30', '23:00'],
+  );
+});

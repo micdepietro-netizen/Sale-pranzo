@@ -12,6 +12,7 @@ const harness = `
 import { render } from 'preact';
 import { BookingsSection } from './sections/bookings/BookingsSection.jsx';
 import { ctx, rev } from './context.js';
+import { busy } from './view.js';
 const booking = (id, n) => ({ id, n, t: '20:30', p: 2, d: 120, r: '', sh: 'A' });
 ctx.S = { res: [booking(1, 'Verdi'), booking(2, 'Bassi')], tables: [], gen: { n: 1, mode: 'turni', m: [1, 0, 0, 0], seed: 1 } };
 ctx.A = { g: [] };
@@ -23,6 +24,7 @@ ctx.refresh = () => {
 };
 window.leave = () => render(null, document.body);
 window.res = () => ctx.S.res;
+window.busy = (on) => (busy.value = on ? { progress: null } : null);
 window.change = (id, key, value) => { ctx.S.res.find((r) => r.id === id)[key] = value; redraw(); };
 window.drop = (id) => { ctx.S.res = ctx.S.res.filter((r) => r.id !== id); redraw(); };
 render(<BookingsSection />, document.body);
@@ -138,5 +140,19 @@ test('a calculation still waiting is done when the page or the section is left',
     await page.evaluate(leave);
     assert.equal(await page.evaluate(() => window.calculations), before + 2, name);
   }
+  await done();
+});
+
+test('a text does not load while the tables are being arranged', async () => {
+  const { page, done } = await open();
+  await page.getByRole('button', { name: 'Altre azioni', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Incolla prenotazioni' }).click();
+  const load = page.getByRole('button', { name: 'Carica dal testo' });
+  await page.evaluate(() => window.busy(true));
+  await settle(page);
+  assert.ok(await load.isDisabled());
+  await page.evaluate(() => window.busy(false));
+  await settle(page);
+  assert.ok(await load.isEnabled());
   await done();
 });
