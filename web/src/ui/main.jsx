@@ -49,11 +49,15 @@ function start(data) {
   render(<App />, document.getElementById('app'));
   // First opening: the sample groups take their places.
   // Remembered, so that leaving it untouched loses nothing.
-  if (!saved)
+  if (!saved) {
+    const list = JSON.stringify(ctx.S.res);
     autoArrange().then(() => {
+      // Not when a reservation arrived meanwhile: it would count as untouched.
+      if (JSON.stringify(ctx.S.res) !== list) return;
       ctx.S.fresh = fingerprint(ctx.S);
       save();
     });
+  }
   window.claude?.hot?.snapshot?.(currentSnapshot);
   ctx.changed = localChanged;
   startServer();

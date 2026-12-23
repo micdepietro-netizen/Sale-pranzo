@@ -2,7 +2,7 @@
 import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import { shortDateTime } from '../../../core/format.js';
-import { list, save } from '../../actions/evenings.js';
+import { list, remove, save } from '../../actions/evenings.js';
 import { ask } from '../../controls/Confirm.jsx';
 import { ctx, rev } from '../../context.js';
 import { live } from '../../live/state.js';
@@ -42,25 +42,47 @@ export function when(ms, short = false) {
   return short ? `alle ${time}` : `oggi alle ${time}`;
 }
 
-/** The name saved under; nothing when there is none, or another evening is kept. */
-export async function saveAs(typed) {
-  const name = typed.replace(/\s+/g, ' ').trim();
-  if (!name) return;
-  if (name !== (live.api ? openName() : ctx.S.opened) && (await list()).some((e) => e.name === name)) {
-    const yes = await ask(
-      live.api
-        ? {
-            title: `Esiste già la serata «${name}» sul server.`,
-            text: 'Sostituirla per tutti con questa pianta?',
-            action: 'Sostituisci',
-          }
-        : {
-            title: `Sostituire «${name}»?`,
-            text: 'Esiste già una serata con questo nome: al suo posto viene salvata questa pianta.',
-            action: 'Sostituisci',
-          },
-    );
+const collapse = (name) => name.replace(/\s+/g, ' ').trim();
+
+/** The evening that saving under the name writes over. Old versions kept double spaces. */
+function sameAs(name, names) {
+  if (names.includes(name)) return name;
+  const { opened } = ctx.S;
+  if (names.includes(opened) && collapse(opened) === name) return opened;
+  return names.find((other) => collapse(other) === name);
+}
+
+/** Names on the server are kept as they are. */
+async function saveOnServer(name) {
+  if (name !== openName() && live.list.some((e) => e.name === name)) {
+    const yes = await ask({
+      title: `Esiste già la serata «${name}» sul server.`,
+      text: 'Sostituirla per tutti con questa pianta?',
+      action: 'Sostituisci',
+    });
     if (!yes) return;
   }
   if (await attempt(() => save(name))) return name;
+}
+
+/** The name saved under; nothing when there is none, or another evening is kept. */
+export async function saveAs(typed) {
+  const name = collapse(typed);
+  if (!name) return;
+  if (live.api) return saveOnServer(typed.trim());
+  const old = sameAs(
+    name,
+    (await list()).map((e) => e.name),
+  );
+  if (old !== undefined && old !== ctx.S.opened) {
+    const yes = await ask({
+      title: `Sostituire «${name}»?`,
+      text: 'Esiste già una serata con questo nome: al suo posto viene salvata questa pianta.',
+      action: 'Sostituisci',
+    });
+    if (!yes) return;
+  }
+  await save(name);
+  if (old !== undefined && old !== name) await remove(old);
+  return name;
 }

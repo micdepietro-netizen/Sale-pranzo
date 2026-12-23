@@ -1,5 +1,6 @@
 // "Salva", which says "Salvata" for a moment.
 import { useEffect, useState } from 'preact/hooks';
+import { busy } from '../../view.js';
 import { saveAs } from './evenings.js';
 
 export function SaveButton({ name, onSaved, ...rest }) {
@@ -17,7 +18,7 @@ export function SaveButton({ name, onSaved, ...rest }) {
     onSaved?.(saved);
   };
   return (
-    <button {...rest} onClick={onClick}>
+    <button {...rest} disabled={!!busy.value} onClick={onClick}>
       {done ? 'Salvata' : 'Salva'}
     </button>
   );

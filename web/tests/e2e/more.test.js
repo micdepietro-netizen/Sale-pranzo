@@ -439,7 +439,7 @@ test('an evening of the old app with the same name is not the open one', async (
   await more(page)
     .getByRole('button', { name: /^Serate salvate/ })
     .click();
-  assert.ok(await button(rowOf(page, '31/12'), 'Apri').isVisible());
+  await button(rowOf(page, '31/12'), 'Apri').waitFor();
   await button(saveForm(page), 'Salva').click();
   await button(dialog(page), 'Annulla').click();
   assert.equal((await state(page)).scen['31/12'].tables.length, 2);
@@ -547,18 +547,32 @@ test('after the first start, with nothing touched, "Apri" opens at once', async 
   await context.close();
 });
 
-test('while the tables are being arranged, no evening opens and no text loads', async () => {
-  // The first opening arranges the sample groups; its first pause never ends.
+/** The first opening, held while it arranges the sample groups. */
+async function openArranging(browser) {
   const context = await browser.newContext(PHONE.device);
   const page = await context.newPage();
   await page.setViewportSize(PHONE.viewport);
   await page.addInitScript(() => {
+    // The live state, to change it as other parts of the app would.
+    window.claude = { hot: { snapshot: (take) => (window.live = take) } };
     const later = window.setTimeout;
-    window.setTimeout = (run, ms, ...args) => (ms === 0 ? 0 : later(run, ms, ...args));
+    const held = [];
+    window.setTimeout = (run, ms, ...args) => (ms === 0 ? held.push(run) : later(run, ms, ...args));
+    window.release = () => {
+      window.setTimeout = later;
+      held.forEach((run) => run());
+    };
   });
   await page.goto('file://' + APP);
   await page.locator('html[data-busy]').waitFor();
+  return { page, context };
+}
+
+test('while the tables are being arranged, no evening is saved or opened and no text loads', async () => {
+  const { page, context } = await openArranging(browser);
+  await page.evaluate(() => (window.live().scen.B = { tables: [], res: [], zones: [], savedAt: 1 }));
   await tab(page, 'Altro').click();
+  assert.ok(await button(more(page), 'Salva').isDisabled());
   await more(page)
     .getByRole('button', { name: /^Copia o carica/ })
     .click();
@@ -567,11 +581,31 @@ test('while the tables are being arranged, no evening opens and no text loads', 
   await more(page)
     .getByRole('button', { name: /^Serate salvate/ })
     .click();
-  await nameField(page).fill('B');
-  await button(saveForm(page), 'Salva').click();
-  await nameField(page).fill('C');
-  await button(saveForm(page), 'Salva').click();
+  assert.ok(await button(saveForm(page), 'Salva').isDisabled());
   assert.ok(await button(rowOf(page, 'B'), 'Apri').isDisabled());
+  for (const off of [button(saveForm(page), 'Salva'), button(rowOf(page, 'B'), 'Apri')]) {
+    assert.equal(await off.evaluate((e) => getComputedStyle(e).opacity), '0.4');
+  }
+  await nameField(page).press('Enter');
+  assert.deepEqual(await page.evaluate(() => Object.keys(window.live().scen)), ['B']);
+  await page.evaluate(() => window.release());
+  await page.locator('html:not([data-busy])').waitFor();
+  await button(saveForm(page), 'Salva').click();
+  await rowOf(page, '31/12').getByText('aperta').waitFor();
+  await context.close();
+});
+
+test('a reservation added during the first arrangement does not count as untouched', async () => {
+  const { page, context } = await openArranging(browser);
+  await page.evaluate(() => {
+    const { res } = window.live();
+    res.push({ ...res[0], id: 999 });
+    window.release();
+  });
+  await page.locator('html:not([data-busy])').waitFor();
+  await tab(page, 'Altro').click();
+  assert.equal((await state(page)).res.at(-1).id, 999);
+  assert.equal((await state(page)).fresh, undefined);
   await context.close();
 });
 
@@ -655,4 +689,73 @@ test('each room has a dot of its color', async () => {
   assert.equal(new Set(colors).size, 3, colors.join());
   assert.ok(!colors.includes('rgba(0, 0, 0, 0)'));
   await context.close();
+});
+
+test('the line of the open evening says when it has changes to save', async () => {
+  for (const options of [PHONE, TABLET]) {
+    const { page, context, errors } = await openMore(browser, options);
+    const line = (text) => more(page).locator('.action small').filter({ hasText: text });
+    await line(/^non ancora salvata$/).waitFor();
+    await button(more(page), 'Salva').click();
+    await line(/^salvata alle \d\d:\d\d$/).waitFor();
+    if (options === PHONE) {
+      await more(page)
+        .getByRole('button', { name: /^Spazi minimi/ })
+        .click();
+    }
+    await page.getByRole('switch', { name: /^Regole da festa/ }).click();
+    if (options === PHONE) await button(page, 'Indietro').click();
+    await line(/^modifiche non salvate$/).waitFor();
+    await button(more(page), 'Salva')
+      .or(button(more(page), 'Salvata'))
+      .first()
+      .click();
+    await line(/^salvata alle \d\d:\d\d$/).waitFor();
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('an old name with double spaces is written over, not saved twice', async () => {
+  const old = 'Cena  di   gala';
+  const scen = { [old]: evening(1e12) };
+  for (const opened of [true, false]) {
+    const state0 = { tables: [at(1600, 800)], res: [], scen, ...(opened && { name: old, opened: old }) };
+    const { page, context, errors } = await openMore(browser, saved(state0), /^Serate salvate/);
+    if (!opened) await nameField(page).fill('Cena di gala');
+    await button(saveForm(page), 'Salva').click();
+    if (!opened) await button(dialog(page), 'Sostituisci').click();
+    await rowOf(page, 'Cena di gala').getByText('aperta').waitFor();
+    assert.equal(await dialog(page).count(), 0);
+    const now = await state(page);
+    assert.deepEqual(Object.keys(now.scen), ['Cena di gala']);
+    assert.equal(now.scen['Cena di gala'].tables.length, 1);
+    assert.ok(now.scenDel[old]);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('the lines of a room start under its name, not under the dot', async () => {
+  for (const options of [PHONE, TABLET]) {
+    const { page, context } = await openMore(browser, options, /^Spazi minimi/);
+    const lefts = await page.locator('.room-size .row-text').evaluateAll((rooms) =>
+      rooms.map((room) => {
+        const left = (node) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return range.getClientRects()[0].left;
+        };
+        const name = [...room.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent);
+        const small = room.querySelector('small');
+        const lines = [small.firstChild, small.querySelector('.each')].filter(Boolean);
+        return [left(name), ...lines.map(left)];
+      }),
+    );
+    assert.equal(lefts.length, 3);
+    for (const [name, ...lines] of lefts) {
+      for (const line of lines) assert.ok(Math.abs(line - name) < 1, `${line} ${name}`);
+    }
+    await context.close();
+  }
 });

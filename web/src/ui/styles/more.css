@@ -187,6 +187,10 @@
   inset: -5px 0;
 }
 
+.more button:disabled {
+  opacity: 0.4;
+}
+
 .more .evening-save {
   padding: 14px 16px;
 }
@@ -436,6 +440,10 @@
 }
 .room-size.quadrata .room-dot {
   background: var(--quadrata);
+}
+/* Under the name, not under the dot: its width and its space. */
+.room-size small {
+  padding-left: 18px;
 }
 .room-size .each {
   display: block;

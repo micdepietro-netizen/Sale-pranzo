@@ -1,7 +1,7 @@
 // Altro: a list of pages. A phone shows one of the two, a tablet both.
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { layoutToText } from '../../../state/layouttext.js';
-import { isOpen } from '../../../state/evenings.js';
+import { isChanged, isOpen } from '../../../state/evenings.js';
 import { loadLayout } from '../../actions/layout.js';
 import { useGlass } from '../../controls/glass.js';
 import { Icon } from '../../controls/Icon.jsx';
@@ -71,8 +71,11 @@ function List({ current }) {
   void rev.value;
   const evenings = useEvenings();
   const { name } = ctx.S;
+  // The server's open evening is always saved; this device's may have changed.
   const shown = live.api ? openName() === name : isOpen(ctx.S);
   const open = shown && evenings.find((e) => e.name === name);
+  let saved = open?.savedAt ? `salvata ${when(open.savedAt, true)}` : 'non ancora salvata';
+  if (!live.api && isChanged(ctx.S)) saved = 'modifiche non salvate';
   return (
     <>
       <h3 class="more-group">Serata aperta</h3>
@@ -81,7 +84,7 @@ function List({ current }) {
           <Row
             icon="calendar-days"
             text={name}
-            note={open?.savedAt ? `salvata ${when(open.savedAt, true)}` : 'non ancora salvata'}
+            note={saved}
             value={<SaveButton type="button" class="mini" name={name} />}
           />
         </div>

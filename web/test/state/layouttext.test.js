@@ -13,6 +13,12 @@ test('round trip', () => {
   assert.deepEqual(layoutFromText(text), tables);
 });
 
+test('a table past the edges of the plan comes back as it was', () => {
+  // A table keeps its center when it changes, and is not held inside.
+  const tables = [table({ x: -15, y: 200, k: 4 }), table({ x: 2405, y: 1605 })];
+  assert.deepEqual(layoutFromText(layoutToText(tables)), tables);
+});
+
 test('values are snapped and limited', () => {
   const [t] = layoutFromText('[[102,198,99,6,2,0,"U",50,"1"]]');
   assert.deepEqual(t, { x: 100, y: 200, k: 14, rot: 2, h: [1, 0], sh: 'U', a: 10, mir: 1, in: 1, p: null });
@@ -31,9 +37,9 @@ test('one entry that is not a table rejects the whole text', () => {
     '["a",0]',
     '["100","200"]',
     '[100]',
-    '[-5,200]',
-    '[100,1605]',
-    '[2405,200]',
+    '[1e999,200]',
+    '[100,-1e999]',
+    '[100,null]',
     '[100,200,2,0,1,1,"X"]',
     '{"id":1,"n":"Rossi","t":"20:30","p":4}',
   ]) {
