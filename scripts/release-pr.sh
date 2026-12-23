@@ -34,12 +34,14 @@ fi
 branch="${branches[0]}"
 
 title="Release $tag"
-body="Merging this pull request publishes $tag. Use a merge commit."
+# Set only on creation, so a hand-written description survives the next tags.
+# That is why it does not name the version.
+body="Merging this pull request publishes the version in the title. Use a merge commit."
 # A pull request from a fork can have a branch with the same name: skip it.
 number="$(gh pr list --head "$branch" --base main --state open --json number,isCrossRepository \
   --jq 'map(select(.isCrossRepository | not)) | .[0].number // empty')"
 if [[ -n "$number" ]]; then
-  gh pr edit "$number" --title "$title" --body "$body"
+  gh pr edit "$number" --title "$title"
 else
   gh pr create --base main --head "$branch" --title "$title" --body "$body"
 fi
