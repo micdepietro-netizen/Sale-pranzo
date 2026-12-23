@@ -19,6 +19,9 @@ const LONGEST_ARM = 10;
 
 const count = (n, one, many) => `${n} ${+n === 1 ? one : many}`;
 
+/** The names of the two buttons of a stepper that counts modules. */
+const MODULES = { less: 'Togli un modulo', more: 'Aggiungi un modulo' };
+
 /** The three shapes as little modules, on a 12 cm grid. */
 const PICTURES = {
   I: [
@@ -123,11 +126,12 @@ function Controls({ table: t, seats, room, free, onGroup, groupButton }) {
                 <span class="sr-only">, {length}</span>
               </>
             }
+            {...MODULES}
             {...lengthEnds}
           />
         </>
       ) : (
-        <Stepper label="Lunghezza" text={length} {...lengthEnds}>
+        <Stepper label="Lunghezza" text={length} {...MODULES} {...lengthEnds}>
           {drawing}
         </Stepper>
       )}
@@ -143,6 +147,7 @@ function Controls({ table: t, seats, room, free, onGroup, groupButton }) {
                 <Stepper
                   label={arm}
                   text={`${s.a * MODULE} cm`}
+                  {...MODULES}
                   onLess={s.a > 1 ? () => modify((u) => (u.a = s.a - 1)) : undefined}
                   onMore={s.a < LONGEST_ARM ? () => modify((u) => (u.a = s.a + 1)) : undefined}
                 />
