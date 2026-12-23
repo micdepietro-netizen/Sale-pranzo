@@ -4,7 +4,7 @@ import { serverApi } from '../../sync/api.js';
 import { applyView, nextReservationId } from '../../sync/apply.js';
 import { CONFIG_KEY, complete, loadConfig, newClientId, saveConfig } from '../../sync/config.js';
 import { toDoc } from '../../sync/doc.js';
-import { Session } from '../../sync/session.js';
+import { serverKey, Session } from '../../sync/session.js';
 import { Updates } from '../../sync/update.js';
 import { ctx, forgetSteps, noteStep, rebuildFloor, rev } from '../context.js';
 import { press } from '../plan/pointer.js';
@@ -31,18 +31,27 @@ let receiving = false;
 
 live.render = () => (rev.value = rev.peek() + 1);
 
-/** The evening shared last, opened again by itself. */
+/** The evening shared last, opened again by itself, and its server. */
 const lastOpen = {
-  get() {
+  /** The name, if it was shared on that server, or null. */
+  get(server) {
+    let kept;
     try {
-      return localStorage.getItem(OPEN_KEY);
+      kept = localStorage.getItem(OPEN_KEY);
     } catch {
       return null;
     }
-  },
-  set(name) {
     try {
-      if (name) localStorage.setItem(OPEN_KEY, name);
+      const at = JSON.parse(kept);
+      if (at?.name) return at.server === server ? at.name : null;
+    } catch {
+      // The bare name, as earlier versions of the page saved it.
+    }
+    return kept;
+  },
+  set(name, server) {
+    try {
+      if (name) localStorage.setItem(OPEN_KEY, JSON.stringify({ server, name }));
       else localStorage.removeItem(OPEN_KEY);
     } catch {
       // Storage full or off: the evening is not reopened by itself.
@@ -100,7 +109,7 @@ function showRemote(view, what) {
 
 function onStatus(status, detail) {
   if (status === 'open') {
-    lastOpen.set(detail);
+    lastOpen.set(detail, live.session.server);
     live.message = '';
     live.offline = null;
     forgetSteps(detail);
@@ -120,7 +129,7 @@ function onStatus(status, detail) {
 
 /** Opens again the evening shared last, if the server has it. */
 async function reopen() {
-  const last = lastOpen.get();
+  const last = lastOpen.get(live.session.server);
   if (!last || sharing() || opening) return;
   opening = true;
   try {
@@ -200,6 +209,7 @@ export async function connect(config) {
     return e;
   }
   disconnect();
+  if (live.offline && live.offline.server !== serverKey(api.base)) live.offline = null;
   live.config = c;
   live.api = api;
   if (!c.fromApp) saveConfig(localStorage, c);
@@ -243,8 +253,8 @@ export function forget() {
   }
   lastOpen.set(null);
   if (live.offline) {
+    store().write(null, live.offline.server);
     live.offline = null;
-    store().write(null);
   }
   if (live.config) live.config = { ...live.config, pin: '' };
   disconnect();
@@ -307,11 +317,12 @@ export function leaveEvening() {
 
 /** Takes up what was kept, so that changes made without the server are not lost. */
 async function takeUp(c) {
-  const last = lastOpen.get();
+  const server = serverKey(c.server);
+  const last = lastOpen.get(server);
   if (!last || ctx.S.name !== last) return;
-  const kept = await store().take(last);
+  const kept = await store().take(last, server);
   if (!kept) return;
-  const offline = new Session({ client: c.client, by: c.name, onChange: () => {}, store: store() });
+  const offline = new Session({ client: c.client, by: c.name, server, onChange: () => {}, store: store() });
   offline.restore(kept);
   forgetSteps(last);
   live.offline = offline;

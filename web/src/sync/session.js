@@ -5,10 +5,14 @@
 // le proprie modifiche non ancora confermate (in attesa). Quello che si vede è
 // lo stato confermato con sopra quelle in attesa. Se manca una modifica nella
 // numerazione, o il canale si è interrotto, rilegge la serata dal server.
+import { normalizeBase } from './api.js';
 import { applyOps, diff, normalizeDoc, touched } from './doc.js';
 
 /** Attesa massima tra due tentativi di invio, in millisecondi. */
 export const MAX_RETRY_MS = 10000;
+
+/** A server as kept records name it: its address alone. */
+export const serverKey = (address) => normalizeBase(String(address || '').replace(/[?#].*$/, ''));
 
 export class Session {
   /**
@@ -22,9 +26,19 @@ export class Session {
    * @param {(fn: () => void, ms: number) => unknown} [o.later] per i nuovi tentativi
    * @param {{write: Function, take: Function}} [o.store] keeps on the device the
    *        changes not yet accepted by the server. Neither function may fail.
+   * @param {string} [o.server] whose changes are kept, when there is no api
    */
-  constructor({ api, client, by, onChange, onStatus = () => {}, later = (fn, ms) => setTimeout(fn, ms), store }) {
-    Object.assign(this, { api, client, by, onChange, onStatus, later, store });
+  constructor({
+    api,
+    client,
+    by,
+    onChange,
+    onStatus = () => {},
+    later = (fn, ms) => setTimeout(fn, ms),
+    store,
+    server,
+  }) {
+    Object.assign(this, { api, client, by, onChange, onStatus, later, store, server: serverKey(server || api?.base) });
     this.name = null;
     this.confirmed = null;
     this.seq = 0;
@@ -53,9 +67,10 @@ export class Session {
   /** Records the base and the changes not yet accepted. */
   #keep() {
     if (!this.store) return;
-    if (!this.open) return this.store.write(null);
+    if (!this.open) return this.store.write(null, this.server);
     const accepted = this.pending.filter((b) => b.ack !== null);
     this.store.write({
+      server: this.server,
       name: this.name,
       client: this.client,
       base: accepted.reduce((d, b) => applyOps(d, b.ops), this.confirmed),
@@ -84,13 +99,13 @@ export class Session {
       serata = await this.api.get(name);
     } catch (e) {
       // Deleted while its changes were waiting: they stay on this device.
-      if (e && e.status === 404 && (await this.store?.take(name))?.ops.length) {
-        this.store.write(null);
+      if (e && e.status === 404 && (await this.store?.take(name, this.server))?.ops.length) {
+        this.store.write(null, this.server);
         this.onStatus('gone', name);
       }
       throw e;
     }
-    const kept = await this.store?.take(name);
+    const kept = await this.store?.take(name, this.server);
     this.#bind(name, serata);
     if (kept?.ops.length) this.pending.push({ ops: kept.ops, sent: false, ack: null });
     this.#keep();

@@ -37,7 +37,9 @@ function network() {
   };
 }
 
-const record = (ops, name = '31/12') => ({ name, client: 'me', base: { t: {} }, ops });
+const A = 'http://a:8080';
+const B = 'http://b:8080';
+const record = (ops, name = '31/12', server = A) => ({ server, name, client: 'me', base: { t: {} }, ops });
 const op = (id) => ({ k: 't', id, v: null });
 let time = 0;
 const store = (storage, channel, tab) =>
@@ -53,16 +55,16 @@ test('a tab takes what a closed tab left, in the order written', async () => {
   a.close();
   b.close();
   const c = store(storage, net(), 'c');
-  const got = await c.take('31/12');
+  const got = await c.take('31/12', A);
   assert.deepEqual(got.ops, [op('1'), op('2')]);
-  assert.deepEqual([...storage.map.keys()], [PENDING_KEY + 'c'], 'now it is its own');
+  assert.deepEqual([...storage.map.keys()], [PENDING_KEY + 'c ' + A], 'now it is its own');
 });
 
 test('what a tab still open is sending is not taken', async () => {
   const storage = fakeStorage();
   const net = network();
   store(storage, net(), 'a').write(record([op('1')]));
-  assert.equal(await store(storage, net(), 'b').take('31/12'), null);
+  assert.equal(await store(storage, net(), 'b').take('31/12', A), null);
   assert.equal(storage.map.size, 1);
 });
 
@@ -71,16 +73,17 @@ test('its own record is taken again, another evening is left', async () => {
   const a = store(storage, null, 'a');
   a.write(record([op('1')]));
   store(storage, null, 'b').write(record([op('2')], '24/12'));
-  assert.deepEqual((await a.take('31/12')).ops, [op('1')]);
+  assert.deepEqual((await a.take('31/12', A)).ops, [op('1')]);
   assert.equal(storage.map.size, 2);
 });
 
 test('unreadable or old data is dropped', async () => {
   const storage = fakeStorage();
   storage.map.set(PENDING_KEY + 'x', '{not json');
-  storage.map.set(PENDING_KEY + 'y', JSON.stringify({ v: 0, name: '31/12', ops: [op('1')] }));
-  storage.map.set(PENDING_KEY + 'z', JSON.stringify({ v: 1, name: '31/12', base: {}, ops: [null] }));
-  assert.equal(await store(storage, null, 'a').take('31/12'), null);
+  storage.map.set(PENDING_KEY + 'y', JSON.stringify({ v: 1, name: '31/12', base: {}, ops: [op('1')] }));
+  storage.map.set(PENDING_KEY + 'z', JSON.stringify({ v: 2, server: A, name: '31/12', base: {}, ops: [null] }));
+  storage.map.set(PENDING_KEY + 'w', JSON.stringify({ v: 2, name: '31/12', base: {}, ops: [op('1')] }));
+  assert.equal(await store(storage, null, 'a').take('31/12', A), null);
   assert.equal(storage.map.size, 0);
 });
 
@@ -93,5 +96,36 @@ test('a full or missing storage never fails, and keeps nothing stale', async () 
   assert.equal(storage.map.size, 0);
   const none = pendingStore({ storage: undefined, channel: null, tab: 'n' });
   none.write(record([]));
-  assert.equal(await none.take('31/12'), null);
+  none.write(null, A);
+  assert.equal(await none.take('31/12', A), null);
+});
+
+test('the same name on another server: not taken, not removed, found again', async () => {
+  const storage = fakeStorage();
+  const net = network();
+  const a = store(storage, net(), 'a');
+  a.write(record([op('1')]));
+  a.close();
+  const b = store(storage, net(), 'b');
+  assert.equal(await b.take('31/12', B), null);
+  b.write(record([op('2')], '31/12', B));
+  b.write(null, B);
+  assert.deepEqual([...storage.map.keys()], [PENDING_KEY + 'a ' + A]);
+  assert.deepEqual((await b.take('31/12', A)).ops, [op('1')]);
+});
+
+test('what this tab keeps for one server survives its work on another', async () => {
+  const storage = fakeStorage();
+  const a = store(storage, null, 'a');
+  a.write(record([op('1')]));
+  a.write(record([op('2')], '31/12', B));
+  a.write(null, B);
+  assert.deepEqual((await a.take('31/12', A)).ops, [op('1')]);
+});
+
+test('an empty record of a closed tab goes, whatever its server', async () => {
+  const storage = fakeStorage();
+  store(storage, null, 'a').write(record([], '24/12', B));
+  await store(storage, null, 'b').take('31/12', A);
+  assert.equal(storage.map.size, 0);
 });

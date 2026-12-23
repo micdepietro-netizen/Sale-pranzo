@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { serverApi } from '../../src/sync/api.js';
 import { Session } from '../../src/sync/session.js';
 import { applyOps, emptyDoc } from '../../src/sync/doc.js';
 import { FakeServer, settle } from './fakeserver.js';
@@ -279,14 +280,14 @@ test('an evening closed while sending stops there', async () => {
 function memory() {
   const m = { kept: null };
   m.write = (record) => (m.kept = record && structuredClone(record));
-  m.take = async (name) => (m.kept?.name === name ? structuredClone(m.kept) : null);
+  m.take = async (name, server) => (m.kept?.name === name && m.kept.server === server ? structuredClone(m.kept) : null);
   return m;
 }
 
-function keeping(server, client, store) {
+function keeping(server, client, store, base = 'http://a') {
   const d = { status: [], retries: [] };
   d.session = new Session({
-    api: server.api(client),
+    api: { ...server.api(client), base },
     client,
     by: client,
     store,
@@ -374,7 +375,7 @@ test('closing a session never opened leaves what is kept', async () => {
 
 test('without a server the changes are recorded on top of what was kept', async () => {
   const { server, store } = await closedOffline();
-  const offline = new Session({ client: 'A', by: 'A', store, onChange: () => {} });
+  const offline = new Session({ client: 'A', by: 'A', store, server: 'http://a', onChange: () => {} });
   offline.restore(store.kept);
   assert.equal(offline.view().t.t3.x, 300);
   const next = structuredClone(offline.view());
@@ -384,4 +385,31 @@ test('without a server the changes are recorded on top of what was kept', async 
   const again = keeping(server, 'A', store);
   const view = await again.session.openSerata('31/12');
   assert.deepEqual([view.t.t1.x, view.t.t2.x, view.t.t3.x], [111, 250, 300]);
+});
+
+test('changes waiting for one server are not sent to another with the same evening', async () => {
+  const { server, store } = await closedOffline();
+  assert.equal(store.kept.server, 'http://a');
+  const other = new FakeServer();
+  await keeping(other, 'B', memory(), 'http://b').session.saveAs('31/12', docWith(table('t9', 900)));
+  // A device has one store: what it keeps for the first server is not for this one.
+  const there = keeping(other, 'A', { take: store.take, write: () => {} }, 'http://b');
+  const view = await there.session.openSerata('31/12');
+  await settle();
+  assert.deepEqual(Object.keys(view.t), ['t9']);
+  assert.deepEqual(Object.keys(other.serate.get('31/12').doc.t), ['t9']);
+  const back = await keeping(server, 'A', store).session.openSerata('31/12');
+  await settle();
+  assert.equal(back.t.t1.x, 111);
+  assert.equal(server.serate.get('31/12').doc.t.t1.x, 111);
+});
+
+test('the access code is never in what is kept', async () => {
+  const server = new FakeServer();
+  const store = memory();
+  const api = serverApi('server:8080/?x=1', '123456');
+  const session = new Session({ api: { ...server.api('A'), base: api.base }, client: 'A', by: 'A', store });
+  await session.saveAs('31/12', docWith(table('t1', 100)));
+  assert.ok(!JSON.stringify(store.kept).includes('123456'));
+  assert.equal(store.kept.server, 'http://server:8080');
 });
