@@ -1,0 +1,160 @@
+{
+  "layout": [
+    [
+      1532,
+      755,
+      9,
+      0,
+      1,
+      0,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      1532,
+      970,
+      9,
+      0,
+      1,
+      0,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      1532,
+      1185,
+      8,
+      0,
+      1,
+      1,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      1532,
+      1400,
+      8,
+      0,
+      1,
+      1,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      1237,
+      150,
+      8,
+      0,
+      1,
+      1,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      2012,
+      150,
+      4,
+      1,
+      1,
+      1,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      1407,
+      365,
+      4,
+      0,
+      1,
+      1,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      330,
+      150,
+      4,
+      0,
+      1,
+      0,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      740,
+      150,
+      3,
+      1,
+      1,
+      0,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      1072,
+      390,
+      1,
+      0,
+      1,
+      1,
+      "I",
+      0,
+      0,
+      1
+    ]
+  ],
+  "kpis": "10 tavoli · 58 moduli 80 × 80 132 coperti in pianta 132 persone prenotate 16 Saletta · 2 tavoli 42 Rettangolare · 4 tavoli 74 Quadrata · 4 tavoli",
+  "messages": [
+    "✓ maneggio (92 persone) diviso in 5 tavoli per farlo stare"
+  ],
+  "assigned": [
+    {
+      "name": "andrea",
+      "people": "4",
+      "table": "R4 · in linea · 1 mod. · 4 posti"
+    },
+    {
+      "name": "simona",
+      "people": "7",
+      "table": "S2 · in linea · 3 mod. · 7 posti"
+    },
+    {
+      "name": "gobbi",
+      "people": "9",
+      "table": "S1 · in linea · 4 mod. · 9 posti"
+    },
+    {
+      "name": "veronesi",
+      "people": "10",
+      "table": "R2 · in linea · 4 mod. · 10 posti"
+    },
+    {
+      "name": "cinzia",
+      "people": "10",
+      "table": "R3 · in linea · 4 mod. · 10 posti"
+    },
+    {
+      "name": "maneggio",
+      "people": "92",
+      "table": "Q1 + Q2 + Q3 + Q4 + R1 · 5 tavoli · 92 posti"
+    }
+  ]
+}
