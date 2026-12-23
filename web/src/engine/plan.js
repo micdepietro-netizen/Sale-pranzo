@@ -8,6 +8,7 @@ import { seeded } from '../reservations/generate.js';
 import { roomOfTable } from '../tables/place.js';
 import { heightOf, widthOf } from '../tables/shape.js';
 import { buildChains, groupOf } from './chains.js';
+import { freePlaces, tile } from './fixed.js';
 import { Judge, records } from './judge.js';
 import { Places } from './place.js';
 import { proven } from './prove.js';
@@ -43,7 +44,8 @@ class Search {
     this.reservations = reservations;
     this.rnd = seeded(seed);
     this.fixed = tables.filter((t) => t.lock).map((t) => clone(t));
-    this.places = new Places(this.env, this.fixed, limits.stock);
+    const free = freePlaces(this.fixed, reservations, this.env, { ...sim });
+    this.places = new Places(this.env, this.fixed, limits.stock, free);
     this.work = Number.isFinite(work) ? work : DEFAULT_WORK;
     this.judge = new Judge(this.fixed, reservations, this.env, { ...sim }, { ...limits });
 
@@ -78,10 +80,15 @@ class Search {
     return -people === this.groups.reduce((s, g) => s + g.p, 0) && !divided;
   }
 
-  /** The first plan: the chains largest first, those without room one group at a time. */
+  /**
+   * The first plan: the largest groups take the free time of the fixed tables,
+   * the others are chained on new ones, those without room one group at a time.
+   */
   *start(order) {
-    const shared = this.groups.filter((g) => tableRange(single(g)).least === g.tv);
-    const alone = this.groups.filter((g) => !shared.includes(g)).sort(byPeople);
+    const hosted = new Set([...this.groups].sort(byPeople).filter((g) => this.places.host(g)));
+    const groups = this.groups.filter((g) => !hosted.has(g));
+    const shared = groups.filter((g) => tableRange(single(g)).least === g.tv);
+    const alone = groups.filter((g) => !shared.includes(g)).sort(byPeople);
     for (const g of alone) yield* this.places.seat(g, order);
     const left = [];
     for (const chain of buildChains(shared, this.env.p)) {
@@ -143,7 +150,8 @@ class Search {
       .filter((r) => !seated.has(r.id) && !taken.has(r.id))
       .map((r) => ({ id: r.id, why: this.refused.get(r.id) ?? 'room' }));
     const people = this.groups.reduce((s, g) => s + (seated.has(g.id) ? g.p : 0), this.seatedByHand);
-    const tables = [...this.fixed.map((t) => clone(t)), ...this.units.flatMap(records)];
+    const { fixed, guests } = tile(this.fixed, this.units);
+    const tables = [...fixed, ...this.units.flatMap((u) => guests.get(u) ?? records(u))];
     return { tables, missing, people, moves: [], work: this.places.work };
   }
 }
@@ -151,7 +159,12 @@ class Search {
 /**
  * Plans the evening. Yields a valid plan each time it finds a better one, the
  * first as soon as one exists, and null now and then so that a page can breathe.
- * Records with lock stay as they are and their groups are not planned again.
+ * Records with lock are fixed tables: place, shape and group stay, and their
+ * groups are not planned again. Their free time is offered to other groups, on
+ * records without lock at the same place; only s and e of the fixed records are
+ * tightened for that, never inside the time of their own group. A fixed table
+ * with s or e is offered only while it stands, and one with a warning of its own
+ * not at all.
  * The first plan is always finished; only then does the limit of work apply.
  * @param {{reservations:object[],tables:object[],env:object,sim:{open:string,reset:number|string},
  *   limits:{stock:number|null,maxMoves:number|null},work:number,seed:number}} input

@@ -8,6 +8,7 @@ import { QUADRATA, ROOMS } from '../plan/rooms.js';
 import { fillOrder, roomGroup, roomGroups } from '../plan/rules.js';
 import { modulesOf, shape } from '../tables/shape.js';
 import { fitsChain, joinChain } from './chains.js';
+import { onFixed } from './fixed.js';
 import { Space } from './space.js';
 import { holds, seatsOf, single, tableRange } from './unit.js';
 
@@ -33,9 +34,10 @@ function before(a, b, order) {
 }
 
 export class Places {
-  /** fixed: tables that stay; stock: modules owned, null for no limit. */
-  constructor(env, fixed, stock) {
+  /** fixed: tables that stay; stock: modules owned, null for no limit; free: see freePlaces. */
+  constructor(env, fixed, stock, free = []) {
     this.env = env;
+    this.free = free;
     // No limit until the search sets one.
     this.budget = Infinity;
     this.space = new Space(env, LEAN);
@@ -136,7 +138,8 @@ export class Places {
    * @returns {object[]|null} the tables, added to the spaces; null and nothing added when they do not fit
    */
   *#place(chain, n, order) {
-    const used = this.units.flatMap((u) => u.tables).reduce((sum, t) => sum + shape(t).n, 0);
+    // Fixed tables taken by the units are in the stock already.
+    const used = this.units.flatMap((u) => (u.places ? [] : u.tables)).reduce((sum, t) => sum + shape(t).n, 0);
     const { p, zones } = this.env;
     const { people } = chain;
     const { most } = tableRange(chain);
@@ -178,8 +181,8 @@ export class Places {
     const { p } = this.env;
     let best = null;
     this.units.forEach((unit, i) => {
-      const { chain, tables } = unit;
-      if (tables.length !== chain.tv || !fitsChain(chain, group, p)) return;
+      const { chain, tables, places } = unit;
+      if (places || tables.length !== chain.tv || !fitsChain(chain, group, p)) return;
       const joined = joinChain(chain, group);
       if (!holds(unit, joined, p)) return;
       const empty = seatsOf(tables, p).reduce((s, n) => s + n, 0) - group.p;
@@ -189,12 +192,19 @@ export class Places {
     return !!best;
   }
 
+  /** Puts the group on fixed tables in their free time; false when none will do. */
+  host(group) {
+    const unit = this.free.length && onFixed(this.free, this.units, group, this.#rooms(group.room), this.env.p);
+    if (unit) this.units.push(unit);
+    return !!unit;
+  }
+
   /**
-   * Seats one group: with others, on a table of its own or divided over more.
+   * Seats one group: on a fixed table, with others, on a table of its own or divided over more.
    * @returns {boolean} false when it found no place
    */
   *seat(group, order) {
-    if (this.#join(group)) return true;
+    if (this.host(group) || this.#join(group)) return true;
     const chain = single(group);
     const { least, most } = tableRange(chain);
     for (let n = least; n <= most && !this.spent; n++) {
@@ -203,9 +213,13 @@ export class Places {
     return false;
   }
 
-  /** Takes units away, with their tables. */
+  /** Takes units away, with their tables; the fixed ones stay where they are. */
   take(units) {
-    for (const u of units) this.remove(u.tables);
+    for (const u of units) {
+      // Charged all the same: work is what ends the search.
+      if (u.places) this.charge(SWAP_COST * u.tables.length);
+      else this.remove(u.tables);
+    }
     this.units = this.units.filter((u) => !units.includes(u));
   }
 
@@ -213,8 +227,8 @@ export class Places {
   restore(units) {
     const then = new Set(units.map((u) => u.tables));
     const now = new Set(this.units.map((u) => u.tables));
-    for (const u of this.units) if (!then.has(u.tables)) this.remove(u.tables);
-    for (const u of units) if (!now.has(u.tables)) this.add(u.tables);
+    for (const u of this.units) if (!u.places && !then.has(u.tables)) this.remove(u.tables);
+    for (const u of units) if (!u.places && !now.has(u.tables)) this.add(u.tables);
     this.units = units;
   }
 }

@@ -11,7 +11,8 @@ const MAX_PER_TABLE = 26;
 const MORE_TABLES = 6;
 
 /**
- * @typedef {{chain:import('./chains.js').Chain,tables:object[]}} Unit
+ * @typedef {{chain:import('./chains.js').Chain,tables:object[],places?:object[]}} Unit
+ * places: those of fixed.js, when the tables are fixed ones taken for their free time
  */
 
 /** The fewest and the most tables of a chain. */
@@ -34,18 +35,21 @@ export const seatsOf = (tables, { chair }) =>
     return known.n;
   });
 
+/** Whether a table has the shape, the heads and the room a chain asks for. */
+export function suits(t, chain, p) {
+  const cap = chain.cap || (p.comfort === 'comodo' ? 'no' : '');
+  return (
+    (chain.sh === 'A' || t.sh === chain.sh) &&
+    (!cap || t.h.every((h) => h === +(cap === 'si'))) &&
+    (chain.room < 0 || roomGroup(roomOfTable(t, p.merge), p) === roomGroup(chain.room, p))
+  );
+}
+
 /** Whether the tables of a unit suit a chain as they are. */
 export function holds({ tables }, chain, p) {
   const parts = split(chain.people, tables.length);
   const seats = seatsOf(tables, p);
-  const cap = chain.cap || (p.comfort === 'comodo' ? 'no' : '');
-  return tables.every(
-    (t, k) =>
-      seats[k] >= parts[k] &&
-      (chain.sh === 'A' || t.sh === chain.sh) &&
-      (!cap || t.h.every((h) => h === +(cap === 'si'))) &&
-      (chain.room < 0 || roomGroup(roomOfTable(t, p.merge), p) === roomGroup(chain.room, p)),
-  );
+  return tables.every((t, k) => seats[k] >= parts[k] && suits(t, chain, p));
 }
 
 /** Smaller is better: people left out, groups divided beyond need, empty seats. No table moves. */

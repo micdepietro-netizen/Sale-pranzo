@@ -53,7 +53,9 @@ export class Judge {
    */
   analyze(units) {
     const n = this.fixed.length;
-    const owners = units.flatMap((unit) => unit.tables.map((table) => ({ unit, table })));
+    // Units on fixed tables add none: those tables are all here.
+    const own = units.filter((u) => !u.places);
+    const owners = own.flatMap((unit) => unit.tables.map((table) => ({ unit, table })));
     const tables = owners.map(({ unit, table }) => {
       const { id } = unit.chain.groups.find((g) => g.p === unit.chain.people);
       return { ...table, p: id };
@@ -113,10 +115,12 @@ export class Judge {
   nearest(units, { cells: marked, rooms }) {
     const d = edt(marked);
     const { merge, chair } = this.env.p;
-    const inside = units.filter((u) => u.tables.some((t) => rooms.includes(roomOfTable(t, merge))));
+    // Giving up a unit on fixed tables frees no floor: only when there is nothing else.
+    const moved = units.filter((u) => !u.places);
+    const inside = moved.filter((u) => u.tables.some((t) => rooms.includes(roomOfTable(t, merge))));
     let best = null;
     let least = Infinity;
-    for (const unit of inside.length ? inside : units) {
+    for (const unit of inside.length ? inside : moved.length ? moved : units) {
       let near = Infinity;
       for (const t of unit.tables) {
         for (const rect of [...modulesOf(t), ...chairZones(t, chair)])
