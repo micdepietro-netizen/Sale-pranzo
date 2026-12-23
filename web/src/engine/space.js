@@ -13,7 +13,7 @@ import { QUADRATA, ROOMS } from '../plan/rooms.js';
 import { seatGap, wallClearance } from '../plan/rules.js';
 import { tooCloseToWall } from '../tables/geom.js';
 import { roomOfTable } from '../tables/place.js';
-import { MODULE, chairZones, heightOf, modulesOf, widthOf } from '../tables/shape.js';
+import { MODULE, chairZones, heightOf, modulesOf, placeKey, widthOf } from '../tables/shape.js';
 
 /** Bit of a module position: the module itself is valid. Bit 2 << d: so is its chair on side d. */
 const MODULE_OK = 1;
@@ -66,8 +66,6 @@ function spans(boxes, strideI, strideJ) {
   }
   return Int32Array.from(out);
 }
-
-const keyOf = (t) => [t.x, t.y, t.sh, t.k, t.a, t.rot || 0, t.mir ? 1 : 0, t.h, t.in].join();
 
 export class Space {
   /** lean: how far the aisles are kept from the walls; null reserves no aisle. */
@@ -133,14 +131,14 @@ export class Space {
     const chairs = r < 0 ? [] : chairZones(table, this.chair).filter((z) => !sumR(this.notRoomP[r], z));
     const rects = [...modulesOf(table), ...chairs];
     this.#count(rects, 1);
-    this.placed.push({ table, key: keyOf(table), rects });
+    this.placed.push({ table, key: placeKey(table), rects });
   }
 
   /** Undoes add() of the same table object, or else of an equal one, with all the fields (see add). */
   remove(table) {
     let i = this.placed.findLastIndex((x) => x.table === table);
     if (i < 0) {
-      const key = keyOf(table);
+      const key = placeKey(table);
       i = this.placed.findLastIndex((x) => x.key === key);
     }
     if (i < 0) throw new Error('Table not in the space');

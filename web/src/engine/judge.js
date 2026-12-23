@@ -15,6 +15,25 @@ const DOORS = [LINKS[0], ENTRANCES[0].seed, ENTRANCES[1].seed];
 /** A warning without the name of the other table at its end ("verso Q3", "a Q2"). */
 const unnamed = (text) => text.replace(/ (?:[SRQ]\d+|\?)$/, '');
 
+/** The texts of a record as they are compared from one check to another. */
+export const textsOf = (texts) => new Set(texts.map(unnamed));
+
+/**
+ * What a checkEvening says that an earlier one did not.
+ * @param {{general:string[],byTable:string[][]}} now
+ * @param {{general:string[]}} before
+ * @param {(i:number)=>Set<string>|undefined} had textsOf what record i of now had before
+ * @returns {{records:number[],general:boolean}} the records of now with a new
+ *   text, and whether there is a new warning that names no table
+ */
+export function newWarnings(now, before, had) {
+  const known = new Set(before.general);
+  return {
+    records: now.byTable.flatMap((texts, i) => (texts.every((m) => had(i)?.has(unnamed(m))) ? [] : [i])),
+    general: now.general.some((w) => !known.has(w)),
+  };
+}
+
 /**
  * @typedef {{cells:Uint8Array,rooms:number[]}} About what a warning naming no unit
  * is about: the cells marked, and the rooms the main aisle no longer reaches
@@ -40,8 +59,9 @@ export class Judge {
     this.env = env;
     this.args = [reservations, env, sim, limits];
     const alone = analyze(fixed, env);
-    this.base = { V: alone.V.map((v) => new Set(v.map(unnamed))), msgs: new Set(alone.msgs) };
+    this.base = { V: alone.V.map(textsOf), msgs: new Set(alone.msgs) };
     this.judged = checkEvening(fixed, ...this.args);
+    this.had = this.judged.byTable.map(textsOf);
   }
 
   /**
@@ -74,16 +94,12 @@ export class Judge {
    */
   accepts(units, plan) {
     const n = this.fixed.length;
-    const { general, byTable } = checkEvening(plan, ...this.args);
+    const now = checkEvening(plan, ...this.args);
     const owners = units.flatMap((unit) => records(unit).map(() => unit));
-    const bad = new Set(owners.filter((_, i) => byTable[n + i].length));
-    const wrong = this.fixed.filter((_, i) => {
-      const own = new Set(this.judged.byTable[i].map(unnamed));
-      return byTable[i].some((m) => !own.has(unnamed(m)));
-    });
-    const before = new Set(this.judged.general);
-    const ok = !bad.size && !wrong.length && general.every((w) => before.has(w));
-    return { ok, bad: [...bad] };
+    // A record that is not fixed had no text before: any text of its own is new.
+    const { records: wrong, general } = newWarnings(now, this.judged, (i) => this.had[i]);
+    const bad = new Set(wrong.filter((i) => i >= n).map((i) => owners[i - n]));
+    return { ok: !wrong.length && !general, bad: [...bad] };
   }
 
   /**

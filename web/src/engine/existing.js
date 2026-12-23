@@ -2,16 +2,14 @@
 // they only give their free time.
 import { moments, standsAt } from '../evening/timeline.js';
 import { lexLess } from '../layout/specs.js';
-import { roomGroup } from '../plan/rules.js';
 import { geometry } from '../tables/geom.js';
-import { roomOfTable } from '../tables/place.js';
-
-// Records with the same key are one table, at different times.
-export const placeOf = (t) => [t.x, t.y, t.sh, t.k, t.a, t.rot || 0, t.mir ? 1 : 0, t.h, t.in].join();
+import { placeKey } from '../tables/shape.js';
+import { heldFor, joined } from './fixed.js';
+import { suits } from './unit.js';
 
 export function byPlace(tables) {
   const places = new Map();
-  for (const t of tables) places.set(placeOf(t), [...(places.get(placeOf(t)) ?? []), t]);
+  for (const t of tables) places.set(placeKey(t), [...(places.get(placeKey(t)) ?? []), t]);
   return places;
 }
 
@@ -37,15 +35,6 @@ export function chairCounter(tables, env) {
   };
 }
 
-/** Whether a table has the room, shape and heads the group asks for. */
-function suits(t, group, p) {
-  return (
-    (group.sh === 'A' || t.sh === group.sh) &&
-    (!group.cap || t.h.every((h) => h === +(group.cap === 'si'))) &&
-    (group.room < 0 || roomGroup(roomOfTable(t, p.merge), p) === roomGroup(group.room, p))
-  );
-}
-
 /**
  * The free time of one table around the group: the groups before and after it,
  * or null when another group holds the table then.
@@ -55,8 +44,7 @@ function gapAt(place, group, groups) {
   let after = null;
   for (const t of place) {
     if (t.p == null) continue;
-    const time = groups.get(t.p);
-    if (!time) return null;
+    const time = heldFor(t, groups.get(t.p));
     if (time.ready <= group.from) {
       if (!before || time.ready > before.ready) before = { record: t, ...time };
     } else if (group.ready <= time.from) {
@@ -67,23 +55,37 @@ function gapAt(place, group, groups) {
 }
 
 /**
+ * The records of the table in the stretch around the group. In another one the
+ * table has been taken away in between: it is not set up again to reach it.
+ */
+function standingWith(place, { from, ready }) {
+  const stretch = joined(place).find(([s, e]) => s <= from && ready <= e);
+  // None only for a stay of no minutes, which takes no time of the table.
+  if (!stretch) return place;
+  return place.filter((t) => (t.s ?? -Infinity) >= stretch[0] && (t.e ?? Infinity) <= stretch[1]);
+}
+
+/**
  * The list with the group on this table. The records around it give away free
  * time only: each still covers its own group from arrival until ready.
  */
 function seatAt(tables, place, { before, after }, group) {
-  const start = before ? before.ready : Math.min(...place.map((t) => t.s ?? -Infinity));
-  const end = after ? group.ready : Math.max(...place.map((t) => t.e ?? Infinity));
+  const here = standingWith(place, group);
+  const prev = here.includes(before?.record) ? before : null;
+  const next = here.includes(after?.record) ? after : null;
+  const start = prev ? prev.ready : Math.min(...here.map((t) => t.s ?? -Infinity));
+  const end = next ? group.ready : Math.max(...here.map((t) => t.e ?? Infinity));
   const out = tables.flatMap((t) => {
-    if (!place.includes(t)) return [t];
+    if (!here.includes(t)) return [t];
     const s = t.s ?? -Infinity;
     const e = t.e ?? Infinity;
-    if (t === before?.record) return [e > before.ready ? { ...t, e: before.ready } : t];
-    if (t === after?.record) return [s < group.ready ? { ...t, s: group.ready } : t];
+    if (t === prev?.record) return [e > prev.ready ? { ...t, e: prev.ready } : t];
+    if (t === next?.record) return [s < group.ready ? { ...t, s: group.ready } : t];
     if (t.p != null || e <= start || s >= end) return [t];
     // A free record keeps what lies outside the time the group takes.
     return [...(s < start ? [{ ...t, e: start }] : []), ...(e > end ? [{ ...t, s: end }] : [])];
   });
-  const record = { ...place[0], h: [...place[0].h], p: group.id };
+  const record = { ...here[0], h: [...here[0].h], p: group.id };
   delete record.s;
   delete record.e;
   if (Number.isFinite(start)) record.s = start;
@@ -103,7 +105,7 @@ export function* onOwn({ tables, places, chairs, groups, p }, mine, group) {
   let out = tables;
   for (const key of mine) {
     const place = places.get(key);
-    const gap = suits(place[0], group, p) && gapAt(place, group, groups);
+    const gap = suits(place[0], group, p, group.cap) && gapAt(place, group, groups);
     const here = gap ? chairs(place, group) : 0;
     if (!here) return;
     seats += here;
@@ -123,7 +125,7 @@ export function* reused({ tables, places, chairs, groups, p }, group) {
   const found = [];
   for (const place of places.values()) {
     const [t] = place;
-    if (!suits(t, group, p)) continue;
+    if (!suits(t, group, p, group.cap)) continue;
     const gap = gapAt(place, group, groups);
     if (!gap) continue;
     const seats = chairs(place, group);

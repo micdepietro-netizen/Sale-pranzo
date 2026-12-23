@@ -36,8 +36,9 @@ export const seatsOf = (tables, { chair }) =>
   });
 
 /**
- * Whether a table has the shape, the heads and the room a chain asks for. With
- * comfort 'comodo' no request for heads means no heads, unless cap says otherwise.
+ * Whether a table has the shape, the heads and the room a chain or a group asks
+ * for. With comfort 'comodo' no request for heads means no heads, unless cap says
+ * otherwise: for tables already there only what was asked counts.
  */
 export function suits(t, chain, p, cap = chain.cap || (p.comfort === 'comodo' ? 'no' : '')) {
   return (

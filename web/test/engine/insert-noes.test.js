@@ -17,19 +17,12 @@ import {
   sorted,
   comfortable,
   ROSSI,
+  fullQuadrata,
 } from './insert.kit.js';
 
 test('a refused first place does not end the search', () => {
   // Every table of the Quadrata is held, and the first place found there is refused.
-  const spots = [
-    [1512, 755, 4, 0],
-    [1922, 755, 3, 1],
-    [1457, 970, 2, 0],
-    [1787, 970, 1, 0],
-    [2082, 970, 1, 1],
-  ];
-  const reservations = spots.map((_, i) => group(i + 1, 1, '20:30'));
-  const tables = spots.map(([x, y, k, h], i) => table({ x, y, k, h: [h, h], p: i + 1 }));
+  const { reservations, tables } = fullQuadrata();
   // reshape comes after the new tables with the aisles free: they must be enough.
   let reads = 0;
   const limits = {
@@ -200,21 +193,6 @@ test('a place next to the one refused is not hidden by the chairs', () => {
   fit(tables, group(10, 3, '20:30', { r: 'R' }), inputFor(reservations));
 });
 
-/** Five straight tables that fill the Quadrata, the first place left there refused. */
-function fullQuadrata() {
-  const spots = [
-    [1512, 755, 4, 0],
-    [1922, 755, 3, 1],
-    [1457, 970, 2, 0],
-    [1787, 970, 1, 0],
-    [2082, 970, 1, 1],
-  ];
-  return {
-    reservations: spots.map((_, i) => group(i + 1, 1, '20:30')),
-    tables: spots.map(([x, y, k, h], i) => table({ x, y, k, h: [h, h], p: i + 1 })),
-  };
-}
-
 test('with all the rooms joined, each one is still looked into by itself', () => {
   const { reservations, tables } = fullQuadrata();
   const env = makeEnv({ zones: DEFAULT_ZONES, comfort: 'comodo', merge: true, doors: true }, reservations);
@@ -254,4 +232,8 @@ test('the checks that new tables cost a question have a ceiling', () => {
   assert.ok(couple > 12 && couple <= 20, `${couple} checks`);
   // Two tables: only with the aisles free, and there are more than 8 ways.
   assert.equal(checksFor(group(1, 8, '20:30', { tv: 2 })), 8);
+  // Here the marker's chairs do not fit and hide nothing: without its smaller
+  // second mark the same place would come back without end.
+  const four = checksFor(group(1, 4, '20:30', { r: 'R' }));
+  assert.ok(four > 8 && four <= 20, `${four} checks`);
 });

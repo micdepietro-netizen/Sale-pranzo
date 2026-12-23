@@ -6,8 +6,10 @@
 import { hhmm } from '../core/format.js';
 import { checkEvening } from '../evening/check.js';
 import { interval } from '../evening/timeline.js';
+import { placeKey } from '../tables/shape.js';
 import { groupOf } from './chains.js';
-import { byPlace, chairCounter, onOwn, placeOf, reused } from './existing.js';
+import { byPlace, chairCounter, onOwn, reused } from './existing.js';
+import { newWarnings, textsOf } from './judge.js';
 import { newTables, spaceOf } from './newtable.js';
 
 // The other times offered: minutes apart, minutes from the one asked, how many.
@@ -15,37 +17,29 @@ const STEP = 5;
 const REACH = 90;
 const ANSWERS = 2;
 
-/** A warning that starts with the name of a table: those are compared by record. */
-const OF_TABLE = /^([SRQ]\d+|\?): /;
-/** A warning without the name of the other table at its end ("verso Q3", "a Q2"). */
-const unnamed = (text) => text.replace(/ (?:[SRQ]\d+|\?)$/, '');
-
 /**
  * Whether checkEvening gives no warning for a list that the evening without the
  * group did not have already. That evening is checked only when it is needed.
  */
 function judge(base, others, env, sim, limits) {
   let known = null;
+  // By place: the records of a table change from one list to another.
   const textsByPlace = (tables, byTable) => {
     const out = new Map();
     tables.forEach((t, i) => {
-      const texts = out.get(placeOf(t)) ?? new Set();
-      byTable[i].forEach((m) => texts.add(unnamed(m)));
-      out.set(placeOf(t), texts);
+      out.set(placeKey(t), new Set([...(out.get(placeKey(t)) ?? []), ...textsOf(byTable[i])]));
     });
     return out;
   };
   return (tables, reservations) => {
-    const { warnings, byTable } = checkEvening(tables, reservations, env, sim, limits);
-    if (!warnings.length) return true;
+    const now = checkEvening(tables, reservations, env, sim, limits);
+    if (!now.warnings.length) return true;
     if (!known) {
       const before = checkEvening(base, others, env, sim, limits);
-      known = { warnings: new Set(before.warnings), places: textsByPlace(base, before.byTable) };
+      known = { before, places: textsByPlace(base, before.byTable) };
     }
-    return (
-      warnings.every((w) => OF_TABLE.test(w) || known.warnings.has(w)) &&
-      byTable.every((texts, i) => texts.every((m) => known.places.get(placeOf(tables[i]))?.has(unnamed(m))))
-    );
+    const { records, general } = newWarnings(now, known.before, (i) => known.places.get(placeKey(tables[i])));
+    return !records.length && !general;
   };
 }
 
@@ -73,12 +67,12 @@ export function fitGroup(tables, reservation, input) {
   const there = { tables: freed, places: byPlace(freed), chairs: chairCounter(freed, env), groups, p: env.p };
   const accepts = judge(freed, others, env, sim, limits);
   const before = [...byPlace(tables).values()];
-  const mine = before.filter((place) => place.some((t) => t.p === reservation.id)).map(([t]) => placeOf(t));
+  const mine = before.filter((place) => place.some((t) => t.p === reservation.id)).map(([t]) => placeKey(t));
   // For new tables, one that only the reservation had goes back to the stock, unless fixed.
   const alone = new Set(
-    before.filter((place) => place.every((t) => t.p === reservation.id && !t.lock)).map(([t]) => placeOf(t)),
+    before.filter((place) => place.every((t) => t.p === reservation.id && !t.lock)).map(([t]) => placeKey(t)),
   );
-  const kept = freed.filter((t) => !alone.has(placeOf(t)));
+  const kept = freed.filter((t) => !alone.has(placeKey(t)));
   const counter = { n: 0 };
   let space = null;
 

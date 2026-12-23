@@ -58,3 +58,18 @@ export const sorted = (tables) => tables.map((t) => JSON.stringify([t.x, t.y, t.
 export const comfortable = (reservations, fields) =>
   inputFor(reservations, { env: makeEnv({ zones: DEFAULT_ZONES, comfort: 'comodo' }, reservations), ...fields });
 export const ROSSI = group(1, 4, '19:30', { n: 'Rossi' });
+
+/** Five straight tables that fill the Quadrata, the first place left there refused. */
+export function fullQuadrata() {
+  const spots = [
+    [1512, 755, 4, 0],
+    [1922, 755, 3, 1],
+    [1457, 970, 2, 0],
+    [1787, 970, 1, 0],
+    [2082, 970, 1, 1],
+  ];
+  return {
+    reservations: spots.map((_, i) => group(i + 1, 1, '20:30')),
+    tables: spots.map(([x, y, k, h], i) => table({ x, y, k, h: [h, h], p: i + 1 })),
+  };
+}

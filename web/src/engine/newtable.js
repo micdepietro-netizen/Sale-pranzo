@@ -3,10 +3,10 @@
 import { bbox } from '../core/geometry.js';
 import { orientations, tableSpecs } from '../layout/specs.js';
 import { roomGroup, roomGroups, seatGap } from '../plan/rules.js';
-import { chairZones, heightOf, modulesOf, shape, widthOf } from '../tables/shape.js';
-import { placeOf } from './existing.js';
-import { Places, tableRange } from './place.js';
+import { chairZones, heightOf, modulesOf, placeKey, shape, widthOf } from '../tables/shape.js';
+import { Places } from './place.js';
 import { Space } from './space.js';
+import { tableRange } from './unit.js';
 
 // Lists checked before giving up: with the aisles free (enough for one scan of
 // every choice of rooms), then without the reserved one. Their sum, 20, is the
@@ -58,10 +58,10 @@ function marker(t, order, gap, [w, h]) {
  * over rooms and ends; the checks decide whether the way stays open.
  */
 export function newTables(tables, group, env, stock) {
-  const places = new Places(env, Infinity, tables, stock);
+  const places = new Places(env, tables, stock);
   const seen = new Set();
   const isNew = (added) => {
-    const key = added.map(placeOf).sort().join(';');
+    const key = added.map(placeKey).sort().join(';');
     return !seen.has(key) && !!seen.add(key);
   };
   const withGroup = (added) => [...tables, ...added.map((t) => ({ ...t, p: group.id }))];
@@ -91,7 +91,7 @@ export function newTables(tables, group, env, stock) {
         if (empty.has(choice)) continue;
         const [rooms, room] = choice;
         places.order = rooms;
-        Array.from(places.seat({ ...group, room }, { lean: 0, order })); // one group: no need to pause
+        Array.from(places.seat({ ...group, room }, order)); // one group: no need to pause
         const [unit] = places.units;
         places.take(places.units);
         places.order = all;

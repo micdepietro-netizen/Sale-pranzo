@@ -7,7 +7,7 @@ import { interval, moments } from '../evening/timeline.js';
 import { split } from '../layout/specs.js';
 import { geometry, modulesOverlap } from '../tables/geom.js';
 import { roomOfTable } from '../tables/place.js';
-import { modulesOf } from '../tables/shape.js';
+import { modulesOf, placeKey } from '../tables/shape.js';
 import { single, suits } from './unit.js';
 
 /**
@@ -19,8 +19,6 @@ import { single, suits } from './unit.js';
  * @property {{i:number,own:Span|null}[]} records its records by index in the fixed ones, each with
  *   the time of its own group
  */
-
-const placeKey = (t) => JSON.stringify([t.x, t.y, t.sh, t.k, t.a, t.rot || 0, t.mir ? 1 : 0, t.h, t.in]);
 
 const start = (record) => record.s ?? -Infinity;
 const end = (record) => record.e ?? Infinity;
@@ -91,8 +89,8 @@ export function wholeStands(fixed, records) {
   return out;
 }
 
-/** The overlapping or touching stretches of the records, joined. */
-function joined(records) {
+/** The overlapping or touching stretches of the records, joined: when their table stands. */
+export function joined(records) {
   const out = [];
   for (const r of [...records].sort((a, b) => start(a) - start(b))) {
     if (!(start(r) < end(r))) continue;
@@ -103,11 +101,20 @@ function joined(records) {
   return out;
 }
 
-/** When the group of a record holds it: all the time it stands if its time is unknown. */
+/**
+ * When the group of a record holds its table: its time, or all the time the record
+ * stands if the group has none.
+ * @param {object} record
+ * @param {Span|null|undefined} time as interval() gives it
+ * @returns {Span}
+ */
+export const heldFor = (record, time) => time || { from: start(record), ready: end(record) };
+
+/** When the group of a record holds it, null for a free record. */
 function ownSpan(record, byId, sim) {
   if (record.p == null) return null;
   const reservation = byId.get(record.p);
-  return (reservation && interval(reservation, sim)) || { from: start(record), ready: end(record) };
+  return heldFor(record, reservation && interval(reservation, sim));
 }
 
 /**

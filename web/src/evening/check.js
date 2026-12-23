@@ -3,12 +3,9 @@
 import { analyze } from '../checks/analyze.js';
 import { hhmm, toMinutes } from '../core/format.js';
 import { geometry } from '../tables/geom.js';
-import { modulesOf } from '../tables/shape.js';
+import { modulesOf, placeKey } from '../tables/shape.js';
 import { movesBetween } from './moves.js';
 import { interval, moments } from './timeline.js';
-
-/** What analyze reads of a record, its group apart: equal keys give equal geometry. */
-const shapeKey = (t) => JSON.stringify([t.x, t.y, t.sh, t.k, t.a, t.rot, t.mir, t.h, t.in]);
 
 /**
  * analyze for one evening. The checks on the grid depend only on where the
@@ -21,7 +18,8 @@ function judge(env) {
   const layouts = new Map();
   const seatings = new Map();
   return (list) => {
-    const layout = list.map(shapeKey).join();
+    // analyze reads nothing else of a table, its group apart: equal keys give equal geometry.
+    const layout = list.map(placeKey).join();
     if (!layouts.has(layout)) {
       const free = list.map((t) => ({ ...t, p: null }));
       const own = analyze(free, env, true).V;
