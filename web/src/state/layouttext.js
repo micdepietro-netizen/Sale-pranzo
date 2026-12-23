@@ -1,11 +1,8 @@
 // La pianta come testo, per copiarla da un dispositivo all'altro.
-import { G, H, W } from '../core/grid.js';
-
 const SHAPES = ['I', 'L', 'U'];
-const inside = (n, most) => typeof n === 'number' && n >= 0 && n <= most;
-/** A table: its place inside the plan, and a known shape if it says one. */
+/** A table: a place, even past the edges of the plan, and a known shape if it says one. */
 const isTable = (v) =>
-  Array.isArray(v) && inside(v[0], W * G) && inside(v[1], H * G) && (v[6] === undefined || SHAPES.includes(v[6]));
+  Array.isArray(v) && Number.isFinite(v[0]) && Number.isFinite(v[1]) && (v[6] === undefined || SHAPES.includes(v[6]));
 
 /** Testo della pianta: un array per tavolo. */
 export function layoutToText(tables) {
