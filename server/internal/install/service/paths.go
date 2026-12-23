@@ -18,6 +18,8 @@ const (
 	TimerPath          = unitDir + UpdateName + ".timer"
 	WatchPath          = unitDir + UpdateName + ".path"
 	RequestServicePath = unitDir + RequestName + ".service"
+	// WatchEnabledPath exists while the requests of the app are watched.
+	WatchEnabledPath = unitDir + "multi-user.target.wants/" + UpdateName + ".path"
 )
 
 // Installed lists every file an installation of a version writes.
