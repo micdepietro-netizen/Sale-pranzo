@@ -93,10 +93,12 @@ function seatAt(tables, place, { before, after }, group) {
 
 /**
  * The list with the group on the tables it has already, all of them and seats
- * counted together, however many they are; none when they do not serve.
+ * counted together, however many they are; none when they do not serve or are
+ * fewer than the tables asked for.
  * @param {string[]} mine the places of those tables
  */
 export function* onOwn({ tables, places, chairs, groups, p }, mine, group) {
+  if (mine.length < group.tv) return;
   let seats = 0;
   let out = tables;
   for (const key of mine) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fitGroup } from '../../src/engine/insert.js';
+import { DEFAULT_ZONES } from '../../src/state/defaults.js';
 import { makeEnv, table } from '../helpers.js';
 import {
   inputFor,
@@ -181,16 +182,76 @@ test('a group that wants two tables is not given one without the aisle', () => {
   assert.equal(fitGroup(tables, two, inputFor(reservations)).tables, null);
 });
 
-test('the places tried without the aisle are few', () => {
-  let reads = 0;
-  // The first read sizes the new tables; every check after it finds no table in stock.
-  const limits = {
-    get stock() {
-      return reads++ ? 0 : null;
-    },
-    maxMoves: 4,
+test('a place next to the one refused is not hidden by the chairs', () => {
+  // [x, y, modules, turned, heads] in the Rettangolare.
+  const spots = [
+    [1237, 150, 3, 0, 0],
+    [1567, 150, 1, 0, 1],
+    [1737, 150, 3, 0, 0],
+    [2022, 150, 3, 0, 0],
+    [1407, 320, 2, 1, 0],
+    [1622, 320, 3, 1, 0],
+    [1792, 365, 3, 0, 0],
+    [2077, 365, 3, 0, 0],
+    [1027, 390, 1, 0, 0],
+  ];
+  const reservations = spots.map((_, i) => group(i + 1, 1, '20:30'));
+  const tables = spots.map(([x, y, k, rot, h], i) => table({ x, y, k, rot, h: [h, h], p: i + 1 }));
+  fit(tables, group(10, 3, '20:30', { r: 'R' }), inputFor(reservations));
+});
+
+/** Five straight tables that fill the Quadrata, the first place left there refused. */
+function fullQuadrata() {
+  const spots = [
+    [1512, 755, 4, 0],
+    [1922, 755, 3, 1],
+    [1457, 970, 2, 0],
+    [1787, 970, 1, 0],
+    [2082, 970, 1, 1],
+  ];
+  return {
+    reservations: spots.map((_, i) => group(i + 1, 1, '20:30')),
+    tables: spots.map(([x, y, k, h], i) => table({ x, y, k, h: [h, h], p: i + 1 })),
   };
-  assert.deepEqual(fitGroup([], group(1, 2, '20:30'), inputFor([], { limits })).tables, null);
-  // An empty floor has places everywhere: without a ceiling there would be hundreds.
-  assert.ok(reads > 8 && reads < 80, `${reads} reads`);
+}
+
+test('with all the rooms joined, each one is still looked into by itself', () => {
+  const { reservations, tables } = fullQuadrata();
+  const env = makeEnv({ zones: DEFAULT_ZONES, comfort: 'comodo', merge: true, doors: true }, reservations);
+  const two = group(6, 6, '20:30', { tv: 2 });
+  for (const r of ['S', '']) {
+    assert.ok(fitGroup(tables, { ...two, r }, inputFor(reservations, { env })).tables, `room '${r}'`);
+  }
+});
+
+test('a group edited to more tables than it has gets them, to fewer keeps them', () => {
+  const one = group(1, 8, '20:30');
+  const single = [table({ x: 1600, y: 800, k: 3, p: 1 })];
+  const out = fitGroup(single, { ...one, tv: 2 }, inputFor([one], stocked(8))).tables;
+  assert.equal(own(out, 1).length, 2);
+  const two = [four({ p: 1 }), four({ y: 1200, p: 1 })];
+  const kept = fitGroup(two, one, inputFor([{ ...one, tv: 2 }], stocked(8))).tables;
+  assert.deepEqual(sorted(kept), sorted(two));
+});
+
+test('the checks that new tables cost a question have a ceiling', () => {
+  // On an empty floor there are places everywhere and every one is refused: the
+  // first read of the stock sizes the new tables, the later ones find none.
+  const checksFor = (r) => {
+    let reads = 0;
+    const limits = {
+      get stock() {
+        return reads++ ? 0 : null;
+      },
+      maxMoves: 4,
+    };
+    assert.equal(fitGroup([], r, inputFor([], { limits })).tables, null);
+    // Three reads for each refused list, two for the evening without the group.
+    return (reads - 3) / 3;
+  };
+  // 8 with the aisles free and 12 without the reserved one.
+  const couple = checksFor(group(1, 2, '20:30'));
+  assert.ok(couple > 12 && couple <= 20, `${couple} checks`);
+  // Two tables: only with the aisles free, and there are more than 8 ways.
+  assert.equal(checksFor(group(1, 8, '20:30', { tv: 2 })), 8);
 });

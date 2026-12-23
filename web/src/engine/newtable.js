@@ -1,14 +1,18 @@
 // One more reservation on new tables. They stand the whole evening, so they are
 // set up before opening and where they go does not depend on the time.
+import { bbox } from '../core/geometry.js';
 import { orientations, tableSpecs } from '../layout/specs.js';
 import { roomGroup, roomGroups, seatGap } from '../plan/rules.js';
-import { heightOf, shape, widthOf } from '../tables/shape.js';
+import { chairZones, heightOf, modulesOf, shape, widthOf } from '../tables/shape.js';
 import { placeOf } from './existing.js';
 import { Places, tableRange } from './place.js';
 import { Space } from './space.js';
 
-/** Places checked without the reserved aisle before giving up. */
-const TRIES = 8;
+// Lists checked before giving up: with the aisles free (enough for one scan of
+// every choice of rooms), then without the reserved one. Their sum, 20, is the
+// ceiling of the checks that new tables cost a question.
+const CLEAR_TRIES = 8;
+const TRIES = 12;
 
 /** How far along the scan the next place is looked for, after one is refused. */
 const STRIDE = 40;
@@ -37,11 +41,13 @@ function firstPlace(space, specs, { room, order }, counter) {
 /**
  * A table that, added to the Space, rules out the position t and the next
  * STRIDE cm of the scan: it lies just behind t, where the scan has been already.
+ * size is [width, height] of what the two of them take: with the chairs, or the
+ * modules alone, which rules out t even where the marker's chairs do not fit.
  */
-function marker(t, order, gap) {
+function marker(t, order, gap, [w, h]) {
   const back = order & 1 ? 1 : -1;
-  if (order & 2) return { ...t, y: t.y + back * (heightOf(t) + gap - STRIDE) };
-  return { ...t, x: t.x + back * (widthOf(t) + gap - STRIDE) };
+  if (order & 2) return { ...t, y: t.y + back * (h + gap - STRIDE) };
+  return { ...t, x: t.x + back * (w + gap - STRIDE) };
 }
 
 /**
@@ -60,23 +66,41 @@ export function newTables(tables, group, env, stock) {
   };
   const withGroup = (added) => [...tables, ...added.map((t) => ({ ...t, p: group.id }))];
 
+  /**
+   * Where to look, as [rooms in order, requested room]: all together, then each
+   * group of joined rooms, then each room by itself. A requested room cannot be
+   * left out: the rooms joined to it go before it in turn.
+   */
+  function choicesOf(all) {
+    if (group.room >= 0) {
+      const joined = all.filter((r) => roomGroup(r, env.p) === roomGroup(group.room, env.p));
+      return [group.room, ...joined.filter((r) => r !== group.room)].map((room) => [all, room]);
+    }
+    const lists = [all, ...roomGroups(all, env.p), ...all.map((r) => [r])];
+    return [...new Map(lists.map((rooms) => [String(rooms), [rooms, group.room]])).values()];
+  }
+
   function* clear() {
     const all = places.order;
-    const choices = group.room < 0 ? [all, ...roomGroups(all, env.p)] : [all];
-    // Rooms where the first scan finds nothing have nothing for the other scans either.
+    const choices = choicesOf(all);
+    // Where the first scan finds nothing, the other scans find nothing either.
     const empty = new Set();
+    let tried = 0;
     for (let order = 0; order < 4; order++) {
-      for (const rooms of choices) {
-        if (empty.has(rooms)) continue;
+      for (const choice of choices) {
+        if (empty.has(choice)) continue;
+        const [rooms, room] = choice;
         places.order = rooms;
-        Array.from(places.seat(group, { lean: 0, order })); // one group: no need to pause
+        Array.from(places.seat({ ...group, room }, { lean: 0, order })); // one group: no need to pause
         const [unit] = places.units;
         places.take(places.units);
         places.order = all;
-        // Nothing anywhere: the other ways of scanning would find nothing too.
-        if (!unit && !order) empty.add(rooms);
-        if (empty.has(all)) return;
-        if (unit && isNew(unit.tables)) yield withGroup(unit.tables);
+        if (!unit && !order) empty.add(choice);
+        // Nothing with all the rooms together: nothing anywhere.
+        if (empty.has(choices[0])) return;
+        if (!unit || !isNew(unit.tables)) continue;
+        yield withGroup(unit.tables);
+        if (++tried === CLEAR_TRIES) return;
       }
     }
   }
@@ -105,7 +129,14 @@ export function newTables(tables, group, env, stock) {
         if (!t && !way.order) empty.add(way.room);
         if (!t) continue;
         more.push(way);
-        space.add(marker(t, way.order, seatGap(env.p)));
+        // The same place again: the marker's chairs did not fit and it hid nothing.
+        const found = JSON.stringify(t);
+        const size =
+          found === way.last
+            ? [widthOf(t), heightOf(t)]
+            : bbox([...modulesOf(t), ...chairZones(t, env.p.chair)]).slice(2);
+        way.last = found;
+        space.add(marker(t, way.order, seatGap(env.p), size));
         if (!isNew([t])) continue;
         yield withGroup([t]);
         if (++tried === TRIES) return;
