@@ -1,5 +1,5 @@
 // A phone sheet follows a finger that drags its top down, and closes past a
-// third of its height or with a flick.
+// third of its height or with a flick. A flick back up puts it back.
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { wide } from '../view.js';
 
@@ -102,7 +102,8 @@ export function useSheetDrag(sheet, off, close) {
       const from = trail.find((p) => p.t >= e.timeStamp - RECENT);
       const speed = (e.clientY - from.y) / Math.max(e.timeStamp - from.t, 16);
       const dy = e.clientY - down.clientY;
-      if (dy > panel.offsetHeight / 3 || (dy > SLOP && speed > FLICK)) slide();
+      const far = dy > panel.offsetHeight / 3;
+      if (speed > -FLICK && (far || (dy > SLOP && speed > FLICK))) slide();
       else rest();
     };
     const cancel = (e) => {

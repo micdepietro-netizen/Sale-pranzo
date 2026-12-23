@@ -162,6 +162,31 @@ test('a quick flick down closes it', async () => {
   }
 });
 
+test('a flick back up puts it back, however far it was dragged', async () => {
+  for (const options of SIZES) {
+    const { page, context } = await open(options);
+    const b = await box(page);
+    const from = await handle(page);
+    // Down past half of the sheet, then quickly up, still past a third.
+    const cdp = await page.context().newCDPSession(page);
+    const start = Date.now() / 1000;
+    const send = (type, ms, dy) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type,
+        timestamp: start + ms / 1000,
+        touchPoints: type === 'touchEnd' ? [] : [{ id: 1, ...down(from, dy) }],
+      });
+    await send('touchStart', 0, 0);
+    await send('touchMove', 200, b.height * 0.6);
+    await send('touchMove', 400, b.height * 0.6);
+    await send('touchMove', 430, b.height * 0.5);
+    await send('touchMove', 460, b.height * 0.4);
+    await send('touchEnd', 460, 0);
+    await at(page, b.y);
+    await context.close();
+  }
+});
+
 test('a drag up gives a little and returns', async () => {
   const { page, context, touch } = await open();
   const b = await box(page);
