@@ -16,8 +16,11 @@ export const viewOf = (state, room) => state.at ?? state.home ?? room;
 /** A pinch or the wheel: the view they end with is the new home, whole. */
 export const zoomed = (state, view) => ({ ...state, home: view, at: null, zooms: state.zooms + 1, glide: false });
 
-/** A room button or a double tap: home is the view of the room. */
-export const chosen = (state) => ({ ...state, home: null, at: null, zooms: state.zooms + 1, glide: true });
+/**
+ * A room button or a double tap: home is the view of the room. Or home is the
+ * one asked for, as when the capsule shows the tables with a problem.
+ */
+export const chosen = (state, home = null) => ({ ...state, home, at: null, zooms: state.zooms + 1, glide: true });
 
 /** The middle of the free part of area, in screen pixels. */
 const middleOf = (area) => [(area.left + area.w - area.right) / 2, (area.top + area.h - area.bottom) / 2];

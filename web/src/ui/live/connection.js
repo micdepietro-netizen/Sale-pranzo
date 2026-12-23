@@ -6,7 +6,7 @@ import { CONFIG_KEY, complete, newClientId, saveConfig } from '../../sync/config
 import { toDoc } from '../../sync/doc.js';
 import { Session } from '../../sync/session.js';
 import { Updates } from '../../sync/update.js';
-import { ctx, rebuildFloor } from '../context.js';
+import { ctx, forgetArrangement, rebuildFloor } from '../context.js';
 import { $ } from '../dom.js';
 import { live, sharing } from './state.js';
 
@@ -173,6 +173,7 @@ export function localChanged() {
 /** Apre una serata del server e la mostra. */
 export async function openEvening(name) {
   const view = await live.session.openSerata(name);
+  forgetArrangement();
   showRemote(view, null);
   sendPresence();
 }

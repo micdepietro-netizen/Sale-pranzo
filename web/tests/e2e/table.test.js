@@ -712,8 +712,11 @@ test('after a pinch on the touched table the scale is the one of the fingers unt
   await context.close();
 });
 
+/** Close enough to the long table to stay on screen after a pinch on it. */
+const NEAR_BY = at(1650, 1100, { k: 1 });
+
 test('a table touched after a pinch starts from the scale of the fingers', async () => {
-  const { page, context, errors, touch, open, close } = await quadrata([LONG, LITTLE], {}, PHONE);
+  const { page, context, errors, touch, open, close } = await quadrata([LONG, NEAR_BY], {}, PHONE);
   await open(LONG);
   const small = await scale(page);
   const { x, y } = await modulePoint(page, LONG);
@@ -728,7 +731,7 @@ test('a table touched after a pinch starts from the scale of the fingers', async
   await settled(page);
   const chosen = await scale(page);
   assert.ok(chosen > small * 1.2, `pinched from ${small} to ${chosen}`);
-  await open(LITTLE);
+  await open(NEAR_BY);
   assert.deepEqual(await touched(page), ['Q2']);
   near(await scale(page), chosen, 'the neighbor');
   await close();

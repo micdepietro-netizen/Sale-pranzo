@@ -406,19 +406,23 @@ test('on a tablet a tap on an empty spot leaves the docked options', async () =>
 
 test('a new fill order recalculates the whole evening', async () => {
   const { page, context, errors } = await openApp(browser, TABLET);
+  const passages = page.locator('.plan .passages:not(.stale)');
+  await button(page, 'Mostra passaggi e distanze').click();
+  await passages.waitFor();
   // Only a full recalculation draws the passages again, and simulates the evening.
   await page.evaluate(() => {
     window.full = 0;
-    const draw = HTMLCanvasElement.prototype.toDataURL;
-    HTMLCanvasElement.prototype.toDataURL = function (...args) {
-      // The passages are the only image as wide as the floor grid.
-      if (this.width === 480) window.full++;
+    const draw = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (...args) {
+      window.full++;
       return draw.apply(this, args);
     };
   });
   const panel = options(page, true);
   await panel.getByRole('button', { name: /^Riempi in ordine/ }).click();
   await button(panel, 'Saletta, Rettangolare, Quadrata').click();
+  await page.waitForFunction(() => window.full > 0);
+  await passages.waitFor();
   assert.equal(await page.evaluate(() => window.full), 1);
   assert.deepEqual(errors, []);
   await context.close();

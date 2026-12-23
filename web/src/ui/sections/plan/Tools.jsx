@@ -1,8 +1,9 @@
-// The floating tools of the plan: undo, add a table, free zone.
+// The floating tools of the plan: undo and print, add a table, free zone.
 import { useGlass } from '../../controls/glass.js';
 import { Icon } from '../../controls/Icon.jsx';
+import { printLayout } from '../../actions/print.jsx';
 import { canUndo, rev, undo } from '../../context.js';
-import { busy, mode, sheet } from '../../view.js';
+import { busy, mode, road, sheet } from '../../view.js';
 
 function Tool({ icon, label, ...rest }) {
   return (
@@ -18,6 +19,7 @@ export function Undo() {
   return (
     <div class="glass capsule tools undo" ref={glass}>
       <Tool icon="undo-2" label="Annulla" disabled={!canUndo.value || !!busy.value} onClick={undo} />
+      <Tool icon="printer" label="Stampa" disabled={!!busy.value} onClick={printLayout} />
     </div>
   );
 }
@@ -43,6 +45,13 @@ export function Tools({ children }) {
             onClick={() => (mode.value = mode.value === m.id ? null : m.id)}
           />
         ))}
+        <Tool
+          icon="road"
+          label="Mostra passaggi e distanze"
+          aria-pressed={road.value ? 'true' : 'false'}
+          disabled={!!busy.value}
+          onClick={() => (road.value = !road.value)}
+        />
       </div>
       {children}
       {/* Always there, so that screen readers hear the change. */}

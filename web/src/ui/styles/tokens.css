@@ -30,6 +30,7 @@
   --quadrata: light-dark(#007a5c, #00875f);
   --quadrata-floor: light-dark(#c6eadd, #16382f);
   --on-room: #ffffff;
+  --on-problem: #ffffff;
   --action-shine: rgb(255 255 255 / 30%);
   --action-shadow: rgb(110 15 35 / 32%);
   --on: var(--quadrata);
@@ -47,6 +48,12 @@
   --touched: #ffffff;
   --lift-shadow: rgb(10 30 25 / 40%);
   --building-shadow: rgb(20 35 40 / 22%);
+  /* The road view: one floor for all rooms, the passages over it. */
+  --road-floor: light-dark(#f7f9f9, #20282b);
+  --road-lane: light-dark(#fac95c, rgb(214 158 46 / 92%));
+  --road-side: light-dark(rgb(176 188 192 / 59%), rgb(92 104 110 / 59%));
+  --pill-text: light-dark(#ffffff, #14191b);
+  --problem-line: light-dark(#c4263a, #ff5c6c);
 
   --radius-capsule: 26px;
   --radius-bar: 33px;

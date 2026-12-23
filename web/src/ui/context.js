@@ -6,7 +6,6 @@ import { buildFloor } from '../plan/floor.js';
 import { simulate } from '../sim/evening.js';
 import { History } from '../state/history.js';
 import { roomOfTable } from '../tables/place.js';
-import { passageImage } from './draw/overlay.js';
 import { save } from './storage.js';
 
 export const ctx = {
@@ -26,8 +25,6 @@ export const ctx = {
   unplaced: [],
   autoSplit: [],
   history: new History(),
-  /** Immagine delle zone di passaggio. */
-  overlayURL: '',
   /** Recalculates, saves and redraws (light: only what a drag needs). */
   refresh,
 };
@@ -83,10 +80,17 @@ function runSimulation() {
   if (ctx.tNow < ctx.SIM.open || ctx.tNow > ctx.SIM.close) ctx.tNow = Math.min(ctx.SIM.close, ctx.SIM.open + 60);
 }
 
+/** Another list or evening: what the last arrangement said is not about it. */
+export function forgetArrangement() {
+  ctx.unplaced = [];
+  ctx.autoSplit = [];
+}
+
 export function refresh(light = false) {
+  // A group is without room only while it exists and has no table.
+  ctx.unplaced = ctx.unplaced.filter((id) => resById(id) && !ctx.S.tables.some((t) => t.p === id));
   ctx.A = analyze(ctx.S.tables, env(), light);
   if (!light) {
-    ctx.overlayURL = passageImage(ctx.A);
     runSimulation();
   }
   save();

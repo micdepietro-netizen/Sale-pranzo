@@ -1,10 +1,13 @@
 // Lucide icons; only the ones imported here end up in the page.
+import alert from 'lucide-static/icons/circle-alert.svg';
+import info from 'lucide-static/icons/info.svg';
 import clock from 'lucide-static/icons/clock-3.svg';
 import ellipsis from 'lucide-static/icons/ellipsis.svg';
 import map from 'lucide-static/icons/map.svg';
 import notebook from 'lucide-static/icons/notebook-text.svg';
 import pause from 'lucide-static/icons/pause.svg';
 import play from 'lucide-static/icons/play.svg';
+import printer from 'lucide-static/icons/printer.svg';
 import plus from 'lucide-static/icons/plus.svg';
 import square from 'lucide-static/icons/square-dashed.svg';
 import undo from 'lucide-static/icons/undo-2.svg';
@@ -30,6 +33,10 @@ import grid from 'lucide-static/icons/layout-grid.svg';
 import scan from 'lucide-static/icons/scan.svg';
 import shuffle from 'lucide-static/icons/shuffle.svg';
 
+/** Not in Lucide: two sides of a road and its dashed middle. */
+const road =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 3 3.5 21M15.5 3l5 18M12 4v2.6M12 10.4v3.2M12 17.6V21"/></svg>';
+
 const ICONS = {
   bookmark,
   'calendar-days': calendar,
@@ -37,6 +44,9 @@ const ICONS = {
   ruler,
   'file-text': fileText,
   'arrow-up-down': sort,
+  'circle-alert': alert,
+  info,
+  road,
   'chevron-down': chevronDown,
   'clipboard-paste': paste,
   copy,
@@ -57,6 +67,7 @@ const ICONS = {
   ellipsis,
   map,
   'notebook-text': notebook,
+  printer,
   plus,
   'square-dashed': square,
   'undo-2': undo,

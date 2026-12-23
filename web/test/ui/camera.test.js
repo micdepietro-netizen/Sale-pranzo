@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { limit, pan, reveal, roomCamera, zoomAt } from '../../src/ui/plan/camera.js';
+import { bringIn, limit, pan, reveal, roomCamera, uncover, zoomAt } from '../../src/ui/plan/camera.js';
 
 const PHONE = { w: 412, h: 892, top: 174, right: 0, bottom: 152, left: 0 };
 
@@ -174,4 +174,36 @@ test('a pan never moves the view more than the finger did', () => {
       }
     }
   }
+});
+
+test('bringing tables in: nothing moves when seen, it moves when out, it zooms out when too large', () => {
+  const at = roomCamera(2, PHONE);
+  const inside = ([x, y, w, h], c) =>
+    (x - c.x) * c.k >= PHONE.left &&
+    (x + w - c.x) * c.k <= PHONE.w - PHONE.right &&
+    (y - c.y) * c.k >= PHONE.top &&
+    (y + h - c.y) * c.k <= PHONE.h - PHONE.bottom;
+  const seen = [1600, 800, 200, 100];
+  assert.equal(bringIn(at, seen, PHONE), at);
+  const left = [100, 100, 200, 100];
+  const moved = bringIn(at, left, PHONE);
+  assert.equal(moved.k, at.k);
+  assert.ok(inside(left, moved), JSON.stringify(moved));
+  const wide = [100, 100, 2200, 1400];
+  const zoomed = bringIn(at, wide, PHONE);
+  assert.ok(zoomed.k < at.k);
+  assert.ok(inside(wide, zoomed), JSON.stringify(zoomed));
+});
+
+test('uncover takes rectangles that change with the scale', () => {
+  const area = { w: 400, h: 800, top: 0, right: 0, bottom: 0, left: 0 };
+  const cam = { x: 1600, y: 800, k: 1 };
+  // A label of 40 pixels at the right of the table, at any scale.
+  const rects = (k) => [
+    [1700, 1000, 400, 80],
+    [2100, 1000, 40 / k, 80],
+  ];
+  const to = uncover(cam, rects, [0, 0, 400, 800], [], area);
+  assert.ok(to.k < 1);
+  assert.ok((2100 - to.x) * to.k + 40 <= 400);
 });

@@ -6,7 +6,7 @@ import { reservationsFromPlan } from '../../reservations/fromplan.js';
 import { formatReservations, newReservation, parseReservations, sortReservations } from '../../reservations/model.js';
 import { shape } from '../../tables/shape.js';
 import { $ } from '../dom.js';
-import { ctx, remember } from '../context.js';
+import { ctx, forgetArrangement, remember } from '../context.js';
 import { newReservationId } from '../live/connection.js';
 
 const SHAPE_NAMES = { I: 'in linea', L: 'a L', U: 'a U' };
@@ -119,7 +119,7 @@ export function bindReservations() {
     if (!list.length) return;
     ctx.S.res = list;
     ctx.S.tables.forEach((t) => (t.p = null));
-    ctx.unplaced = [];
+    forgetArrangement();
     $('resnote').textContent =
       'Prenotazioni caricate dal testo. Premi «Disponi per le prenotazioni» per assegnare i tavoli.';
     ctx.refresh();
@@ -128,7 +128,7 @@ export function bindReservations() {
     if (!ctx.S.tables.length) return;
     remember();
     ctx.S.res = reservationsFromPlan(ctx.S.tables, ctx.A.g, ctx.S.res, nextId);
-    ctx.unplaced = [];
+    forgetArrangement();
     $('resnote').textContent =
       'Elenco ricavato dai tavoli in pianta: le persone sono i posti di ogni tavolo. Correggile, poi premi «Disponi automaticamente».';
     ctx.refresh();
@@ -143,7 +143,7 @@ export function bindReservations() {
     };
     S.res = generateReservations(S.gen, nextId);
     S.tables.forEach((t) => (t.p = null));
-    ctx.unplaced = [];
+    forgetArrangement();
     $('resnote').textContent =
       'Prenotazioni di esempio generate casualmente. Premi «Disponi per le prenotazioni» per assegnare i tavoli, oppure guarda la serata nel tempo.';
     ctx.refresh();
