@@ -1,7 +1,9 @@
 // The panel of a touched item: a bottom sheet on a phone, a side panel on a tablet.
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { wide } from '../view.js';
 import { useGlass } from './glass.js';
 import { Icon } from './Icon.jsx';
+import { useSheetDrag } from './sheetDrag.js';
 
 /**
  * focus: a new truthy value moves the focus into the panel, which gives it back
@@ -9,7 +11,8 @@ import { Icon } from './Icon.jsx';
  * heading replaces the title on screen, which still names the panel.
  * lowered leaves only the header on screen. onCover gets the height taken from
  * the bottom of the parent, 0 when the panel goes. docked is a part of the
- * screen rather than a dialog, and cannot be closed.
+ * screen rather than a dialog, and cannot be closed. On a phone a drag down of
+ * the handle or the heading closes it too.
  */
 export function Panel({
   title,
@@ -76,6 +79,16 @@ export function Panel({
     };
   }, []);
 
+  const drag = useSheetDrag(
+    glass,
+    () => docked || lowered || wide.peek(),
+    () => {
+      // As a tap on the X does: the field being written loses the focus first.
+      close.current.focus({ preventScroll: true, focusVisible: false });
+      close.current.click();
+    },
+  );
+
   const onKeyDown = (event) => {
     if (docked || event.key !== 'Escape') return;
     event.preventDefault();
@@ -90,19 +103,21 @@ export function Panel({
       ref={glass}
       onKeyDown={onKeyDown}
     >
-      <div class="panel-handle" aria-hidden="true" />
-      <header class="panel-head" ref={head}>
-        {badge}
-        <div class="panel-title">
-          {heading ?? <h2>{title}</h2>}
-          {subtitle && <p>{subtitle}</p>}
-        </div>
-        {!docked && (
-          <button type="button" class="round" aria-label="Chiudi" onClick={onClose} ref={close}>
-            <Icon name="x" />
-          </button>
-        )}
-      </header>
+      <div class="panel-grip" {...drag}>
+        <div class="panel-handle" aria-hidden="true" />
+        <header class="panel-head" ref={head}>
+          {badge}
+          <div class="panel-title">
+            {heading ?? <h2>{title}</h2>}
+            {subtitle && <p>{subtitle}</p>}
+          </div>
+          {!docked && (
+            <button type="button" class="round" aria-label="Chiudi" onClick={onClose} ref={close}>
+              <Icon name="x" />
+            </button>
+          )}
+        </header>
+      </div>
       {/* A fieldset does not scroll well, so it sits inside the scrolled box. */}
       <div class="panel-body">
         <fieldset disabled={disabled}>{children}</fieldset>

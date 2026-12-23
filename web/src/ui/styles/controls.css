@@ -78,7 +78,7 @@
   border-radius: var(--radius-sheet);
   display: flex;
   flex-direction: column;
-  padding: 10px var(--panel-padding) var(--panel-padding);
+  padding: 0 var(--panel-padding) var(--panel-padding);
   transition: transform 200ms ease-out;
 }
 .panel.lowered {
@@ -92,7 +92,24 @@
   width: var(--panel-width);
   max-height: calc(100% - var(--top) - var(--bottom));
   border-radius: var(--radius-panel);
+}
+/* The top of the sheet, which a finger drags: the handle and the heading. */
+.panel-grip {
+  flex: none;
+  margin: 0 calc(-1 * var(--panel-padding));
+  padding: 10px var(--panel-padding) 0;
+  user-select: none;
+}
+.panel-grip,
+.panel-grip input:not(:focus) {
+  touch-action: none;
+}
+.panel-grip input {
+  user-select: text;
+}
+.wide .panel-grip {
   padding-top: var(--panel-padding);
+  touch-action: auto;
 }
 .panel-handle {
   width: 38px;
