@@ -1,0 +1,65 @@
+.text-page {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: var(--top, 12px) var(--right, 12px) var(--bottom, 12px) var(--left, 12px);
+  background: var(--ground);
+}
+.text-page header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.text-page h2 {
+  margin: 0;
+  font-size: 1.375rem;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+.text-page header .round {
+  background: var(--card);
+}
+.text-page textarea {
+  flex: 1;
+  width: 100%;
+  min-height: 7em;
+  resize: none;
+  padding: 14px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  /* 16px or more, so a phone does not zoom on focus. */
+  font-size: 1rem;
+  white-space: pre;
+}
+.text-error {
+  min-height: 1.3em;
+  margin: 0;
+  padding: 0 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--problem-text);
+}
+.text-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.text-actions button {
+  flex: 1;
+  min-height: 52px;
+  padding: 0 14px;
+  border-radius: 26px;
+  background: var(--card);
+  font-weight: 650;
+}
+.text-actions .act {
+  background: var(--action);
+  color: var(--on-room);
+}
