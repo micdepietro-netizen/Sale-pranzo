@@ -357,7 +357,7 @@
 .booking-time,
 .booking-select select,
 .example-page input {
-  min-height: 34px;
+  min-height: 44px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -379,7 +379,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  min-height: 34px;
+  min-height: 44px;
 }
 .booking-select select {
   appearance: none;
@@ -399,4 +399,11 @@
 .example-page .card {
   flex: none;
   background: var(--card);
+}
+
+/* A short phone: closer rows, so that the two buttons are whole. */
+@media (max-height: 780px) {
+  .shell:not(.wide) .booking-content .row {
+    padding-block: 2px;
+  }
 }

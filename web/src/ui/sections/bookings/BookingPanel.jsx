@@ -1,7 +1,7 @@
 // Every field of the touched reservation.
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { ROOMS } from '../../../plan/rooms.js';
-import { remove, seeInPlan, setField, tablesOf } from '../../actions/bookings.js';
+import { flushCount, seeInPlan, setCount, setField, tablesOf } from '../../actions/bookings.js';
 import { ask } from '../../controls/Confirm.jsx';
 import { Icon } from '../../controls/Icon.jsx';
 import { Panel } from '../../controls/Panel.jsx';
@@ -20,24 +20,27 @@ const SHAPES = [
 ];
 
 /**
- * A field that keeps what is being typed, and goes back to the saved value
- * when it is left empty.
+ * A field that saves only what the person wrote in it, and otherwise shows the
+ * saved value, which read() gives: another device may change it meanwhile.
  */
-function Field({ value, onSave, inputRef, ...rest }) {
+function Field({ value, read, onSave, inputRef, ...rest }) {
   const own = useRef(null);
   const input = inputRef ?? own;
+  const written = useRef(false);
   useLayoutEffect(() => {
     if (input.current !== document.activeElement) input.current.value = value;
   }, [value]);
   const save = () => {
+    if (!written.current) return;
+    written.current = false;
     const typed = input.current.value.trim();
     if (typed) onSave(typed);
   };
   const leave = () => {
     save();
-    if (!input.current.value.trim()) input.current.value = value;
+    input.current.value = read();
   };
-  return <input ref={input} onChange={save} onBlur={leave} {...rest} />;
+  return <input ref={input} onInput={() => (written.current = true)} onChange={save} onBlur={leave} {...rest} />;
 }
 
 function Choice({ label, value, options, onChange }) {
@@ -72,6 +75,8 @@ function Counter({ name, text, value, min, max, step = 1, less, more, onChange }
         more={more}
         onLess={value > min ? () => to(value - step) : undefined}
         onMore={value < max ? () => to(value + step) : undefined}
+        repeat
+        onRelease={flushCount}
       />
     </div>
   );
@@ -79,23 +84,25 @@ function Counter({ name, text, value, min, max, step = 1, less, more, onChange }
 
 const duration = (d) => [d >= 60 && `${Math.floor(d / 60)} h`, d % 60 && `${d % 60} min`].filter(Boolean).join(' ');
 
-async function confirmRemove(id) {
+async function confirmRemove(id, onRemove) {
   const r = resById(id);
   const yes = await ask({
     title: 'Eliminare la prenotazione?',
     text: `${r.n}, ${r.p} ${+r.p === 1 ? 'persona' : 'persone'} alle ${r.t}.`,
     action: 'Elimina',
   });
-  if (yes) remove(id);
+  if (yes) onRemove(id);
 }
 
 /**
  * open is the panel signal's value; row() is the row of this reservation in the
  * list. A new open.select puts the cursor in the name.
  */
-export function BookingPanel({ booking: r, state, open, row, onClose, onCover }) {
+export function BookingPanel({ booking: r, state, open, row, onClose, onRemove, onCover }) {
   const name = useRef(null);
   const set = (key) => (value) => setField(r.id, key, value);
+  const count = (key) => (value) => setCount(r.id, key, value);
+  const saved = (key) => () => String(resById(r.id)?.[key] ?? '');
   const own = tablesOf(r, ctx.S.tables);
 
   // The panel gives the focus back to where it was when it opened: its row.
@@ -133,6 +140,7 @@ export function BookingPanel({ booking: r, state, open, row, onClose, onCover })
             autocomplete="off"
             enterkeyhint="done"
             value={String(r.n)}
+            read={saved('n')}
             onSave={set('n')}
             onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
             inputRef={name}
@@ -151,7 +159,7 @@ export function BookingPanel({ booking: r, state, open, row, onClose, onCover })
       onCover={onCover}
       disabled={!!busy.value}
     >
-      <div class="panel-content" key={r.id}>
+      <div class="panel-content booking-content" key={r.id}>
         <div class="card">
           <Counter
             name="Persone"
@@ -161,11 +169,18 @@ export function BookingPanel({ booking: r, state, open, row, onClose, onCover })
             max={60}
             less="Una persona in meno"
             more="Una persona in più"
-            onChange={set('p')}
+            onChange={count('p')}
           />
           <label class="row">
             <span class="stepper-name">Ora di arrivo</span>
-            <Field type="time" class="booking-time" aria-label="Ora di arrivo" value={r.t} onSave={set('t')} />
+            <Field
+              type="time"
+              class="booking-time"
+              aria-label="Ora di arrivo"
+              value={r.t}
+              read={saved('t')}
+              onSave={set('t')}
+            />
           </label>
           <Counter
             name="Durata"
@@ -176,7 +191,7 @@ export function BookingPanel({ booking: r, state, open, row, onClose, onCover })
             step={5}
             less="Durata più breve"
             more="Durata più lunga"
-            onChange={set('d')}
+            onChange={count('d')}
           />
           <Counter
             name="Divisi su"
@@ -186,7 +201,7 @@ export function BookingPanel({ booking: r, state, open, row, onClose, onCover })
             max={6}
             less="Un tavolo in meno"
             more="Un tavolo in più"
-            onChange={set('tv')}
+            onChange={count('tv')}
           />
         </div>
         <Segmented label="Forma del tavolo" options={SHAPES} value={r.sh || 'A'} onChange={set('sh')} />
@@ -213,7 +228,7 @@ export function BookingPanel({ booking: r, state, open, row, onClose, onCover })
             <Icon name="map" />
             Vedi in pianta
           </button>
-          <button type="button" class="delete" onClick={() => confirmRemove(r.id)}>
+          <button type="button" class="delete" onClick={() => confirmRemove(r.id, onRemove)}>
             <Icon name="trash-2" />
             Elimina
           </button>

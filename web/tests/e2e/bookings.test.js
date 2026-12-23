@@ -135,15 +135,18 @@ test('every field writes the field of today, within its limits', async () => {
       .click({ clickCount: 1 })
       .then(() => (times > 1 ? press(name, times - 1) : null));
 
+  // Saved within a quarter of a second.
+  const saved = (key, value) =>
+    page.waitForFunction(([k, v]) => JSON.parse(localStorage.getItem('simSale2')).res[0][k] === v, [key, value]);
   await press('Una persona in più');
-  assert.equal((await of()).p, 5);
+  await saved('p', 5);
   await press('Una persona in meno', 4);
-  assert.equal((await of()).p, 1);
+  await saved('p', 1);
   assert.equal(await button(panel(page), 'Una persona in meno').isDisabled(), true);
   await press('Durata più lunga');
-  assert.equal((await of()).d, 125);
+  await saved('d', 125);
   await press('Un tavolo in più');
-  assert.equal((await of()).tv, 2);
+  await saved('tv', 2);
   await panel(page).getByRole('radio', { name: 'A L' }).click();
   assert.equal((await of()).sh, 'L');
   await panel(page).getByRole('combobox', { name: 'Sala' }).selectOption('Saletta');
@@ -400,5 +403,51 @@ test('on a tablet, two columns, and the arrivals on the right until a group is t
   await rows(page).first().click();
   assert.equal(await totals.count(), 0);
   assert.ok((await panel(page).boundingBox()).x > right.x + right.width - 1);
+  await finish(app);
+});
+
+test('after "Elimina" the focus goes to the next row, then to "Aggiungi"', async () => {
+  const app = await open(PHONE, three());
+  const { page } = app;
+  const focused = (locator) => locator.evaluate((e) => e === document.activeElement);
+  const remove = async (name) => {
+    await row(page, name).click();
+    await button(panel(page), 'Elimina').click();
+    await answer(page, 'Elimina');
+    await panel(page).waitFor({ state: 'detached' });
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 100)));
+  };
+  // Shown as Bassi, Verdi, Alti.
+  await remove('Verdi');
+  assert.equal(await focused(row(page, 'Alti')), true, 'the next one');
+  await remove('Alti');
+  assert.equal(await focused(row(page, 'Bassi')), true, 'the one before the last');
+  await remove('Bassi');
+  assert.equal(await focused(button(section(page), 'Aggiungi')), true);
+  await finish(app);
+});
+
+test('on a phone 360 x 740 the panel fields are 44 px high and its two buttons are whole', async () => {
+  const app = await open({ ...PHONE, viewport: { width: 360, height: 740 } }, three());
+  const { page } = app;
+  await row(page, 'Verdi').click();
+  for (const field of [
+    panel(page).getByLabel('Ora di arrivo'),
+    panel(page).getByRole('combobox', { name: 'Sala' }),
+    panel(page).getByRole('combobox', { name: 'Capotavola' }),
+  ]) {
+    assert.ok((await field.boundingBox()).height >= 44);
+  }
+  // Without scrolling, and once the sheet is in place.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  for (const name of ['Vedi in pianta', 'Elimina']) {
+    const whole = await button(panel(page), name).evaluate((e) => {
+      const box = e.getBoundingClientRect();
+      const body = e.closest('.panel-body').getBoundingClientRect();
+      const sheet = e.closest('.panel').getBoundingClientRect();
+      return box.bottom <= Math.min(body.bottom, sheet.bottom, innerHeight) + 0.5;
+    });
+    assert.equal(whole, true, name);
+  }
   await finish(app);
 });

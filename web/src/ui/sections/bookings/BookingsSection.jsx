@@ -10,6 +10,7 @@ import {
   example,
   groupByTime,
   listFromPlan,
+  remove,
   replace,
   sorted,
 } from '../../actions/bookings.js';
@@ -183,6 +184,7 @@ export function BookingsSection() {
   const states = new Map(res.map((r, k) => [r, bookingState(r, k, ctx)]));
   const lost = [...states.values()].filter((s) => s.state === 'lost').length;
 
+  const root = useRef(null);
   const list = useRef(null);
   const rows = useRef(new Map());
   // What the sheet of a phone takes from the bottom of the list.
@@ -201,8 +203,17 @@ export function BookingsSection() {
   // Another device may delete the touched reservation.
   const gone = !!chosen && !touched;
   useEffect(() => {
-    if (gone) panel.value = null;
+    // A page open over it stays, with what was written in it.
+    if (gone) panel.value = open.kind === 'booking' ? null : { ...open, under: null };
   }, [gone]);
+  // Where the focus goes once a group is removed: its row is no longer there.
+  const after = useRef(null);
+  useEffect(() => {
+    if (!after.current) return;
+    const { id } = after.current;
+    after.current = null;
+    (rows.current.get(id) ?? root.current.querySelector('.bookings-add')).focus();
+  });
   useEffect(() => {
     if (!message) return;
     const timer = setTimeout(() => setMessage(''), 4000);
@@ -224,6 +235,14 @@ export function BookingsSection() {
     if (id === null) return;
     added.current = id;
     openBooking(id, {});
+  };
+  const onRemove = (id) => {
+    const all = [...list.current.querySelectorAll('.booking-row')];
+    const at = all.indexOf(rows.current.get(id));
+    const next = all[at + 1] ?? all[at - 1];
+    after.current = { id: [...rows.current].find(([, element]) => element === next)?.[0] };
+    remove(id);
+    panel.value = null;
   };
   const copy = async () => {
     const text = formatReservations(ctx.S.res);
@@ -300,7 +319,7 @@ export function BookingsSection() {
 
   const actions = <Actions onAdd={onAdd} empty={!res.length} />;
   return (
-    <div class="bookings">
+    <div class="bookings" ref={root}>
       <div class="bookings-main">
         <header class="bookings-head">
           <Title res={res} lost={lost} />
@@ -327,6 +346,7 @@ export function BookingsSection() {
           open={chosen}
           row={() => rows.current.get(touched.id)}
           onClose={closeBooking}
+          onRemove={onRemove}
           onCover={tablet ? undefined : setCovered}
         />
       )}

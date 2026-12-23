@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bookingState, columnsOf, groupByTime } from '../../src/ui/actions/bookings.js';
+import * as actions from '../../src/ui/actions/bookings.js';
+import { ctx as app } from '../../src/ui/context.js';
+
+const { bookingState, columnsOf, groupByTime } = actions;
 
 const res = (id, o) => ({ id, n: 'N' + id, t: '20:30', p: 2, d: 120, r: '', sh: 'A', ...o });
 const ctx = (o) => ({
@@ -78,4 +81,49 @@ test('two columns, balanced by height, never splitting a time', () => {
     [4, 5, 8],
   ]);
   assert.deepEqual(sizes(columnsOf(of(4))), [[4], []]);
+});
+
+test('with no tables a group never arranged is not marked as lost', () => {
+  const none = ctx({ SIM: { open: 1155, out: [{ lost: 'attesa oltre 20 min' }] } });
+  assert.deepEqual(bookingState(res(1), 0, none), { mark: '', room: -1, state: 'none', note: 'fino alle 22:30' });
+});
+
+test('arrivals after midnight, until 05:59, come after the evening ones', () => {
+  const list = ['00:00', '23:30', '06:00', '05:59', '20:00'].map((t, i) => res(i, { t }));
+  assert.deepEqual(
+    groupByTime(list).map((g) => g.time),
+    ['06:00', '20:00', '23:30', '00:00', '05:59'],
+  );
+});
+
+/** The app's state without a page: what refresh does is only counted. */
+function fake(list) {
+  const calls = { refresh: 0 };
+  app.S = { res: list, tables: [], nid: 1, gen: {} };
+  app.refresh = () => calls.refresh++;
+  return calls;
+}
+
+test('the random example has from 1 to 200 groups', () => {
+  for (const [asked, made] of [
+    [100000, 200],
+    ['-3', 1],
+    ['', 1],
+    [12, 12],
+  ]) {
+    fake([]);
+    actions.example({ n: asked, mode: 'turni', m: [100, 0, 0, 0], seed: 1 });
+    assert.deepEqual([app.S.gen.n, app.S.res.length], [made, made], String(asked));
+  }
+});
+
+test('a held button writes at once, and calculates again at most four times a second', () => {
+  const calls = fake([res(1)]);
+  for (let p = 3; p <= 8; p++) actions.setCount(1, 'p', p);
+  assert.equal(app.S.res[0].p, 8);
+  assert.equal(calls.refresh, 1);
+  actions.flushCount();
+  assert.equal(calls.refresh, 2);
+  actions.flushCount();
+  assert.equal(calls.refresh, 2);
 });

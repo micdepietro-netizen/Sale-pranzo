@@ -4,7 +4,7 @@ import { ROOMS } from '../../plan/rooms.js';
 import { reservationsFromPlan } from '../../reservations/fromplan.js';
 import { generateReservations } from '../../reservations/generate.js';
 import { newReservation, sortReservations } from '../../reservations/model.js';
-import { ctx, remember, resById } from '../context.js';
+import { ctx, remember, resById, rev } from '../context.js';
 import { newReservationId } from '../live/connection.js';
 import { busy, panel, room, section, wide } from '../view.js';
 import { autoArrange } from './layout.js';
@@ -14,12 +14,18 @@ const SHAPE_NAMES = { I: 'in linea', L: 'a L', U: 'a U' };
 
 const peopleOf = (list) => list.reduce((sum, r) => sum + (+r.p || 0), 0);
 
+/** An arrival before six in the morning belongs to the end of the evening. */
+const inEvening = (time) => {
+  const minutes = toMinutes(time);
+  return minutes < 6 * 60 ? minutes + 24 * 60 : minutes;
+};
+
 /** The reservations of each arrival time, earliest first. */
 export function groupByTime(res) {
   const times = new Map();
   for (const r of res) times.set(r.t, [...(times.get(r.t) ?? []), r]);
   return [...times]
-    .sort(([a], [b]) => String(a).localeCompare(String(b)))
+    .sort(([a], [b]) => inEvening(a) - inEvening(b))
     .map(([time, list]) => ({ time, list, people: peopleOf(list) }));
 }
 
@@ -30,14 +36,16 @@ export const tablesOf = (r, tables) => tables.flatMap((t, i) => (t.p === r.id ? 
 export function bookingState(r, k, { S, A, SIM, unplaced }) {
   const own = tablesOf(r, S.tables);
   const out = SIM?.out[k];
-  if (out?.lost || unplaced.includes(r.id)) {
-    const note = out?.lost ? 'senza tavolo, ' + out.lost : 'senza tavolo';
+  // On an empty plan the simulation loses everybody: nothing was tried.
+  const reason = S.tables.length ? out?.lost : undefined;
+  if (reason || unplaced.includes(r.id)) {
+    const note = reason ? 'senza tavolo, ' + reason : 'senza tavolo';
     return { mark: '!', room: -1, state: 'lost', note };
   }
   const arrival = toMinutes(r.t);
-  const end = out ? out.e : arrival + +r.d;
+  const end = out?.e ?? arrival + +r.d;
   const note = [
-    out && out.s > Math.max(SIM.open, arrival) && 'al tavolo alle ' + hhmm(out.s),
+    out?.s > Math.max(SIM.open, arrival) && 'al tavolo alle ' + hhmm(out.s),
     'fino alle ' + hhmm(end),
     ROOMS.find((R) => R.k === r.r)?.name,
     SHAPE_NAMES[r.sh],
@@ -90,6 +98,34 @@ export function setField(id, key, value) {
   ctx.refresh();
 }
 
+// At most four times a second, so that a held button stays quick.
+const PAUSE = 250;
+let last = -PAUSE;
+let timer = 0;
+
+function calculate() {
+  clearTimeout(timer);
+  timer = 0;
+  last = performance.now();
+  ctx.refresh();
+}
+
+/** setField for the values of less and more: the value changes at once. */
+export function setCount(id, key, value) {
+  const r = resById(id);
+  if (!r || busy.peek() || r[key] === value) return;
+  r[key] = value;
+  const wait = last + PAUSE - performance.now();
+  if (wait <= 0) return calculate();
+  timer ||= setTimeout(calculate, wait);
+  rev.value = rev.peek() + 1;
+}
+
+/** Calculates now what is still waiting. */
+export function flushCount() {
+  if (timer) calculate();
+}
+
 export function remove(id) {
   const at = ctx.S.res.findIndex((r) => r.id === id);
   if (at < 0 || busy.peek()) return;
@@ -120,7 +156,7 @@ export function listFromPlan() {
 export function example(gen) {
   if (busy.peek()) return;
   ctx.S.gen = {
-    n: Math.max(1, +gen.n || 1),
+    n: Math.min(200, Math.max(1, +gen.n || 1)),
     mode: gen.mode,
     m: gen.m.map((v) => Math.max(0, +v || 0)),
     seed: +gen.seed || 1,
