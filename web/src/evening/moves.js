@@ -28,7 +28,7 @@ export function seatedAt(tables, at, timeOf, env) {
 }
 
 /** Top left corners of the modules of `tables` that `others` does not have in the same place. */
-function changed(tables, others) {
+export function changed(tables, others) {
   const corners = (list) => list.flatMap(modulesOf).map(([x, y]) => [x, y]);
   const kept = new Set(corners(others).map(String));
   return corners(tables)

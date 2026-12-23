@@ -2,7 +2,7 @@
 // what they leave behind, and whether the evening still works.
 import { analyze } from '../checks/analyze.js';
 import { rdist } from '../core/geometry.js';
-import { movesBetween, pair, seatedAt } from '../evening/moves.js';
+import { changed, movesBetween, pair, seatedAt } from '../evening/moves.js';
 import { standsAt } from '../evening/timeline.js';
 import { seatGap } from '../plan/rules.js';
 import { footprintGap } from '../tables/geom.js';
@@ -94,14 +94,22 @@ export function settle(place, turns, moment, state, spend) {
  */
 function blocksLater(out, t, state) {
   const { tables, group, env, timeOf, counter } = state;
-  const stuck = (records, at) => {
-    const before = records.filter((u) => (u.s ?? -Infinity) < at && (u.e ?? Infinity) >= at);
-    const after = records.filter((u) => standsAt(u, at));
+  const around = (records, at) => [
+    records.filter((u) => (u.s ?? -Infinity) < at && (u.e ?? Infinity) >= at),
+    records.filter((u) => standsAt(u, at)),
+  ];
+  const stuck = ([before, after], at) => {
     counter.n += COST.moves;
     return movesBetween(before, after, seatedAt(before, at, timeOf, env), env).blocked;
   };
   const changes = new Set(out.flatMap((u) => [u.s, u.e]));
-  return [...changes].some(
-    (at) => at > t && at >= group.from && at < group.ready && stuck(out, at) > stuck(tables, at),
-  );
+  return [...changes].some((at) => {
+    if (!(at > t && at >= group.from && at < group.ready)) return false;
+    const [before, after] = around(out, at);
+    counter.n += COST.record;
+    // Where no module changes place there is nothing to block.
+    if (!changed(before, after).length && !changed(after, before).length) return false;
+    const blocked = stuck([before, after], at);
+    return blocked > 0 && blocked > stuck(around(tables, at), at);
+  });
 }

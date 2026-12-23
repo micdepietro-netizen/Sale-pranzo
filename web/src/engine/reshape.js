@@ -30,6 +30,12 @@ export const MAX_PER_TABLE = 26;
 /** Places checked in full at one minute before it is given up. */
 const TRIES = 8;
 
+/**
+ * Places checked against the modules that can slide in one call: those refused
+ * there do not count as tries and come back at every earlier minute.
+ */
+export const SETTLE_CALLS = 200;
+
 /** What a minute offers: the free modules and, built only if a place gets that far, who is seated. */
 function momentOf(t, state) {
   const { tables, timeOf, env, counter } = state;
@@ -81,6 +87,8 @@ function atMinute(moment, sizes, seen, state) {
       const left = (seen.get(key) ?? list()).map((place) => screen(place, turns, moment, state)).filter(Boolean);
       seen.set(key, left);
       for (const place of [...left].sort(preference)) {
+        if (!state.budget.settles) return null;
+        state.budget.settles--;
         const out = settle(place, turns, moment, state, spend);
         if (out) return out;
         if (tries < 0) return null;
@@ -126,7 +134,7 @@ export function reshapeFor(group, tables, ctx) {
   const rooms = fillOrder(env.order, ROOMS).filter(
     (r) => group.room < 0 || roomGroup(r, env.p) === roomGroup(group.room, env.p),
   );
-  const budget = { n: SLIDE_PLACES };
+  const budget = { n: SLIDE_PLACES, settles: SETTLE_CALLS };
   const state = { tables, group, env, limits, space, counter, rooms, timeOf, budget };
   // Going back in time free modules only get fewer and obstacles more, so each
   // minute screens what passed at the later one.
@@ -145,6 +153,7 @@ export function reshapeFor(group, tables, ctx) {
       }
       const out = atMinute(moment, sizes, seen, state);
       if (out) return out;
+      if (!budget.settles) break;
       if (seen.size && [...seen.values()].every((list) => !list.length)) break;
     }
     return null;

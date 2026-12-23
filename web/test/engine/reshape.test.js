@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { groupOf } from '../../src/engine/chains.js';
-import { SLIDE_PLACES, cornerKey, joined, slides, turnsBySize } from '../../src/engine/places.js';
+import { COST, SLIDE_PLACES, cornerKey, joined, slides, turnsBySize } from '../../src/engine/places.js';
 import { reshapeFor } from '../../src/engine/reshape.js';
 import { Space } from '../../src/engine/space.js';
 import { checkEvening } from '../../src/evening/check.js';
@@ -380,4 +380,68 @@ test('random evenings with the doors open: no new warning, no module more or les
     }
   }
   assert.ok(found > 15, `only ${found} found`);
+});
+
+/** Calls of the parts charged `cost`: each charge is made large enough to be read off the counter. */
+function callsOf(cost, t, run) {
+  const was = COST[cost];
+  t.after(() => (COST[cost] = was));
+  COST[cost] = 1e9;
+  const counter = { n: 0 };
+  return { out: run(counter), calls: Math.floor(counter.n / 1e9) };
+}
+
+test('one call checks at most 200 places against the modules that can slide', (t) => {
+  // Free blocks of 7, 6, 5 and 4 modules among 32 tables: nothing serves the group of 8 in the Quadrata.
+  const env = makeEnv();
+  const space = new Space(env, 4);
+  const rnd = seeded(22);
+  const tables = [];
+  const list = [];
+  const put = (spec, room, p, time) => {
+    const found = space.find(spec, room, Math.floor(rnd() * 4), { n: 0 });
+    if (!found) return;
+    space.add(found);
+    list.push([p, ...time]);
+    tables.push({ ...found, p: list.length });
+  };
+  [7, 6, 5, 4].forEach((k, i) => {
+    const rot = rnd() < 0.3 ? 1 : 0;
+    put({ sh: 'I', k, a: 0, h: [1, 1], in: 1, rot, mir: 0 }, [1, 2, 0, 1][i], 2 * k, ['19:30']);
+  });
+  for (let i = 0; tables.length < 32 && i < 900; i++) {
+    const p = 2 + Math.floor(rnd());
+    const time = [`19:${30 + 5 * Math.floor(rnd() * 6)}`, 60 + 15 * Math.floor(rnd() * 13)];
+    put({ ...tableSpecs({ p }, env.p)[0], rot: 0, mir: 0 }, i % 3, p, time);
+  }
+  assert.equal(tables.length, 32);
+  list.push([8, '22:30']);
+  const res = groups(...list).map((g) => ({ ...g, r: g.id === list.length ? 'Q' : '' }));
+  const limits = { stock: null, maxMoves: 4 };
+  const { out, calls } = callsOf('settle', t, (counter) => reshape(res, res.length, tables, { limits, counter }));
+  assert.equal(out, null);
+  assert.equal(calls, 200);
+});
+
+/** G3 takes the two tables at 20:50 and stays until 22:20; `later` changes them meanwhile. */
+function joinedWith(later, t) {
+  const limits = { stock: null, maxMoves: null };
+  return callsOf('moves', t, (counter) => reshape(JOIN, 3, [...two(), ...later], { limits, counter }));
+}
+
+test('a later minute at which no module changes place costs no search for moves', (t) => {
+  // A table far away is laid again ten times where it stands.
+  const again = Array.from({ length: 11 }, (_, i) =>
+    at(1800, 300, { ...(i && { s: 1260 + i * 5 }), ...(i < 10 && { e: 1265 + i * 5 }) }),
+  );
+  const { out, calls } = joinedWith(again, t);
+  assert.ok(out);
+  // Only the moves of the minute the tables are joined.
+  assert.equal(calls, 1);
+});
+
+test('a later slide is compared with the evening as it was only when something is stuck', (t) => {
+  const { out, calls } = joinedWith([at(1800, 300, { e: 1300 }), at(1800, 420, { s: 1300 })], t);
+  assert.ok(out);
+  assert.equal(calls, 2);
 });
