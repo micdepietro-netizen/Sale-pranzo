@@ -151,13 +151,42 @@ test('hand-placed tables off the grid are kept at distance exactly', () => {
 });
 
 test('a chair that does not fit a fixed table does not take room', () => {
-  const env = makeEnv();
+  const env = makeEnv({ rows: false });
   const space = new Space(env, LEAN);
-  // Against the left wall of the Saletta: the chair on that side is outside the room.
-  const against = table({ x: 75, y: 200 });
+  // Under the wall between Rettangolare and Quadrata: the chair below crosses out of the room.
+  const against = table({ x: 1607, y: 555 });
   space.add(against);
   const sp = { ...table({}), rot: 0, mir: 0 };
-  assert.deepEqual(at(space.find(sp, 0, 0, { n: 0 })), at(reference(sp, 0, env, blockedOf(env), [against], 0)));
+  const got = space.find(sp, QUADRATA, 0, { n: 0 });
+  assert.deepEqual(at(got), at(reference(sp, QUADRATA, env, blockedOf(env), [against], 0)));
+  assert.deepEqual(at(got), [1732, 695]);
+});
+
+test('merged rooms: a fixed table in the opening keeps its chairs', () => {
+  const env = makeEnv({ merge: true });
+  const space = new Space(env, LEAN);
+  const inside = table({ x: 940, y: 200 });
+  space.add(inside);
+  const sp = { ...table({}), rot: 0, mir: 0 };
+  const got = space.find(sp, 0, 1, { n: 0 });
+  assert.deepEqual(at(got), at(reference(sp, 0, env, blockedOf(env), [inside], 1)));
+  assert.deepEqual(at(got), [785, 360]);
+});
+
+test('settings changed after construction change nothing', () => {
+  const run = (change) => {
+    const env = makeEnv();
+    const space = new Space(env, LEAN);
+    if (change) {
+      Object.assign(env.p, { chair: 60, seat: 90, merge: true, rows: false, wallc: 0 });
+      env.floor = null;
+      env.zones = [[75, 75, 2000, 440]];
+    }
+    const sp = { ...tableSpecs({ p: 4 }, { chair: 45 })[0], rot: 0, mir: 0 };
+    space.add(table({ x: 940, y: 200 }));
+    return [0, 1, 2].map((r) => at(space.find(sp, r, 0, { n: 0 })));
+  };
+  assert.deepEqual(run(true), run(false));
 });
 
 test('sizes off the grid: never closer than the gap', () => {

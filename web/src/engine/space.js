@@ -70,7 +70,10 @@ const keyOf = (t) => [t.x, t.y, t.sh, t.k, t.a, t.rot || 0, t.mir ? 1 : 0, t.h, 
 export class Space {
   constructor(env, lean) {
     const { p, floor } = env;
-    this.env = env;
+    // Settings are copied: the panel changes them in place while the engine pauses between steps.
+    this.chair = p.chair;
+    this.merge = p.merge;
+    this.notRoomP = floor.notRoomP;
     this.gap = seatGap(p);
     this.rowYs = p.rows ? rowsY(p) : [];
     this.grids = new Map();
@@ -89,7 +92,7 @@ export class Space {
       const ox = R.x % G;
       const oy = R.y % G;
       const phase = `${ox},${oy}`;
-      if (!this.grids.has(phase)) this.grids.set(phase, { ox, oy, count: new Uint8Array(N) });
+      if (!this.grids.has(phase)) this.grids.set(phase, { ox, oy, count: new Uint16Array(N) });
       const ok = new Uint8Array(N);
       for (let y = R.y; y <= R.y + R.h - MODULE; y += G) {
         for (let x = R.x; x <= R.x + R.w - MODULE; x += G) {
@@ -106,17 +109,20 @@ export class Space {
     });
   }
 
-  /** Takes the room of a table: modules and the chairs that lie inside its room. */
+  /**
+   * Takes the room of a table: modules and the chairs that lie inside its room.
+   * The record needs all the fields of a table (sh, k, a, rot, mir, h, in): remove()
+   * looks for an equal one by comparing them as they are.
+   */
   add(table) {
-    const { p, floor } = this.env;
-    const r = roomOfTable(table, p.merge);
-    const chairs = r < 0 ? [] : chairZones(table, p.chair).filter((z) => !sumR(floor.notRoomP[r], z));
+    const r = roomOfTable(table, this.merge);
+    const chairs = r < 0 ? [] : chairZones(table, this.chair).filter((z) => !sumR(this.notRoomP[r], z));
     const rects = [...modulesOf(table), ...chairs];
     this.#count(rects, 1);
     this.placed.push({ table, key: keyOf(table), rects });
   }
 
-  /** Undoes add() of the same table object, or else of an equal one. */
+  /** Undoes add() of the same table object, or else of an equal one, with all the fields (see add). */
   remove(table) {
     let i = this.placed.findLastIndex((x) => x.table === table);
     if (i < 0) {
@@ -180,7 +186,7 @@ export class Space {
     if (shape) return shape;
     const origin = { ...spec, x: 0, y: 0 };
     const modules = modulesOf(origin);
-    const chairs = chairZones(origin, this.env.p.chair);
+    const chairs = chairZones(origin, this.chair);
     const need = new Map(modules.map(([x, y]) => [(y / G) * W + x / G, MODULE_OK]));
     for (const z of chairs) {
       const [x, y] = moduleOf(z);
