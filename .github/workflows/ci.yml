@@ -103,3 +103,49 @@ jobs:
         with:
           name: server-linux-${{ matrix.arch }}
           path: dist/sale-pranzo-server-linux-${{ matrix.arch }}
+
+  installer-build:
+    name: Installer · build ${{ matrix.arch }}
+    needs: [go-build]
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.mod
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: server-linux-${{ matrix.arch }}
+          path: server/internal/install/payload/assets
+      - name: Build
+        working-directory: server
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: ${{ matrix.arch }}
+        run: |
+          mv "internal/install/payload/assets/sale-pranzo-server-linux-${{ matrix.arch }}" internal/install/payload/assets/sale-pranzo-server
+          go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_SHA::7}" -o "../dist/sale-pranzo-installer-linux-${{ matrix.arch }}" ./cmd/sale-pranzo-installer
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: installer-linux-${{ matrix.arch }}
+          path: dist/sale-pranzo-installer-linux-${{ matrix.arch }}
+
+  installer-e2e:
+    name: Installer · prova su Debian pulito
+    needs: [installer-build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: installer-linux-amd64
+          path: dist
+      - name: Installa in un container Debian con systemd
+        run: |
+          chmod +x dist/sale-pranzo-installer-linux-amd64
+          scripts/installer-e2e.sh dist/sale-pranzo-installer-linux-amd64 debian:13
