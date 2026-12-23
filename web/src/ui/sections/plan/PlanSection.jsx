@@ -7,7 +7,7 @@ import { ctx, resById, rev } from '../../context.js';
 import { othersOnEvening } from '../../live/state.js';
 import { limit, reveal, roomCamera, uncover } from '../../plan/camera.js';
 import { Plan } from '../../plan/Plan.jsx';
-import { bindPlan, draft, press } from '../../plan/pointer.js';
+import { bindPlan, draft, hand, press } from '../../plan/pointer.js';
 import { camera, panel, room, wide } from '../../view.js';
 import { EveningCapsule } from './EveningCapsule.jsx';
 import { TablePanel } from './TablePanel.jsx';
@@ -79,7 +79,7 @@ function controlsOn(section, svg) {
 
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-function Rooms({ seats, away }) {
+function Rooms({ seats, away, onPick }) {
   const glass = useGlass();
   const choices = [{ id: 'all', name: 'Tutte', class: 'all' }].concat(
     ROOMS.map((r, i) => ({ id: i, name: r.name, seats: seats[i], class: CLASSES[i] })),
@@ -95,6 +95,7 @@ function Rooms({ seats, away }) {
           onClick={() => {
             camera.value = null;
             room.value = c.id;
+            onPick();
           }}
         >
           {c.name}
@@ -150,14 +151,25 @@ export function PlanSection() {
   // scale of the view.
   const home = () => roomCamera(tablet ? 'all' : room.peek(), base);
   const bb = touched && A.g[ctx.sel].bb;
-  // The scale the touched table had before it was drawn smaller to fit: the
-  // room buttons do not come back over it because of that.
-  const shrunk = useRef(null);
-  const sheetArea = () => {
-    const { k } = camera.value ?? home();
-    const was = shrunk.current;
-    return above(base, covered, bb[3] * (was?.sel === ctx.sel && was.to === k ? was.from : k), size);
-  };
+  // While a sheet is up on a phone: the view from before it, which comes back
+  // when it closes, the touched table, and where the app has last placed it.
+  const visit = useRef(null);
+  if (tablet) visit.current = null;
+  else if (touched) {
+    visit.current ??= { home: camera.peek(), opened: hand.n };
+    const v = visit.current;
+    // Another device may send a new copy of a table, with the same id.
+    const same = v.table === touched || (touched.id ? v.table?.id === touched.id : v.sel === ctx.sel);
+    if (!same) Object.assign(v, { since: hand.n, placed: null });
+    Object.assign(v, { table: touched, sel: ctx.sel });
+  }
+  // The scale the app starts from for a table: the one from before the sheet,
+  // whatever the table touched before was drawn at.
+  const homeScale = () => (visit.current.home ?? home()).k;
+  // The person has zoomed or panned since this table was touched.
+  const byHand = () => hand.n !== visit.current.since;
+  // The room buttons do not come back over a table drawn smaller to fit them.
+  const sheetArea = () => above(base, covered, bb[3] * (byHand() ? (camera.value ?? home()).k : homeScale()), size);
   const area = base && touched && !tablet && covered ? sheetArea() : base;
   // A moved view is limited again, as the free area may have shrunk since.
   const seenAs = (moved) => (moved ? limit(moved, area) : home());
@@ -167,37 +179,78 @@ export function PlanSection() {
   useLayoutEffect(() => {
     if (area) return bindPlan(svg.current, () => current.current());
   }, [!area]);
+  // A view set by the app glides there; one moved by hand follows the finger.
+  const glide = useRef(null);
+  const show = (to) => {
+    glide.current = to;
+    camera.value = to;
+  };
+  // The sheet is closed: the view from before it comes back, unless the person
+  // has moved the plan meanwhile.
+  useLayoutEffect(() => {
+    const v = visit.current;
+    if (!v || touched) return;
+    visit.current = null;
+    if (hand.n === v.opened) show(v.home);
+  }, [!touched]);
   // A turned screen starts again from the room. The keyboard only takes height,
   // and leaves the view where it was moved.
   const shape = area && `${area.w} ${tablet}`;
   const seen = useRef(shape);
   useLayoutEffect(() => {
-    if (seen.current && seen.current !== shape) camera.value = null;
+    if (seen.current && seen.current !== shape) {
+      camera.value = null;
+      if (visit.current) visit.current.home = null;
+    }
     seen.current = shape;
   }, [shape]);
   // The touched table is brought out from under the panel: when the panel opens,
   // and when the table, the panel or the screen changes, but never under a finger.
-  const inSight = touched && base && (tablet || covered) ? [ctx.sel, bb, covered, base.w, base.h, tablet].join() : '';
+  const form = touched && JSON.stringify([touched.sh, touched.k, touched.a, touched.rot, touched.in, touched.h]);
+  const inSight =
+    touched && base && (tablet || covered) ? [ctx.sel, bb, form, covered, base.w, base.h, tablet].join() : '';
   const due = press.value ? null : inSight;
+
+  /** Brings the touched table clear of the controls of a phone. */
+  function place(now) {
+    const v = visit.current;
+    const next = { form, w: bb[2], h: bb[3], at: String(bb), sheet: String([covered, base.w, base.h]) };
+    const last = v.placed;
+    v.placed = next;
+    const grown = last && last.form !== form && (next.w > last.w || next.h > last.h);
+    const resized = !last || grown || last.sheet !== next.sheet;
+    // Nothing that concerns the view: a finger lifted after a pinch.
+    if (!resized && last.at === next.at) return;
+    // The scale is the person's once taken; only a table just touched is still
+    // brought out, at that scale.
+    if (byHand() && last) return;
+    const { w, h, safeTop } = size;
+    const region = [0, safeTop, w, h - now.area.bottom];
+    const controls = controlsOn(ref.current, svg.current);
+    // The modules and the chairs, so that the whole table stays in sight.
+    const rects = [...modulesOf(S.tables[ctx.sel]), ...A.g[ctx.sel].ch];
+    const { k } = now.camera;
+    // A dragged table and one that shrinks keep the scale: the view only slides.
+    const rescale = resized && !byHand();
+    const to = uncover(
+      now.camera,
+      rects,
+      region,
+      controls,
+      now.area,
+      rescale ? homeScale() : k,
+      rescale ? undefined : k,
+    );
+    // Where nothing clears every control, at least out from under the panel.
+    const placed = to ?? reveal(now.camera, bb, now.area);
+    if (placed !== now.camera) show(placed);
+  }
+
   useLayoutEffect(() => {
     if (!due) return;
     const now = current.current();
-    let to = null;
-    if (!tablet) {
-      const { w, h, safeTop } = size;
-      const region = [0, safeTop, w, h - now.area.bottom];
-      const controls = controlsOn(ref.current, svg.current);
-      // The modules and the chairs, so that the whole table stays in sight.
-      const rects = [...modulesOf(S.tables[ctx.sel]), ...A.g[ctx.sel].ch];
-      to = uncover(now.camera, rects, region, controls, now.area);
-      if (to && to.k < now.camera.k) {
-        const was = shrunk.current;
-        const from = was?.sel === ctx.sel && was.to === now.camera.k ? was.from : now.camera.k;
-        shrunk.current = { sel: ctx.sel, from, to: to.k };
-      }
-    }
-    // Where nothing clears every control, at least out from under the panel.
-    to ??= reveal(now.camera, bb, now.area);
+    if (!tablet) return place(now);
+    const to = reveal(now.camera, bb, now.area);
     if (to !== now.camera) camera.value = to;
   }, [due]);
   // Read here, so that choosing a room redraws.
@@ -211,7 +264,7 @@ export function PlanSection() {
           tables={S.tables}
           geometry={A.g}
           camera={view}
-          ease={!camera.value}
+          ease={!camera.value || camera.value === glide.current}
           far={!tablet && view.k < 0.25}
           selected={ctx.sel}
           resById={resById}
@@ -227,7 +280,19 @@ export function PlanSection() {
         <Undo />
       </div>
       <Tools />
-      {tablet ? <Legend seats={seats} tables={S.tables.length} /> : <Rooms seats={seats} away={!!area?.crowded} />}
+      {tablet ? (
+        <Legend seats={seats} tables={S.tables.length} />
+      ) : (
+        <Rooms
+          seats={seats}
+          away={!!area?.crowded}
+          onPick={() => {
+            // The chosen room is now the view to start from, and to stay on.
+            hand.n++;
+            if (visit.current) visit.current.home = null;
+          }}
+        />
+      )}
       {touched && <TablePanel lowered={!tablet && press.value === 'drag'} onCover={setCovered} svgRef={svg} />}
     </div>
   );

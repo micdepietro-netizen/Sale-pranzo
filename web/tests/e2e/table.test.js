@@ -453,15 +453,19 @@ async function hidden(page, id, t) {
 }
 
 /** A tap on the first module: the middle of an L or a U may be empty floor. */
-async function tapModule(page, t) {
+function modulePoint(page, t) {
   const [i, j] = shape(t).c[0];
-  const point = await page.locator('.plan > g').evaluate(
+  return page.locator('.plan > g').evaluate(
     (g, [x, y]) => {
       const p = new DOMPoint(x, y).matrixTransform(g.getScreenCTM());
       return { x: p.x, y: p.y };
     },
     [t.x + MODULE * (i + 0.5), t.y + MODULE * (j + 0.5)],
   );
+}
+
+async function tapModule(page, t) {
+  const point = await modulePoint(page, t);
   const touch = await fingers(page);
   await touch.tap(point);
   await settled(page);
@@ -544,6 +548,187 @@ test('a touched table lies under no control, moved aside or drawn smaller', asyn
     }
   }
   assert.deepEqual(failures, []);
+});
+
+/** A long table that only fits when drawn smaller, and a small one that does not. */
+const LONG = at(1800, 800, { sh: 'L', k: 6, a: 3, rot: 1 });
+const LITTLE = at(1550, 1100, { k: 1 });
+
+const view = (page) => page.locator('.plan > g').getAttribute('style');
+const scale = (page) => page.locator('.plan > g').evaluate((g) => g.getScreenCTM().a);
+const near = (got, wanted, what) => assert.ok(Math.abs(got - wanted) < 1e-3, `${what}: ${got}, not ${wanted}`);
+
+/** A small phone on Quadrata, with Q1 long and Q2 small. */
+async function quadrata(tables = [LONG, LITTLE], device = {}) {
+  const app = await openApp(browser, {
+    ...SMALL,
+    device: { ...SMALL.device, ...device },
+    ...one(tables),
+  });
+  await app.page.getByRole('button', { name: /^Quadrata/ }).click();
+  await settled(app.page);
+  const home = { view: await view(app.page), k: await scale(app.page) };
+  const touch = await fingers(app.page);
+  const open = async (t) => {
+    await tapModule(app.page, t);
+    await panel(app.page).waitFor();
+    await settled(app.page);
+  };
+  const close = async () => {
+    await button(panel(app.page), 'Chiudi').click();
+    await panel(app.page).waitFor({ state: 'detached' });
+    await settled(app.page);
+  };
+  return { ...app, home, touch, open, close };
+}
+
+/** Two fingers that move apart, starting on the middle of the table. */
+async function pinch(page, touch, t) {
+  const { x, y } = await modulePoint(page, t);
+  const at = (d) => [
+    { x: x - d, y, id: 1 },
+    { x: x + d, y, id: 2 },
+  ];
+  await touch.start(at(20)[0]);
+  await touch.start(...at(20));
+  for (const d of [50, 80, 110]) await touch.move(...at(d));
+  await touch.end();
+  await settled(page);
+}
+
+test('a small table touched after a long one gets the scale of before the sheet', async () => {
+  const { page, context, errors, home, open } = await quadrata();
+  await open(LONG);
+  const small = await scale(page);
+  assert.ok(small < home.k * 0.9, `the long table is drawn smaller: ${small}`);
+  await button(panel(page), 'Gruppo').click();
+  await settled(page);
+  await button(panel(page), 'Indietro').click();
+  await settled(page);
+  near(await scale(page), small, 'the same sheet, the same scale');
+  await open(LITTLE);
+  assert.deepEqual(await touched(page), ['Q2']);
+  near(await scale(page), home.k, 'the small table');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('after a pinch on the touched table the scale is the one of the fingers until the sheet closes', async () => {
+  const { page, context, errors, home, touch, open, close } = await quadrata();
+  await open(LONG);
+  const before = await scale(page);
+  await pinch(page, touch, LONG);
+  const chosen = await scale(page);
+  assert.ok(chosen > before * 2, `pinched from ${before} to ${chosen}`);
+  const moved = await view(page);
+  await button(panel(page), 'Aggiungi un modulo').first().click();
+  await settled(page);
+  await button(panel(page), 'Gruppo').click();
+  await settled(page);
+  assert.equal(await view(page), moved, 'the app moves nothing');
+  await close();
+  near(await scale(page), chosen, 'closed');
+  assert.notEqual(await view(page), home.view);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('dragging the table and the arrow keys keep the scale', async () => {
+  const { page, context, errors, touch, open } = await quadrata();
+  await open(LONG);
+  const k = await scale(page);
+  const from = await modulePoint(page, LONG);
+  await touch.drag(from, { x: from.x, y: from.y + 20 });
+  await settled(page);
+  assert.notEqual((await first(page)).y, LONG.y, 'the table moved');
+  near(await scale(page), k, 'after the drag');
+  await page.locator('[data-table="Q1"]').focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowDown');
+  await settled(page);
+  near(await scale(page), k, 'after the arrows');
+  assert.deepEqual(await underControls(page, await first(page)), [], 'and it has slid into sight');
+  // The same with a scale chosen by hand, at which the table cannot be whole.
+  await pinch(page, touch, await first(page));
+  const chosen = await scale(page);
+  await page.locator('[data-table="Q1"]').focus();
+  await page.keyboard.press('ArrowDown');
+  await settled(page);
+  near(await scale(page), chosen, 'an arrow after a pinch');
+  const again = await modulePoint(page, await first(page));
+  await touch.drag(again, { x: again.x, y: again.y + 20 });
+  await settled(page);
+  near(await scale(page), chosen, 'a drag after a pinch');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('after a pan by hand a drag of the table moves no view', async () => {
+  const { page, context, errors, touch, open } = await quadrata([LITTLE]);
+  await open(LITTLE);
+  await touch.drag({ x: 60, y: 250 }, { x: 90, y: 270 });
+  await settled(page);
+  const moved = await view(page);
+  const from = await middle(table(page, 'Q1'));
+  await touch.drag(from, { x: from.x, y: 690 });
+  await settled(page);
+  assert.equal(await view(page), moved);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('closing the sheet in any way brings back the view of before', async () => {
+  const { page, context, errors, home, touch, open } = await quadrata([LONG]);
+  const ways = {
+    X: () => button(panel(page), 'Chiudi').click(),
+    back: () => page.evaluate(() => window.appBack()),
+    // Above the sheet, which is tall for this table.
+    'empty spot': async () => touch.tap({ x: 20, y: (await panel(page).boundingBox()).y - 15 }),
+    delete: () => button(panel(page), 'Elimina').click(),
+  };
+  for (const [way, shut] of Object.entries(ways)) {
+    await open(LONG);
+    assert.notEqual(await view(page), home.view, way);
+    await shut();
+    await panel(page).waitFor({ state: 'detached' });
+    await settled(page);
+    assert.equal(await view(page), home.view, way);
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the view glides back, a touch ends the glide, and with reduced motion there is none', async () => {
+  for (const reducedMotion of ['no-preference', 'reduce']) {
+    const { page, context, errors, home, touch, open } = await quadrata([LONG], { reducedMotion });
+    await open(LONG);
+    // Holds every glide of the view where it starts, so that the touch finds it running.
+    await page.locator('.plan > g').evaluate((g) => {
+      window.glides = [];
+      g.addEventListener('transitionrun', () => {
+        for (const a of g.getAnimations()) {
+          a.pause();
+          window.glides.push([a.effect.getTiming().duration, a.effect.getTiming().easing]);
+        }
+      });
+    });
+    await button(panel(page), 'Chiudi').click();
+    await panel(page).waitFor({ state: 'detached' });
+    await frame(page);
+    assert.equal(await view(page), home.view);
+    if (reducedMotion === 'reduce') {
+      assert.deepEqual(await page.evaluate(() => window.glides), []);
+      near(await scale(page), home.k, 'at once');
+    } else {
+      await page.waitForFunction(() => window.glides.length > 0);
+      assert.deepEqual(await page.evaluate(() => window.glides[0]), [200, 'ease-out']);
+      assert.notEqual(await scale(page), home.k);
+      await touch.start({ x: 30, y: 200 });
+      near(await scale(page), home.k, 'under the finger');
+      await touch.end();
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
 });
 
 test('the room buttons hide only while the sheet leaves no room for the table', async () => {
