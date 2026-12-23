@@ -51,4 +51,32 @@ function idle(page) {
   );
 }
 
-module.exports = { APP, launch, openApp, idle };
+/** Real touches: points are {x, y, id}. */
+async function fingers(page) {
+  const cdp = await page.context().newCDPSession(page);
+  const send = async (type, points = []) => {
+    const touchPoints = points.map((p) => ({ id: 1, ...p }));
+    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  };
+  return {
+    start: (...points) => send('touchStart', points),
+    move: (...points) => send('touchMove', points),
+    end: (...points) => send('touchEnd', points),
+    cancel: () => send('touchCancel'),
+    async tap(p) {
+      await send('touchStart', [p]);
+      await send('touchEnd');
+    },
+    async drag(from, to, steps = 6) {
+      await send('touchStart', [from]);
+      for (let i = 1; i <= steps; i++) {
+        await send('touchMove', [
+          { x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps },
+        ]);
+      }
+      await send('touchEnd');
+    },
+  };
+}
+
+module.exports = { APP, launch, openApp, idle, fingers };

@@ -1,0 +1,407 @@
+// The panel of the touched table, on a phone and on a tablet, and the confirmation.
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { build } from 'esbuild';
+import browserHelpers from '../browser.cjs';
+
+const { fingers, launch, openApp } = browserHelpers;
+
+const PHONE = { viewport: { width: 412, height: 892 }, device: { hasTouch: true, isMobile: true } };
+const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: true, isMobile: true } };
+
+let browser;
+before(async () => {
+  browser = await launch();
+});
+after(async () => {
+  await browser.close();
+});
+
+const saved = (state) => ({ init: [(s) => localStorage.setItem('simSale2', s), JSON.stringify(state)] });
+const at = (x, y, o) => ({ x, y, k: 2, h: [1, 1], p: null, ...o });
+const one = (tables, res = []) =>
+  saved({ tables, res: res.map((r, i) => ({ id: i + 1, t: '20:30', d: 120, r: '', ...r })) });
+
+const table = (page, id) => page.locator(`[data-table="${id}"]`);
+const panel = (page) => page.getByRole('dialog');
+const button = (scope, name) => scope.getByRole('button', { name, exact: true });
+const state = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('simSale2')));
+const first = async (page) => (await state(page)).tables[0];
+const touched = (page) =>
+  page.locator('[data-table][aria-pressed="true"]').evaluateAll((all) => all.map((e) => e.dataset.table));
+const frame = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 30))));
+const settled = async (page) => {
+  await frame(page);
+  await page.waitForFunction(() => document.getAnimations().length === 0);
+};
+const middle = async (locator) => {
+  const box = await locator.locator('.top').boundingBox();
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
+async function tap(page, locator) {
+  const touch = await fingers(page);
+  await touch.tap(await middle(locator));
+  await settled(page);
+}
+
+/** The panel leaves the whole table visible. */
+async function uncovered(page, id) {
+  // Not boundingBox(), which counts the shadow of the lifted table.
+  const t = await table(page, id).evaluate((e) => e.getBoundingClientRect().toJSON());
+  const p = await panel(page).boundingBox();
+  const apart = t.y + t.height <= p.y || t.x + t.width <= p.x;
+  assert.ok(apart, `${id} ${JSON.stringify(t)} under the panel ${JSON.stringify(p)}`);
+}
+
+test('touching a table opens its panel and leaves the table in sight', async () => {
+  for (const options of [PHONE, TABLET]) {
+    const { page, context, errors } = await openApp(browser, options);
+    assert.equal(await panel(page).count(), 0);
+    for (const id of ['Q2', 'Q6']) {
+      await tap(page, table(page, id));
+      const name = await table(page, id).getAttribute('aria-label');
+      const [, group, people] = name.split(', ');
+      assert.equal(await panel(page).count(), 1);
+      assert.equal(await panel(page).getAttribute('aria-label'), group);
+      const [count] = people.split(' ');
+      assert.match(await panel(page).textContent(), new RegExp(`${id}.*${group}.*${count} persone alle \\d\\d:\\d\\d`));
+      assert.deepEqual(await touched(page), [id]);
+      await uncovered(page, id);
+      // The sheet may lie over the next one.
+      if (id === 'Q2' && options === PHONE) await button(panel(page), 'Chiudi').click();
+    }
+    // The focus stays on the plan, so the keys keep working.
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.table), 'Q6');
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('length, heads, shape, rotate, fixed, group and delete change the table', async () => {
+  for (const options of [PHONE, TABLET]) {
+    const phone = options === PHONE;
+    const { page, context, errors } = await openApp(browser, {
+      ...options,
+      ...one(
+        [at(1600, 800, { k: 1 }), at(1600, 1300, { p: 2 })],
+        [
+          { n: 'Rossi', p: 6 },
+          { n: 'Bianchi <b>&', p: 4 },
+        ],
+      ),
+    });
+    await tap(page, table(page, 'Q1'));
+    const sheet = panel(page);
+    assert.equal(await sheet.getAttribute('aria-label'), 'Tavolo libero');
+    const text = () => sheet.textContent();
+    assert.match(await text(), /4 posti/);
+    const less = button(sheet, 'Togli un modulo').first();
+    const more = button(sheet, 'Aggiungi un modulo').first();
+    assert.equal(await less.isDisabled(), true);
+    await more.click();
+    await more.click();
+    assert.match(await text(), /240 cm/);
+    assert.match(await text(), /8 posti/);
+    if (!phone) assert.match(await text(), /3 moduli/);
+    await less.click();
+    const head = button(sheet, 'Capotavola a sinistra');
+    await head.click();
+    assert.equal(await head.getAttribute('aria-pressed'), 'false');
+    assert.match(await text(), /5 posti/);
+    assert.deepEqual([(await first(page)).k, (await first(page)).h], [2, [0, 1]]);
+
+    const arm = () => sheet.getByRole('group', { name: /^Bracci/ });
+    const inner = sheet.getByRole('switch', { name: 'Sedie anche sul lato interno' });
+    const mirror = button(sheet, 'Specchia');
+    const only = async () => [await arm().count(), await mirror.count(), await inner.count()];
+    assert.deepEqual(await only(), [0, 0, 0]);
+    const shape = (name) => sheet.getByRole('radiogroup', { name: 'Forma' }).getByRole('radio', { name });
+    await shape('A L').click();
+    assert.deepEqual(await only(), [1, 1, 1]);
+    assert.equal(await arm().getAttribute('aria-label'), 'Braccio');
+    await button(arm(), 'Aggiungi un modulo').click();
+    assert.match(await arm().textContent(), /240 cm/);
+    assert.equal((await first(page)).a, 3);
+    await button(arm(), 'Togli un modulo').click();
+    await mirror.click();
+    await button(sheet, 'Ruota').click();
+    await inner.click();
+    assert.equal(await inner.getAttribute('aria-checked'), 'false');
+    const t = await first(page);
+    assert.deepEqual([t.sh, t.a, t.mir, t.rot, t.in], ['L', 2, 1, 1, 0]);
+    await shape('A U').click();
+    assert.deepEqual(await only(), [1, 0, 1]);
+    assert.equal(await arm().getAttribute('aria-label'), 'Bracci');
+    assert.equal((await first(page)).k, 3);
+    await less.click();
+    assert.equal(await less.isDisabled(), true, 'a U has at least two modules');
+    // Arrows move the choice, as in any group of radios.
+    await shape('A U').press('ArrowLeft');
+    await shape('A L').press('ArrowLeft');
+    await shape('In linea').and(page.locator('[aria-checked="true"]')).waitFor();
+    assert.deepEqual(await only(), [0, 0, 0]);
+
+    await button(sheet, 'Fissa').click();
+    assert.equal(await button(sheet, 'Fissato').getAttribute('aria-pressed'), 'true');
+    assert.equal((await first(page)).lock, 1);
+
+    await button(sheet, 'Gruppo').click();
+    assert.ok(await sheet.getByRole('button', { name: /^Nessuna/ }).isVisible());
+    assert.match(await sheet.getByRole('button', { name: /Bianchi <b>&/ }).textContent(), /4 persone.*Q2/);
+    await sheet.getByRole('button', { name: /Rossi/ }).click();
+    assert.equal((await first(page)).p, 1);
+    assert.equal(await sheet.getAttribute('aria-label'), 'Rossi');
+    assert.match(await text(), /6 persone alle 20:30, \d+ posti/);
+
+    await button(sheet, 'Elimina').click();
+    await panel(page).waitFor({ state: 'detached' });
+    assert.equal((await state(page)).tables.length, 1);
+    await button(page, 'Annulla').click();
+    assert.equal((await state(page)).tables.length, 2);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('the steppers stop at their limits', async () => {
+  const { page, context, errors } = await openApp(browser, {
+    ...PHONE,
+    ...one([at(1600, 800, { k: 14 })]),
+  });
+  await tap(page, table(page, 'Q1'));
+  assert.equal(await button(panel(page), 'Aggiungi un modulo').isDisabled(), true);
+  assert.match(await panel(page).textContent(), /1120 cm/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('head seats: in the drawing, and as switches on a tablet', async () => {
+  for (const options of [PHONE, TABLET]) {
+    const { page, context, errors } = await openApp(browser, { ...options, ...one([at(1600, 800, { rot: 1 })]) });
+    await tap(page, table(page, 'Q1'));
+    const sheet = panel(page);
+    const top = button(sheet, 'Capotavola in alto');
+    const size = await top.boundingBox();
+    assert.ok(size.width >= 44 && size.height >= 44);
+    assert.equal(await top.getAttribute('aria-pressed'), 'true');
+    await top.click();
+    assert.equal((await first(page)).h.filter(Boolean).length, 1);
+    assert.equal(await top.getAttribute('aria-pressed'), 'false');
+    await top.click();
+    assert.deepEqual((await first(page)).h, [1, 1]);
+    if (options === PHONE) assert.equal(await sheet.getByRole('switch').count(), 0);
+    else {
+      const bottom = sheet.getByRole('switch', { name: 'Capotavola in basso' });
+      await bottom.click();
+      assert.equal(await button(sheet, 'Capotavola in basso').getAttribute('aria-pressed'), 'false');
+      await bottom.click();
+      assert.deepEqual((await first(page)).h, [1, 1]);
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('the head seats of an L and a U have names of their own', async () => {
+  for (const sh of ['L', 'U']) {
+    const { page, context } = await openApp(browser, { ...PHONE, ...one([at(1600, 800, { sh, k: 3, a: 2 })]) });
+    await tap(page, table(page, 'Q1'));
+    const names = await panel(page)
+      .getByRole('button', { name: /^Capotavola/ })
+      .evaluateAll((all) => all.map((e) => e.getAttribute('aria-label')));
+    assert.deepEqual(names, ['Capotavola a sinistra', 'Capotavola a destra']);
+    const [a, b] = await Promise.all(names.map((n) => button(panel(page), n).boundingBox()));
+    assert.ok(Math.abs(a.x - b.x) >= 44 || Math.abs(a.y - b.y) >= 44, 'the two touch areas are apart');
+    await context.close();
+  }
+});
+
+test('a U with two modules on the long side has no head seats', async () => {
+  for (const options of [PHONE, TABLET]) {
+    const { page, context, errors } = await openApp(browser, {
+      ...options,
+      ...one([at(1600, 800, { sh: 'U', a: 2 })]),
+    });
+    await tap(page, table(page, 'Q1'));
+    assert.equal(
+      await panel(page)
+        .getByRole('button', { name: /^Capotavola/ })
+        .count(),
+      0,
+    );
+    assert.equal(
+      await panel(page)
+        .getByRole('switch', { name: /^Capotavola/ })
+        .count(),
+      0,
+    );
+    assert.match(await panel(page).textContent(), /160 cm/);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('a drag on a phone leaves only the header of the sheet, then it comes back', async () => {
+  const { page, context, errors } = await openApp(browser, { ...PHONE, ...one([at(1600, 800)]) });
+  const touch = await fingers(page);
+  await tap(page, table(page, 'Q1'));
+  const whole = await panel(page).boundingBox();
+  const from = await middle(table(page, 'Q1'));
+  const view = () => page.locator('.plan > g').getAttribute('style');
+  const before = await view();
+  await touch.start(from);
+  await touch.move({ x: from.x, y: from.y + 40 });
+  await settled(page);
+  const low = await panel(page).boundingBox();
+  assert.equal(low.height, whole.height);
+  const heading = await panel(page).getByRole('heading').boundingBox();
+  assert.ok(heading.y + heading.height <= 892, 'the title is on screen');
+  const shape = await panel(page).getByRole('radiogroup').boundingBox();
+  assert.ok(shape.y >= 892, 'the rest is not');
+  assert.ok(892 - low.y < 110, `${892 - low.y} px left`);
+  assert.equal(await view(), before, 'the plan stays still');
+  // Down to where the sheet was: it must not cover the table when it is back.
+  await touch.move({ x: from.x, y: 700 });
+  await touch.end();
+  await settled(page);
+  assert.equal((await panel(page).boundingBox()).y, whole.y);
+  await uncovered(page, 'Q1');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('X, an empty spot, Escape and the back button close and deselect', async () => {
+  const { page, context, errors } = await openApp(browser, { ...PHONE, ...one([at(1600, 800)]) });
+  const touch = await fingers(page);
+  const open = async () => {
+    await tap(page, table(page, 'Q1'));
+    assert.equal(await panel(page).count(), 1);
+  };
+  const closed = async () => {
+    await panel(page).waitFor({ state: 'detached' });
+    assert.deepEqual(await touched(page), []);
+  };
+  const tabs = page.locator('[role=tablist]');
+  await open();
+  assert.equal(await tabs.evaluate((e) => e.inert), true, 'the covered bar takes no focus');
+  await button(panel(page), 'Chiudi').click();
+  await closed();
+  assert.equal(await tabs.evaluate((e) => e.inert), false);
+
+  await open();
+  await touch.tap({ x: 60, y: 200 });
+  await closed();
+
+  await open();
+  await page.keyboard.press('Escape');
+  await closed();
+
+  await open();
+  assert.equal(await page.evaluate(() => window.appBack()), true);
+  await closed();
+  assert.equal(await page.evaluate(() => window.appBack()), false);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('opened with the keyboard the panel takes the focus and gives it back', async () => {
+  const { page, context, errors } = await openApp(browser, one([at(1600, 800), at(1600, 1200)]));
+  const active = () =>
+    page.evaluate(() => document.activeElement.dataset.table ?? document.activeElement.getAttribute('aria-label'));
+  await table(page, 'Q1').focus();
+  await page.keyboard.press('Enter');
+  await panel(page).waitFor();
+  await frame(page);
+  assert.equal(await active(), 'Chiudi');
+  await page.keyboard.press('Escape');
+  await panel(page).waitFor({ state: 'detached' });
+  await frame(page);
+  assert.equal(await active(), 'Q1');
+
+  // With the mouse the keys stay on the plan.
+  await table(page, 'Q2').locator('.top').click();
+  await panel(page).waitFor();
+  await frame(page);
+  assert.equal(await active(), 'Q2');
+  await page.keyboard.press('r');
+  assert.equal((await state(page)).tables[1].rot, 1);
+  await table(page, 'Q1').locator('.top').click();
+  assert.equal(await panel(page).count(), 1, 'another table changes the content');
+  await frame(page);
+  assert.equal(await active(), 'Q1');
+  await page.keyboard.press('Delete');
+  await panel(page).waitFor({ state: 'detached' });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('crossing from phone to tablet keeps the table and moves the panel to the right', async () => {
+  const { page, context, errors } = await openApp(browser, PHONE);
+  await tap(page, table(page, 'Q2'));
+  await page.setViewportSize(TABLET.viewport);
+  await page.waitForFunction(() => document.querySelector('.shell.wide'));
+  await settled(page);
+  assert.deepEqual(await touched(page), ['Q2']);
+  const box = await panel(page).boundingBox();
+  assert.deepEqual([box.width, box.x + box.width], [308, 1264]);
+  await uncovered(page, 'Q2');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('on a short screen the body scrolls under the header', async () => {
+  const { page, context, errors } = await openApp(browser, {
+    ...PHONE,
+    viewport: { width: 740, height: 320 },
+    ...one([at(1600, 800, { sh: 'U', k: 3, a: 2 })]),
+  });
+  await tap(page, table(page, 'Q1'));
+  const heading = panel(page).getByRole('heading');
+  const y = (await heading.boundingBox()).y;
+  assert.ok(y >= 0);
+  await button(panel(page), 'Elimina').scrollIntoViewIfNeeded();
+  const last = await button(panel(page), 'Elimina').boundingBox();
+  assert.ok(last.y + last.height <= 320);
+  assert.equal((await heading.boundingBox()).y, y);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the confirmation is modal, starts on Annulla and answers', async () => {
+  // Nothing in the app asks yet, so the test mounts it on the page.
+  const bundle = await build({
+    stdin: {
+      contents: "import { ask } from './Confirm.jsx'; window.ask = ask;",
+      resolveDir: path.resolve(import.meta.dirname, '../../src/ui/controls'),
+    },
+    bundle: true,
+    write: false,
+    format: 'iife',
+    jsx: 'automatic',
+    jsxImportSource: 'preact',
+  });
+  const { page, context, errors } = await openApp(browser, PHONE);
+  await page.addScriptTag({ content: bundle.outputFiles[0].text });
+  const question = () =>
+    page.evaluate(() => {
+      window.answer = window.ask({ title: 'Svuotare?', text: 'Togli tutti i tavoli.', action: 'Svuota' });
+    });
+  const answer = () => page.evaluate(() => window.answer);
+  const dialog = page.getByRole('dialog', { name: 'Svuotare?' });
+  await question();
+  assert.ok(await dialog.getByText('Togli tutti i tavoli.').isVisible());
+  assert.equal(await dialog.evaluate((e) => e.matches(':modal')), true);
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Annulla');
+  await page.keyboard.press('Escape');
+  assert.equal(await answer(), false);
+  await question();
+  await button(dialog, 'Annulla').click();
+  assert.equal(await answer(), false);
+  await question();
+  await button(dialog, 'Svuota').click();
+  assert.equal(await answer(), true);
+  assert.equal(await page.locator('dialog').count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
 
-const { APP, launch, openApp } = browserHelpers;
+const { APP, fingers, launch, openApp } = browserHelpers;
 
 const PHONE = { viewport: { width: 412, height: 892 }, device: { hasTouch: true, isMobile: true } };
 const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: true, isMobile: true } };
@@ -23,6 +23,17 @@ const settled = (page) => page.waitForFunction(() => document.getAnimations().le
 const saved = (state) => ({
   init: [(s) => localStorage.setItem('simSale2', s), JSON.stringify(state)],
 });
+
+/**
+ * Touches a table with the keys and, once its panel has taken the focus, goes
+ * back to the table, where the keys act on it.
+ */
+async function choose(page, id) {
+  await table(page, id).focus();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.activeElement.getAttribute('aria-label') === 'Chiudi');
+  await table(page, id).focus();
+}
 
 /** The table is on screen, between the given top and bottom. */
 async function assertInside(page, id, top, bottom) {
@@ -316,33 +327,6 @@ const touched = (page) =>
 const TWO = [at(1600, 800), at(1600, 1200)];
 const two = (options) => openApp(browser, { ...one(TWO, []), ...options });
 
-/** Real touches: points are {x, y, id}. */
-async function fingers(page) {
-  const cdp = await page.context().newCDPSession(page);
-  const send = async (type, points = []) => {
-    const touchPoints = points.map((p) => ({ id: 1, ...p }));
-    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
-  };
-  return {
-    start: (...points) => send('touchStart', points),
-    move: (...points) => send('touchMove', points),
-    end: (...points) => send('touchEnd', points),
-    cancel: () => send('touchCancel'),
-    async tap(p) {
-      await send('touchStart', [p]);
-      await send('touchEnd');
-    },
-    async drag(from, to, steps = 6) {
-      await send('touchStart', [from]);
-      for (let i = 1; i <= steps; i++) {
-        await send('touchMove', [
-          { x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps },
-        ]);
-      }
-      await send('touchEnd');
-    },
-  };
-}
 const offset = (p, x, y) => ({ x: p.x + x, y: p.y + y });
 /** Waits for the frame and the render after a gesture. */
 const frame = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 1))));
@@ -398,10 +382,11 @@ test('tables are buttons: Tab reaches them, Enter and Space touch them', async (
   await q2.focus();
   await page.keyboard.press('Enter');
   assert.equal(await q2.getAttribute('aria-pressed'), 'true');
-  // Drawn last, above the others, and still focused.
+  // Drawn last, above the others; the focus goes to its panel and comes back.
   assert.equal(await page.locator('[data-table]').last().getAttribute('data-table'), 'Q2');
-  assert.ok(await q2.evaluate((e) => e === document.activeElement));
+  await page.waitForFunction(() => document.activeElement.getAttribute('aria-label') === 'Chiudi');
   await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.activeElement.getAttribute('data-table') === 'Q2');
   assert.equal(await q2.getAttribute('aria-pressed'), 'false');
   await page.keyboard.press(' ');
   assert.equal(await q2.getAttribute('aria-pressed'), 'true');
@@ -434,7 +419,8 @@ test('with touch the first touch selects and does not move, the second drags', a
   await frame(page);
   assert.deepEqual(await touched(page), ['Q2']);
   await touch.end();
-  await touch.tap(await screenOf(page, 2200, 1450));
+  await settled(page);
+  await touch.tap(await screenOf(page, 2200, 1000));
   await frame(page);
   assert.deepEqual(await touched(page), []);
   assert.deepEqual(errors, []);
@@ -517,6 +503,8 @@ test('a second finger ends the drag where it is, and so does a cancel', async ()
   await touch.start({ ...from, id: 1 });
   await touch.move({ ...offset(from, 100 * k, 0), id: 1 });
   await frame(page);
+  // The sheet goes down, leaving the room for the second finger.
+  await settled(page);
   await touch.start({ ...offset(from, 100 * k, 0), id: 1 }, { x: 200, y: 640, id: 2 });
   await touch.move({ ...offset(from, 100 * k, 40), id: 1 }, { x: 200, y: 700, id: 2 });
   await touch.end();
@@ -567,6 +555,8 @@ test('add and zone mode: each stays pressed and turns the other off', async () =
     await touch.drag(empty, offset(empty, -40, 0));
     await frame(page);
     assert.equal((await tables(page)).length, 3);
+    // On a phone the sheet of the new table covers the tools.
+    await button(page, 'Chiudi').click();
     await add.click();
     assert.deepEqual(await pressed(), ['false', 'false']);
     assert.equal(await page.getByText('Tocca la pianta…').count(), 0);
@@ -609,8 +599,7 @@ test('undo restores the tables, and is disabled with nothing to undo', async () 
     const { page, context, errors } = await two(options);
     const undo = button(page, 'Annulla');
     assert.ok(await undo.isDisabled());
-    await table(page, 'Q1').focus();
-    await page.keyboard.press('Enter');
+    await choose(page, 'Q1');
     await page.keyboard.press('Delete');
     assert.equal((await tables(page)).length, 1);
     await undo.click();
@@ -897,11 +886,12 @@ test('while a calculation runs nothing on the plan can be edited', async () => {
   await mouseDrag(page, grip, offset(grip, 0, 40));
   await unchanged(start, 'mouse drag');
   for (const key of ['ArrowRight', 'r', 'Delete']) {
-    await table(page, 'Q1').focus();
-    await page.keyboard.press('Enter');
+    await choose(page, 'Q1');
     await page.keyboard.press(key);
     await unchanged(start, key);
   }
+  await button(page, 'Chiudi').click();
+  await settled(page);
   const k = await scale(page);
   // Panning and zooming still work.
   const view = await screenOf(page, 0, 0);

@@ -4,11 +4,12 @@ import { ROOMS } from '../../../plan/rooms.js';
 import { useGlass } from '../../controls/glass.js';
 import { ctx, resById, rev } from '../../context.js';
 import { othersOnEvening } from '../../live/state.js';
-import { limit, roomCamera } from '../../plan/camera.js';
+import { limit, reveal, roomCamera } from '../../plan/camera.js';
 import { Plan } from '../../plan/Plan.jsx';
-import { bindPlan, draft } from '../../plan/pointer.js';
-import { camera, room, wide } from '../../view.js';
+import { bindPlan, draft, press } from '../../plan/pointer.js';
+import { camera, panel, room, wide } from '../../view.js';
 import { EveningCapsule } from './EveningCapsule.jsx';
+import { TablePanel } from './TablePanel.jsx';
 import { Tools, Undo } from './Tools.jsx';
 
 /**
@@ -47,6 +48,16 @@ function areaOf({ w, h, safeTop, safeBottom }, tablet) {
   if (tablet) return { w, h, ...TABLET };
   const clear = (controls, safe) => controls + Math.max(MARGIN, safe);
   return { w, h, ...PHONE, top: clear(PHONE.top, safeTop), bottom: clear(PHONE.bottom, safeBottom) };
+}
+
+/** Under this height the controls at the top cannot be kept out of the free area. */
+const MIN_PLAN = 120;
+
+/** The free area over a sheet that takes covered pixels at the bottom. */
+function above(area, covered, { safeTop }) {
+  const bottom = Math.max(area.bottom, covered);
+  const top = area.h - area.top - bottom < MIN_PLAN ? Math.max(MARGIN, safeTop) : area.top;
+  return { ...area, top, bottom };
 }
 
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -110,9 +121,18 @@ export function PlanSection() {
   const { S, A } = ctx;
   const seats = ROOMS.map((_, i) => A.g.reduce((sum, g) => sum + (g.r === i ? g.n : 0), 0));
   const tablet = wide.value;
-  const area = size && areaOf(size, tablet);
-  // On a tablet every room is on screen at once.
-  const home = () => roomCamera(tablet ? 'all' : room.peek(), area);
+  // What the panel of the touched table takes from the bottom of a phone.
+  const [measured, setCovered] = useState(0);
+  // Held during a drag, so that the free area does not jump under the finger.
+  const cover = useRef(0);
+  if (press.value !== 'drag') cover.current = measured;
+  const covered = cover.current;
+  const touched = panel.value?.kind === 'table' && S.tables[ctx.sel];
+  const base = size && areaOf(size, tablet);
+  const area = base && touched && !tablet && covered ? above(base, covered, size) : base;
+  // On a tablet every room is on screen at once. The sheet does not change the
+  // scale of the view.
+  const home = () => roomCamera(tablet ? 'all' : room.peek(), base);
   // A moved view is limited again, as the free area may have shrunk since.
   const seenAs = (moved) => (moved ? limit(moved, area) : home());
   // What the listeners see is always the last render.
@@ -129,6 +149,17 @@ export function PlanSection() {
     if (seen.current && seen.current !== shape) camera.value = null;
     seen.current = shape;
   }, [shape]);
+  // The touched table is brought out from under the panel: when the panel opens,
+  // and when the table, the panel or the screen changes, but never under a finger.
+  const bb = touched && A.g[ctx.sel].bb;
+  const inSight = touched && base && (tablet || covered) ? [ctx.sel, bb, covered, base.w, base.h, tablet].join() : '';
+  const due = press.value ? null : inSight;
+  useLayoutEffect(() => {
+    if (!due) return;
+    const now = current.current();
+    const to = reveal(now.camera, bb, now.area);
+    if (to !== now.camera) camera.value = to;
+  }, [due]);
   // Read here, so that choosing a room redraws.
   void room.value;
   const view = area && seenAs(camera.value);
@@ -157,6 +188,7 @@ export function PlanSection() {
       </div>
       <Tools />
       {tablet ? <Legend seats={seats} tables={S.tables.length} /> : <Rooms seats={seats} />}
+      {touched && <TablePanel lowered={!tablet && press.value === 'drag'} onCover={setCovered} svgRef={svg} />}
     </div>
   );
 }

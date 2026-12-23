@@ -25,6 +25,12 @@
   --quadrata: light-dark(#007a5c, #00875f);
   --quadrata-floor: light-dark(#c6eadd, #16382f);
   --on-room: #ffffff;
+  --on: var(--quadrata);
+  --on-text: light-dark(#007a5c, #7fe0c6);
+  --segment-on: light-dark(#ffffff, #5a686e);
+  --switch-off: light-dark(#b4bdc0, #5d696e);
+  --knob: #ffffff;
+  --backdrop: rgb(10 20 25 / 45%);
   --module-mark: rgb(255 255 255 / 45%);
   --chair: light-dark(#ffffff, #38434a);
   --chair-line: light-dark(#9aa4a8, #76838a);

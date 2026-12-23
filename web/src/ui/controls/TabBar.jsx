@@ -1,5 +1,5 @@
 // The bottom bar with the four sections.
-import { section } from '../view.js';
+import { section, sheet } from '../view.js';
 import { useGlass } from './glass.js';
 import { Icon } from './Icon.jsx';
 
@@ -15,7 +15,7 @@ export function TabBar({ sections }) {
     glass.current.children[next].focus();
   };
   return (
-    <div class="glass tabbar" role="tablist" aria-label="Sezioni" ref={glass} onKeyDown={onKeyDown}>
+    <div class="glass tabbar" role="tablist" aria-label="Sezioni" ref={glass} onKeyDown={onKeyDown} inert={sheet.value}>
       {sections.map(({ id, name, icon }) => (
         <button
           key={id}

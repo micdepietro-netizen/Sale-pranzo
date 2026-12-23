@@ -1,11 +1,16 @@
 // What is on screen. Nothing here is saved, except the section.
-import { signal } from '@preact/signals';
+import { computed, signal } from '@preact/signals';
 
 export const section = signal('plan');
-/** null, {kind:'table'}, {kind:'arrange'}, {kind:'checks'} or {kind:'booking', id}. */
+/**
+ * null, {kind:'table'}, {kind:'arrange'}, {kind:'checks'} or {kind:'booking', id}.
+ * close(), if there, is how it is closed; a new focus moves the focus to it.
+ */
 export const panel = signal(null);
 /** Tablet view. */
 export const wide = signal(false);
+/** A phone sheet covers the bottom of the screen. */
+export const sheet = computed(() => !wide.value && panel.value !== null);
 /** A tablet held upright: the app only asks to turn it. */
 export const upright = signal(false);
 export const road = signal(false);
@@ -23,7 +28,9 @@ export const page = signal(null);
 
 /** One step back; false when there is nowhere to go, so the Android app can close. */
 export function back() {
-  if (panel.peek()) panel.value = null;
+  const open = panel.peek();
+  if (open?.close) open.close();
+  else if (open) panel.value = null;
   else if (section.peek() !== 'plan') section.value = 'plan';
   else return false;
   return true;

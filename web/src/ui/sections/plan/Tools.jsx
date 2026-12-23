@@ -2,7 +2,7 @@
 import { useGlass } from '../../controls/glass.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { canUndo, rev, undo } from '../../context.js';
-import { busy, mode } from '../../view.js';
+import { busy, mode, sheet } from '../../view.js';
 
 function Tool({ icon, label, ...rest }) {
   return (
@@ -31,7 +31,7 @@ export function Tools() {
   const glass = useGlass();
   const active = MODES.find((m) => m.id === mode.value);
   return (
-    <div class="dock">
+    <div class="dock" inert={sheet.value}>
       <div class="glass capsule tools" role="group" aria-label="Strumenti" ref={glass}>
         {MODES.map((m) => (
           <Tool

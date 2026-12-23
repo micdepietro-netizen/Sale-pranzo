@@ -1,0 +1,249 @@
+// What can be seen and changed of the touched table.
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { MODULE, shape } from '../../../tables/shape.js';
+import { change, deleteSelected, modify, rotate, select } from '../../actions/tables.js';
+import { Icon } from '../../controls/Icon.jsx';
+import { Panel } from '../../controls/Panel.jsx';
+import { Row } from '../../controls/Rows.jsx';
+import { Segmented } from '../../controls/Segmented.jsx';
+import { Stepper } from '../../controls/Stepper.jsx';
+import { Switch } from '../../controls/Switch.jsx';
+import { ctx, resById, rev } from '../../context.js';
+import { tableText } from '../../plan/labels.js';
+import { busy, panel, wide } from '../../view.js';
+import { headsOf, TableDrawing } from './TableDrawing.jsx';
+
+const ROOM_CLASSES = ['saletta', 'rettangolare', 'quadrata'];
+const LONGEST = 14;
+const LONGEST_ARM = 10;
+
+const count = (n, one, many) => `${n} ${+n === 1 ? one : many}`;
+
+/** The three shapes as little modules, on a 12 cm grid. */
+const PICTURES = {
+  I: [
+    [0, 0.5],
+    [1, 0.5],
+    [2, 0.5],
+  ],
+  L: [
+    [0, 0],
+    [1, 0],
+    [2, 0],
+    [2, 1],
+  ],
+  U: [
+    [0, 0],
+    [1, 0],
+    [2, 0],
+    [0, 1],
+    [2, 1],
+  ],
+};
+const picture = (sh) => (
+  <svg viewBox="-1 -1 38 26" width="38" height="26" aria-hidden="true">
+    {PICTURES[sh].map(([x, y]) => (
+      <rect key={`${x} ${y}`} x={x * 12} y={y * 12} width="11" height="11" rx="2.5" fill="currentColor" />
+    ))}
+  </svg>
+);
+const SHAPES = [
+  ['I', 'In linea', picture('I')],
+  ['L', 'A L', picture('L')],
+  ['U', 'A U', picture('U')],
+];
+
+const reshape = (sh) =>
+  modify((t) => {
+    t.sh = sh;
+    if (sh === 'I') t.a = 0;
+    else {
+      t.a = t.a || 2;
+      if (sh === 'U') t.k = Math.max(3, t.k);
+    }
+  });
+
+const toggleHead = (head) => change((t) => (t.h[head] = t.h[head] ? 0 : 1));
+
+const assign = (id) =>
+  change((t) => {
+    t.p = id;
+    delete t.pp;
+    ctx.unplaced = ctx.unplaced.filter((other) => other !== id);
+  });
+
+/** "Nessuna" and every group, with the tables of those already placed. */
+function Groups({ table, onDone }) {
+  const choose = (id) => {
+    if (table.p !== id) assign(id);
+    onDone();
+  };
+  const at = (id) => ctx.S.tables.flatMap((t, i) => (t.p === id ? [ctx.A.g[i].id] : [])).join(', ');
+  const chosen = resById(table.p)?.id ?? null;
+  return (
+    <div class="card">
+      <Row icon="chevron-left" text="Indietro" onClick={onDone} />
+      <Row icon={chosen === null ? 'check' : null} text="Nessuna" onClick={() => choose(null)} />
+      {ctx.S.res.map((r) => (
+        <Row
+          key={r.id}
+          icon={chosen === r.id ? 'check' : null}
+          text={r.n}
+          note={count(r.p, 'persona', 'persone')}
+          value={at(r.id)}
+          onClick={() => choose(r.id)}
+        />
+      ))}
+    </div>
+  );
+}
+
+function Controls({ table: t, seats, room, free, onGroup, groupButton }) {
+  const tablet = wide.value;
+  const s = shape(t);
+  const sh = t.sh || 'I';
+  const length = `${s.k * MODULE} cm`;
+  const lengthEnds = {
+    onLess: s.k > (sh === 'U' ? 2 : 1) ? () => modify((u) => u.k--) : undefined,
+    onMore: s.k < LONGEST ? () => modify((u) => u.k++) : undefined,
+  };
+  const drawing = <TableDrawing table={t} seats={seats} room={room} free={free} onHead={toggleHead} />;
+  const arm = sh === 'U' ? 'Bracci' : 'Braccio';
+  const ends = headsOf(t);
+  return (
+    <>
+      {tablet ? (
+        <>
+          {drawing}
+          <Stepper
+            label="Lunghezza"
+            text={
+              <>
+                {count(s.k, 'modulo', 'moduli')}
+                <span class="sr-only">, {length}</span>
+              </>
+            }
+            {...lengthEnds}
+          />
+        </>
+      ) : (
+        <Stepper label="Lunghezza" text={length} {...lengthEnds}>
+          {drawing}
+        </Stepper>
+      )}
+      <Segmented label="Forma" options={SHAPES} value={sh} onChange={reshape} />
+      {(sh !== 'I' || (tablet && ends.length > 0)) && (
+        <div class="card">
+          {sh !== 'I' && (
+            <>
+              <div class="row">
+                <span class="stepper-name" aria-hidden="true">
+                  {arm}
+                </span>
+                <Stepper
+                  label={arm}
+                  text={`${s.a * MODULE} cm`}
+                  onLess={s.a > 1 ? () => modify((u) => (u.a = s.a - 1)) : undefined}
+                  onMore={s.a < LONGEST_ARM ? () => modify((u) => (u.a = s.a + 1)) : undefined}
+                />
+              </div>
+              <Switch
+                label="Sedie anche sul lato interno"
+                checked={t.in !== 0}
+                onChange={(on) => change((u) => (u.in = on ? 1 : 0))}
+              />
+              {sh === 'L' && (
+                <Row icon="flip-horizontal-2" text="Specchia" onClick={() => modify((u) => (u.mir = u.mir ? 0 : 1))} />
+              )}
+            </>
+          )}
+          {tablet &&
+            ends.map(({ head, name }) => (
+              <Switch key={head} label={name} checked={!!t.h[head]} onChange={() => toggleHead(head)} />
+            ))}
+        </div>
+      )}
+      <div class="actions">
+        <button type="button" onClick={rotate}>
+          <Icon name="rotate-cw" />
+          Ruota
+        </button>
+        <button
+          type="button"
+          aria-pressed={t.lock ? 'true' : 'false'}
+          onClick={() => change((u) => (u.lock = u.lock ? 0 : 1), false)}
+        >
+          <Icon name="lock" />
+          {t.lock ? 'Fissato' : 'Fissa'}
+        </button>
+        <button type="button" onClick={onGroup} ref={groupButton}>
+          <Icon name="users" />
+          Gruppo
+        </button>
+        <button type="button" class="delete" onClick={deleteSelected}>
+          <Icon name="trash-2" />
+          Elimina
+        </button>
+      </div>
+    </>
+  );
+}
+
+export function TablePanel({ lowered, onCover, svgRef }) {
+  // Redraw when ctx changes.
+  void rev.value;
+  const { S, A, sel } = ctx;
+  const t = S.tables[sel];
+  const g = A.g[sel];
+  // The table whose groups are being chosen.
+  const [choosing, setChoosing] = useState(null);
+  const chooser = choosing === t;
+  const body = useRef(null);
+  const groupButton = useRef(null);
+  // Where the focus goes when the keys open or leave the choice.
+  const refocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    (chooser ? body.current.querySelector('button') : groupButton.current)?.focus();
+  }, [chooser]);
+  const show = (table) => (event) => {
+    refocus.current = event?.detail === 0 || !!body.current.contains(document.activeElement);
+    setChoosing(table);
+  };
+
+  const text = tableText(t, g, S.tables, resById);
+  const res = t.p != null && resById(t.p);
+  const people = res && (text.part ? t.pp : res.p);
+  const room = ROOM_CLASSES[g.r] ?? 'outside';
+  const subtitle = res
+    ? [
+        `${count(people, 'persona', 'persone')}${res.t ? ' alle ' + res.t : ''}`,
+        +people !== g.n && count(g.n, 'posto', 'posti'),
+      ]
+        .filter(Boolean)
+        .join(', ')
+    : count(g.n, 'posto', 'posti');
+
+  return (
+    <Panel
+      title={res ? String(res.n) : 'Tavolo libero'}
+      subtitle={subtitle}
+      badge={<span class={'badge ' + room}>{g.id}</span>}
+      onClose={() => select(-1)}
+      focus={panel.value?.focus}
+      fallback={() => svgRef.current}
+      lowered={lowered}
+      onCover={onCover}
+      disabled={!!busy.value}
+    >
+      <div class="panel-content" ref={body}>
+        {chooser ? (
+          <Groups table={t} onDone={show(null)} />
+        ) : (
+          <Controls table={t} seats={g.ch} room={room} free={!res} onGroup={show(t)} groupButton={groupButton} />
+        )}
+      </div>
+    </Panel>
+  );
+}

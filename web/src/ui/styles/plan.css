@@ -346,3 +346,85 @@
 .legend li b {
   font-size: 1.1875rem;
 }
+
+/* The panel of the touched table. */
+.badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 50px;
+  height: 50px;
+  border-radius: 17px;
+  background: var(--room);
+  color: var(--on-room);
+  font-size: 1.125rem;
+  font-weight: 750;
+}
+.outside {
+  --room: var(--text-2);
+}
+.art-box {
+  flex: 1;
+}
+.art {
+  position: relative;
+  margin: 0 auto;
+}
+.art svg {
+  display: block;
+}
+.art .top,
+.art .chair.on {
+  fill: var(--room);
+}
+.art .chair {
+  fill: var(--chair);
+  stroke: var(--room);
+  stroke-width: 1.7;
+  vector-effect: non-scaling-stroke;
+}
+.art .chair.head.off {
+  fill: none;
+  stroke-dasharray: 3 3;
+}
+/* A head that is on but has a wall or a table where the chair would be. */
+.art .chair.head.blocked {
+  opacity: 0.35;
+}
+.art .joints {
+  fill: none;
+  stroke: var(--module-mark);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.art text {
+  fill: var(--on-room);
+  font-weight: 650;
+  text-anchor: middle;
+}
+.art.free .top {
+  fill: var(--card);
+  stroke: var(--room);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.art.free .joints {
+  stroke: var(--room);
+}
+.art.free text {
+  fill: var(--text);
+}
+.art button {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 12px;
+}
+.art-measure {
+  margin: 0;
+  text-align: center;
+  font-size: 0.875rem;
+  font-weight: 650;
+}

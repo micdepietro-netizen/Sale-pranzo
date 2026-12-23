@@ -3,11 +3,13 @@ import { signal } from '@preact/signals';
 import { addAt, addZone, change, deleteSelected, deleteZone, drop, moveTo, rotate, select } from '../actions/tables.js';
 import { ctx } from '../context.js';
 import { snap5 } from '../dom.js';
-import { busy, camera, mode } from '../view.js';
+import { busy, camera, mode, panel } from '../view.js';
 import { pan, zoomAt } from './camera.js';
 
 /** The free zone being drawn, [x, y, w, h], or null. */
 export const draft = signal(null);
+/** null, 'held' while a table is pressed, 'drag' once it moves. */
+export const press = signal(null);
 
 /** Under this many pixels a press is a tap, not a movement. */
 const SLOP = { mouse: 3, touch: 6 };
@@ -55,6 +57,7 @@ export function bindPlan(svg, current) {
     if (g?.kind !== 'drag') return;
     const i = locate(g);
     if (i < 0) {
+      press.value = 'held';
       gesture = { kind: 'none' };
       return;
     }
@@ -87,6 +90,7 @@ export function bindPlan(svg, current) {
       if (gesture?.kind === 'drag') finishDrag();
       draft.value = null;
       lastTap = null;
+      if (press.peek()) press.value = 'held';
       gesture = { kind: 'pinch', ...pinch() };
       return;
     }
@@ -110,6 +114,7 @@ export function bindPlan(svg, current) {
     // A finger drags only a table touched before, so that panning stays easy.
     const drags = !busy.peek() && (e.pointerType === 'mouse' || ctx.sel === i);
     focus(table);
+    press.value = 'held';
     select(i);
     if (!drags) {
       gesture = { ...base, kind: 'pan' };
@@ -142,6 +147,7 @@ export function bindPlan(svg, current) {
       camera.value = pan(current().camera, at[0] - gesture.last[0], at[1] - gesture.last[1], area);
       gesture.last = at;
     } else if (gesture.kind === 'drag') {
+      press.value = 'drag';
       frame ||= requestAnimationFrame(follow);
     } else if (gesture.erase === null) {
       const [x0, y0] = gesture.from;
@@ -177,9 +183,11 @@ export function bindPlan(svg, current) {
       if (pointers.size === 1) gesture = { kind: 'pan', last: rest, at: rest, start: rest, slop: 0, moved: true };
       else if (pointers.size > 1) Object.assign(gesture, pinch());
       else gesture = null;
+      if (!pointers.size) press.value = null;
       return;
     }
     if (pointers.size) return;
+    press.value = null;
     if (gesture.kind === 'drag') {
       finishDrag();
     } else if (gesture.kind === 'zone') {
@@ -216,6 +224,8 @@ export function bindPlan(svg, current) {
     if (table && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
       select(+table.dataset.index);
+      // Chosen with the keys: the focus goes to its panel.
+      panel.value = { ...panel.peek(), focus: {} };
       return;
     }
     if (ctx.sel < 0) return;
@@ -251,6 +261,7 @@ export function bindPlan(svg, current) {
   return () => {
     cancelAnimationFrame(frame);
     draft.value = null;
+    press.value = null;
     for (const [type, listener] of Object.entries(listeners)) svg.removeEventListener(type, listener);
   };
 }

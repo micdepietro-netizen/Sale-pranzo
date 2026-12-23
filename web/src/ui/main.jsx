@@ -3,11 +3,22 @@ import { effect } from '@preact/signals';
 import { render } from 'preact';
 import { restore, sectionOf } from '../state/restore.js';
 import { autoArrange } from './actions/layout.js';
+import { select } from './actions/tables.js';
 import { App } from './App.jsx';
-import { ctx, rebuildFloor, refresh } from './context.js';
+import { ctx, rebuildFloor, refresh, rev } from './context.js';
 import { watchScreen } from './screen.js';
 import { currentSnapshot, load, save } from './storage.js';
-import { back, busy, section } from './view.js';
+import { back, busy, panel, section } from './view.js';
+
+/** The panel of the touched table is open as long as Pianta shows one. */
+function followSelection() {
+  // Read, so that a change of what is touched runs this again.
+  void rev.value;
+  const open = section.value === 'plan' && !!ctx.S.tables[ctx.sel];
+  const shown = panel.peek()?.kind === 'table';
+  if (open && !shown) panel.value = { kind: 'table', close: () => select(-1) };
+  else if (!open && shown) panel.value = null;
+}
 
 function start(data) {
   const saved = data && data.tables ? data : load();
@@ -17,6 +28,7 @@ function start(data) {
   refresh();
   // Saves again when the section changes.
   effect(save);
+  effect(followSelection);
   effect(() => {
     document.documentElement.toggleAttribute('data-busy', !!busy.value);
   });
