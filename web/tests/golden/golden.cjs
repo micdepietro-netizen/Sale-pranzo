@@ -1,6 +1,7 @@
 // Golden tests: run every scenario against an app page and either record
 // the results (--record) or compare them with the recorded ones.
 // Usage: node golden.cjs <path to index.html> [--record] [--only <part of a scenario name>]
+const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { APP, launch } = require('../browser.cjs');
@@ -11,6 +12,16 @@ const record = process.argv.includes('--record');
 const onlyAt = process.argv.indexOf('--only');
 const only = onlyAt > 0 ? process.argv[onlyAt + 1] : null;
 const dir = path.join(__dirname, 'results');
+
+/** Stessi dati, qualunque sia la formattazione del file. */
+function sameData(a, b) {
+  try {
+    assert.deepStrictEqual(a, JSON.parse(JSON.stringify(b)));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 (async () => {
   fs.mkdirSync(dir, { recursive: true });
@@ -50,7 +61,7 @@ const dir = path.join(__dirname, 'results');
     } else if (!fs.existsSync(file)) {
       console.log(`✗ ${s.name}: no recorded result`);
       failed++;
-    } else if (fs.readFileSync(file, 'utf8') !== text) {
+    } else if (!sameData(JSON.parse(fs.readFileSync(file, 'utf8')), got)) {
       fs.writeFileSync(file.replace(/\.json$/, '.actual.json'), text);
       console.log(`✗ ${s.name}: differs from the recorded result (see ${s.name}.actual.json)`);
       failed++;
