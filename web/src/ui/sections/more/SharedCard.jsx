@@ -27,22 +27,22 @@ export function SharedCard({ current }) {
           {state}
         </p>
       </div>
-      <ul class="card" aria-label="Persone collegate" hidden={!live.people.length}>
-        {live.people.map((p) => {
-          const you = p.client === live.config?.client;
-          return (
-            <li key={p.client} class={you ? 'link you' : 'link them'}>
-              <Row
-                icon="users"
-                text={p.device ? `${p.name} · ${p.device}` : p.name}
-                note={doing(p)}
-                value={you && 'tu'}
-              />
-            </li>
-          );
-        })}
-      </ul>
       <div class="card">
+        <ul class="people" aria-label="Persone collegate" hidden={!live.people.length}>
+          {live.people.map((p) => {
+            const you = p.client === live.config?.client;
+            return (
+              <li key={p.client} class={you ? 'link you' : 'link them'}>
+                <Row
+                  icon="users"
+                  text={p.device ? `${p.name} · ${p.device}` : p.name}
+                  note={doing(p)}
+                  value={you && 'tu'}
+                />
+              </li>
+            );
+          })}
+        </ul>
         <div class="link gray" data-page="shared">
           <Row
             icon="server"

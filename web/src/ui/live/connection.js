@@ -138,6 +138,7 @@ async function reopen() {
     if (e?.status === 404) lastOpen.set(null);
   }
   opening = false;
+  sendPresence();
 }
 
 function onMessage(msg) {
@@ -150,7 +151,9 @@ function onMessage(msg) {
     live.render();
     if (sharing()) live.session.reconnected();
     else reopen();
-    sendPresence();
+    // While an evening is being opened it is told at the end: an earlier word
+    // without it could reach the server last.
+    if (!opening) sendPresence();
     // Also after a restart: the server may have a new version.
     live.updates.refresh();
   } else if (msg.type === 'list') {

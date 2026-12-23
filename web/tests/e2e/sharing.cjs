@@ -63,6 +63,8 @@ async function openShared(page, name) {
 /** Touches a table with the keys and comes back to it, where the keys act. */
 async function choose(page, id) {
   await tab(page, 'Pianta');
+  // Hidden until the section is drawn: it would not take the focus.
+  await table(page, id).waitFor();
   await table(page, id).focus();
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.activeElement.getAttribute('aria-label') === 'Chiudi');

@@ -264,6 +264,13 @@ test('leaving and disconnecting', async () => {
   const a = await open();
   await connect(a.page, 'Anna', 'Tablet');
   await share(a.page, 'prova');
+  // The server has every change: its open evening is always saved.
+  await choose(a.page, 'Q2');
+  await a.page.keyboard.press('Shift+ArrowRight');
+  await evenings(a.page);
+  await row(a.page, 'prova').getByText('aperta', { exact: true }).waitFor();
+  assert.equal(await button(a.page, 'Ripristina').count(), 0);
+  await back(a.page);
   await button(a.page, 'Smetti di modificare insieme').click();
   await connected(a.page);
   await button(a.page, 'Smetti di modificare insieme').waitFor({ state: 'detached' });

@@ -53,7 +53,8 @@ test('the list, a page, and the back button', async () => {
   const { page, context, errors } = await openMore(browser, PHONE);
   await heading(page, 'Altro').waitFor();
   for (const name of ['Serata aperta', 'Regole e dati']) assert.ok(await heading(page, name).isVisible(), name);
-  assert.equal(await page.getByText('Modifica insieme').count(), 0);
+  assert.ok(await heading(page, 'Modifica insieme').isVisible());
+  assert.equal(await heading(page, 'Aggiornamenti').count(), 0, 'nothing to show without a server');
   await more(page)
     .getByRole('button', { name: /^Spazi minimi/ })
     .click();

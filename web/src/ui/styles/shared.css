@@ -17,14 +17,19 @@
   font-weight: 650;
   color: var(--good-text);
 }
-.more .card > li {
+.more .people {
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
-.more .card[hidden] {
+.more .people[hidden] {
   display: none;
 }
-.more .card[hidden] + .card {
-  margin-top: 0;
+.more .card > .people[hidden] + * {
+  border-top: 0;
+}
+.people > * + * {
+  border-top: 1px solid var(--fill);
 }
 .more .link .row-text {
   min-width: 0;
