@@ -11,6 +11,7 @@ Simulatore per l'occupazione delle tre sale da pranzo del ristorante: **Saletta*
 - Simulazione della serata nel tempo con grafico di occupazione e barre per tavolo.
 - Serate salvate sul dispositivo o, collegati al server, condivise: più persone modificano insieme la stessa serata e vedono subito le modifiche degli altri e il tavolo che ognuno ha selezionato.
 - Stampa della disposizione (pianta ed elenco).
+- Il server si aggiorna da solo alle release nuove.
 
 ## Struttura
 
@@ -44,6 +45,95 @@ Serve Node.js (ultima versione). Prima volta: `npm ci`.
 - `npm run test:golden`: confronta la disposizione automatica con i risultati registrati sui casi reali (127, 150 e 92 persone, festa, capienza, serata). Dura alcuni minuti.
 
 Per usare un Chromium già installato: `CHROMIUM_PATH=/percorso/chromium`.
+
+`scripts/update-e2e.sh` prova l'aggiornamento automatico su un Debian con systemd (servono Docker, Go e OpenSSL).
+
+## Aggiornamento automatico del server
+
+Il server nell'LXC si aggiorna da solo alle release di questo repository.
+La prima versione con l'aggiornamento automatico si installa a mano, con l'installer della release.
+I telefoni non si aggiornano da soli: l'APK nuovo si installa a mano.
+
+### Quando
+
+- Il controllo parte ogni giorno alle 7:00, ora di Roma.
+- Se alle 7:00 l'LXC è spento, il controllo si fa il giorno dopo.
+- Durante l'aggiornamento il server resta fermo per qualche secondo.
+
+### Cosa viene controllato
+
+- Conta solo l'ultima release, escluse bozze e versioni di prova.
+- La versione deve essere più alta di quella installata.
+- `SHA256SUMS` deve avere la firma del ristorante, la stessa chiave dell'APK.
+- La versione scritta in `SHA256SUMS` deve essere quella della release.
+- L'impronta dell'installer deve essere quella scritta in `SHA256SUMS`.
+
+Codice di accesso, serate e Tailscale restano come sono.
+
+### Se la versione nuova non parte
+
+- Il server ha un minuto per rispondere con la versione nuova.
+- Se non risponde, tornano il programma, i servizi e le serate di prima.
+- Il controllo delle 7:00 non riprova quella versione.
+- Il pulsante la riprova.
+
+### Il pulsante nel simulatore
+
+- Sta nel riquadro «Modifica insieme», quando il dispositivo è collegato.
+- «Controlla aggiornamenti» cerca subito una release nuova.
+- Se c'è, compare «Aggiorna adesso».
+- Senza conferma, l'aggiornamento si fa alle 7:00.
+- Ad aggiornamento fatto, «Ricarica» carica la pagina nuova.
+
+### A mano
+
+Nell'LXC, come root:
+
+```
+sale-pranzo-update
+```
+
+Il comando non riprova una versione che non è partita.
+
+### Dove leggere l'esito
+
+Registro dei controlli delle 7:00 e di quelli chiesti dal pulsante:
+
+```
+journalctl -u sale-pranzo-update -u sale-pranzo-update-request
+```
+
+Ultimo stato:
+
+```
+cat /run/sale-pranzo-update/stato.json
+```
+
+Lo stato si cancella quando l'LXC si riavvia.
+Il comando a mano scrive il suo registro solo nel terminale.
+
+### Come spegnerlo
+
+Solo il controllo delle 7:00 (il pulsante continua a funzionare):
+
+```
+systemctl disable --now sale-pranzo-update.timer
+```
+
+Anche le richieste del pulsante:
+
+```
+systemctl disable --now sale-pranzo-update.timer sale-pranzo-update.path
+```
+
+Per riaccendere:
+
+```
+systemctl enable --now sale-pranzo-update.timer sale-pranzo-update.path
+```
+
+Un aggiornamento non riaccende quello che è spento.
+L'installer lanciato a mano, senza comandi, riaccende tutto.
 
 ## Creare l'APK
 
@@ -100,19 +190,23 @@ La release viene pubblicata quando la pull request viene fusa in `main`.
 5. La CI fa i controlli, poi compila web, APK, server e installer.
    L'APK viene firmato con una chiave di prova usa e getta, solo per provare la firma.
    L'installer viene provato su un Debian pulito.
+   L'aggiornamento automatico viene provato su un Debian con systemd, con un GitHub finto e una chiave usa e getta.
 6. L'esito finale è il controllo `CI result`.
+   Se servono altre modifiche, fai i commit e spingi il ramo: la CI riparte e la versione resta quella del tag.
 7. Quando è verde, fondi la pull request con un **merge commit** (non squash, non rebase).
 8. La fusione avvia la release, che non ripete i controlli:
    - compila l'APK e lo firma con la chiave del ristorante;
    - controlla che la firma sia quella giusta (`android/release-cert.sha256`);
    - mette l'app web e l'APK dentro il server, per Intel/AMD e ARM;
-   - crea gli installer e li prova su un Debian pulito;
-   - pubblica su GitHub installer, APK e `SHA256SUMS`.
+   - crea gli installer, li prova su un Debian pulito e prova l'aggiornamento;
+   - controlla che negli installer non ci siano indirizzi o certificati di prova;
+   - scrive `SHA256SUMS`, con la versione nella prima riga, e lo firma con la chiave del ristorante;
+   - controlla la firma e i file con lo stesso codice che usa il server;
+   - pubblica su GitHub installer, APK, `SHA256SUMS` e `SHA256SUMS.sig`.
 
 ### Se la CI fallisce o `main` è andato avanti
 
-Serve un commit nuovo con un numero di versione nuovo.
-Un tag non si sposta e non si riusa.
+Si spinge sopra lo stesso ramo: il tag resta dov'è e non ne serve un altro.
 
 1. Se `main` è andato avanti, aggiorna il ramo:
 
@@ -122,17 +216,16 @@ Un tag non si sposta e non si riusa.
    ```
 
 2. Se la CI è fallita, correggi e fai il commit.
-3. Metti il tag nuovo e spingi:
+3. Spingi:
 
    ```
-   git tag v3.0.2
-   git push origin nome-ramo v3.0.2
+   git push origin nome-ramo
    ```
 
-Un commit senza tag non ha `CI result`.
-Se la pull request viene fusa quando `main` è andato avanti dopo il tag, la release si ferma con un errore.
+La release contiene tutto il ramo, anche i commit arrivati dopo il tag.
+Se la pull request viene fusa quando `main` è andato avanti dopo l'ultima CI, la release si ferma con un errore.
 Se la release si ferma per un guasto temporaneo, rilancia il workflow `Release` dalla pagina Actions.
-Negli altri casi serve un ramo nuovo con una versione nuova.
+Se la fusione è già fatta e serve una correzione, si usa un ramo nuovo con una versione nuova.
 
 ### Pull request di Dependabot
 
@@ -162,6 +255,7 @@ Finché il punto 4 non è fatto, si può ancora scrivere direttamente su `main`.
 
 ### La chiave di firma
 
+La chiave firma l'APK e le release che il server installa da solo.
 I due segreti sono `ANDROID_KEYSTORE_BASE64` (il file della chiave in base64) e `ANDROID_KEYSTORE_PASSWORD`.
 Stanno nell'environment `release`, non nei segreti del repository.
 La chiave è PKCS12, quindi file e chiave hanno la stessa password.
@@ -169,4 +263,5 @@ Il nome della chiave (`simulatore`) non è un segreto.
 
 Dalla 3.0.0 l'APK è firmato con una chiave nuova: sui dispositivi con una versione precedente l'app va disinstallata una volta.
 Usa sempre questa chiave per le versioni successive: con un'altra l'aggiornamento non si installa.
+Se la chiave cambia, anche il server va aggiornato a mano una volta.
 GitHub non fa rileggere i segreti, quindi tieni una copia della chiave in un posto sicuro.

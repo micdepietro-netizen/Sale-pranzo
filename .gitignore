@@ -26,3 +26,5 @@ server/internal/web/assets/*.apk
 server/internal/install/payload/assets/sale-pranzo-server
 coverage/
 web/dist/
+# Built files of the workflows: ignored, so they do not mark the tree as modified
+dist/

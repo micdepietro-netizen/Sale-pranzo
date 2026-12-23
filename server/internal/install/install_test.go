@@ -98,6 +98,7 @@ func newHarness(t *testing.T, answers string) *harness {
 		},
 		Ping:    func(_ context.Context, url string) error { h.ping = append(h.ping, url); return nil },
 		Server:  func() ([]byte, error) { return []byte("SERVER"), nil },
+		Self:    func() ([]byte, error) { return []byte("INSTALLER"), nil },
 		Euid:    0,
 		Arch:    "amd64",
 		Version: "1.0.0",

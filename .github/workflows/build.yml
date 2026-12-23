@@ -184,6 +184,10 @@ jobs:
         run: |
           mv "internal/install/payload/assets/sale-pranzo-server-linux-${{ matrix.arch }}" internal/install/payload/assets/sale-pranzo-server
           go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "../dist/sale-pranzo-installer-linux-${{ matrix.arch }}" ./cmd/sale-pranzo-installer
+      - name: Check that no trial address or certificate is built in
+        env:
+          VERSION: ${{ inputs.version }}
+        run: scripts/installer-flags-check.sh "dist/sale-pranzo-installer-linux-${{ matrix.arch }}" "$VERSION" "${{ matrix.arch }}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer-linux-${{ matrix.arch }}
@@ -203,3 +207,17 @@ jobs:
         run: |
           chmod +x dist/sale-pranzo-installer-linux-amd64
           scripts/installer-e2e.sh dist/sale-pranzo-installer-linux-amd64 debian:13
+
+  # Builds its own installers, with a trial GitHub address and certificate: they
+  # are never uploaded.
+  update-e2e:
+    name: Update · trial on Debian with systemd
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.mod
+      - name: Update, refuse and roll back
+        run: scripts/update-e2e.sh

@@ -1,6 +1,7 @@
 // Riquadro «Modifica insieme»: collegamento al server e chi è collegato.
 import { esc } from '../../core/format.js';
 import { loadConfig } from '../../sync/config.js';
+import { view } from '../../sync/update.js';
 import { $ } from '../dom.js';
 import { connect, forget, leaveEvening } from '../live/connection.js';
 import { live, sharing } from '../live/state.js';
@@ -23,6 +24,39 @@ const android = () => (live.config?.fromApp ? window.AndroidApp : null);
 /** L'app Android sta usando la copia della pagina che ha dentro, non quella del server. */
 const usingCopy = () => !!android() && window.location.protocol === 'file:';
 
+/** Writes a status text only when it changes, so it is announced once. */
+function say(id, text) {
+  const el = $(id);
+  if (el.textContent !== text) el.textContent = text;
+}
+
+/** Version of the server and its update buttons. */
+function renderUpdates() {
+  const v = live.updates && view(live.updates);
+  $('srvUpdate').classList.toggle('hide', !v);
+  say('updVer', v?.line || '');
+  say('updSt', v?.message || '');
+  say('updWarn', v?.warning || '');
+  for (const [id, shown] of [
+    ['updCheck', v?.check],
+    ['updInstall', v?.install],
+    ['updReload', v?.reload],
+  ]) {
+    $(id).classList.toggle('hide', !shown);
+    $(id).disabled = !!v?.busy;
+  }
+}
+
+/** Loads the page of the updated server. */
+function reload() {
+  // The plan is saved on this device at every change; the changes to a shared
+  // evening must reach the server first.
+  if (live.session?.unsent) live.updates.hold('Modifiche ancora in invio: riprova tra un momento.');
+  // Inside the app the page may be the copy it has: the app loads the server's.
+  else if (android()) window.AndroidApp.reloadFromServer();
+  else window.location.reload();
+}
+
 export function renderServer() {
   const on = !!live.api;
   $('srvSt').textContent = statusText();
@@ -33,6 +67,7 @@ export function renderServer() {
   $('srvOn').classList.toggle('hide', !on);
   $('srvOff').classList.toggle('hide', !!live.config?.fromApp);
   $('srvLeave').classList.toggle('hide', !sharing());
+  renderUpdates();
   const me = live.config?.client;
   const open = live.session?.name;
   $('who').innerHTML = on
@@ -78,6 +113,9 @@ export function bindServer() {
     fillForm({ ...keep, pin: '' });
   };
   $('srvLeave').onclick = leaveEvening;
+  $('updCheck').onclick = () => live.updates.ask('check');
+  $('updInstall').onclick = () => live.updates.ask('install');
+  $('updReload').onclick = reload;
 }
 
 /** Dopo quanto riprovare a collegarsi se all'avvio il server non risponde. */
