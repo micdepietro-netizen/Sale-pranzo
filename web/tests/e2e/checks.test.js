@@ -511,3 +511,60 @@ test('from the sheet of another table, the capsule brings the problem on screen 
     await context.close();
   }
 });
+
+test('the note of a divided group follows its tables', async () => {
+  const { page, context, errors } = await openApp(browser, { ...TABLET, ...plan([], [{ n: 'Rossi', p: 60 }]) });
+  await arrange(page);
+  const own = page.locator('[data-table][aria-label*="Rossi"]');
+  const n = await own.count();
+  assert.ok(n > 2, String(n));
+  const note = async () => /diviso in (\d+) tavoli/.exec((await checks(page).textContent()) ?? '')?.[1];
+  const remove = async () => {
+    const id = await own.first().getAttribute('data-table');
+    await table(page, id).focus();
+    await page.keyboard.press('Enter');
+    await table(page, id).focus();
+    await page.keyboard.press('Delete');
+    await settled(page);
+  };
+  await remove();
+  await capsule(page).click();
+  assert.equal(await note(), String(n - 1));
+  while ((await own.count()) > 1) await remove();
+  assert.doesNotMatch(await status(page).textContent(), /nota/);
+  await button(page, 'Annulla').click();
+  await settled(page);
+  await capsule(page).click();
+  assert.equal(await note(), '2');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+/** The marks that a number of a distance touches, or nearly. */
+const touching = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('.plan .alarm')].flatMap((mark) => {
+      const m = mark.querySelector('circle').getBoundingClientRect();
+      return [...document.querySelectorAll('.plan .distance rect, .plan .distance.plain text')]
+        .filter((e) => {
+          const b = e.getBoundingClientRect();
+          const gap = 1;
+          return m.left < b.right + gap && m.right > b.left - gap && m.top < b.bottom + gap && m.bottom > b.top - gap;
+        })
+        .map((e) => `${mark.dataset.of} ${e.parentNode.textContent}`);
+    }),
+  );
+
+test('the mark of a problem and a number do not touch', async () => {
+  for (const o of [SMALL, NARROW, PHONE]) {
+    const { page, context, errors } = await openApp(browser, o);
+    await nudge(page, 'Q2', 25);
+    assert.ok((await page.locator('.plan .alarm').count()) >= 2);
+    assert.deepEqual(await touching(page), [], `${o.viewport.width}`);
+    await road(page).click();
+    await settled(page);
+    assert.deepEqual(await touching(page), [], `${o.viewport.width} road`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});

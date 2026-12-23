@@ -4,7 +4,7 @@ import { Component } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { ENTRANCES, OBSTACLES, OPENINGS, ROOMS, RQ_DOORS } from '../../plan/rooms.js';
 import { MODULE } from '../../tables/shape.js';
-import { fitLabel, fitSingle, LOCK, pillSize, tableText } from './labels.js';
+import { fitLabel, fitSingle, LOCK, markCorner, pillSize, tableText } from './labels.js';
 import { fontLoaded, textWidth } from './measure.js';
 import { longestRun, outline } from './outline.js';
 
@@ -221,15 +221,13 @@ function Distances({ distances, selected, k }) {
 }
 
 /**
- * The "!" of the tables with a problem, over their top left corner, of one size
- * on screen. Above every table, so nothing covers it.
+ * The "!" of the tables with a problem, over a corner no number touches, of one
+ * size on screen. Above every table, so nothing covers it.
  */
-function Alarms({ geometry, problems, k }) {
-  // Further out on a far view, where a table is only a few pixels.
-  const inside = Math.min(4, 14 * k);
+function Alarms({ tables, geometry, problems, distances, k }) {
   return geometry.map((g, i) => {
     if (!problems[i]) return null;
-    const [x, y] = g.m.reduce((a, b) => ((b[1] - a[1] || b[0] - a[0]) < 0 ? b : a));
+    const { x, y, dx, dy } = markCorner(g.m, distances, k, { locked: !!tables[i].lock });
     return (
       <g
         key={i}
@@ -238,8 +236,8 @@ function Alarms({ geometry, problems, k }) {
         aria-hidden="true"
         style={{ transform: `translate(${x}px, ${y}px) scale(var(--u))` }}
       >
-        <circle cx={inside - 7} cy={inside - 7} r="7" />
-        <text x={inside - 7} y={inside - 7} dy="0.35em">
+        <circle cx={dx} cy={dy} r="7" />
+        <text x={dx} y={dy} dy="0.35em">
           !
         </text>
       </g>
@@ -410,7 +408,7 @@ export function Plan({
           </g>
         )}
         <Distances distances={distances} selected={selected} k={k} />
-        <Alarms geometry={geometry} problems={problems} k={k} />
+        <Alarms tables={tables} geometry={geometry} problems={problems} distances={distances} k={k} />
         <Others others={others} tables={tables} geometry={geometry} />
       </g>
     </svg>

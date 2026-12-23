@@ -8,7 +8,7 @@ import { useGlass } from '../../controls/glass.js';
 import { ctx, resById, rev } from '../../context.js';
 import { othersOnEvening } from '../../live/state.js';
 import { bringIn, center, limit, reveal, roomCamera, uncover } from '../../plan/camera.js';
-import { allDistances, pickDistances, pillSize, problems, withGrid, zoomStep } from '../../plan/labels.js';
+import { allDistances, passagesOf, pickDistances, pillSize, problems, withGrid, zoomStep } from '../../plan/labels.js';
 import { passageImage, theme } from '../../plan/passages.js';
 import { Plan } from '../../plan/Plan.jsx';
 import { bindPlan, draft, hand, press } from '../../plan/pointer.js';
@@ -100,13 +100,20 @@ function controlsOn(section, svg) {
 const LEGEND = 318;
 
 /**
- * The analysis to check: during a drag it has no grid, and what only the grid
- * finds is taken from the last full one.
+ * checked is the analysis to check: a light one has no grid, and what only the
+ * grid finds is taken from the last full one. passable is the one the passages
+ * are drawn from.
  */
 function useChecked(A) {
   const full = useRef(null);
   if (A.main) full.current = A;
-  return useMemo(() => (A.main || !full.current ? A : withGrid(A, full.current)), [A]);
+  return useMemo(
+    () => ({
+      checked: A.main || !full.current ? A : withGrid(A, full.current),
+      passable: passagesOf(A, full.current),
+    }),
+    [A],
+  );
 }
 
 /**
@@ -197,7 +204,7 @@ export function PlanSection({ note }) {
   if (press.value !== 'drag') cover.current = measured;
   const covered = cover.current;
   const touched = panel.value?.kind === 'table' && S.tables[ctx.sel];
-  const checked = useChecked(A);
+  const { checked, passable } = useChecked(A);
   // Not at each pan: everything they are made from comes with a new analysis.
   const { list, wrong, marked } = useMemo(() => {
     const list = problems({ S, A: checked, unplaced: ctx.unplaced, autoSplit: ctx.autoSplit });
@@ -211,7 +218,7 @@ export function PlanSection({ note }) {
   }, [checked, ctx.unplaced, ctx.autoSplit]);
   const near = useMemo(() => allDistances(A.g, S.p), [A]);
   const onScreen = section.value === 'plan' && !upright.value;
-  const passages = usePassages(A, road.value && onScreen && press.value !== 'drag');
+  const passages = usePassages(passable, road.value && onScreen && press.value !== 'drag');
   // The list belongs to Pianta.
   const checking = panel.value?.kind === 'checks';
   useLayoutEffect(() => {

@@ -1,8 +1,9 @@
 // What is written on the plan and about it: the text of a table, the distances
 // to show and the problems.
 import { bbox, nearest, rdist } from '../../core/geometry.js';
+import { G } from '../../core/grid.js';
 import { buildFloor } from '../../plan/floor.js';
-import { OBSTACLES, ROOMS } from '../../plan/rooms.js';
+import { OBSTACLES, ROOMS, RQ_DOORS } from '../../plan/rooms.js';
 import { seatGap, wallClearance } from '../../plan/rules.js';
 import { modulesOverlap, tooCloseToWall } from '../../tables/geom.js';
 import { MODULE } from '../../tables/shape.js';
@@ -84,7 +85,7 @@ function floorFor({ doors, merge }) {
 }
 
 /** From the back of a chair to the wall or the pillar behind it. */
-function toWall([x, y, w, h, side], room) {
+function toWall([x, y, w, h, side], room, doors) {
   const midX = x + w / 2;
   const midY = y + h / 2;
   const R = ROOMS.find((r) => midX > r.x && midX < r.x + r.w && midY > r.y && midY < r.y + r.h) ?? ROOMS[room];
@@ -92,10 +93,13 @@ function toWall([x, y, w, h, side], room) {
   const sign = side === 0 || side === 3 ? -1 : 1;
   const back = [y, x + w, y + h, x][side];
   const edge = [R.y, R.x + R.w, R.y + R.h, R.x][side];
-  const pillars = OBSTACLES.filter(([ox, oy, ow, oh]) =>
-    upright ? ox < x + w && ox + ow > x : oy < y + h && oy + oh > y,
-  ).map(([ox, oy, ow, oh]) => ([oy + oh, ox, oy, ox + ow][side] - back) * sign);
-  const cm = Math.min(Math.max(0, (edge - back) * sign), ...pillars.filter((d) => d >= 0));
+  // Closed doors are a wall too, and reach into Rettangolare.
+  const pillars = (doors ? OBSTACLES : OBSTACLES.concat(RQ_DOORS))
+    .filter(([ox, oy, ow, oh]) => (upright ? ox < x + w && ox + ow > x : oy < y + h && oy + oh > y))
+    .map(([ox, oy, ow, oh]) => ([oy + oh, ox, oy, ox + ow][side] - back) * sign);
+  // The grid of the checks moves a face by up to half a cell, which can put a
+  // pillar just in front of the back of a chair against it.
+  const cm = Math.max(0, Math.min((edge - back) * sign, ...pillars.filter((d) => d >= -G / 2)));
   const end = back + sign * cm;
   return { cm, line: upright ? [midX, back, midX, end] : [back, midY, end, midY] };
 }
@@ -143,7 +147,7 @@ export function allDistances(g, p) {
     const tight = [];
     for (const z of table.ch) {
       if (!clearance || !tooCloseToWall(z, table.r, clearance, floorFor(p))) continue;
-      const found = toWall(z, table.r);
+      const found = toWall(z, table.r, p.doors);
       if (!tight[z[4]] || found.cm < tight[z[4]].cm) tight[z[4]] = found;
     }
     tight.forEach(({ line, cm }) => add(line, cm, true, [i]));
@@ -249,17 +253,19 @@ export function problems({ S, A, unplaced, autoSplit }) {
 
   for (const id of unplaced) {
     const r = resById(id);
-    if (!r) continue;
+    if (!r || tablesOf(id).length) continue;
     const big = +r.p >= 40 && !(S.p.merge && S.p.doors);
     const hint = big
       ? '. I tavoli di un gruppo stanno in una sola sala: per un gruppo così grande attiva «Porte tra Rettangolare e Quadrata aperte» e/o «Saletta e Rettangolare come sala unica».'
       : '';
     add(false, `Non c'è posto per ${r.n} (${r.p} persone)${hint}`, fitted('Senza posto: ', r.n));
   }
-  for (const [id, n] of autoSplit) {
+  // An arrangement divided these; how many tables they have is what counts now.
+  for (const [id] of autoSplit) {
     const r = resById(id);
     const tables = tablesOf(id);
-    if (r && tables.length) {
+    const n = tables.length;
+    if (r && n > 1) {
       add(
         true,
         `${r.n} (${r.p} persone) diviso in ${n} tavoli per farlo stare`,
@@ -331,4 +337,51 @@ export function withGrid(light, full) {
     msgs: full.msgs,
     V: light.V.map((v, i) => v.concat((full.V[i] ?? []).filter((m) => m.startsWith(UNREACHABLE)))),
   };
+}
+
+/**
+ * The analysis the passages are drawn from: a light one in which no table moved
+ * since the last full one has nothing new to show.
+ */
+export function passagesOf(A, full) {
+  if (A.main || A.g.length !== full?.g.length) return A;
+  return A.g.every((g, i) => String(g.fp) === String(full.g[i].fp)) ? full : A;
+}
+
+/** The mark of a problem table, in pixels: its radius and the air a number leaves it. */
+const MARK = 7;
+const AIR = 3;
+
+/**
+ * Where the "!" of a table goes: the first corner, from the top left, that none
+ * of the numbers written at scale k touches, or else the freest. x and y are
+ * the corner in centimeters, dx and dy the center of the mark from it in pixels.
+ */
+export function markCorner(modules, numbers, k, { locked = false } = {}) {
+  // Further out on a far view, where a table is only a few pixels.
+  const inset = MARK - Math.min(4, 14 * k);
+  const corner = (right, bottom) => {
+    const sx = right ? -1 : 1;
+    const sy = bottom ? -1 : 1;
+    const [x, y] = modules.reduce((a, b) => (((b[1] - a[1]) * sy || (b[0] - a[0]) * sx) < 0 ? b : a));
+    return { x: x + (right ? MODULE : 0), y: y + (bottom ? MODULE : 0), dx: -sx * inset, dy: -sy * inset };
+  };
+  /** The air between the mark and the nearest number, under zero where they cross. */
+  const air = ({ x, y, dx, dy }) =>
+    Math.min(
+      ...numbers.map((d) => {
+        const { w, h } = pillSize(d.bad, k);
+        return Math.max(
+          Math.abs(x * k + dx - ((d.x1 + d.x2) / 2) * k) - w / 2 - MARK,
+          Math.abs(y * k + dy - ((d.y1 + d.y2) / 2) * k) - h / 2 - MARK,
+        );
+      }),
+    );
+  // The lock of a single module has the top right corner.
+  const lock = locked && modules.length === 1;
+  const corners = [corner(false, false), !lock && corner(true, false), corner(false, true), corner(true, true)].filter(
+    Boolean,
+  );
+  // With numbers all round, as on the road seen from far, the freest one.
+  return corners.find((c) => air(c) >= AIR) ?? corners.reduce((a, b) => (air(b) > air(a) ? b : a));
 }

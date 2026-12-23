@@ -65,7 +65,15 @@ function runSimulation() {
   if (ctx.tNow < ctx.SIM.open || ctx.tNow > ctx.SIM.close) ctx.tNow = Math.min(ctx.SIM.close, ctx.SIM.open + 60);
 }
 
+/** Another list or evening: what the last arrangement said is not about it. */
+export function forgetArrangement() {
+  ctx.unplaced = [];
+  ctx.autoSplit = [];
+}
+
 export function refresh(light = false) {
+  // A group is without room only while it exists and has no table.
+  ctx.unplaced = ctx.unplaced.filter((id) => resById(id) && !ctx.S.tables.some((t) => t.p === id));
   ctx.A = analyze(ctx.S.tables, env(), light);
   if (!light) {
     runSimulation();

@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { analyze } from '../../src/checks/analyze.js';
 import { buildFloor } from '../../src/plan/floor.js';
+import { OBSTACLES, ROOMS } from '../../src/plan/rooms.js';
+import { tooCloseToWall } from '../../src/tables/geom.js';
 import { DEFAULT_SPACING } from '../../src/state/defaults.js';
 import { allDistances, problems } from '../../src/ui/plan/labels.js';
 
@@ -93,4 +95,69 @@ test('overlapping tables, a zone and a table outside have no red number', () => 
     assert.match(texts, message);
     assert.deepEqual(red, []);
   }
+});
+
+test('chairs against a bottom corner pillar, which the grid puts half a centimeter in front', () => {
+  // Back of the chair at 1510, the face of the pillar at 1509.5.
+  both([at(1460, 1510 - 125)], [], [[0, 0]]);
+  both([at(2260, 1510 - 125)], [], [[0, 0]]);
+});
+
+/** Repeatable numbers from 0 to 1. */
+const random = (seed) => () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+
+/**
+ * The free space behind the chairs analyze() refuses, on its grid: for each,
+ * with the test analyze() makes, the smallest clearance still refused, less half
+ * a cell and one. Counted down from the clearance in force, as a longer strip
+ * can reach the band where chairs may stand against the wall.
+ */
+function measured([{ r, ch }], { floor, p }) {
+  const gaps = ch
+    .filter((z) => tooCloseToWall(z, r, p.wallc, floor))
+    .map((z) => {
+      let c = p.wallc;
+      while (c > 1 && tooCloseToWall(z, r, c - 1, floor)) c--;
+      return c - 3;
+    });
+  return Math.max(0, Math.min(...gaps));
+}
+
+test('on random plans the red wall numbers are those of the checks', () => {
+  const next = random(7);
+  const pick = (list) => list[Math.floor(next() * list.length)];
+  /** A multiple of 5 near one of the two ends, as the app places tables. */
+  const near = (from, to) => 5 * Math.round((next() < 0.5 ? from + next() * 90 : to - next() * 90) / 5);
+  const sides = OBSTACLES.map(([x, y, w, h]) => ({ x, y, w, h }));
+  let reported = 0;
+  const floors = {};
+  for (let n = 0; n < 1500; n++) {
+    const p = { ...DEFAULT_SPACING, wallc: pick([30, 40, 60]), doors: next() < 0.5, merge: next() < 0.5 };
+    const floor = (floors[`${p.doors} ${p.merge}`] ??= buildFloor(p));
+    const env = { p, floor, zones: [], resById: () => undefined };
+    const R = pick(ROOMS);
+    const shape = { k: pick([1, 2, 3]), rot: pick([0, 1]) };
+    const [w, h] = shape.rot ? [80, 80 * shape.k] : [80 * shape.k, 80];
+    let x = near(R.x + 45, R.x + R.w - w - 45);
+    let y = near(R.y + 45, R.y + R.h - h - 45);
+    // Half of the time against a pillar or an inner wall.
+    if (next() < 0.5) {
+      const o = pick(sides);
+      x = 5 * Math.round(pick([o.x - w - 45 - next() * 40, o.x + o.w + 45 + next() * 40, o.x - next() * w]) / 5);
+      y = 5 * Math.round(pick([o.y - h - 45 - next() * 40, o.y + o.h + 45 + next() * 40, o.y - next() * h]) / 5);
+    }
+    const tables = [at(x, y, shape)];
+    const A = analyze(tables, env, true);
+    const red = allDistances(A.g, p)
+      .filter((d) => d.bad)
+      .map((d) => d.cm);
+    const wrong = A.V[0].some((m) => m.startsWith('Sedie a meno'));
+    const where = JSON.stringify({ x, y, ...shape, wallc: p.wallc, doors: p.doors, merge: p.merge, red });
+    assert.equal(red.length > 0, wrong, where);
+    if (!wrong) continue;
+    reported++;
+    const grid = measured(A.g, env);
+    assert.ok(Math.abs(Math.min(...red) - grid) <= 2.5, `${where} checks ${grid}`);
+  }
+  assert.ok(reported > 200, String(reported));
 });

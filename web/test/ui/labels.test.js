@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { analyze } from '../../src/checks/analyze.js';
+import { buildFloor } from '../../src/plan/floor.js';
+import { DEFAULT_SPACING } from '../../src/state/defaults.js';
 import {
   allDistances,
   fitLabel,
   fitSingle,
+  markCorner,
+  passagesOf,
   pickDistances,
   problems,
   tableText,
@@ -250,7 +255,7 @@ test('every kind of message has a short form under 28 characters', () => {
     check({ res, unplaced: [1] })[0],
     check({ res, unplaced: [], tables: [{ p: 2 }] })[0],
     check({ res: [...res, { id: 3, n: 'Neri', p: 2 }], tables: [{ p: 2 }] })[0],
-    check({ res, tables: [{ p: 1 }], autoSplit: [[1, 3]] }).find((p) => p.ok),
+    check({ res, tables: [{ p: 1 }, { p: 1 }, { p: 1 }], autoSplit: [[1, 3]] }).find((p) => p.ok),
   ].map((p) => p.short);
   assert.deepEqual(placing, [
     'Senza posto: Compleanno di…',
@@ -318,4 +323,56 @@ test('the zoom steps are never above the zoom and keep the size of the labels', 
     assert.equal(step > 0.5, k > 0.5, String(k));
   }
   assert.equal(zoomStep(0.3), zoomStep(0.305));
+});
+
+test('a divided group is counted as it is now, and no longer once on one table', () => {
+  const res = [{ id: 1, n: 'Rossi', p: 40 }];
+  const notes = (tables) => check({ res, tables, autoSplit: [[1, 5]] }).filter((p) => p.ok);
+  assert.equal(notes([{ p: 1 }, { p: 1 }, {}])[0].short, 'Rossi: diviso in 2 tavoli');
+  assert.match(notes([{ p: 1 }, { p: 1 }, { p: 1 }])[0].text, /diviso in 3 tavoli/);
+  assert.deepEqual(notes([{ p: 1 }, {}]), []);
+  assert.deepEqual(notes([]), []);
+});
+
+test('a group that has a table is not without room', () => {
+  const res = [{ id: 1, n: 'Rossi', p: 4 }];
+  assert.deepEqual(check({ res, tables: [{ p: 1 }], unplaced: [1] }), []);
+});
+
+const at = (x, y) => ({ x, y, sh: 'I', k: 1, a: 0, rot: 0, mir: 0, h: [1, 1], in: 1, p: null });
+
+test('a light analysis in which no table moved keeps the passages of the full one', () => {
+  const env = { p: { ...DEFAULT_SPACING }, floor: buildFloor(DEFAULT_SPACING), zones: [], resById: () => undefined };
+  const tables = [at(1600, 800), at(1900, 800)];
+  const full = analyze(tables, env);
+  const same = analyze(tables, env, true);
+  assert.equal(passagesOf(full, null), full);
+  assert.equal(passagesOf(same, full), full);
+  assert.equal(passagesOf(same, null), same);
+  const moved = analyze([at(1600, 800), at(1905, 800)], env, true);
+  assert.equal(passagesOf(moved, full), moved);
+  const fewer = analyze([tables[0]], env, true);
+  assert.equal(passagesOf(fewer, full), fewer);
+});
+
+test('the mark of a problem takes a corner that no number touches', () => {
+  // A table of two modules, seen at half a pixel for each centimeter.
+  const modules = [
+    [1000, 800],
+    [1080, 800],
+  ];
+  const corner = (numbers, o) => {
+    const { x, y, dx, dy } = markCorner(modules, numbers, 0.5, o);
+    return [x, y, Math.sign(dx), Math.sign(dy)];
+  };
+  const on = (x, y) => ({ x1: x, y1: y, x2: x, y2: y, bad: true });
+  assert.deepEqual(corner([]), [1000, 800, -1, -1]);
+  assert.deepEqual(corner([on(990, 790)]), [1160, 800, 1, -1]);
+  assert.deepEqual(corner([on(990, 790), on(1170, 790)]), [1000, 880, -1, 1]);
+  assert.deepEqual(corner([on(990, 790), on(1170, 790), on(990, 890)]), [1160, 880, 1, 1]);
+  // Nowhere free: the corner with the most air, here the one its number only nears.
+  assert.deepEqual(corner([on(990, 790), on(1170, 790), on(990, 890), on(1200, 890)]), [1160, 880, 1, 1]);
+  // The lock of a single module is in its top right corner.
+  const single = markCorner([[1000, 800]], [on(990, 790)], 0.5, { locked: true });
+  assert.deepEqual([single.x, single.y], [1000, 880]);
 });

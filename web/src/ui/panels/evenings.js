@@ -2,7 +2,7 @@
 import { esc, shortDateTime } from '../../core/format.js';
 import { deleteEvening, eveningNames, loadEvening, saveEvening } from '../../state/evenings.js';
 import { $ } from '../dom.js';
-import { ctx, rebuildFloor, remember } from '../context.js';
+import { ctx, forgetArrangement, rebuildFloor, remember } from '../context.js';
 import { deleteEvening as deleteShared, openEvening, saveEvening as saveShared } from '../live/connection.js';
 import { live } from '../live/state.js';
 import { save } from '../storage.js';
@@ -74,7 +74,6 @@ async function loadClick() {
     if (!name) return;
     await onServer(async () => {
       remember();
-      ctx.unplaced = [];
       await openEvening(name);
       $('scName').value = name;
     });
@@ -89,7 +88,7 @@ async function loadClick() {
   $('scName').value = name;
   rebuildFloor();
   ctx.sel = -1;
-  ctx.unplaced = [];
+  forgetArrangement();
   ctx.refresh();
 }
 
