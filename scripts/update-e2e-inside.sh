@@ -131,12 +131,17 @@ pass "update to v1.1.0 through the service of the timer: code, evenings kept, un
 # Through the real HTTP API of the server, seen by the path unit through the
 # link of the data folder.
 publish v1.2.0 v1.2.0
+systemctl disable --now sale-pranzo-update.timer 2>/dev/null
 ask install
 same "state seen by the server" updated "$(field 'd["status"]["state"]' <<<"$answer")"
 same "version seen by the server" v1.2.0 "$(field 'd["version"]' <<<"$answer")"
 [[ ! -e /var/lib/sale-pranzo/update-request ]] || die "the request was not removed"
 keeps_data "update by request"
 pass "update to v1.2.0 asked through the API: path unit and state file work with DynamicUser"
+same "timer after the update" "disabled inactive" \
+  "$(systemctl is-enabled sale-pranzo-update.timer || true) $(systemctl is-active sale-pranzo-update.timer || true)"
+systemctl enable --now sale-pranzo-update.timer 2>/dev/null
+pass "a timer turned off by hand stays off after an update"
 
 ask check
 same "second request" current "$(field 'd["status"]["state"]' <<<"$answer")"

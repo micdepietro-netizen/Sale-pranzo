@@ -108,3 +108,19 @@ func TestEnableUpdates(t *testing.T) {
 		t.Fatalf("%v %v", err, f.calls)
 	}
 }
+
+func TestRestartUpdatesEnablesNothing(t *testing.T) {
+	f := &fake{}
+	if err := RestartUpdates(context.Background(), f); err != nil {
+		t.Fatal(err)
+	}
+	want := "systemctl daemon-reload|systemctl try-restart sale-pranzo-update.timer sale-pranzo-update.path"
+	if got := strings.Join(f.calls, "|"); got != want {
+		t.Fatalf("calls: %s", got)
+	}
+	boom := errors.New("boom")
+	f = &fake{fail: map[string]error{"systemctl daemon-reload": boom}}
+	if err := RestartUpdates(context.Background(), f); !errors.Is(err, boom) || len(f.calls) != 1 {
+		t.Fatalf("%v %v", err, f.calls)
+	}
+}

@@ -108,3 +108,39 @@ func TestUpdateSetupFailuresStopTheInstall(t *testing.T) {
 		h.has(t, "Installazione interrotta: Server")
 	}
 }
+
+// Whoever turned the timer off, or the button, must find it still off after an
+// update: a version installed before is left enabled or disabled as it was.
+func TestApplyDoesNotTurnTheUpdatesBackOn(t *testing.T) {
+	h := installed(t)
+	if err := service.UpdateFiles(h.root, []byte("OLD"), "0.9.0"); err != nil {
+		t.Fatal(err)
+	}
+	if err := apply(h); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"systemctl daemon-reload", "systemctl enable sale-pranzo", "systemctl restart sale-pranzo",
+		"systemctl daemon-reload", "systemctl try-restart sale-pranzo-update.timer sale-pranzo-update.path",
+	}
+	if got := strings.Join(h.sys.calls, "|"); got != strings.Join(want, "|") {
+		t.Fatalf("the updates must not be enabled or started: %s", got)
+	}
+	if h.read(service.ProgramPath) != "INSTALLER" {
+		t.Fatal("updater not replaced")
+	}
+}
+
+func TestApplyFailsWhenTheUpdateUnitsDoNotRestart(t *testing.T) {
+	boom := errors.New("boom")
+	for _, c := range []string{"systemctl daemon-reload", "systemctl try-restart sale-pranzo-update.timer sale-pranzo-update.path"} {
+		h := installed(t)
+		if err := service.UpdateFiles(h.root, []byte("OLD"), "0.9.0"); err != nil {
+			t.Fatal(err)
+		}
+		h.sys.fail[c] = boom
+		if err := apply(h); !errors.Is(err, boom) {
+			t.Errorf("%s: got %v", c, err)
+		}
+	}
+}

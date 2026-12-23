@@ -3,6 +3,8 @@ package install
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 
 	"github.com/micdepietro-netizen/sale-pranzo/server/internal/install/service"
 )
@@ -10,6 +12,8 @@ import (
 // Apply puts this version in place of the installed one: server, units and
 // copy of the installer. It asks nothing, keeps the access code and leaves
 // Tailscale as it is. The updater runs it and then checks the server.
+// Timer and request watcher stay enabled or disabled as the person left them:
+// they are enabled only when this version is the first with updates here.
 func Apply(ctx context.Context, d Deps) error {
 	step := func(label string, f func() error) error {
 		st := d.UI.Start(label)
@@ -23,6 +27,7 @@ func Apply(ctx context.Context, d Deps) error {
 	}
 	var server []byte
 	var pin string
+	var updating bool // the automatic updates were installed before
 	if err := step("Controlli", func() (err error) {
 		if d.Euid != 0 {
 			return errors.New("serve root")
@@ -31,6 +36,8 @@ func Apply(ctx context.Context, d Deps) error {
 		if pin, ok = service.CurrentPin(d.Root); !ok {
 			return errors.New("qui non c'è un'installazione da aggiornare")
 		}
+		_, stat := os.Stat(filepath.Join(d.Root, service.TimerPath))
+		updating = stat == nil
 		server, err = d.Server()
 		return err
 	}); err != nil {
@@ -47,6 +54,9 @@ func Apply(ctx context.Context, d Deps) error {
 	return step("Servizi", func() error {
 		if err := service.Enable(ctx, d.Run); err != nil {
 			return err
+		}
+		if updating {
+			return service.RestartUpdates(ctx, d.Run)
 		}
 		return service.EnableUpdates(ctx, d.Run)
 	})

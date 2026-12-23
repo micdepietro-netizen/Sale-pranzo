@@ -131,3 +131,14 @@ func EnableUpdates(ctx context.Context, r run.Runner) error {
 	}
 	return nil
 }
+
+// RestartUpdates makes a running timer and request watcher take their new
+// definitions. It enables and starts nothing.
+func RestartUpdates(ctx context.Context, r run.Runner) error {
+	for _, args := range [][]string{{"daemon-reload"}, {"try-restart", UpdateName + ".timer", UpdateName + ".path"}} {
+		if _, err := r.Run(ctx, "systemctl", args...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
