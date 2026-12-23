@@ -5,6 +5,7 @@ import clock from 'lucide-static/icons/clock-3.svg';
 import ellipsis from 'lucide-static/icons/ellipsis.svg';
 import map from 'lucide-static/icons/map.svg';
 import notebook from 'lucide-static/icons/notebook-text.svg';
+import printer from 'lucide-static/icons/printer.svg';
 import plus from 'lucide-static/icons/plus.svg';
 import square from 'lucide-static/icons/square-dashed.svg';
 import undo from 'lucide-static/icons/undo-2.svg';
@@ -34,6 +35,7 @@ const ICONS = {
   ellipsis,
   map,
   'notebook-text': notebook,
+  printer,
   plus,
   'square-dashed': square,
   'undo-2': undo,

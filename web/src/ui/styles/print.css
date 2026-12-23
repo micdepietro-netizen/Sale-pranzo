@@ -1,0 +1,92 @@
+/* The print view: hidden on screen, the only thing on paper. */
+
+/* Light whatever the theme. Outside the media query, so that the file saved
+   inside Claude can copy these looks from the page. */
+#printView {
+  display: none;
+  color-scheme: light;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.4;
+  print-color-adjust: exact;
+}
+#printView h1 {
+  font-size: 20pt;
+  margin: 0 0 4mm;
+}
+#printView p {
+  font-size: 10pt;
+  margin: 0 0 3mm;
+}
+#printView .first {
+  break-after: page;
+}
+#printView table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 9.5pt;
+}
+#printView td,
+#printView th {
+  text-align: left;
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--chair-line);
+}
+#printView .plan {
+  position: static;
+  width: 100%;
+  height: 163mm;
+}
+/* A shadow would turn the walls into a picture. */
+#printView .walls {
+  filter: none;
+}
+#printView .room {
+  text-anchor: start;
+  font-size: 42px;
+  font-weight: 700;
+  fill: var(--room);
+}
+#printView .distances line {
+  stroke: var(--text);
+  stroke-width: 3;
+}
+#printView .distances .wall line {
+  stroke-dasharray: 8 6;
+}
+#printView .distances text {
+  fill: var(--text);
+  stroke: var(--card);
+  stroke-width: 7;
+  paint-order: stroke;
+  font-size: 27px;
+  font-weight: 700;
+}
+#printView .distances .short line {
+  stroke: var(--problem);
+}
+#printView .distances .short text {
+  fill: var(--problem);
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+  :root:root {
+    color-scheme: light;
+  }
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+    background: var(--card);
+  }
+  body > *:not(#printView) {
+    display: none !important;
+  }
+  #printView {
+    display: block;
+  }
+}

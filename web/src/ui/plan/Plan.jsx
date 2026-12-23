@@ -7,10 +7,14 @@ import { MODULE } from '../../tables/shape.js';
 import { fitLabel, fitSingle, LOCK, tableText } from './labels.js';
 import { fontLoaded, textWidth } from './measure.js';
 import { longestRun, outline } from './outline.js';
+import { PrintDistances } from './PrintDistances.jsx';
 
 const FLOORS = ['saletta', 'rettangolare', 'quadrata'];
 const box = ([x, y, width, height]) => ({ x, y, width, height });
 const outer = (r) => [r.x - 25, r.y - 25, r.w + 50, r.h + 50];
+
+/** On paper: the whole building, and centimeters for each pixel of the label sizes. */
+const PAPER = { viewBox: '40 -15 2345 1610', unit: 3 };
 
 /** The part of rectangle a that lies on rectangle b. */
 function clip(a, b) {
@@ -264,6 +268,15 @@ function Others({ others, tables, geometry }) {
   });
 }
 
+/** The names of the rooms, which paper needs without the room buttons. */
+function RoomNames() {
+  return ROOMS.map((r, i) => (
+    <text key={r.k} class={'room ' + FLOORS[i]} x={r.lab[0]} y={r.lab[1]} style={{ textAnchor: r.lab[2] }}>
+      {r.name} · {r.mq} m²
+    </text>
+  ));
+}
+
 /** Drawing the touched table last moves it in the page, which drops its focus. */
 function useKeptFocus() {
   const ref = useRef(null);
@@ -282,7 +295,8 @@ function useKeptFocus() {
  * camera is applied to one group, so moving the view never redraws a table; with
  * ease it glides there. selected is the index of the touched table, drawn above
  * the others. far widens the space between name and count, which small labels
- * lose.
+ * lose. print, the settings, draws the whole building for paper, with the
+ * distances; camera is then not used.
  */
 export function Plan({
   tables,
@@ -297,8 +311,9 @@ export function Plan({
   ease = false,
   far = false,
   svgRef,
+  print,
 }) {
-  const { x, y, k } = camera;
+  const { x, y, k } = print ? { x: 0, y: 0, k: 1 / PAPER.unit } : camera;
   // Measure again when the font arrives.
   void fontLoaded.value;
   const kept = useKeptFocus();
@@ -310,6 +325,7 @@ export function Plan({
       role="group"
       aria-label="Pianta delle tre sale con i tavoli"
       tabindex="0"
+      viewBox={print ? PAPER.viewBox : undefined}
       ref={(e) => {
         kept.current = e;
         if (svgRef) svgRef.current = e;
@@ -317,7 +333,7 @@ export function Plan({
     >
       <g
         class={ease ? 'ease' : undefined}
-        style={{ '--u': 1 / k, transform: `scale(${k}) translate(${-x}px, ${-y}px)` }}
+        style={{ '--u': 1 / k, transform: print ? undefined : `scale(${k}) translate(${-x}px, ${-y}px)` }}
       >
         <Building doorsOpen={doorsOpen} />
         <Zones zones={zones} />
@@ -331,6 +347,8 @@ export function Plan({
           </g>
         )}
         <Others others={others} tables={tables} geometry={geometry} />
+        {print && <RoomNames />}
+        {print && print.dims !== false && <PrintDistances geometry={geometry} settings={print} />}
       </g>
     </svg>
   );

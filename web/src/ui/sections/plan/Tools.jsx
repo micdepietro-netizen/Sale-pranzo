@@ -1,6 +1,7 @@
-// The floating tools of the plan: undo, add a table, free zone.
+// The floating tools of the plan: undo and print, add a table, free zone.
 import { useGlass } from '../../controls/glass.js';
 import { Icon } from '../../controls/Icon.jsx';
+import { printLayout } from '../../actions/print.jsx';
 import { canUndo, rev, undo } from '../../context.js';
 import { busy, mode, sheet } from '../../view.js';
 
@@ -18,6 +19,7 @@ export function Undo() {
   return (
     <div class="glass capsule tools undo" ref={glass}>
       <Tool icon="undo-2" label="Annulla" disabled={!canUndo.value || !!busy.value} onClick={undo} />
+      <Tool icon="printer" label="Stampa" disabled={!!busy.value} onClick={printLayout} />
     </div>
   );
 }
