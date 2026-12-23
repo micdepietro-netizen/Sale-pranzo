@@ -9,7 +9,7 @@ Simulatore per l'occupazione delle tre sale da pranzo del ristorante: **Saletta*
 - Controllo degli spazi: passaggio tra le sedie, passaggio sul lato, spazio dietro le sedie contro il muro, corsia dagli ingressi. Le regole da festa hanno valori a parte.
 - Elenco dei tavoli da disporre (prenotazioni), ordinabile, con disposizione automatica: gruppi divisi su più tavoli della stessa sala, Quadrata a file orizzontali, tavoli fissi e zone da lasciare libere.
 - Simulazione della serata nel tempo con grafico di occupazione e barre per tavolo.
-- Serate salvate sul dispositivo.
+- Serate salvate sul dispositivo o, collegati al server, condivise: più persone modificano insieme la stessa serata e vedono subito le modifiche degli altri e il tavolo che ognuno ha selezionato.
 - Stampa della disposizione (pianta ed elenco).
 
 ## Struttura
@@ -22,6 +22,7 @@ Simulatore per l'occupazione delle tre sale da pranzo del ristorante: **Saletta*
   - `src/layout/`: disposizione automatica, capienza massima, file della Quadrata.
   - `src/sim/`: simulazione della serata.
   - `src/reservations/`, `src/state/`: prenotazioni, stato salvato, serate.
+  - `src/sync/`: modifica condivisa con il server (documento della serata, modifiche, conferme e nuovi tentativi).
   - `src/ui/`: la pagina (disegno, pannelli, interazione), più `page.html` e `styles.css`.
   - `build.mjs`: unisce tutto in `web/dist/index.html`, un file unico.
   - `test/`: test dei moduli di calcolo. `tests/e2e/`: test della pagina nel browser. `tests/golden/`: i casi reali con i risultati registrati.
@@ -35,7 +36,7 @@ Serve Node.js (ultima versione). Prima volta: `npm ci`.
 - `npm run build`: costruisce `web/dist/index.html`.
 - `npm run lint`: ESLint, Prettier e validazione HTML.
 - `npm run test:unit`: test dei moduli di calcolo, con copertura minima del 95% delle righe.
-- `npm run test:ui`: test della pagina nel browser (Playwright).
+- `npm run test:ui`: test della pagina nel browser (Playwright), compresa la prova di due dispositivi con il server vero (serve Go).
 - `npm run coverage:ui`: come sopra, misurando la copertura dell'interfaccia (minimo 95%).
 - `npm run test:golden`: confronta la disposizione automatica con i risultati registrati sui casi reali (127, 150 e 92 persone, festa, capienza, serata). Dura alcuni minuti.
 

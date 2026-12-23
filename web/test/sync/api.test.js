@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ServerError, normalizeBase, serverApi } from '../../src/sync/api.js';
+
+/** fetch finto che registra le richieste e risponde come indicato. */
+function fakeFetch(reply) {
+  const calls = [];
+  const fn = async (url, init) => {
+    calls.push({ url, ...init, body: init.body && JSON.parse(init.body) });
+    return reply(url, init);
+  };
+  return { fn, calls };
+}
+const json = (status, data) => ({ ok: status < 400, status, json: async () => data });
+
+test('normalizeBase', () => {
+  assert.equal(normalizeBase(' 100.64.0.5 '), 'http://100.64.0.5');
+  assert.equal(normalizeBase('https://x.ts.net/'), 'https://x.ts.net');
+  assert.equal(normalizeBase(''), '');
+  assert.equal(normalizeBase(undefined), '');
+});
+
+test('requests carry the code and JSON', async () => {
+  const f = fakeFetch(() => json(200, { ok: true, seq: 4 }));
+  const api = serverApi('100.64.0.5/', '123456', f.fn);
+  assert.equal(api.base, 'http://100.64.0.5');
+  assert.deepEqual(await api.ops({ name: 'a', ops: [] }), { ok: true, seq: 4 });
+  await api.get('31/12 sera');
+  await api.remove('x');
+  await api.list();
+  await api.ping();
+  await api.auth();
+  await api.put({ name: 'n' });
+  await api.presence({ client: 'c' });
+  assert.deepEqual(
+    f.calls.map((c) => [c.method, c.url.replace('http://100.64.0.5', '')]),
+    [
+      ['POST', '/api/ops'],
+      ['GET', '/api/serata?name=31%2F12%20sera'],
+      ['DELETE', '/api/serata?name=x'],
+      ['GET', '/api/list'],
+      ['GET', '/api/ping'],
+      ['POST', '/api/auth'],
+      ['POST', '/api/serata'],
+      ['POST', '/api/presence'],
+    ],
+  );
+  assert.equal(f.calls[0].headers['x-pin'], '123456');
+  assert.deepEqual(f.calls[5].body, { pin: '123456' });
+  assert.equal(f.calls[1].body, undefined);
+  assert.equal(api.eventsUrl('a b'), 'http://100.64.0.5/api/events?client=a%20b&pin=123456');
+});
+
+test('errors: server message, status, or unreachable', async () => {
+  const api = serverApi('h', '1', async (url) => {
+    if (url.endsWith('/api/list')) return json(401, { error: 'Codice di accesso sbagliato.' });
+    if (url.endsWith('/api/ping'))
+      return { ok: false, status: 502, json: async () => Promise.reject(new Error('html')) };
+    throw new TypeError('fetch failed');
+  });
+  await assert.rejects(
+    api.list(),
+    (e) => e instanceof ServerError && e.status === 401 && e.message === 'Codice di accesso sbagliato.',
+  );
+  await assert.rejects(api.ping(), { status: 502, message: 'Errore 502 dal server.' });
+  await assert.rejects(api.auth(), { status: 0, message: 'Server non raggiungibile.' });
+});
+
+test('the default fetch is the global one', async () => {
+  const saved = globalThis.fetch;
+  globalThis.fetch = async () => json(200, { ok: true });
+  try {
+    assert.deepEqual(await serverApi('h', '1').ping(), { ok: true });
+  } finally {
+    globalThis.fetch = saved;
+  }
+});

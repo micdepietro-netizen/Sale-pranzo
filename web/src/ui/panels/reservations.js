@@ -7,9 +7,10 @@ import { formatReservations, newReservation, parseReservations, sortReservations
 import { shape } from '../../tables/shape.js';
 import { $ } from '../dom.js';
 import { ctx, remember } from '../context.js';
+import { newReservationId } from '../live/connection.js';
 
 const SHAPE_NAMES = { I: 'in linea', L: 'a L', U: 'a U' };
-const nextId = () => ctx.S.nid++;
+const nextId = () => newReservationId();
 
 /** Testo della colonna «Tavolo assegnato». */
 export function assignedText(r, k) {
