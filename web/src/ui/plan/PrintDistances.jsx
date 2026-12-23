@@ -1,52 +1,16 @@
 // The distances of the printed plan, in centimeters: between neighboring tables
 // of a room (red under the minimum) and, dashed, to the walls, up to 90 cm; no
 // number covers a number, a table or a word.
-import { nearest, rdist } from '../../core/geometry.js';
-import { ROOMS } from '../../plan/rooms.js';
-import { seatGap } from '../../plan/rules.js';
+import { allDistances, shownDistances } from './labels.js';
 import { textWidth } from './measure.js';
 import { wordBoxes } from './PaperMarks.jsx';
 
-/** Longer distances are written only when they are a problem. */
-const SHOWN = 90;
 /** Size of the digits and height of the label around them. */
 const FONT = 27;
 const HIGH = 26;
 /** How far from its line a label may go: a problem must be written somewhere. */
 const NEAR = 40;
 const FAR = 900;
-
-function distances(geometry, gap) {
-  const lines = [];
-  for (let i = 0; i < geometry.length; i++) {
-    for (let j = i + 1; j < geometry.length; j++) {
-      const [a, b] = [geometry[i], geometry[j]];
-      if (a.grp === b.grp || a.r !== b.r || rdist(a.bb, b.bb) >= 180) continue;
-      let best = null;
-      for (const u of a.fp) {
-        for (const v of b.fp) {
-          const q = nearest(u, v);
-          if (!best || q[4] < best[4]) best = q;
-        }
-      }
-      if (best && best[4] > 0) lines.push({ at: best, short: best[4] < gap - 0.5 });
-    }
-  }
-  for (const { r, bb } of geometry) {
-    if (r < 0) continue;
-    const room = ROOMS[r];
-    const [x, y, w, h] = bb;
-    const [midX, midY] = [x + w / 2, y + h / 2];
-    const walls = [
-      [room.x, midY, x, midY, x - room.x],
-      [x + w, midY, room.x + room.w, midY, room.x + room.w - x - w],
-      [midX, room.y, midX, y, y - room.y],
-      [midX, y + h, midX, room.y + room.h, room.y + room.h - y - h],
-    ];
-    for (const at of walls) if (at[4] >= 5) lines.push({ at, wall: true });
-  }
-  return lines;
-}
 
 const overlap = ([x, y, w, h], [u, v, m, n]) => x < u + m && u < x + w && y < v + n && v < y + h;
 
@@ -77,28 +41,27 @@ function place([x1, y1, x2, y2], width, taken, reach) {
 }
 
 /**
- * The distances to write, each with the place of its number. The problems come
- * first, then the smaller ones, so that where two collide the smaller stays.
+ * The distances to write, each with the place of its number: where two collide
+ * the problem, or else the smaller, stays.
  */
-function written(geometry, gap, solid) {
+function written(geometry, settings, solid) {
   const taken = [...solid, ...wordBoxes()];
-  return distances(geometry, gap)
-    .filter((d) => d.short || Math.round(d.at[4]) <= SHOWN)
-    .sort((a, b) => !!b.short - !!a.short || a.at[4] - b.at[4])
-    .flatMap((d) => {
-      const text = String(Math.round(d.at[4]));
-      const width = textWidth(text, 700) * FONT + 6;
-      const spot = place(d.at, width, taken, d.short ? FAR : NEAR);
-      if (!spot) return [];
-      taken.push(spot.box);
-      return [{ ...d, ...spot, text, width }];
-    });
+  return shownDistances(allDistances(geometry, settings), () => true).flatMap((d) => {
+    const at = [d.x1, d.y1, d.x2, d.y2];
+    const text = String(Math.round(d.cm));
+    const width = textWidth(text, 700) * FONT + 6;
+    const spot = place(at, width, taken, d.bad ? FAR : NEAR);
+    if (!spot) return [];
+    taken.push(spot.box);
+    return [{ ...d, ...spot, at, text, width }];
+  });
 }
 
-const kind = ({ wall, short }) => (wall ? 'wall' : short ? 'short' : undefined);
+/** Only a distance to a wall is about a single table. */
+const kind = ({ tables, bad }) => (tables.length === 1 ? 'wall' : bad ? 'short' : undefined);
 
 export function PrintDistances({ geometry, settings, solid }) {
-  const list = written(geometry, seatGap(settings), solid);
+  const list = written(geometry, settings, solid);
   return (
     <g class="print-distances">
       {list.map((d, i) => {
@@ -110,7 +73,7 @@ export function PrintDistances({ geometry, settings, solid }) {
         const [x1, y1, x2, y2] = d.at;
         if (crosses(d.at, d.box)) return null;
         const to = { x2: (x1 + x2) / 2, y2: (y1 + y2) / 2 };
-        return <line key={i} class={d.short ? 'short lead' : 'lead'} x1={d.x} y1={d.y} {...to} />;
+        return <line key={i} class={d.bad ? 'short lead' : 'lead'} x1={d.x} y1={d.y} {...to} />;
       })}
       {list.map((d, i) => (
         <g key={i} class={kind(d)}>

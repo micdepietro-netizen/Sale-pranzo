@@ -130,6 +130,9 @@
   font-size: 0.875rem;
   color: var(--text-2);
 }
+.panel-title .whole {
+  white-space: nowrap;
+}
 /* The margin and padding leave room for focus outlines, which scrolling cuts. */
 .panel-body {
   /* Keeps the hidden texts inside the scrolled box. */

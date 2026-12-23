@@ -158,7 +158,8 @@ export function bindPlan(svg, current) {
 
   function tap(e, at) {
     if (mode.peek() === 'add') {
-      addAt(...onPlan(at));
+      // One table at a time.
+      if (addAt(...onPlan(at))) mode.value = null;
       return;
     }
     if (lastTap && e.timeStamp - lastTap.time < DOUBLE_MS && distance(at, lastTap.at) < DOUBLE_PX) {
@@ -190,6 +191,8 @@ export function bindPlan(svg, current) {
     press.value = null;
     if (gesture.kind === 'drag') {
       finishDrag();
+      // The last step may find the table gone and hold it again.
+      press.value = null;
     } else if (gesture.kind === 'zone') {
       const drawn = draft.peek();
       draft.value = null;
@@ -248,7 +251,12 @@ export function bindPlan(svg, current) {
     e.preventDefault();
   }
 
+  // A tap ends with a click on whatever is then under the finger, which may be a
+  // button of the sheet the tap has just opened.
+  const touchend = (e) => e.preventDefault();
+
   const listeners = {
+    touchend,
     pointerdown: down,
     pointermove: move,
     pointerup: end,

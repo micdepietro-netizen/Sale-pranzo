@@ -101,7 +101,7 @@ function Groups({ table, onDone }) {
   );
 }
 
-function Controls({ table: t, seats, room, free, onGroup, groupButton }) {
+function Controls({ table: t, seats, room, free, onGroup, groupButton, onDelete }) {
   const tablet = wide.value;
   const s = shape(t);
   const sh = t.sh || 'I';
@@ -185,7 +185,7 @@ function Controls({ table: t, seats, room, free, onGroup, groupButton }) {
           <Icon name="users" />
           Gruppo
         </button>
-        <button type="button" class="delete" onClick={deleteSelected}>
+        <button type="button" class="delete" onClick={onDelete}>
           <Icon name="trash-2" />
           Elimina
         </button>
@@ -200,9 +200,10 @@ export function TablePanel({ lowered, onCover, svgRef }) {
   const { S, A, sel } = ctx;
   const t = S.tables[sel];
   const g = A.g[sel];
-  // The table whose groups are being chosen.
+  // The table whose groups are being chosen. Another device sends a new copy of
+  // a table it changes, with the same id.
   const [choosing, setChoosing] = useState(null);
-  const chooser = choosing === t;
+  const chooser = !!choosing && (choosing === t || (!!t.id && choosing.id === t.id));
   const body = useRef(null);
   const groupButton = useRef(null);
   // Where the focus goes when the keys open or leave the choice.
@@ -217,18 +218,30 @@ export function TablePanel({ lowered, onCover, svgRef }) {
     setChoosing(table);
   };
 
+  // The focus goes to the drawing: after the tables are numbered again, the one
+  // that had it is another table.
+  const remove = (event) => {
+    deleteSelected();
+    svgRef.current.focus({ preventScroll: true, focusVisible: event.detail === 0 });
+  };
+
   const text = tableText(t, g, S.tables, resById);
   const res = t.p != null && resById(t.p);
-  const people = res && (text.part ? t.pp : res.p);
+  // A placed group given to another table has no share there.
+  const people = res && ((text.part && t.pp) || res.p);
   const room = ROOM_CLASSES[g.r] ?? 'outside';
-  const subtitle = res
-    ? [
-        `${count(people, 'persona', 'persone')}${res.t ? ' alle ' + res.t : ''}`,
-        +people !== g.n && count(g.n, 'posto', 'posti'),
-      ]
-        .filter(Boolean)
-        .join(', ')
-    : count(g.n, 'posto', 'posti');
+  // A number and its word stay on one line.
+  const whole = (n, one, many) => <span class="whole">{count(n, one, many)}</span>;
+  const places = whole(g.n, 'posto', 'posti');
+  const subtitle = res ? (
+    <>
+      {whole(people, 'persona', 'persone')}
+      {res.t && ' alle ' + res.t}
+      {+people !== g.n && <>, {places}</>}
+    </>
+  ) : (
+    places
+  );
 
   return (
     <Panel
@@ -246,7 +259,15 @@ export function TablePanel({ lowered, onCover, svgRef }) {
         {chooser ? (
           <Groups table={t} onDone={show(null)} />
         ) : (
-          <Controls table={t} seats={g.ch} room={room} free={!res} onGroup={show(t)} groupButton={groupButton} />
+          <Controls
+            table={t}
+            seats={g.ch}
+            room={room}
+            free={!res}
+            onGroup={show(t)}
+            groupButton={groupButton}
+            onDelete={remove}
+          />
         )}
       </div>
     </Panel>

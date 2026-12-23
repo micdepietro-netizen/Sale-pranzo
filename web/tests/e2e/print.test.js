@@ -304,6 +304,41 @@ test('the printed tables say people over seats', async () => {
   await context.close();
 });
 
+test('tables with a problem are printed red, the others in the color of their room', async () => {
+  const { page, context } = await openApp(browser, { init: noDialog, device: { colorScheme: 'dark' } });
+  await restate(page, tooClose);
+  await stampa(page).click();
+  await onPaper(page);
+  const fills = await page.locator('#printView .table').evaluateAll((list) =>
+    list.map((g) => ({
+      bad: g.classList.contains('bad'),
+      fill: getComputedStyle(g.querySelector('.top')).fill,
+      text: getComputedStyle(g.querySelector('text')).fill,
+    })),
+  );
+  const red = fills.filter((t) => t.fill === 'rgb(196, 38, 58)');
+  assert.equal(red.length, 4);
+  assert.ok(red.every((t) => t.bad && t.text === 'rgb(255, 255, 255)'));
+  assert.ok(fills.every((t) => t.bad === red.includes(t)));
+  assert.ok(new Set(fills.filter((t) => !t.bad).map((t) => t.fill)).size > 1);
+  await context.close();
+});
+
+test('the road view does not change the print', async () => {
+  const { page, context } = await openApp(browser, { init: noDialog });
+  const view = () => page.locator('#printView').innerHTML();
+  await stampa(page).click();
+  const plain = await view();
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  const road = page.getByRole('button', { name: 'Mostra passaggi e distanze' });
+  await road.click();
+  assert.equal(await road.getAttribute('aria-pressed'), 'true');
+  await idle(page);
+  await stampa(page).click();
+  assert.equal(await view(), plain);
+  await context.close();
+});
+
 test('entrances, production area and scale are on paper only', async () => {
   const { page, context } = await openApp(browser, { init: noDialog });
   const only = [
@@ -364,6 +399,24 @@ test('the saved file shares its looks and stays small', async () => {
   assert.ok(!body.includes(' style="'));
   assert.ok(body.length < 120_000, `body: ${body.length}`);
   assert.ok(data.length - body.length < 200_000 + data.match(/url\("?data:[^)]*\)/g).join('').length);
+  await context.close();
+});
+
+test('the saved file shows the problem tables as the sheet does', async () => {
+  const { page, context } = await openApp(browser, { init: claude });
+  await restate(page, tooClose);
+  await stampa(page).click();
+  await page.getByText(/File salvato/).waitFor();
+  const alone = await context.newPage();
+  await alone.setContent((await page.evaluate(() => window.__file.data)).replace(/<script>.*<\/script>/s, ''));
+  const looks = await alone
+    .locator('.table.bad')
+    .first()
+    .evaluate((g) => [
+      getComputedStyle(g.querySelector('.top')).fill,
+      getComputedStyle(g.querySelector('.warning')).strokeOpacity,
+    ]);
+  assert.deepEqual(looks, ['rgb(196, 38, 58)', '0.32']);
   await context.close();
 });
 

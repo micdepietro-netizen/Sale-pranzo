@@ -276,6 +276,16 @@
   padding: 4px;
   overflow-x: auto;
 }
+.rooms {
+  transition:
+    opacity 150ms,
+    visibility 150ms;
+}
+/* The sheet of a tall table needs their place. */
+.rooms.away {
+  opacity: 0;
+  visibility: hidden;
+}
 .rooms button {
   flex: 1 0 auto;
   min-height: 44px;

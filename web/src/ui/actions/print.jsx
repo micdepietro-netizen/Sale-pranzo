@@ -3,6 +3,7 @@ import { render } from 'preact';
 import { ROOMS } from '../../plan/rooms.js';
 import { shape } from '../../tables/shape.js';
 import { ctx, resById } from '../context.js';
+import { problems, tableProblems } from '../plan/labels.js';
 import { Plan } from '../plan/Plan.jsx';
 import { busy, notice } from '../view.js';
 
@@ -57,12 +58,21 @@ function Rows() {
 
 /** The whole print view. Nothing of what is touched on screen goes in. */
 function PrintPage({ name }) {
-  const { S, A } = ctx;
+  const { S, A, unplaced, autoSplit } = ctx;
+  const marked = tableProblems(problems({ S, A, unplaced, autoSplit }), S.tables.length);
   return (
     <>
       <div class="first">
         <Head name={name} />
-        <Plan print={S.p} tables={S.tables} geometry={A.g} resById={resById} zones={S.zones} doorsOpen={S.p.doors} />
+        <Plan
+          print={S.p}
+          tables={S.tables}
+          geometry={A.g}
+          resById={resById}
+          zones={S.zones}
+          doorsOpen={S.p.doors}
+          problems={marked}
+        />
       </div>
       <div>
         <Head name={name} />
@@ -161,6 +171,7 @@ const LOOKS = [
   'fill',
   'stroke',
   'stroke-width',
+  'stroke-opacity',
   'stroke-dasharray',
   'stroke-linecap',
   'stroke-linejoin',

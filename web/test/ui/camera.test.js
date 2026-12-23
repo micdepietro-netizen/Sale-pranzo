@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { limit, pan, reveal, roomCamera, zoomAt } from '../../src/ui/plan/camera.js';
+import { bringIn, limit, pan, reveal, roomCamera, zoomAt } from '../../src/ui/plan/camera.js';
 
 const PHONE = { w: 412, h: 892, top: 174, right: 0, bottom: 152, left: 0 };
 
@@ -174,4 +174,23 @@ test('a pan never moves the view more than the finger did', () => {
       }
     }
   }
+});
+
+test('bringing tables in: nothing moves when seen, it moves when out, it zooms out when too large', () => {
+  const at = roomCamera(2, PHONE);
+  const inside = ([x, y, w, h], c) =>
+    (x - c.x) * c.k >= PHONE.left &&
+    (x + w - c.x) * c.k <= PHONE.w - PHONE.right &&
+    (y - c.y) * c.k >= PHONE.top &&
+    (y + h - c.y) * c.k <= PHONE.h - PHONE.bottom;
+  const seen = [1600, 800, 200, 100];
+  assert.equal(bringIn(at, seen, PHONE), at);
+  const left = [100, 100, 200, 100];
+  const moved = bringIn(at, left, PHONE);
+  assert.equal(moved.k, at.k);
+  assert.ok(inside(left, moved), JSON.stringify(moved));
+  const wide = [100, 100, 2200, 1400];
+  const zoomed = bringIn(at, wide, PHONE);
+  assert.ok(zoomed.k < at.k);
+  assert.ok(inside(wide, zoomed), JSON.stringify(zoomed));
 });

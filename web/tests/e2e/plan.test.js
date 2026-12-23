@@ -165,6 +165,8 @@ const at = (x, y, o) => ({ x, y, k: 2, h: [1, 1], p: null, ...o });
 const spills = (page) =>
   page.locator('[data-table]').evaluateAll((all) =>
     all.flatMap((table) => {
+      // Only a table of one module has no joints.
+      const single = !table.querySelector('.joints').getAttribute('d');
       const top = table.querySelector('.top').getBoundingClientRect();
       const parts = [...table.querySelectorAll('text, .lock')]
         .filter((e) => parseFloat(getComputedStyle(e).fontSize) > 0)
@@ -178,8 +180,10 @@ const spills = (page) =>
       for (const [, l, isLock] of parts) {
         if (!isLock) continue;
         for (const [name, b, lock] of parts) {
-          // The box of a text has room above the letters, for accents.
-          if (!lock && b.left < l.right && l.left < b.right && b.top + 0.2 * b.height < l.bottom && l.top < b.bottom) {
+          // On one module the lock sits above the name, and the box of a text
+          // has room above the letters, for accents.
+          const top = b.top + (single ? 0.2 * b.height : 0);
+          if (!lock && b.left < l.right && l.left < b.right && top < l.bottom && l.top < b.bottom) {
             out.push(`${table.dataset.table}: the lock covers ${name}`);
           }
         }
@@ -235,8 +239,9 @@ test('one module tables: reserved, free, fixed and with spare seats', async () =
     await page.evaluate(() => document.fonts.ready);
     const texts = ['Q14', 'Q24', 'Q34fisso', 'Q43/4'];
     for (const [i, text] of texts.entries()) assert.equal(await table(page, 'Q' + (i + 1)).textContent(), text);
-    assert.equal(await table(page, 'Q4').getAttribute('aria-label'), 'Q4, Gialli, 3 persone, 4 posti');
-    assert.equal(await table(page, 'Q2').getAttribute('aria-label'), 'Q2, 4 posti');
+    // The fixture stands them close, and near a wall: the name goes on with that.
+    assert.match(await table(page, 'Q4').getAttribute('aria-label'), /^Q4, Gialli, 3 persone, 4 posti(, problema: |$)/);
+    assert.match(await table(page, 'Q2').getAttribute('aria-label'), /^Q2, 4 posti(, problema: |$)/);
     for (let i = 1; i <= 4; i++) {
       const lines = table(page, 'Q' + i).locator('text');
       assert.ok((await fontSize(lines.nth(1))) >= 9, `Q${i}: ${await fontSize(lines.nth(1))}`);
@@ -566,7 +571,7 @@ test('a second finger ends the drag where it is, and so does a cancel', async ()
   await context.close();
 });
 
-test('add and zone mode: each stays pressed and turns the other off', async () => {
+test('zone mode stays on, add mode turns off after one table', async () => {
   for (const options of [PHONE, TABLET]) {
     const { page, context, errors } = await two(options);
     const touch = await fingers(page);
@@ -581,27 +586,38 @@ test('add and zone mode: each stays pressed and turns the other off', async () =
     assert.deepEqual(await pressed(), ['true', 'false']);
     assert.ok(await page.getByText('Tocca la pianta…').isVisible());
 
+    // Outside every room nothing is added, and the mode stays on.
+    await touch.tap(await screenOf(page, 1380, 900));
+    await frame(page);
+    assert.equal((await tables(page)).length, 2);
+    assert.deepEqual(await pressed(), ['true', 'false']);
+    // A finger that moves pans.
+    const empty = await screenOf(page, 2000, 1450);
+    await touch.drag(empty, offset(empty, -40, 0));
+    await frame(page);
+    assert.equal((await tables(page)).length, 2);
+
     await touch.tap(await screenOf(page, 2100, 1000));
     await frame(page);
     const all = await tables(page);
     assert.equal(all.length, 3);
     assert.deepEqual([all[2].x, all[2].y], [2060, 960]);
     assert.equal((await touched(page)).length, 1);
-    assert.deepEqual(await pressed(), ['true', 'false']);
-    // Outside every room nothing is added.
-    await touch.tap(await screenOf(page, 1380, 900));
-    await frame(page);
-    assert.equal((await tables(page)).length, 3);
-    // A finger that moves pans.
-    const empty = await screenOf(page, 2000, 1450);
-    await touch.drag(empty, offset(empty, -40, 0));
-    await frame(page);
-    assert.equal((await tables(page)).length, 3);
-    // On a phone the sheet of the new table covers the tools.
-    await button(page, 'Chiudi').click();
-    await add.click();
+    assert.equal(await page.getByRole('dialog').count(), 1, 'the panel of the new table');
     assert.deepEqual(await pressed(), ['false', 'false']);
     assert.equal(await page.getByText('Tocca la pianta…').count(), 0);
+    // The next tap on an empty spot only closes the panel.
+    await button(page, 'Chiudi').click();
+    await settled(page);
+    await touch.tap(await screenOf(page, 2000, 1450));
+    await frame(page);
+    assert.equal((await tables(page)).length, 3);
+    await button(page, 'Annulla').click();
+    assert.equal((await tables(page)).length, 2);
+    // The button also turns it off.
+    await add.click();
+    await add.click();
+    assert.deepEqual(await pressed(), ['false', 'false']);
     assert.deepEqual(errors, []);
     await context.close();
   }
