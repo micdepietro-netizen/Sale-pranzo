@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------- controlli in parallelo ----------
+
+  workflows:
+    name: Flussi e script
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: actionlint
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@latest
+          "$(go env GOPATH)/bin/actionlint" -color
+      - name: shellcheck
+        run: shellcheck scripts/*.sh
+
+  go-lint:
+    name: Go · qualità
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.mod
+      - uses: golangci/golangci-lint-action@v10.0.0
+        with:
+          version: latest
+          working-directory: server
+
+  go-vuln:
+    name: Go · vulnerabilità
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.mod
+      - name: govulncheck
+        working-directory: server
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          "$(go env GOPATH)/bin/govulncheck" ./...
+
+  go-test:
+    name: Go · test e copertura
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.mod
+      - name: Test
+        working-directory: server
+        run: go test -race -coverprofile=coverage.out ./...
+      - name: Copertura minima 95%
+        working-directory: server
+        run: ../scripts/coverage-gate.sh coverage.out 95
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: go-coverage
+          path: server/coverage.out
+
+  # ---------- build, solo se i controlli sono passati ----------
+
+  go-build:
+    name: Go · build ${{ matrix.arch }}
+    needs: [go-lint, go-vuln, go-test]
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.mod
+      - name: Build
+        working-directory: server
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: ${{ matrix.arch }}
+        run: go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_SHA::7}" -o "../dist/sale-pranzo-server-linux-${{ matrix.arch }}" ./cmd/sale-pranzo-server
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: server-linux-${{ matrix.arch }}
+          path: dist/sale-pranzo-server-linux-${{ matrix.arch }}
