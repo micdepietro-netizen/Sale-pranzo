@@ -1,6 +1,7 @@
 // The sheets of a phone close by dragging their handle or heading down.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { MODULE, shape } from '../../src/tables/shape.js';
 import browserHelpers from '../browser.cjs';
 
 const { fingers, launch, openApp } = browserHelpers;
@@ -438,5 +439,102 @@ test('on a tablet the panels do not move', async () => {
     await touch.end();
   }
   await at(page, b.y);
+  await context.close();
+});
+
+const withTables = (tables) => ({
+  init: [(s) => localStorage.setItem('simSale2', s), JSON.stringify({ tables, res: [] })],
+});
+/** A long table of Quadrata that a phone shows smaller while its sheet is up. */
+const LONG = { x: 1800, y: 800, sh: 'L', k: 6, a: 3, rot: 1, h: [1, 1], p: null };
+
+test('a dragged away sheet gives the view back once, when it closes', async () => {
+  for (const size of SIZES) {
+    const app = await openApp(browser, { ...size, ...withTables([LONG]) });
+    const { page, context, errors } = app;
+    const touch = await fingers(page);
+    await settled(page);
+    const home = await view(page);
+    // The first module: the middle of an L is empty floor.
+    const [i, j] = shape(LONG).c[0];
+    const point = await page.locator('.plan-section svg > g').evaluate(
+      (g, [x, y]) => {
+        const p = new DOMPoint(x, y).matrixTransform(g.getScreenCTM());
+        return { x: p.x, y: p.y };
+      },
+      [LONG.x + MODULE * (i + 0.5), LONG.y + MODULE * (j + 0.5)],
+    );
+    await touch.tap(point);
+    await settled(page);
+    assert.equal(await panel(page).count(), 1);
+    const shown = await view(page);
+    assert.notEqual(shown, home);
+    // Every view from here on, and whether the sheet was still there.
+    await page.evaluate(() => {
+      const g = document.querySelector('.plan-section svg > g');
+      window.views = [];
+      new MutationObserver(() => {
+        const next = g.style.transform;
+        if (next !== window.views.at(-1)?.[0]) window.views.push([next, !!document.querySelector('[role="dialog"]')]);
+      }).observe(g, { attributes: true });
+    });
+    const b = await box(page);
+    await hold(page, touch, await handle(page), b.height * 0.6);
+    assert.equal(await view(page), shown);
+    await pause(page, 150);
+    await touch.end();
+    await closed(page);
+    assert.equal(await view(page), home);
+    const seen = await page.evaluate(() => window.views.filter(([v], i, all) => i === 0 || v !== all[i - 1][0]));
+    assert.deepEqual(
+      seen.filter(([v]) => v !== shown),
+      [[home, false]],
+    );
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('the sheet of the arranging options never moves the view', async () => {
+  for (const size of SIZES) {
+    const { page, context, errors } = await openApp(browser, { ...size, ...withTables([]) });
+    const touch = await fingers(page);
+    await settled(page);
+    // A view of the person, which is not the one of a room.
+    // Slowly: after a fling Chromium swallows the next tap.
+    await hold(page, touch, { x: 60, y: 200 }, 40);
+    await pause(page, 150);
+    await touch.end();
+    await settled(page);
+    const own = await view(page);
+    await button(page, 'Opzioni per disporre').tap();
+    await settled(page);
+    assert.equal(await view(page), own);
+    const b = await box(page);
+    await drag(page, touch, await handle(page), b.height * 0.5);
+    await closed(page);
+    assert.equal(await view(page), own);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('on a tablet the view stays where the panel of a table left it', async () => {
+  const { page, context, errors } = await openApp(browser, TABLET);
+  const touch = await fingers(page);
+  await settled(page);
+  // Pushed under the right panel, then touched there.
+  const under = await table(page, 'Q2').locator('.top').boundingBox();
+  await touch.drag({ x: 100, y: 700 }, { x: 100 + 1050 - under.x, y: 700 });
+  await settled(page);
+  const pushed = await view(page);
+  await touch.tap(await middle(table(page, 'Q2').locator('.top')));
+  await settled(page);
+  const revealed = await view(page);
+  assert.notEqual(revealed, pushed);
+  await button(panel(page), 'Chiudi').tap();
+  await settled(page);
+  assert.equal(await view(page), revealed);
+  assert.deepEqual(errors, []);
   await context.close();
 });

@@ -727,11 +727,12 @@ test('the phone keeps 12 px under the room strip with deep safe areas', async ()
   await context.close();
 });
 
-test('a shorter window keeps the moved view, a turned screen goes back to the room', async () => {
+test('a shorter window keeps the moved view, a turned screen starts again from it', async () => {
   const { page, context } = await two(PHONE);
   const touch = await fingers(page);
   const empty = await screenOf(page, 2200, 1350);
   const home = (await screenOf(page, 0, 0)).x;
+  const chosen = await scale(page);
   await touch.drag(empty, offset(empty, -50, 0));
   await frame(page);
   // The keyboard of the phone takes height only.
@@ -744,7 +745,8 @@ test('a shorter window keeps the moved view, a turned screen goes back to the ro
   await page.setViewportSize({ width: 740, height: 360 });
   await frame(page);
   await settled(page);
-  assert.ok(Math.abs((await scale(page)) - 0.3) < 0.001);
+  // The place chosen by hand stays the view to start from, at its scale.
+  assert.ok(Math.abs((await scale(page)) - chosen) < 0.001);
   await context.close();
 });
 

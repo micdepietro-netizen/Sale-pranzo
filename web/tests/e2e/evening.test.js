@@ -5,7 +5,7 @@ import { generateReservations } from '../../src/reservations/generate.js';
 import { DEFAULT_GEN } from '../../src/state/defaults.js';
 import browserHelpers from '../browser.cjs';
 
-const { launch, openApp } = browserHelpers;
+const { fingers, launch, openApp } = browserHelpers;
 
 const PHONE = { viewport: { width: 412, height: 892 }, device: { hasTouch: true, isMobile: true } };
 const SMALL = { viewport: { width: 360, height: 740 }, device: { hasTouch: true, isMobile: true } };
@@ -544,6 +544,34 @@ test('a group after midnight is at the end of the evening, with its own time', a
   assert.ok(await section.getByText('2 su 3').isVisible());
   assert.ok(await section.getByText("Tardi alle 01:30, oltre l'ultimo ingresso").isVisible());
   assert.doesNotMatch(await section.innerText(), /\b2[4-9]:\d\d\b/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('pan, pinch and double tap on Serata leave the view of Pianta alone', async () => {
+  const { page, context, errors, section } = await openEvening({ state: { ...example, tab: 'plan' } });
+  const pianta = () => page.locator('.plan-section .plan > g').getAttribute('style');
+  const before = await pianta();
+  await page.getByRole('tab', { name: 'Serata', exact: true }).click();
+  const serata = () => section.locator('.plan > g').getAttribute('style');
+  const first = await serata();
+  const touch = await fingers(page);
+  const box = await section.locator('svg.plan').boundingBox();
+  const at = { x: box.x + 60, y: box.y + box.height / 2 };
+  await touch.drag(at, { x: at.x + 80, y: at.y });
+  const panned = await serata();
+  assert.notEqual(panned, first);
+  const other = { x: at.x + 100, y: at.y, id: 2 };
+  await touch.start({ ...at, id: 1 });
+  await touch.start({ ...at, id: 1 }, other);
+  await touch.move({ ...at, id: 1 }, { ...other, x: other.x + 60 });
+  await touch.end();
+  assert.notEqual(await serata(), panned);
+  await touch.tap(at);
+  await touch.tap(at);
+  assert.equal(await serata(), first);
+  await page.getByRole('tab', { name: 'Pianta', exact: true }).click();
+  assert.equal(await pianta(), before);
   assert.deepEqual(errors, []);
   await context.close();
 });

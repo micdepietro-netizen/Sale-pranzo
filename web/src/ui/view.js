@@ -1,5 +1,6 @@
 // What is on screen. Nothing here is saved, except the section.
 import { computed, signal } from '@preact/signals';
+import { START } from './plan/home.js';
 
 export const section = signal('plan');
 /**
@@ -20,8 +21,8 @@ export const upright = signal(false);
 export const road = signal(false);
 /** Room shown on a phone: its index in ROOMS, or 'all'. */
 export const room = signal(2);
-/** The view of the plan after a pan or a zoom; null shows the chosen room. */
-export const camera = signal(null);
+/** The view of the plan: see plan/home.js. */
+export const camera = signal(START);
 /** null, 'add' or 'zone'. */
 export const mode = signal(null);
 /** null, or {progress: number|null} while a long calculation runs. */

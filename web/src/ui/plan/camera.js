@@ -214,12 +214,13 @@ function shortest(boxes, controls, region, accept) {
 /**
  * The view with every rectangle of rects, in cm, inside region and under none
  * of the controls, both [left, top, right, bottom] in screen pixels: the
- * shortest move at the closest scale that allows one. null if there is none.
+ * shortest move at the closest scale that allows one, from scale start down to
+ * scale least. null if there is none.
  */
-export function uncover(cam, rects, region, controls, area) {
+export function uncover(cam, rects, region, controls, area, start = cam.k, least = MIN_ALL_SCALE) {
   const middle = (at) => (Math.min(...rects.map((r) => r[at])) + Math.max(...rects.map((r) => r[at] + r[at + 2]))) / 2;
   const [cx, cy] = [middle(0), middle(1)];
-  for (let k = cam.k; ; k = Math.max(MIN_ALL_SCALE, k * SHRINK)) {
+  for (let k = start; ; k = Math.max(least, k * SHRINK)) {
     // The middle of the table stays where it is while the scale changes.
     const x = cx - ((cx - cam.x) * cam.k) / k;
     const y = cy - ((cy - cam.y) * cam.k) / k;
@@ -228,6 +229,18 @@ export function uncover(cam, rects, region, controls, area) {
     const enough = needed(k, area);
     const move = shortest(boxes, controls, region, (dx, dy) => shown(at([dx, dy]), area) >= enough);
     if (move) return k === cam.k && !move[0] && !move[1] ? cam : at(move);
-    if (k <= MIN_ALL_SCALE) return null;
+    if (k <= least) return null;
   }
+}
+
+/**
+ * The view at the scale of cam with the middle of the rectangles of body, in
+ * cm, on the screen point at, or as close as the limit of the view allows, with
+ * every rectangle of rects clear as for uncover(). null if there is none.
+ */
+export function center(cam, body, at, rects, region, controls, area) {
+  const middle = (i) => (Math.min(...body.map((r) => r[i])) + Math.max(...body.map((r) => r[i] + r[i + 2]))) / 2;
+  const { k } = cam;
+  const near = limit({ x: middle(0) - at[0] / k, y: middle(1) - at[1] / k, k }, area);
+  return uncover(near, rects, region, controls, area, k, k);
 }
