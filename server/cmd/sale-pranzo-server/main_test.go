@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/micdepietro-netizen/sale-pranzo/server/internal/web"
 )
 
 func env(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
@@ -133,5 +135,17 @@ func TestRunReportsAFailedFinalWrite(t *testing.T) {
 	cancel()
 	if err := <-done; err == nil {
 		t.Fatal("a failed final write must be reported")
+	}
+}
+
+func TestUpdateFilesOfTheInstalledServer(t *testing.T) {
+	got := updateFiles("/var/lib/sale-pranzo")
+	want := web.UpdateFiles{
+		Request: "/var/lib/sale-pranzo/update-request",
+		Status:  "/run/sale-pranzo-update/stato.json",
+		Enabled: "/etc/systemd/system/multi-user.target.wants/sale-pranzo-update.path",
+	}
+	if got != want {
+		t.Fatalf("%+v", got)
 	}
 }

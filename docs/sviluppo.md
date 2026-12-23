@@ -33,6 +33,8 @@ Serve Node.js (ultima versione). Prima volta: `npm ci`.
 
 Per usare un Chromium già installato: `CHROMIUM_PATH=/percorso/chromium`.
 
+`scripts/update-e2e.sh` prova l'aggiornamento automatico su un Debian con systemd (servono Docker, Go e OpenSSL).
+
 ## Creare l'APK
 
 Servono Java 25, Gradle 9 e l'Android SDK (piattaforma 37.2, build-tools 37). Test e controlli: `gradle testDebugUnitTest lintRelease`.

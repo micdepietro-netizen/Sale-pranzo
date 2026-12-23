@@ -32,6 +32,8 @@ test('requests carry the code and JSON', async () => {
   await api.auth();
   await api.put({ name: 'n' });
   await api.presence({ client: 'c' });
+  await api.update();
+  await api.askUpdate('check');
   assert.deepEqual(
     f.calls.map((c) => [c.method, c.url.replace('http://100.64.0.5', '')]),
     [
@@ -43,8 +45,13 @@ test('requests carry the code and JSON', async () => {
       ['POST', '/api/auth'],
       ['POST', '/api/serata'],
       ['POST', '/api/presence'],
+      ['GET', '/api/update'],
+      ['POST', '/api/update'],
     ],
   );
+  assert.deepEqual(f.calls[9].body, { action: 'check' });
+  assert.ok(f.calls[8].signal instanceof AbortSignal && f.calls[9].signal, 'the update requests have a time limit');
+  assert.equal(f.calls[0].signal, undefined);
   assert.equal(f.calls[0].headers['x-pin'], '123456');
   assert.deepEqual(f.calls[5].body, { pin: '123456' });
   assert.equal(f.calls[1].body, undefined);

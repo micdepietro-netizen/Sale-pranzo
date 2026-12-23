@@ -35,6 +35,7 @@ func TestProtectedRoutesNeedThePin(t *testing.T) {
 	routes := []struct{ method, path string }{
 		{"GET", "/api/list"}, {"GET", "/api/serata?name=x"}, {"POST", "/api/serata"},
 		{"DELETE", "/api/serata?name=x"}, {"POST", "/api/ops"}, {"GET", "/api/events"}, {"POST", "/api/presence"},
+		{"GET", "/api/update"}, {"POST", "/api/update"},
 	}
 	for _, rt := range routes {
 		if r := call(t, srv, rt.method, rt.path, "", ""); r.code != http.StatusUnauthorized {

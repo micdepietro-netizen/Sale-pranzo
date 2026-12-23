@@ -14,9 +14,13 @@ function launch() {
  * Apre l'app (il file, o url se viene da un server) in un contesto nuovo,
  * senza altra rete, e aspetta che la prima
  * disposizione sia finita. init è uno script da eseguire prima della pagina,
- * anche come [funzione, argomento]. Restituisce la pagina e gli errori raccolti.
+ * anche come [funzione, argomento]. routes adds page routes before the page loads.
+ * Restituisce la pagina e gli errori raccolti.
  */
-async function openApp(browser, { file = APP, url, allow, viewport = { width: 1300, height: 1000 }, init } = {}) {
+async function openApp(
+  browser,
+  { file = APP, url, allow, viewport = { width: 1300, height: 1000 }, init, routes } = {},
+) {
   const context = await browser.newContext({ viewport, timezoneId: 'Europe/Rome', locale: 'it-IT' });
   const page = await context.newPage();
   const errors = [];
@@ -25,6 +29,7 @@ async function openApp(browser, { file = APP, url, allow, viewport = { width: 13
   const allowed = url || allow ? new URL(url || allow).origin : null;
   await page.route(/^https?:/, (r) => (allowed && r.request().url().startsWith(allowed) ? r.continue() : r.abort()));
   if (init) await page.addInitScript(...(Array.isArray(init) ? init : [init]));
+  await routes?.(page);
   await coverage.start(page);
   const close = context.close.bind(context);
   context.close = async (...args) => {

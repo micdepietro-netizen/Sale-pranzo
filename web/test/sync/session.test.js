@@ -54,7 +54,9 @@ test('a change reaches the other device; the sender is confirmed', async () => {
   const ops = a.edit((d) => (d.t.t1.x = 150));
   assert.deepEqual(ops, [{ k: 't', id: 't1', v: table('t1', 150) }]);
   assert.equal(a.session.waiting, 1);
+  assert.equal(a.session.unsent, true);
   await settle();
+  assert.equal(a.session.unsent, false, 'the server has it');
   server.deliver('A', a.session);
   assert.equal(a.session.waiting, 0);
   assert.deepEqual(a.changes, [], 'own changes are not shown again');
