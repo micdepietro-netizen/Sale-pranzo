@@ -18,8 +18,14 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import androidx.activity.ComponentActivity;
 import androidx.activity.OnBackPressedCallback;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import java.security.SecureRandom;
 
 /**
@@ -34,6 +40,8 @@ public class MainActivity extends ComponentActivity {
   static final String COPY_PAGE = "file:///android_asset/index.html";
   /** Dopo quanto, se la pagina del server non arriva, si usa la copia. */
   static final long SERVER_TIMEOUT_MS = 12000;
+  /** Behind the system bars: the same color as the header of the simulator. */
+  static final int BARS_COLOR = 0xFF7A1F2B;
 
   private final Handler main = new Handler(Looper.getMainLooper());
   private final Runnable serverTooSlow = this::useCopy;
@@ -55,7 +63,7 @@ public class MainActivity extends ComponentActivity {
     s.setAllowFileAccess(true);
     web.setWebViewClient(new Client());
     web.addJavascriptInterface(new Bridge(), "AndroidApp");
-    setContentView(web);
+    setContentView(insideSystemBars(web));
     getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
       @Override
       public void handleOnBackPressed() {
@@ -65,6 +73,30 @@ public class MainActivity extends ComponentActivity {
     if (state != null && web.restoreState(state) != null) return;
     if (config.complete()) openSimulator();
     else openSettings();
+  }
+
+  /**
+   * Keeps the page clear of the status bar, the navigation bar, the camera
+   * cutout and the keyboard. From Android 15 the system always draws the app
+   * behind them. A WebView ignores its own padding, so a frame around it has it.
+   */
+  private FrameLayout insideSystemBars(WebView page) {
+    FrameLayout frame = new FrameLayout(this);
+    frame.setBackgroundColor(BARS_COLOR);
+    frame.addView(page);
+    ViewCompat.setOnApplyWindowInsetsListener(frame, (v, insets) -> {
+      Insets i = insets.getInsets(
+          WindowInsetsCompat.Type.systemBars()
+              | WindowInsetsCompat.Type.displayCutout()
+              | WindowInsetsCompat.Type.ime());
+      v.setPadding(i.left, i.top, i.right, i.bottom);
+      return WindowInsetsCompat.CONSUMED;
+    });
+    // Light icons on the dark color.
+    WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), frame);
+    bars.setAppearanceLightStatusBars(false);
+    bars.setAppearanceLightNavigationBars(false);
+    return frame;
   }
 
   @Override
