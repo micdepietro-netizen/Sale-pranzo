@@ -124,6 +124,8 @@ export function bindPlan(svg, current) {
     if (!pointers.has(e.pointerId) || !gesture) return;
     const at = local(e);
     pointers.set(e.pointerId, at);
+    // What is left of a drag whose table is gone only waits to be lifted.
+    if (gesture.kind === 'none') return;
     const { area } = current();
     if (gesture.kind === 'pinch') {
       if (pointers.size < 2) return;

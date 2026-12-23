@@ -6,6 +6,7 @@ import { applyView } from '../../src/sync/apply.js';
 import { toDoc } from '../../src/sync/doc.js';
 import { ctx, rebuildFloor } from '../../src/ui/context.js';
 import { bindPlan } from '../../src/ui/plan/pointer.js';
+import { busy } from '../../src/ui/view.js';
 
 let frames = [];
 globalThis.requestAnimationFrame = (run) => frames.push(run);
@@ -106,10 +107,29 @@ test('the drag ends when another device removes the dragged table', () => {
   plan.down(1820, 820, 1);
   plan.move(1850, 820);
   remote((view) => delete view.t.b, ['b']);
-  plan.move(1900, 820);
-  plan.up(1900, 820);
+  for (const x of [1900, 1930, 1960]) plan.move(x, 820);
+  plan.up(1960, 820);
   assert.deepEqual(places(), [
     ['a', 1500],
     ['c', 2100],
   ]);
+  // The next gesture works.
+  plan.down(2120, 820, 1);
+  plan.move(2170, 820);
+  plan.up(2170, 820);
+  assert.deepEqual(places(), [
+    ['a', 1500],
+    ['c', 2150],
+  ]);
+});
+
+test('a calculation that starts during a drag leaves nothing to undo', () => {
+  const plan = drawing();
+  plan.down(1820, 820, 1);
+  plan.move(1870, 820);
+  busy.value = { progress: null };
+  plan.up(1870, 820);
+  busy.value = null;
+  assert.ok(ctx.history.empty);
+  assert.deepEqual(refreshes, [true]);
 });

@@ -797,61 +797,112 @@ test('while a calculation runs nothing on the plan can be edited', async () => {
     window.setTimeout = (run, ms, ...args) => (window.held && ms === 0 ? 0 : later(run, ms, ...args));
     window.claude = { hot: { ready: (start) => (window.start = start)(JSON.parse(localStorage.getItem('test'))) } };
   };
-  const state = { tables: TWO, res: [], zones: [[2000, 1300, 200, 150]] };
+  // With ids, a drag finds its table again in the data taken during it.
+  const ids = TWO.map((t, i) => ({ ...t, id: 'ab'[i] }));
+  const given = { tables: ids, res: [], zones: [[2000, 1300, 200, 150]] };
   const context = await browser.newContext({ ...PHONE.device, viewport: PHONE.viewport });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.addInitScript((s) => localStorage.setItem('test', s), JSON.stringify(state));
+  await page.addInitScript((s) => localStorage.setItem('test', s), JSON.stringify(given));
   await page.addInitScript(hot);
   await page.goto('file://' + APP);
   await table(page, 'Q1').waitFor();
   const touch = await fingers(page);
-  await table(page, 'Q1').focus();
-  await page.keyboard.press('Enter');
-  const start = await places(page);
-  const calculate = () =>
-    page.evaluate(() => {
+  const calculate = async () => {
+    await page.evaluate(() => {
+      const now = JSON.parse(localStorage.getItem('simSale2'));
       window.held = true;
       localStorage.removeItem('simSale2');
+      // A first opening, held at its pause, then the plan as it was.
       window.start();
-      window.start(JSON.parse(localStorage.getItem('test')));
+      window.start(now);
     });
-  const zones = () => page.locator('[data-zone]').count();
-
-  for (const mode of ['Aggiungi tavolo', 'Zona libera']) {
-    await page.evaluate(() => (window.held = false));
-    await button(page, mode).click();
-    await calculate();
     await page.locator('html[data-busy]').waitFor();
-    assert.ok(await button(page, mode).isDisabled());
-    await touch.tap(await screenOf(page, 2100, 1000));
-    await touch.drag(await screenOf(page, 1600, 1350), await screenOf(page, 1800, 1500));
-    await touch.tap(await screenOf(page, 2100, 1375));
-    await frame(page);
-    assert.equal((await tables(page)).length, 2, mode);
-    assert.equal(await zones(), 1, mode);
-    // The calculation is given up so that the other mode can be chosen.
+  };
+  const again = async () => {
     await page.reload();
     await table(page, 'Q1').waitFor();
-  }
-  await table(page, 'Q1').focus();
-  await page.keyboard.press('Enter');
+  };
+  /** After one action, the plan is as it was. */
+  const unchanged = async (start, what) => {
+    await frame(page);
+    const now = await state(page);
+    assert.deepEqual({ tables: now.tables, zones: now.zones }, start, what);
+  };
+  const current = async () => {
+    const { tables, zones } = await state(page);
+    return { tables, zones };
+  };
+  /** The finger goes from one point to another, and the view goes with it. */
+  const pans = async (from, what) => {
+    const view = (await screenOf(page, 0, 0)).x;
+    await touch.drag(from, offset(from, -40, 0));
+    await frame(page);
+    assert.ok(Math.abs((await screenOf(page, 0, 0)).x - view + 40) < 2, what);
+  };
+
+  // Each gesture starts before the calculation and ends during it, then is
+  // tried again from the start.
+  await button(page, 'Aggiungi tavolo').click();
+  let start = await current();
+  await touch.start(await screenOf(page, 2100, 1000));
   await calculate();
-  await page.locator('html[data-busy]').waitFor();
+  await touch.end();
+  await unchanged(start, 'a tap begun before adds nothing');
+  assert.ok(await button(page, 'Aggiungi tavolo').isDisabled());
+  await touch.tap(await screenOf(page, 2100, 1000));
+  await unchanged(start, 'add');
+
+  await again();
+  await button(page, 'Zona libera').click();
+  start = await current();
+  await touch.start(await screenOf(page, 1600, 1350));
+  await touch.move(await screenOf(page, 1800, 1500));
+  await calculate();
+  await touch.end();
+  await unchanged(start, 'a zone begun before is not drawn');
+  assert.ok(await button(page, 'Zona libera').isDisabled());
+  await pans(await screenOf(page, 1800, 1500), 'an empty spot pans in zone mode');
+  await unchanged(start, 'no zone drawn');
+  await touch.tap(await screenOf(page, 2100, 1375));
+  await unchanged(start, 'no zone erased');
+
+  await again();
+  await button(page, 'Zona libera').click();
+  start = await current();
+  await touch.start(await screenOf(page, 2100, 1375));
+  await calculate();
+  await touch.end();
+  await unchanged(start, 'a tap on a zone begun before erases nothing');
+
+  await again();
   await table(page, 'Q1').focus();
   await page.keyboard.press('Enter');
+  // Something to undo.
+  await page.keyboard.press('ArrowRight');
+  await frame(page);
+  start = await current();
+  const from = await center(page, 'Q1');
+  await touch.start(from);
+  await calculate();
+  await touch.move(offset(from, 60, 40));
+  await unchanged(start, 'a drag begun before moves nothing');
+  await touch.end();
+  await unchanged(start, 'nor when it ends');
+  assert.ok(await button(page, 'Annulla').isDisabled());
+  await pans(await center(page, 'Q1'), 'a touched table pans');
+  await unchanged(start, 'touch drag');
+  const grip = await center(page, 'Q1');
+  await mouseDrag(page, grip, offset(grip, 0, 40));
+  await unchanged(start, 'mouse drag');
+  for (const key of ['ArrowRight', 'r', 'Delete']) {
+    await table(page, 'Q1').focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press(key);
+    await unchanged(start, key);
+  }
   const k = await scale(page);
-  let from = await center(page, 'Q1');
-  await touch.drag(from, offset(from, 100 * k, 0));
-  await frame(page);
-  await settled(page);
-  from = await center(page, 'Q1');
-  await mouseDrag(page, from, offset(from, 0, 100 * k));
-  await table(page, 'Q1').focus();
-  for (const key of ['ArrowRight', 'r', 'Delete']) await page.keyboard.press(key);
-  await frame(page);
-  assert.deepEqual(await places(page), start);
   // Panning and zooming still work.
   const view = await screenOf(page, 0, 0);
   await touch.drag({ x: 200, y: 620 }, { x: 150, y: 620 });
