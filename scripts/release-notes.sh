@@ -21,6 +21,7 @@ cat <<NOTES
 
 ## App Android
 
+- Se sul dispositivo c'è una versione installata prima della 3.0.0 (la 2.2 o la 3.0 di prova): disinstallala una volta, poi installa questa. L'app ora è firmata con una chiave nuova e Android non accetta l'aggiornamento sopra quella vecchia. Le serate condivise restano sul server.
 - Dal telefono apri \`http://<IP Tailscale del server>\` e scarica l'APK, oppure usa \`simulatore-sale.apk\` qui sotto.
 - Al primo avvio: nome del dispositivo, il tuo nome, IP Tailscale del server, codice di 6 cifre.
 

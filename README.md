@@ -77,3 +77,5 @@ Una release parte da un tag `vX.Y.Z` (ad esempio `v3.0.0`): la CI fa gli stessi 
 Servono due segreti del repository (Settings → Secrets and variables → Actions): `ANDROID_KEYSTORE_BASE64` (il file della chiave in base64) e `ANDROID_KEYSTORE_PASSWORD`. La chiave è PKCS12, quindi file e chiave hanno la stessa password; il nome della chiave (`simulatore`) non è un segreto.
 
 Per fare una release: `git tag v3.0.0 && git push origin v3.0.0`.
+
+Dalla 3.0.0 l'APK è firmato con una chiave nuova: sui dispositivi con una versione precedente l'app va disinstallata una volta. Usa sempre questa chiave per le versioni successive: con un'altra l'aggiornamento non si installa. GitHub non fa rileggere i segreti, quindi tieni una copia della chiave in un posto sicuro.
