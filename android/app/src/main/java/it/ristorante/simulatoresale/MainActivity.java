@@ -18,6 +18,8 @@ import android.print.PrintManager;
 import android.view.Display;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebBackForwardList;
+import android.webkit.WebHistoryItem;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -85,8 +87,11 @@ public class MainActivity extends ComponentActivity {
         back();
       }
     });
-    if (state != null && web.restoreState(state) != null) {
+    WebBackForwardList restored = state == null ? null : web.restoreState(state);
+    if (restored != null) {
       page.restored(state.getBoolean(SETTINGS_OPEN));
+      WebHistoryItem current = restored.getCurrentItem();
+      if (current != null && config.isServerUrl(current.getUrl())) awaitServer();
       return;
     }
     if (config.complete()) openSimulator();
@@ -227,7 +232,7 @@ public class MainActivity extends ComponentActivity {
    * it to the background, so reopening finds everything as it was.
    */
   private void leaveIfConfirmed(long pressedAt) {
-    if (backButton.confirmExit(pressedAt)) {
+    if (backButton.confirmExit(pressedAt, SystemClock.elapsedRealtime())) {
       moveTaskToBack(true);
       return;
     }
@@ -265,9 +270,14 @@ public class MainActivity extends ComponentActivity {
   private void openSimulator() {
     page.load(false);
     backButton.forget();
+    awaitServer();
+    web.loadUrl(config.appUrl());
+  }
+
+  /** The copy takes over if the server page has not arrived in time. */
+  private void awaitServer() {
     main.removeCallbacks(serverTooSlow);
     main.postDelayed(serverTooSlow, SERVER_TIMEOUT_MS);
-    web.loadUrl(config.appUrl());
   }
 
   /** Il server non risponde: si usa la copia nell'app, che si collega da sola quando può. */

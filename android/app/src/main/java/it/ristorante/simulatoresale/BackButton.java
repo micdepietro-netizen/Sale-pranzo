@@ -8,8 +8,11 @@ package it.ristorante.simulatoresale;
 final class BackButton {
   enum Step { STAY, LEAVE_SETTINGS, PREVIOUS_PAGE, TO_BACKGROUND }
 
-  /** How long after the warning a second press leaves the app. */
-  private static final long CONFIRM_MS = 3000;
+  /**
+   * How long after the warning a second press leaves the app: the time a short
+   * toast stays on screen, so both end together.
+   */
+  private static final long CONFIRM_MS = 2000;
 
   private int last;
   private boolean waiting;
@@ -33,11 +36,13 @@ final class BackButton {
    * For a press that would leave the app. True if it follows a warning closely
    * enough; otherwise the caller warns, and the wait starts again.
    *
-   * @param now when the button was pressed, in milliseconds
+   * @param pressedAt when the button was pressed, in milliseconds
+   * @param now when the warning would show: later than the press if the page
+   *     did not answer it in time
    */
-  boolean confirmExit(long now) {
+  boolean confirmExit(long pressedAt, long now) {
     // Spent by leaving: the app stays alive, and may be reopened at once.
-    boolean confirmed = warned && now - warnedAt <= CONFIRM_MS;
+    boolean confirmed = warned && pressedAt - warnedAt <= CONFIRM_MS;
     warned = !confirmed;
     warnedAt = now;
     return confirmed;

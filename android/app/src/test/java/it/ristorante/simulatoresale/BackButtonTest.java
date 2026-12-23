@@ -80,46 +80,54 @@ class BackButtonTest {
 
   @Test
   void theFirstPressThatWouldLeaveOnlyWarns() {
-    assertFalse(new BackButton().confirmExit(10_000));
+    assertFalse(new BackButton().confirmExit(10_000, 10_000));
   }
 
   @Test
-  void aSecondPressWithinThreeSecondsLeaves() {
+  void aSecondPressWithinTwoSecondsLeaves() {
     BackButton b = new BackButton();
-    assertFalse(b.confirmExit(10_000));
-    assertTrue(b.confirmExit(13_000));
+    assertFalse(b.confirmExit(10_000, 10_000));
+    assertTrue(b.confirmExit(12_000, 12_000));
   }
 
   @Test
-  void aSecondPressAfterThreeSecondsWarnsAgain() {
+  void aSecondPressAfterTwoSecondsWarnsAgain() {
     BackButton b = new BackButton();
-    assertFalse(b.confirmExit(10_000));
-    assertFalse(b.confirmExit(13_001));
-    assertTrue(b.confirmExit(14_000));
+    assertFalse(b.confirmExit(10_000, 10_000));
+    assertFalse(b.confirmExit(12_001, 12_001));
+    assertTrue(b.confirmExit(13_000, 13_000));
   }
 
   @Test
   void aPressHandledInBetweenCancelsTheWait() {
     BackButton b = new BackButton();
-    assertFalse(b.confirmExit(10_000));
+    assertFalse(b.confirmExit(10_000, 10_000));
     b.handled();
-    assertFalse(b.confirmExit(11_000));
+    assertFalse(b.confirmExit(11_000, 11_000));
   }
 
   @Test
   void leavingAPageKeepsTheWarning() {
     BackButton b = new BackButton();
-    assertFalse(b.confirmExit(10_000));
+    assertFalse(b.confirmExit(10_000, 10_000));
     b.forget();
-    assertTrue(b.confirmExit(11_000));
+    assertTrue(b.confirmExit(11_000, 11_000));
   }
 
   @Test
   void afterLeavingTheNextPressWarnsAgain() {
     // The app stays alive in the background and may be reopened at once.
     BackButton b = new BackButton();
-    assertFalse(b.confirmExit(10_000));
-    assertTrue(b.confirmExit(11_000));
-    assertFalse(b.confirmExit(12_000));
+    assertFalse(b.confirmExit(10_000, 10_000));
+    assertTrue(b.confirmExit(11_000, 11_000));
+    assertFalse(b.confirmExit(12_000, 12_000));
+  }
+
+  @Test
+  void theWaitLastsAsLongAsTheWarningIsOnScreen() {
+    // A busy page: the warning shows only when the time to answer runs out.
+    BackButton b = new BackButton();
+    assertFalse(b.confirmExit(10_000, 10_500));
+    assertTrue(b.confirmExit(12_500, 12_500));
   }
 }
