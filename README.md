@@ -64,3 +64,17 @@ Servono Java 25, Gradle 9 e l'Android SDK (piattaforma 37.2, build-tools 37). Te
 3. Aumenta `versionCode` e `versionName` in `android/app/build.gradle`.
 4. Dalla cartella principale `npm run build`, poi da `android/`: `gradle assembleRelease`. La build copia `web/dist/index.html` negli asset.
 5. L'APK è in `android/app/build/outputs/apk/release/app-release.apk`.
+
+## Release
+
+Una release parte da un tag `vX.Y.Z` (ad esempio `v3.0.0`): la CI fa gli stessi controlli di sempre, poi:
+
+1. APK firmato con la chiave del ristorante, con versione presa dal tag; la CI controlla che la firma sia quella giusta (`android/release-cert.sha256`).
+2. Server con dentro l'app web e l'APK, per Intel/AMD e ARM.
+3. Installer con dentro il server, provato su un Debian pulito.
+4. Pubblicazione su GitHub: installer, APK e `SHA256SUMS`.
+
+Servono quattro segreti del repository (Settings → Secrets and variables → Actions): `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
+
+Per fare una release: `git tag v3.0.0 && git push origin v3.0.0`.
+
