@@ -351,35 +351,6 @@ describe('layout tools', () => {
     await context.close();
   });
 
-  test('print inside Claude saves a file to open, and says when it cannot', async () => {
-    for (const [save, expected] of [
-      ['ok', /File salvato/],
-      ['declined', /Salvataggio annullato/],
-      ['broken', /Qui non posso salvare il file/],
-    ]) {
-      const init = (mode) => {
-        window.claude = {
-          use: async () => ({
-            save: async (file) => {
-              window.__file = file;
-              if (mode === 'declined') throw Object.assign(new Error('no'), { code: 'declined' });
-              if (mode === 'broken') throw new Error('no');
-            },
-          }),
-        };
-      };
-      const { page, context, errors } = await openApp(browser, { init: [init, save] });
-      await page.click('#print');
-      await page.waitForFunction(() => document.getElementById('busy').textContent !== '');
-      assert.match(await page.textContent('#busy'), expected);
-      const file = await page.evaluate(() => window.__file);
-      assert.equal(file.filename, 'Disposizione 31-12.html');
-      assert.match(file.data, /^<!DOCTYPE html>.*<script>addEventListener\('load'.*<\/script><\/body><\/html>$/s);
-      assert.deepEqual(errors, []);
-      await context.close();
-    }
-  });
-
   test('print in the Android app uses the app', async () => {
     const init = () => (window.AndroidApp = { print: (t) => (window.__androidPrint = t) });
     const { page, context, errors } = await openApp(browser, { init });
@@ -440,24 +411,6 @@ describe('saved state', () => {
     assert.equal(await tableCount(page), 17);
     await page.click('#clear');
     assert.equal(await tableCount(page), 0);
-    assert.deepEqual(errors, []);
-    await context.close();
-  });
-
-  test('inside Claude: starts from the data the page was given, and offers its state', async () => {
-    const init = () => {
-      const data = {
-        tables: [{ x: 1600, y: 800, k: 2, h: [1, 1], p: 1 }],
-        res: [{ id: 1, n: 'Rossi', t: '20:30', p: 6, d: 120, r: '' }],
-        tab: 'sim',
-      };
-      window.claude = { hot: { ready: (start) => start(data), snapshot: (get) => (window.__snapshot = get) } };
-    };
-    const { page, context, errors } = await openApp(browser, { init });
-    assert.equal(await tableCount(page), 1);
-    assert.equal(await page.isVisible('#v-sim'), true);
-    assert.match(await page.textContent('#stats'), /1 \/ 1gruppi serviti/);
-    assert.equal(await page.evaluate(() => window.__snapshot().res[0].n), 'Rossi');
     assert.deepEqual(errors, []);
     await context.close();
   });

@@ -7,13 +7,7 @@ import { ctx, resById } from '../context.js';
 import { PLAN_VIEWBOX } from '../draw/building.js';
 import { planSvg } from '../draw/plan.js';
 
-// Scritto a pezzi perché il codice finisce dentro un tag <script> della pagina.
-const SCRIPT_END = '<' + '/script>';
-
 const SHAPE_NAMES = { I: 'in linea', L: 'a L', U: 'a U' };
-
-const PRINT_CSS =
-  ':root{--ink:#1d1a1a;--muted:#625b5a;--line:#e6e0de;--panel:#f6f2f1;--floor:#fff;--wall:#2b2626;--hat:#d9d2cf;--acc:#e9a420;--bad:#dc3c3d;--r0:#257de0;--r1:#f47230;--r2:#00b894}body{font:14px/1.4 Inter,Arial,sans-serif;color:#000;margin:0;padding:10mm}@page{size:A4 landscape;margin:10mm}h1{font-size:20pt;margin:0 0 4mm}.pv-sum{margin:0 0 3mm}svg{width:100%;height:auto;max-height:165mm}.pv-page{break-after:page}table{border-collapse:collapse;width:100%;font-size:10pt}td,th{text-align:left;padding:3px 6px;border-bottom:1px solid #ccc}';
 
 const today = () => {
   const d = new Date();
@@ -47,26 +41,12 @@ export function buildPrint() {
   return 'Disposizione' + (name ? ' ' + name : '');
 }
 
-/** Stampa con l'app Android, con un file da aprire (dentro Claude) o con il browser. */
-export async function printLayout() {
+/** Stampa con l'app Android o con il browser. */
+export function printLayout() {
   const title = buildPrint();
   const android = window.AndroidApp;
   if (android && android.print) {
     android.print(title);
-    return;
-  }
-  const downloads = window.claude?.use ? await window.claude.use('downloads').catch(() => null) : null;
-  if (downloads) {
-    const html = `<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PRINT_CSS}</style></head><body>${$('printView').innerHTML}<script>addEventListener('load',()=>setTimeout(()=>print(),300))${SCRIPT_END}</body></html>`;
-    try {
-      await downloads.save({ filename: title.replace(/[\\/:*?"<>|]/g, '-') + '.html', data: html });
-      $('busy').textContent = 'File salvato: aprilo nel browser, si apre la stampa (puoi anche salvare in PDF).';
-    } catch (e) {
-      $('busy').textContent =
-        e && e.code === 'declined'
-          ? 'Salvataggio annullato.'
-          : "Qui non posso salvare il file: usa l'app Android per stampare.";
-    }
     return;
   }
   try {

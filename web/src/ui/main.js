@@ -18,7 +18,7 @@ import { renderSelection } from './panels/selection.js';
 import { bindSettings, fillSettings } from './panels/settings.js';
 import { renderSummary } from './panels/summary.js';
 import { watchStackLabels } from './stacklabels.js';
-import { currentSnapshot, load, save } from './storage.js';
+import { load, save } from './storage.js';
 import { localChanged, sendPresence } from './live/connection.js';
 import { live } from './live/state.js';
 import { bindServer, renderServer, startServer } from './panels/server.js';
@@ -64,9 +64,8 @@ function bindAll() {
   bindServer();
 }
 
-function start(data) {
-  let saved = data && data.tables ? data : null;
-  if (!saved) saved = load();
+function start() {
+  const saved = load();
   ctx.S = restore(saved);
   rebuildFloor();
   fillSettings();
@@ -77,12 +76,9 @@ function start(data) {
   ctx.refresh();
   showTab((saved && saved.tab) || 'layout');
   if (!saved) autoArrange();
-  window.claude?.hot?.snapshot?.(currentSnapshot);
   startServer();
 }
 
 watchStackLabels();
 bindAll();
-const hot = window.claude?.hot;
-if (hot?.ready) hot.ready(start);
-else start(hot?.data ?? {});
+start();
