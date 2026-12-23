@@ -17,7 +17,7 @@
   user-select: none;
 }
 
-/* The view glides only towards a room, never under a finger. */
+/* The view glides when the app moves it, never under a finger. */
 .plan .ease {
   transition: transform 200ms ease-out;
 }

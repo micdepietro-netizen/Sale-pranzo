@@ -10,6 +10,8 @@ import { pan, zoomAt } from './camera.js';
 export const draft = signal(null);
 /** null, 'held' while a table is pressed, 'drag' once it moves. */
 export const press = signal(null);
+/** Counts the zooms and pans made by hand. */
+export const hand = { n: 0 };
 
 /** Under this many pixels a press is a tap, not a movement. */
 const SLOP = { mouse: 3, touch: 6 };
@@ -82,6 +84,8 @@ export function bindPlan(svg, current) {
   function down(e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
+    // A touch ends a glide of the view at once.
+    svg.getAnimations?.({ subtree: true }).forEach((a) => a.finish());
     const at = local(e);
     pointers.set(e.pointerId, at);
     svg.setPointerCapture(e.pointerId);
@@ -135,6 +139,7 @@ export function bindPlan(svg, current) {
     if (gesture.kind === 'pinch') {
       if (pointers.size < 2) return;
       const { center, spread } = pinch();
+      hand.n++;
       const zoomed = zoomAt(current().camera, ...gesture.center, spread / gesture.spread, area);
       camera.value = pan(zoomed, center[0] - gesture.center[0], center[1] - gesture.center[1], area);
       Object.assign(gesture, { center, spread });
@@ -144,6 +149,7 @@ export function bindPlan(svg, current) {
     if (!gesture.moved && distance(at, gesture.start) < gesture.slop) return;
     gesture.moved = true;
     if (gesture.kind === 'pan') {
+      hand.n++;
       camera.value = pan(current().camera, at[0] - gesture.last[0], at[1] - gesture.last[1], area);
       gesture.last = at;
     } else if (gesture.kind === 'drag') {
@@ -164,6 +170,7 @@ export function bindPlan(svg, current) {
     }
     if (lastTap && e.timeStamp - lastTap.time < DOUBLE_MS && distance(at, lastTap.at) < DOUBLE_PX) {
       // Back to the chosen room.
+      hand.n++;
       camera.value = null;
       lastTap = null;
       return;
@@ -213,6 +220,7 @@ export function bindPlan(svg, current) {
     // A pinch on a trackpad comes as ctrl and small deltas; a wheel notch with
     // ctrl must not jump.
     const factor = e.ctrlKey ? Math.exp(-Math.min(25, Math.max(-25, delta)) * 0.01) : Math.exp(-delta * 0.0015);
+    hand.n++;
     camera.value = zoomAt(current().camera, ...local(e), factor, area);
   }
 

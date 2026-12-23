@@ -1,13 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { analyze } from '../../src/checks/analyze.js';
+import { buildFloor } from '../../src/plan/floor.js';
+import { DEFAULT_SPACING } from '../../src/state/defaults.js';
 import {
   allDistances,
   fitLabel,
   fitSingle,
+  markCorner,
+  passagesOf,
   pickDistances,
   problems,
   tableText,
   withGrid,
+  zoomStep,
 } from '../../src/ui/plan/labels.js';
 
 const res = [{ id: 1, n: 'Rossi', p: 10 }];
@@ -134,7 +140,7 @@ test('labels apart at a near zoom are both shown, and overlap at a far one', () 
 });
 
 const box = (x, y, w, h) => [x, y, w, h];
-const geom = (grp, x, y) => ({ grp, r: 2, fp: [box(x, y, 100, 100)], bb: box(x, y, 100, 100) });
+const geom = (grp, x, y) => ({ grp, r: 2, ch: [], fp: [box(x, y, 100, 100)], bb: box(x, y, 100, 100) });
 
 test('distances between tables and to the walls, as data', () => {
   const g = [geom(0, 1600, 800), geom(1, 1720, 800)];
@@ -249,7 +255,7 @@ test('every kind of message has a short form under 28 characters', () => {
     check({ res, unplaced: [1] })[0],
     check({ res, unplaced: [], tables: [{ p: 2 }] })[0],
     check({ res: [...res, { id: 3, n: 'Neri', p: 2 }], tables: [{ p: 2 }] })[0],
-    check({ res, tables: [{ p: 1 }], autoSplit: [[1, 3]] }).find((p) => p.ok),
+    check({ res, tables: [{ p: 1 }, { p: 1 }, { p: 1 }], autoSplit: [[1, 3]] }).find((p) => p.ok),
   ].map((p) => p.short);
   assert.deepEqual(placing, [
     'Senza posto: Compleanno di…',
@@ -276,4 +282,97 @@ test('during a drag what needs the grid stays as it was', () => {
     msgs: full.msgs,
     V: [['Solo 1 cm di passaggio verso Q3'], ['Non raggiungibile con un passaggio da 35 cm']],
   });
+});
+
+test('two groups with the same name and the same shortage are two problems', () => {
+  const res = [
+    { id: 1, n: 'Rossi', p: 20 },
+    { id: 2, n: 'Rossi', p: 20 },
+  ];
+  const message = 'Rossi: servono 20 posti, ce ne sono 8';
+  const list = check({ res, tables: [{ p: 1 }, { p: 2 }], V: [[message], [message]] });
+  assert.deepEqual(
+    list.map((p) => p.tables),
+    [[0], [1]],
+  );
+});
+
+test('a reservation that no longer exists is not spoken of', () => {
+  const res = [{ id: 1, n: 'Rossi', p: 4 }];
+  assert.deepEqual(check({ res, tables: [{ p: 1 }], unplaced: [7], autoSplit: [[8, 2]] }), []);
+});
+
+/** Two tables of one module each, the second dx centimeters to the right. */
+const pair = (dx) => [0, dx].map((x, grp) => ({ ...geom(grp, 1600 + x, 800), m: [box(1620 + x, 820, 60, 60)] }));
+const between = (g) => allDistances(g, { seat: 45 }).filter((d) => d.tables.length === 2);
+
+test('tables that touch have a bad 0 at the middle of the contact', () => {
+  assert.deepEqual(between(pair(100)), [{ x1: 1700, y1: 850, x2: 1700, y2: 850, cm: 0, bad: true, tables: [0, 1] }]);
+  // Chairs that cross, with the tables apart, are a contact too.
+  assert.deepEqual(between(pair(90)), [{ x1: 1695, y1: 850, x2: 1695, y2: 850, cm: 0, bad: true, tables: [0, 1] }]);
+});
+
+test('tables that overlap have no number', () => {
+  assert.deepEqual(between(pair(30)), []);
+});
+
+test('the zoom steps are never above the zoom and keep the size of the labels', () => {
+  for (const k of [0.1, 0.3, 0.49, 0.5, 0.501, 0.53, 0.8, 1.6]) {
+    const step = zoomStep(k);
+    assert.ok(step <= k && step > k / 1.11, `${k} ${step}`);
+    assert.equal(step > 0.5, k > 0.5, String(k));
+  }
+  assert.equal(zoomStep(0.3), zoomStep(0.305));
+});
+
+test('a divided group is counted as it is now, and no longer once on one table', () => {
+  const res = [{ id: 1, n: 'Rossi', p: 40 }];
+  const notes = (tables) => check({ res, tables, autoSplit: [[1, 5]] }).filter((p) => p.ok);
+  assert.equal(notes([{ p: 1 }, { p: 1 }, {}])[0].short, 'Rossi: diviso in 2 tavoli');
+  assert.match(notes([{ p: 1 }, { p: 1 }, { p: 1 }])[0].text, /diviso in 3 tavoli/);
+  assert.deepEqual(notes([{ p: 1 }, {}]), []);
+  assert.deepEqual(notes([]), []);
+});
+
+test('a group that has a table is not without room', () => {
+  const res = [{ id: 1, n: 'Rossi', p: 4 }];
+  assert.deepEqual(check({ res, tables: [{ p: 1 }], unplaced: [1] }), []);
+});
+
+const at = (x, y) => ({ x, y, sh: 'I', k: 1, a: 0, rot: 0, mir: 0, h: [1, 1], in: 1, p: null });
+
+test('a light analysis in which no table moved keeps the passages of the full one', () => {
+  const env = { p: { ...DEFAULT_SPACING }, floor: buildFloor(DEFAULT_SPACING), zones: [], resById: () => undefined };
+  const tables = [at(1600, 800), at(1900, 800)];
+  const full = analyze(tables, env);
+  const same = analyze(tables, env, true);
+  assert.equal(passagesOf(full, null), full);
+  assert.equal(passagesOf(same, full), full);
+  assert.equal(passagesOf(same, null), same);
+  const moved = analyze([at(1600, 800), at(1905, 800)], env, true);
+  assert.equal(passagesOf(moved, full), moved);
+  const fewer = analyze([tables[0]], env, true);
+  assert.equal(passagesOf(fewer, full), fewer);
+});
+
+test('the mark of a problem takes a corner that no number touches', () => {
+  // A table of two modules, seen at half a pixel for each centimeter.
+  const modules = [
+    [1000, 800],
+    [1080, 800],
+  ];
+  const corner = (numbers, o) => {
+    const { x, y, dx, dy } = markCorner(modules, numbers, 0.5, o);
+    return [x, y, Math.sign(dx), Math.sign(dy)];
+  };
+  const on = (x, y) => ({ x1: x, y1: y, x2: x, y2: y, bad: true });
+  assert.deepEqual(corner([]), [1000, 800, -1, -1]);
+  assert.deepEqual(corner([on(990, 790)]), [1160, 800, 1, -1]);
+  assert.deepEqual(corner([on(990, 790), on(1170, 790)]), [1000, 880, -1, 1]);
+  assert.deepEqual(corner([on(990, 790), on(1170, 790), on(990, 890)]), [1160, 880, 1, 1]);
+  // Nowhere free: the corner with the most air, here the one its number only nears.
+  assert.deepEqual(corner([on(990, 790), on(1170, 790), on(990, 890), on(1200, 890)]), [1160, 880, 1, 1]);
+  // The lock of a single module is in its top right corner.
+  const single = markCorner([[1000, 800]], [on(990, 790)], 0.5, { locked: true });
+  assert.deepEqual([single.x, single.y], [1000, 880]);
 });

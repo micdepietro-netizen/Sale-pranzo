@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
 
-const { fingers, launch, openApp } = browserHelpers;
+const { fingers, idle, launch, openApp } = browserHelpers;
 
 const PHONE = { viewport: { width: 412, height: 892 }, device: { hasTouch: true, isMobile: true } };
 const SMALL = { viewport: { width: 360, height: 740 }, device: { hasTouch: true, isMobile: true } };
+const NARROW = { viewport: { width: 1000, height: 600 }, device: { hasTouch: true, isMobile: true } };
 const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: true, isMobile: true } };
 
 let browser;
@@ -36,6 +37,14 @@ const frame = (page) => page.evaluate(() => new Promise((done) => requestAnimati
 const settled = async (page) => {
   await frame(page);
   await page.waitForFunction(() => document.getAnimations().length === 0);
+};
+/** The image of the passages is built, other than the one of before. */
+const painted = async (page, before = '') => {
+  await page.waitForFunction((old) => {
+    const image = document.querySelector('.plan .passages');
+    return image && !image.classList.contains('stale') && image.getAttribute('href') !== old;
+  }, before);
+  await settled(page);
 };
 const center = (box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
 
@@ -118,6 +127,7 @@ test('the touched table shows its distances, and a drag keeps them up to date', 
   await road(page).click();
   await settled(page);
   const image = page.locator('.plan .passages');
+  await painted(page);
   const shown = await image.getAttribute('href');
   assert.match(shown, /^data:image\/png/);
   const from = center(await table(page, 'Q1').locator('.top').boundingBox());
@@ -133,7 +143,7 @@ test('the touched table shows its distances, and a drag keeps them up to date', 
   assert.equal(await image.getAttribute('href'), shown, 'not computed during a drag');
   assert.equal(await image.evaluate((e) => getComputedStyle(e).opacity), '0');
   await touch.end();
-  await settled(page);
+  await painted(page, shown);
   assert.equal(await image.evaluate((e) => getComputedStyle(e).opacity), '1');
   assert.notEqual(await image.getAttribute('href'), shown);
   assert.deepEqual(errors, []);
@@ -190,18 +200,69 @@ test('with several problems the capsule shows their number and opens the list', 
 });
 
 test('the list also says what is not a problem, and closes with another section', async () => {
-  const tables = [at(1600, 800, { p: 1, pp: 6 }), at(1600, 1300, { p: 1, pp: 6 })];
   const res = [
     { n: 'Rossi', p: 12 },
     { n: 'Verdi', p: 3 },
     { n: 'Neri', p: 70 },
   ];
+  const tables = [at(1600, 800, { p: 1, pp: 6 }), at(1600, 1300, { p: 1, pp: 6 })];
   const { page, context, errors } = await openApp(browser, { ...TABLET, ...plan(tables, res) });
   await capsule(page).click();
   assert.match(await checks(page).textContent(), /Senza tavolo assegnato: Verdi, Neri/);
   await page.getByRole('tab', { name: 'Serata' }).click();
   await page.getByRole('tab', { name: 'Pianta' }).click();
   assert.equal(await checks(page).count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+/** Lets the app arrange one group too large for a table, which it says as a note. */
+async function arrange(page) {
+  await button(page, 'Disponi i tavoli').first().click();
+  await idle(page);
+  await settled(page);
+}
+const LARGE = [{ n: 'Rossi', p: 40 }];
+const status = (page) => page.locator('.evening-state > span:last-child');
+
+/** The line of the capsule is written whole. */
+const whole = (page) =>
+  status(page).evaluate((e) => e.scrollHeight <= e.clientHeight && e.scrollWidth <= e.clientWidth);
+
+test('the capsule counts the notes, which then open the list with them', async () => {
+  for (const o of [PHONE, SMALL, NARROW, TABLET]) {
+    const { page, context, errors } = await openApp(browser, { ...o, ...plan([], LARGE) });
+    await arrange(page);
+    assert.equal(await status(page).textContent(), 'Passaggi rispettati, 1 nota');
+    assert.ok(await whole(page));
+    await capsule(page).click();
+    await settled(page);
+    const text = await checks(page).textContent();
+    assert.match(text, /Passaggi rispettati.*Da sapere.*Rossi \(40 persone\) diviso in \d tavoli/s);
+    assert.equal(await page.getByRole('tab', { name: 'Pianta' }).getAttribute('aria-selected'), 'true');
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('with one problem and a note the capsule opens the list: problems, notes, totals', async () => {
+  const res = [...LARGE, { n: 'Verdi', p: 3 }];
+  const { page, context, errors } = await openApp(browser, { ...PHONE, ...plan([], res) });
+  await arrange(page);
+  // Without its table the small group is the one problem.
+  await page.locator('[data-table][aria-label*="Verdi"]').focus();
+  await page.keyboard.press('Enter');
+  await page.locator('[data-table][aria-label*="Verdi"]').focus();
+  await page.keyboard.press('Delete');
+  await settled(page);
+  assert.match(await status(page).textContent(), /Senza tavolo: Verdi/);
+  await capsule(page).click();
+  await settled(page);
+  const list = checks(page);
+  assert.match(await list.textContent(), /^Controlli.*Problemi.*Verdi.*Da sapere.*diviso in.*Coperti/s);
+  const color = (e) => e.evaluate((x) => getComputedStyle(x).color);
+  const red = await color(page.locator('.evening-state.bad'));
+  assert.equal(await color(list.locator('.row', { hasText: 'Verdi' }).locator('.icon')), red);
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -233,6 +294,7 @@ test('the road button writes the distances and paints the passages, with no labe
       [],
     );
     assert.deepEqual(await overlapping(page), []);
+    await painted(page);
     assert.equal(await page.locator('.plan .passages').count(), 1);
     assert.notEqual(await floor(), before);
     // Not saved.
@@ -261,6 +323,247 @@ test('a long evening name is shown as written, shortened, and the buttons stay o
     const undo = await button(page, 'Annulla').boundingBox();
     const first = await capsule(page).boundingBox();
     assert.ok(first.x + first.width <= undo.x);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('from the options or a table, the capsule leads to Altro with the bottom bar working', async () => {
+  for (const open of [
+    (page) => button(page, 'Opzioni per disporre').click(),
+    async (page) => (await fingers(page)).tap(center(await table(page, 'Q1').locator('.top').boundingBox())),
+  ]) {
+    const { page, context, errors } = await openApp(browser, { ...PHONE, ...plan(NEAR) });
+    await open(page);
+    await settled(page);
+    assert.equal(await page.getByRole('dialog').count(), 1);
+    await capsule(page).click();
+    await settled(page);
+    assert.equal(await page.getByRole('tab', { name: 'Altro' }).getAttribute('aria-selected'), 'true');
+    await page.getByRole('tab', { name: 'Pianta' }).click({ timeout: 5000 });
+    assert.equal(await page.getByRole('tab', { name: 'Pianta' }).getAttribute('aria-selected'), 'true');
+    assert.equal(await page.getByRole('dialog').count(), 0);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+/** What the marks of the problem tables cover, and their size. */
+const marks = (page) =>
+  page.locator('.plan .alarm').evaluateAll((all) =>
+    all.map((mark) => {
+      const m = mark.querySelector('circle').getBoundingClientRect();
+      const t = document.querySelector(`[data-table="${mark.dataset.of}"]`);
+      const covered = [...t.querySelectorAll('text, .lock')].filter((e) => {
+        const b = e.getBoundingClientRect();
+        return b.width && m.left < b.right && m.right > b.left && m.top < b.bottom && m.bottom > b.top;
+      });
+      const after = [...document.querySelectorAll('.plan .table')].every(
+        (e) => e.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      return { of: mark.dataset.of, size: Math.round(m.width), covered: covered.length, after, text: mark.textContent };
+    }),
+  );
+
+test('a table with a problem carries a mark that covers nothing of it, of one size at any zoom', async () => {
+  const single = { k: 1, h: [0, 0], lock: 1 };
+  const tables = [at(1600, 800, single), at(1690, 800, single), at(1600, 1100, { a: 0, rot: 1, k: 3, lock: 1 })];
+  tables.push(at(1650, 1100, { k: 3, sh: 'L', a: 2 }));
+  for (const o of [PHONE, TABLET]) {
+    const { page, context, errors } = await openApp(browser, { ...o, ...plan(tables) });
+    const check = async () => {
+      const all = await marks(page);
+      assert.equal(all.length, await page.locator('.plan .table.bad').count());
+      assert.ok(all.length >= 2);
+      for (const m of all) assert.deepEqual(m, { of: m.of, size: all[0].size, covered: 0, after: true, text: '!' });
+      return all[0].size;
+    };
+    const size = await check();
+    assert.ok(size >= 14 && size <= 17, String(size));
+    await page.mouse.move(200, 400);
+    await page.mouse.wheel(0, -300);
+    await settled(page);
+    assert.equal(await check(), size);
+    await (await fingers(page)).tap(center(await table(page, 'Q1').locator('.top').boundingBox()));
+    await settled(page);
+    assert.equal(await check(), size);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('two tables that touch have a red 0 between them', async () => {
+  const single = { k: 1, h: [1, 1] };
+  const { page, context, errors } = await openApp(browser, {
+    ...TABLET,
+    ...plan([at(1600, 800, single), at(1600 + 80 + 90, 800, single)]),
+  });
+  assert.match(await status(page).textContent(), /solo 0 cm/);
+  assert.deepEqual(await written(page), ['0']);
+  assert.equal(await page.locator('.plan .distance.bad').count(), 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the image of the passages waits for Pianta, and the old one stays faded until then', async () => {
+  const { page, context, errors } = await openApp(browser, { ...PHONE, ...plan(NEAR) });
+  await road(page).click();
+  const image = page.locator('.plan .passages');
+  await image.waitFor({ state: 'attached' });
+  const shown = await image.getAttribute('href');
+  await page.getByRole('tab', { name: 'Altro' }).click();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.waitForTimeout(1500);
+  assert.equal(await image.getAttribute('href'), shown, 'not built while hidden');
+  await page.evaluate(() => {
+    const image = document.querySelector('.plan .passages');
+    window.seen = [];
+    const note = () => window.seen.push([image.classList.contains('stale'), image.getAttribute('href')]);
+    new MutationObserver(note).observe(image, { attributes: true });
+  });
+  await page.getByRole('tab', { name: 'Pianta' }).click();
+  await page.waitForFunction((old) => document.querySelector('.plan .passages').getAttribute('href') !== old, shown);
+  await frame(page);
+  assert.equal(await image.evaluate((e) => e.classList.contains('stale')), false);
+  // A drop: first the old image, faded, then the new one.
+  await page.evaluate(() => (window.seen = []));
+  const before = await image.getAttribute('href');
+  await nudge(page, 'Q2', -25);
+  await page.waitForFunction((old) => document.querySelector('.plan .passages').getAttribute('href') !== old, before);
+  assert.ok((await page.evaluate(() => window.seen)).some(([stale, href]) => stale && href === before));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the capsule does nothing while a table is pressed or dragged', async () => {
+  // Chromium gives no click to a second finger: a finger while the mouse drags does.
+  const { page, context, errors } = await openApp(browser, { ...PHONE, ...plan(NEAR) });
+  await nudge(page, 'Q2', -25);
+  const q1 = () => table(page, 'Q1').locator('.top').boundingBox();
+  const touch = await fingers(page);
+  const from = center(await q1());
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x - 40, from.y, { steps: 4 });
+  await settled(page);
+  const moved = await q1();
+  await touch.tap(center(await capsule(page).boundingBox()));
+  await settled(page);
+  await page.mouse.move(from.x - 41, from.y);
+  await settled(page);
+  assert.ok(Math.abs((await q1()).x - moved.x) < 3, `${(await q1()).x} ${moved.x}`);
+  assert.equal(await table(page, 'Q1').getAttribute('aria-pressed'), 'true');
+  await page.mouse.up();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+/** The labels of the distances of the touched table that the screen, a control or the sheet hides. */
+const hiddenLabels = (page) =>
+  page.evaluate(() => {
+    const covers = [...document.querySelectorAll('.top-row > *, .rooms:not(.away), .sheet.panel')];
+    return [...document.querySelectorAll('.plan .distance.own, .plan .distance.bad')].flatMap((label) => {
+      const b = label.querySelector('rect').getBoundingClientRect();
+      const out = b.left < 0 || b.top < 0 || b.right > innerWidth || b.bottom > innerHeight;
+      const under = covers.some((c) => {
+        const o = c.getBoundingClientRect();
+        return b.left < o.right && b.right > o.left && b.top < o.bottom && b.bottom > o.top;
+      });
+      return out || under ? [label.textContent] : [];
+    });
+  });
+
+test('the distances of the touched table stay in sight above its sheet', async () => {
+  for (const o of [PHONE, SMALL]) {
+    for (const id of ['Q1', 'Q2', 'Q3', 'Q6', 'R2']) {
+      const { page, context, errors } = await openApp(browser, o);
+      if (id === 'R2') await button(page, 'Tutte').click();
+      await settled(page);
+      await (await fingers(page)).tap(center(await table(page, id).locator('.top').boundingBox()));
+      await settled(page);
+      assert.ok((await page.locator('.plan .distance.own').count()) > 0);
+      assert.deepEqual(await hiddenLabels(page), [], `${o.viewport.width} ${id}`);
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+  }
+});
+
+test('from the sheet of another table, the capsule brings the problem on screen and leaves it there', async () => {
+  const tables = [...NEAR, at(700, 300)];
+  for (const o of [PHONE, SMALL]) {
+    const { page, context, errors } = await openApp(browser, { ...o, ...plan(tables) });
+    await nudge(page, 'Q2', -25);
+    await page
+      .getByRole('group', { name: 'Sale' })
+      .getByRole('button', { name: /^Saletta/ })
+      .click();
+    await settled(page);
+    const other = await page.locator('[data-table]:not(.bad)').getAttribute('data-table');
+    await (await fingers(page)).tap(center(await table(page, other).locator('.top').boundingBox()));
+    await settled(page);
+    await capsule(page).click();
+    await settled(page);
+    await settled(page);
+    assert.equal(await page.getByRole('dialog').count(), 0);
+    await clear(page, ['Q1', 'Q2']);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('the note of a divided group follows its tables', async () => {
+  const { page, context, errors } = await openApp(browser, { ...TABLET, ...plan([], [{ n: 'Rossi', p: 60 }]) });
+  await arrange(page);
+  const own = page.locator('[data-table][aria-label*="Rossi"]');
+  const n = await own.count();
+  assert.ok(n > 2, String(n));
+  const note = async () => /diviso in (\d+) tavoli/.exec((await checks(page).textContent()) ?? '')?.[1];
+  const remove = async () => {
+    const id = await own.first().getAttribute('data-table');
+    await table(page, id).focus();
+    await page.keyboard.press('Enter');
+    await table(page, id).focus();
+    await page.keyboard.press('Delete');
+    await settled(page);
+  };
+  await remove();
+  await capsule(page).click();
+  assert.equal(await note(), String(n - 1));
+  while ((await own.count()) > 1) await remove();
+  assert.doesNotMatch(await status(page).textContent(), /nota/);
+  await button(page, 'Annulla').click();
+  await settled(page);
+  await capsule(page).click();
+  assert.equal(await note(), '2');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+/** The marks that a number of a distance touches, or nearly. */
+const touching = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('.plan .alarm')].flatMap((mark) => {
+      const m = mark.querySelector('circle').getBoundingClientRect();
+      return [...document.querySelectorAll('.plan .distance rect, .plan .distance.plain text')]
+        .filter((e) => {
+          const b = e.getBoundingClientRect();
+          const gap = 1;
+          return m.left < b.right + gap && m.right > b.left - gap && m.top < b.bottom + gap && m.bottom > b.top - gap;
+        })
+        .map((e) => `${mark.dataset.of} ${e.parentNode.textContent}`);
+    }),
+  );
+
+test('the mark of a problem and a number do not touch', async () => {
+  for (const o of [SMALL, NARROW, PHONE]) {
+    const { page, context, errors } = await openApp(browser, o);
+    await nudge(page, 'Q2', 25);
+    assert.ok((await page.locator('.plan .alarm').count()) >= 2);
+    assert.deepEqual(await touching(page), [], `${o.viewport.width}`);
+    await road(page).click();
+    await settled(page);
+    assert.deepEqual(await touching(page), [], `${o.viewport.width} road`);
     assert.deepEqual(errors, []);
     await context.close();
   }

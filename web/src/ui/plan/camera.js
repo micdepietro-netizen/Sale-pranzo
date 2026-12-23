@@ -182,3 +182,81 @@ export function bringIn(cam, bb, area) {
   const py = area.top + MARGIN + space.h / 2;
   return limit({ x: x + w / 2 - px / k, y: y + h / 2 - py / k, k }, area);
 }
+
+/** Screen pixels kept between a table and what would hide it. */
+const GAP = 2 * MARGIN;
+const SHRINK = 0.97;
+
+/** The moves along one axis worth trying: none, and against each edge. */
+function moves(boxes, controls, region, from, to) {
+  const min = region[from] + GAP - Math.min(...boxes.map((b) => b[from]));
+  const max = region[to] - GAP - Math.max(...boxes.map((b) => b[to]));
+  if (min > max) return [];
+  const found = new Set([clamp(0, min, max), min, max]);
+  for (const c of controls) {
+    for (const b of boxes) {
+      for (const d of [c[to] + GAP - b[from], c[from] - GAP - b[to]]) if (d >= min && d <= max) found.add(d);
+    }
+  }
+  return [...found].sort((a, b) => Math.abs(a) - Math.abs(b));
+}
+
+/** The shortest move of the boxes that leaves them all clear of the controls. */
+function shortest(boxes, controls, region, accept) {
+  const down = moves(boxes, controls, region, 1, 3);
+  const near = GAP - 1e-6;
+  const hidden = (dx, dy) =>
+    boxes.some((b) =>
+      controls.some(
+        (c) => b[0] + dx < c[2] + near && b[2] + dx > c[0] - near && b[1] + dy < c[3] + near && b[3] + dy > c[1] - near,
+      ),
+    );
+  let best = null;
+  let length = Infinity;
+  for (const dx of moves(boxes, controls, region, 0, 2)) {
+    for (const dy of down) {
+      const d = Math.hypot(dx, dy);
+      if (d >= length) break;
+      if (hidden(dx, dy) || !accept(dx, dy)) continue;
+      best = [dx, dy];
+      length = d;
+    }
+  }
+  return best;
+}
+
+/**
+ * The view with every rectangle of rects, in cm, inside region and under none
+ * of the controls, both [left, top, right, bottom] in screen pixels: the
+ * shortest move at the closest scale that allows one, from scale start down to
+ * scale least. null if there is none. rects may be a function of the scale.
+ */
+export function uncover(cam, rects, region, controls, area, start = cam.k, least = MIN_ALL_SCALE) {
+  const of = typeof rects === 'function' ? rects : () => rects;
+  const first = of(start);
+  const middle = (at) => (Math.min(...first.map((r) => r[at])) + Math.max(...first.map((r) => r[at] + r[at + 2]))) / 2;
+  const [cx, cy] = [middle(0), middle(1)];
+  for (let k = start; ; k = Math.max(least, k * SHRINK)) {
+    // The middle of the table stays where it is while the scale changes.
+    const x = cx - ((cx - cam.x) * cam.k) / k;
+    const y = cy - ((cy - cam.y) * cam.k) / k;
+    const boxes = of(k).map(([l, t, w, h]) => [(l - x) * k, (t - y) * k, (l + w - x) * k, (t + h - y) * k]);
+    const at = ([dx, dy]) => ({ x: x - dx / k, y: y - dy / k, k });
+    const enough = needed(k, area);
+    const move = shortest(boxes, controls, region, (dx, dy) => shown(at([dx, dy]), area) >= enough);
+    if (move) return k === cam.k && !move[0] && !move[1] ? cam : at(move);
+    if (k <= least) return null;
+  }
+}
+
+/**
+ * The view at the scale of cam with the middle of the rectangles of body, in
+ * cm, on the screen point at, or as close as the limit of the view allows, with
+ * every rectangle of rects clear as for uncover(). null if there is none.
+ */
+export function center(cam, body, at, rects, region, controls, area) {
+  const middle = (i) => (Math.min(...body.map((r) => r[i])) + Math.max(...body.map((r) => r[i] + r[i + 2]))) / 2;
+  const { k } = cam;
+  const near = limit({ x: middle(0) - at[0] / k, y: middle(1) - at[1] / k, k }, area);
+  return uncover(near, rects, region, controls, area, k, k);
+}

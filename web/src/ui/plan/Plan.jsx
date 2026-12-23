@@ -4,7 +4,7 @@ import { Component } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { ENTRANCES, OBSTACLES, OPENINGS, ROOMS, RQ_DOORS } from '../../plan/rooms.js';
 import { MODULE } from '../../tables/shape.js';
-import { fitLabel, fitSingle, LOCK, pillSize, tableText } from './labels.js';
+import { fitLabel, fitSingle, LOCK, markCorner, pillSize, tableText } from './labels.js';
 import { fontLoaded, textWidth } from './measure.js';
 import { longestRun, outline } from './outline.js';
 import { PaperMarks } from './PaperMarks.jsx';
@@ -232,6 +232,31 @@ function Distances({ distances, selected, k }) {
   );
 }
 
+/**
+ * The "!" of the tables with a problem, over a corner no number touches, of one
+ * size on screen. Above every table, so nothing covers it.
+ */
+function Alarms({ tables, geometry, problems, distances, k }) {
+  return geometry.map((g, i) => {
+    if (!problems[i]) return null;
+    const { x, y, dx, dy } = markCorner(g.m, distances, k, { locked: !!tables[i].lock });
+    return (
+      <g
+        key={i}
+        class="alarm"
+        data-of={g.id}
+        aria-hidden="true"
+        style={{ transform: `translate(${x}px, ${y}px) scale(var(--u))` }}
+      >
+        <circle cx={dx} cy={dy} r="7" />
+        <text x={dx} y={dy} dy="0.35em">
+          !
+        </text>
+      </g>
+    );
+  });
+}
+
 /** What a screen reader says of a table. count is "10", "6/8" or "8 posti". */
 function nameOf({ id, group, part, count, locked }, problem) {
   const [people, seats] = count.split('/');
@@ -335,9 +360,9 @@ function useKeptFocus() {
  * the others. far widens the space between name and count, which small labels
  * lose. problems says what is wrong with each table, by index; distances are
  * those to write. With road the floors fade and passages, an image of the
- * building, is drawn on them, faded out while fading. print, the settings,
- * draws the whole building for paper, with its distances, names and scale, and
- * nothing to touch; camera and distances are then not used.
+ * building, is drawn on them, faded out while fading and faded while stale.
+ * print, the settings, draws the whole building for paper, with its distances,
+ * names and scale, and nothing to touch; camera and distances are then not used.
  */
 export function Plan({
   tables,
@@ -355,6 +380,7 @@ export function Plan({
   distances = [],
   road = false,
   passages = null,
+  stale = false,
   fading = false,
   svgRef,
   print,
@@ -385,7 +411,7 @@ export function Plan({
         <Building doorsOpen={doorsOpen}>
           {road && passages && (
             <image
-              class={fading ? 'passages away' : 'passages'}
+              class={`passages${stale ? ' stale' : ''}${fading ? ' away' : ''}`}
               href={passages}
               width="2400"
               height="1600"
@@ -404,6 +430,7 @@ export function Plan({
           </g>
         )}
         {!paper && <Distances distances={distances} selected={selected} k={k} />}
+        <Alarms tables={tables} geometry={geometry} problems={problems} distances={distances} k={k} />
         <Others others={others} tables={tables} geometry={geometry} />
         {paper && <PaperMarks />}
         {paper && (
