@@ -461,6 +461,9 @@ test('with touch the first touch selects and does not move, the second drags', a
   assert.ok(Math.abs(moved.x - 1700) <= 5 && Math.abs(moved.y - 900) <= 5, `${moved.x},${moved.y}`);
 
   // Another table is selected on touch down, and a tap on an empty spot lets go.
+  // Without the sheet of the first one, which may still be sliding over it.
+  await button(page, 'Chiudi').click();
+  await settled(page);
   const other = await center(page, 'Q2');
   await touch.start(other);
   await frame(page);
