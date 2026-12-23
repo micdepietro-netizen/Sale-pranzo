@@ -110,7 +110,7 @@ export function EveningsPage() {
   const [name, setName] = useState(current);
   useEffect(() => setName(current), [current]);
   const [revealed, setRevealed] = useState(null);
-  const field = useRef(null);
+  const rows = useRef(null);
 
   const onDelete = async (other) => {
     const yes = await ask({
@@ -121,8 +121,8 @@ export function EveningsPage() {
     if (!yes) return;
     setRevealed(null);
     await remove(other);
-    // The row had the focus, and is gone.
-    field.current?.focus({ preventScroll: true });
+    // The row had the focus, and is gone. Not the field: a phone would raise its keyboard.
+    requestAnimationFrame(() => rows.current?.querySelector('.evening-menu')?.focus({ preventScroll: true }));
   };
 
   return (
@@ -131,7 +131,6 @@ export function EveningsPage() {
         <form aria-label="Salva la serata">
           <input
             type="text"
-            ref={field}
             aria-label="Nome della serata"
             value={name}
             onInput={(e) => setName(e.currentTarget.value)}
@@ -143,7 +142,7 @@ export function EveningsPage() {
       <h3 class="more-group">Su questo dispositivo</h3>
       {evenings.length ? (
         <>
-          <ul class="card evenings">
+          <ul class="card evenings" ref={rows}>
             {evenings.map((e) => (
               <Evening
                 key={e.name}

@@ -219,6 +219,7 @@
 }
 .evening-save .more-hint {
   margin: 10px 0 0;
+  border: 0;
 }
 .evening {
   position: relative;
@@ -363,7 +364,7 @@
 .space.marked {
   background: var(--marked-row);
 }
-.more .card:not(.evening-save) > * + *,
+.more .card > * + *,
 .space-list > * + * {
   border-top: 1px solid var(--fill);
 }
