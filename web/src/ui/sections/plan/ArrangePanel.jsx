@@ -9,7 +9,7 @@ import { Segmented } from '../../controls/Segmented.jsx';
 import { Switch } from '../../controls/Switch.jsx';
 import { ctx, rebuildFloor, rev } from '../../context.js';
 import { save } from '../../storage.js';
-import { busy, panel } from '../../view.js';
+import { busy, panel, wide } from '../../view.js';
 
 /** The orders in which the rooms can be filled, by their letters. */
 const FILL_ORDERS = ['QRS', 'QSR', 'RQS', 'RSQ', 'SRQ', 'SQR'];
@@ -146,7 +146,8 @@ export function ArrangePanel({ docked }) {
               />
               <Switch label="Porte della Quadrata aperte" checked={!!p.doors} onChange={(on) => rebuild('doors', on)} />
             </div>
-            {!docked && (
+            {/* A tablet has the button on screen beside its options. */}
+            {!wide.value && (
               <button type="button" class="pri" onClick={() => run(autoArrange)}>
                 <Icon name="layout-grid" />
                 Disponi i tavoli

@@ -60,6 +60,8 @@ test('the arrow opens the options, on a phone as a sheet and on a tablet beside 
     await options(page).waitFor();
     assert.equal(await options(page).getAttribute('role'), 'dialog');
     assert.equal(await arrivals(page).count(), 0);
+    // A tablet keeps the button at the top in sight, so the panel has none.
+    assert.equal(await button(options(page), 'Disponi i tavoli').count(), size === TABLET ? 0 : 1);
     await button(options(page), 'Chiudi').click();
     assert.equal(await options(page).count(), 0);
     if (size === TABLET) await arrivals(page).waitFor();
@@ -86,6 +88,8 @@ test('on a tablet the options take the place of the open group, which comes back
 test('every button that calculates goes to Pianta, from the button and from the options', async () => {
   for (const size of [PHONE, TABLET]) {
     for (const name of [null, 'Disponi i tavoli', 'Capienza massima', 'Festa 4 file da 20', 'Svuota la pianta']) {
+      // The options of a tablet have no such button.
+      if (size === TABLET && name === 'Disponi i tavoli') continue;
       const app = await open(size);
       const { page } = app;
       if (name) {
