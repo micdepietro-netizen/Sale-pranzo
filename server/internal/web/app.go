@@ -4,6 +4,8 @@ package web
 import (
 	"io/fs"
 	"net/http"
+	"sync"
+	"time"
 
 	"github.com/micdepietro-netizen/sale-pranzo/server/internal/access"
 	"github.com/micdepietro-netizen/sale-pranzo/server/internal/live"
@@ -17,6 +19,11 @@ type App struct {
 	Guard   *access.Guard
 	Version string
 	Files   fs.FS // file delle pagine; se nil, quelli inclusi nel programma
+	Updates UpdateFiles
+
+	now       func() time.Time // nil means time.Now
+	updateMu  sync.Mutex
+	lastCheck time.Time // when the last check was asked
 }
 
 // Routes restituisce il gestore HTTP con tutte le rotte.
@@ -39,6 +46,9 @@ func (a *App) Routes() http.Handler {
 
 	mux.HandleFunc("GET /api/events", a.requirePin(a.events))
 	mux.HandleFunc("POST /api/presence", a.requirePin(a.presence))
+
+	mux.HandleFunc("GET /api/update", a.requirePin(a.updateState))
+	mux.HandleFunc("POST /api/update", a.requirePin(a.askUpdate))
 
 	return withCORS(mux)
 }

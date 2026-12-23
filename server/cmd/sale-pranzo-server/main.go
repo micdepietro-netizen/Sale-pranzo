@@ -15,13 +15,16 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/micdepietro-netizen/sale-pranzo/server/internal/access"
+	"github.com/micdepietro-netizen/sale-pranzo/server/internal/install/service"
 	"github.com/micdepietro-netizen/sale-pranzo/server/internal/live"
 	"github.com/micdepietro-netizen/sale-pranzo/server/internal/serate"
+	"github.com/micdepietro-netizen/sale-pranzo/server/internal/update"
 	"github.com/micdepietro-netizen/sale-pranzo/server/internal/web"
 )
 
@@ -51,6 +54,15 @@ type server struct {
 	store *serate.Store
 }
 
+// updateFiles are the files shared with the updater installed by the installer.
+func updateFiles(data string) web.UpdateFiles {
+	return web.UpdateFiles{
+		Request: filepath.Join(data, update.RequestName),
+		Status:  "/" + update.StatusPath,
+		Enabled: "/" + service.WatchEnabledPath,
+	}
+}
+
 func newServer(c config) (*server, error) {
 	guard, err := access.NewGuard(c.pin)
 	if err != nil {
@@ -60,7 +72,7 @@ func newServer(c config) (*server, error) {
 	if err != nil {
 		return nil, err
 	}
-	app := &web.App{Store: store, Hub: live.NewHub(), Guard: guard, Version: version}
+	app := &web.App{Store: store, Hub: live.NewHub(), Guard: guard, Version: version, Updates: updateFiles(c.data)}
 	h := &http.Server{Addr: c.addr, Handler: app.Routes(), ReadHeaderTimeout: 10 * time.Second}
 	return &server{http: h, store: store}, nil
 }
