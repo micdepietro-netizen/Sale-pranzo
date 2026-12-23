@@ -330,17 +330,28 @@ test('undo after Festa brings back the party rules that were off', async () => {
   await context.close();
 });
 
-test('undo after Festa brings back the party rules that were on, with their values', async () => {
+test('undo after Festa or Capienza massima turns the party rules back on, and leaves the distances', async () => {
   const start = await arranged({ party: true, frow: 50, fside: 35 });
   const { page, context, errors } = await openApp(browser, { ...PHONE, init: [HOOK, start.init[1]] });
   const before = await state(page);
-  assert.deepEqual(rules(before.p), { party: true, frow: 50, fside: 35 });
-  await choose(page, FESTA);
-  // The values are part of the rules that come back.
-  await page.evaluate(() => Object.assign(window.live().p, { frow: 60, fside: 40 }));
+  for (const name of [FESTA, 'Capienza massima']) {
+    await choose(page, name);
+    // As typed in Altro after pressing the button.
+    await page.evaluate(() => Object.assign(window.live().p, { frow: 60, fside: 40 }));
+    await button(page, 'Annulla').click();
+    const after = await state(page);
+    assert.deepEqual(after.tables, before.tables, name);
+    assert.deepEqual(rules(after.p), { party: true, frow: 60, fside: 40 }, name);
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('undo after Capienza massima leaves the party rules off if they were', async () => {
+  const { page, context, errors } = await openApp(browser, { ...PHONE, ...(await arranged()) });
+  await choose(page, 'Capienza massima');
   await button(page, 'Annulla').click();
-  const after = await state(page);
-  assert.deepEqual([after.tables, rules(after.p)], [before.tables, rules(before.p)]);
+  assert.equal((await state(page)).p.party, false);
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -353,7 +364,7 @@ test('undo of other actions leaves the party rules alone', async () => {
   await choose(page, 'Capienza massima');
   await button(page, 'Annulla').click();
   let now = await state(page);
-  assert.deepEqual([now.tables, now.p.party], [festa, false]);
+  assert.deepEqual([now.tables, now.p.party], [festa, true]);
   // The step of Festa still carries what was before it.
   await button(page, 'Annulla').click();
   now = await state(page);
@@ -476,22 +487,165 @@ test('a reservation removed while arranging leaves no table of its own', async (
   await context.close();
 });
 
-test('a redraw that fails puts the tables back', async () => {
-  const start = await arranged({ party: true });
-  const { page, context } = await openApp(browser, { ...PHONE, ...start });
-  const before = await state(page);
-  const shown = await tables(page);
-  await page.evaluate(() => {
+/** From now on the drawing of the passages fails, and with it the redraw. */
+const breakRedraw = (page) =>
+  page.evaluate(() => {
     const draw = HTMLCanvasElement.prototype.toDataURL;
     HTMLCanvasElement.prototype.toDataURL = function (...args) {
       if (this.width === 480) throw new Error('broken');
       return draw.apply(this, args);
     };
   });
-  await choose(page, 'Capienza massima');
-  await page.getByText('Non sono riuscito a disporre i tavoli. Riprova.').waitFor();
-  assert.deepEqual(await state(page), before);
-  assert.equal(await tables(page), shown);
-  assert.equal(await button(page, 'Annulla').isDisabled(), true, 'nothing was done');
+
+test('a redraw that fails puts the tables and the party rules back', async () => {
+  const clear = async (page) => {
+    await arrow(page).click();
+    await button(options(page), 'Svuota la pianta').click();
+    await button(page.getByRole('dialog', { name: 'Svuotare la pianta?' }), 'Svuota').click();
+  };
+  const cases = [
+    ['Capienza massima', true, (page) => choose(page, 'Capienza massima')],
+    ['Festa', false, (page) => choose(page, FESTA)],
+    ['Svuota', false, clear],
+  ];
+  for (const [name, party, run] of cases) {
+    const { page, context, errors } = await openApp(browser, { ...PHONE, ...(await arranged({ party })) });
+    const before = await state(page);
+    const shown = await tables(page);
+    await breakRedraw(page);
+    await run(page);
+    await page.getByText('Non sono riuscito a disporre i tavoli. Riprova.').waitFor();
+    assert.deepEqual(await state(page), before, name);
+    assert.equal(await tables(page), shown, name);
+    assert.equal(await button(page, 'Annulla').isDisabled(), true, `${name}: nothing was done`);
+    assert.deepEqual(errors, [], name);
+    await context.close();
+  }
+});
+
+const ZONE = [2000, 1300, 200, 150];
+const bare = (more) => saved({ tables: [], res: [], ...more });
+const zones = async (page) => (await state(page)).zones;
+/** Waits for the frame and the render after a gesture. */
+const frame = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 1))));
+/** Screen point of a point of the plan. */
+const screenOf = (page, x, y) =>
+  page.locator('svg.plan > g').evaluate(
+    (g, [x, y]) => {
+      const p = new DOMPoint(x, y).matrixTransform(g.getScreenCTM());
+      return { x: p.x, y: p.y };
+    },
+    [x, y],
+  );
+const pressed = (page) =>
+  Promise.all(['Aggiungi tavolo', 'Zona libera'].map((n) => button(page, n).getAttribute('aria-pressed')));
+
+test('opening the options switches off the add and free zone modes', async () => {
+  for (const o of [PHONE, TABLET]) {
+    for (const mode of ['Aggiungi tavolo', 'Zona libera']) {
+      const tablet = o === TABLET;
+      // High enough to stay in sight above the sheet.
+      const start = tablet ? {} : bare({ zones: [[2000, 500, 200, 150]] });
+      const { page, context, errors } = await openApp(browser, { ...o, ...start });
+      const touch = await fingers(page);
+      // On a tablet the arrow is there only while a table is touched.
+      if (tablet) await page.locator('[data-table="Q2"]').click();
+      await button(page, mode).click();
+      const before = await state(page);
+      await arrow(page).click();
+      assert.deepEqual(await pressed(page), ['false', 'false'], mode);
+      if (!tablet) {
+        // The tap that closes the sheet changes nothing.
+        const spot = await screenOf(page, 2100, 575);
+        assert.ok(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y).closest('[data-zone]'), spot));
+        await touch.tap(spot);
+        await options(page).waitFor({ state: 'detached' });
+        await frame(page);
+        assert.deepEqual(await state(page), before, mode);
+      }
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+  }
+});
+
+test('creating and deleting a free zone can be undone', async () => {
+  const { page, context, errors } = await openApp(browser, { ...PHONE, ...bare({ zones: [] }) });
+  const touch = await fingers(page);
+  const undo = button(page, 'Annulla');
+  const drag = async (from, to) => {
+    await touch.drag(await screenOf(page, ...from), await screenOf(page, ...to));
+    await frame(page);
+  };
+  await button(page, 'Zona libera').click();
+  // Too small to be kept: nothing to undo.
+  await drag([1600, 1350], [1630, 1450]);
+  assert.equal(await undo.isDisabled(), true);
+
+  await drag([2000, 1300], [2200, 1450]);
+  assert.deepEqual(await zones(page), [ZONE]);
+  await undo.click();
+  assert.deepEqual(await zones(page), []);
+  assert.equal(await page.locator('[data-zone]').count(), 0);
+  assert.equal(await undo.isDisabled(), true);
+
+  await drag([2000, 1300], [2200, 1450]);
+  await touch.tap(await screenOf(page, 2100, 1375));
+  await frame(page);
+  assert.deepEqual(await zones(page), []);
+  await undo.click();
+  assert.deepEqual(await zones(page), [ZONE]);
+  assert.equal(await page.locator('[data-zone]').count(), 1);
+  // And then its creation.
+  await undo.click();
+  assert.deepEqual(await zones(page), []);
+  assert.equal(await undo.isDisabled(), true);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('tables and zones are undone in the order they were changed', async () => {
+  // A saved state with no zones field, as an old one.
+  const { page, context, errors } = await openApp(browser, { ...PHONE, ...bare() });
+  const touch = await fingers(page);
+  const undo = button(page, 'Annulla');
+  const now = async () => [(await state(page)).tables.length, (await zones(page)).length];
+  const [, given] = await now();
+  const add = async (x, y) => {
+    await button(page, 'Aggiungi tavolo').click();
+    await touch.tap(await screenOf(page, x, y));
+    await frame(page);
+    await button(page, 'Chiudi').click();
+    await button(page, 'Aggiungi tavolo').click();
+  };
+  await add(2100, 1000);
+  await button(page, 'Zona libera').click();
+  await touch.drag(await screenOf(page, 2000, 1300), await screenOf(page, 2200, 1450));
+  await frame(page);
+  await button(page, 'Zona libera').click();
+  await add(2300, 1000);
+  assert.deepEqual(await now(), [2, given + 1]);
+  for (const left of [
+    [1, given + 1],
+    [1, given],
+    [0, given],
+  ]) {
+    await undo.click();
+    assert.deepEqual(await now(), left);
+  }
+  assert.equal(await undo.isDisabled(), true);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('undo of a table step leaves the zones alone', async () => {
+  const { page, context, errors } = await openApp(browser, { ...PHONE, init: HOOK });
+  await choose(page, FESTA);
+  // As a zone changed meanwhile on another device.
+  await page.evaluate((z) => window.live().zones.push(z), ZONE);
+  const kept = await page.evaluate(() => window.live().zones);
+  await button(page, 'Annulla').click();
+  assert.deepEqual(await zones(page), kept);
+  assert.deepEqual(errors, []);
   await context.close();
 });

@@ -1,6 +1,6 @@
 // What can be done to the tables and the free zones of the plan.
 import { heightOf, newTable, widthOf } from '../../tables/shape.js';
-import { ctx, remember, rev, roomOf } from '../context.js';
+import { ctx, remember, rememberZones, rev, roomOf } from '../context.js';
 import { snap5 } from '../dom.js';
 import { busy } from '../view.js';
 
@@ -78,12 +78,15 @@ export function deleteSelected() {
 /** Keeps the zone [x, y, w, h] unless a side is under 40 cm. */
 export function addZone(r) {
   if (busy.peek() || r[2] < 40 || r[3] < 40) return;
+  rememberZones();
   ctx.S.zones.push(r);
   ctx.refresh();
 }
 
 export function deleteZone(i) {
-  if (busy.peek()) return;
+  // The zone touched may be gone, removed by another device meanwhile.
+  if (busy.peek() || !ctx.S.zones[i]) return;
+  rememberZones();
   ctx.S.zones.splice(i, 1);
   ctx.refresh();
 }
