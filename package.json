@@ -9,8 +9,8 @@
     "test:ui": "npm run build && node --test --test-concurrency=1 web/tests/e2e/",
     "coverage:ui": "node web/tests/ui-coverage.mjs 95",
     "test:golden": "npm run build && node web/tests/golden/golden.cjs web/dist/index.html",
-    "lint": "eslint . && prettier --check \"web/**/*.{js,mjs,cjs,css,html}\" \"server/internal/web/assets/*.html\" \"*.{js,json,md}\" && npm run build && html-validate web/dist/index.html server/internal/web/assets/landing.html",
-    "format": "prettier --write \"web/**/*.{js,mjs,cjs,css,html}\" \"server/internal/web/assets/*.html\" \"*.{js,json,md}\""
+    "lint": "eslint . && prettier --check \"web/**/*.{js,mjs,cjs,css,html}\" \"server/internal/web/assets/*.html\" \"*.{js,json,md}\" \"docs/**/*.md\" && npm run build && html-validate web/dist/index.html server/internal/web/assets/landing.html",
+    "format": "prettier --write \"web/**/*.{js,mjs,cjs,css,html}\" \"server/internal/web/assets/*.html\" \"*.{js,json,md}\" \"docs/**/*.md\""
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
