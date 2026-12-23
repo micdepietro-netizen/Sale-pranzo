@@ -17,6 +17,17 @@
   user-select: none;
 }
 
+/* The view glides only towards a room, never under a finger. */
+.plan .ease {
+  transition: transform 200ms ease-out;
+}
+.plan:focus-visible {
+  outline-offset: -2px;
+}
+.plan.far .table text {
+  word-spacing: 0.2em;
+}
+
 .saletta {
   --room: var(--saletta);
   --room-floor: var(--saletta-floor);
@@ -39,7 +50,7 @@
 /* Covers the light seam where a pillar or an inner wall meets another wall. */
 .plan .pillars {
   stroke: var(--wall);
-  stroke-width: 3;
+  stroke-width: 4;
 }
 .plan .floor {
   fill: var(--room-floor);
@@ -128,6 +139,27 @@
   --on-room: var(--ground);
 }
 
+/* The touched table is lifted above the others. */
+.plan .table {
+  cursor: grab;
+  outline: none;
+}
+.plan .table.on {
+  filter: drop-shadow(0 9px 10px var(--lift-shadow));
+}
+.plan .table.on .top {
+  stroke: var(--touched);
+  stroke-width: 9;
+}
+.plan .table.on .chair {
+  stroke: var(--room);
+  stroke-width: 4;
+}
+.plan .table:focus-visible:not(.on) .top {
+  stroke: var(--text);
+  stroke-width: calc(var(--u) * 3px);
+}
+
 .plan .other {
   pointer-events: none;
 }
@@ -145,6 +177,84 @@
   paint-order: stroke;
   font-size: calc(var(--u) * 12px);
   font-weight: 700;
+}
+
+/* The capsules at the top: apart on a phone, side by side on a tablet. */
+.top-row {
+  position: absolute;
+  top: var(--top);
+  left: var(--left);
+  right: var(--right);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  pointer-events: none;
+}
+.wide .top-row {
+  justify-content: flex-start;
+}
+.top-row > .glass {
+  position: relative;
+  pointer-events: auto;
+}
+
+.tools {
+  flex-direction: row;
+  align-items: center;
+  flex: none;
+  padding: 4px;
+}
+.tools button {
+  width: 48px;
+  height: 44px;
+  border-radius: 22px;
+  display: grid;
+  place-items: center;
+}
+.tools button[aria-pressed='true'] {
+  background: var(--text);
+  color: var(--ground);
+}
+.tools button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* The tools and what the pressed one waits for: above them on a phone, beside
+   them on a tablet. */
+.dock {
+  position: absolute;
+  left: var(--left);
+  bottom: calc(var(--bottom) + var(--bar-height) + 10px);
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+.wide .dock {
+  top: var(--top);
+  right: calc(var(--right) + var(--panel-width) + 12px);
+  bottom: auto;
+  left: auto;
+  flex-direction: row-reverse;
+  align-items: center;
+}
+.dock > .glass {
+  position: relative;
+  pointer-events: auto;
+}
+.hint {
+  margin: 0;
+}
+.hint span {
+  display: block;
+  padding: 8px 14px;
+  border-radius: var(--radius-capsule);
+  background: var(--text);
+  color: var(--ground);
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
 .rooms {
@@ -184,6 +294,7 @@
   bottom: calc(var(--bottom) + var(--bar-height) + 48px);
   width: 270px;
   font-size: 0.9375rem;
+  pointer-events: none;
 }
 .legend p,
 .legend li {

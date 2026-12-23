@@ -20,8 +20,6 @@ export const ctx = {
   SIM: null,
   /** Indice del tavolo selezionato, -1 nessuno. */
   sel: -1,
-  addMode: false,
-  zoneMode: false,
   /** Ora mostrata nella simulazione, in minuti. */
   tNow: 0,
   /** Prenotazioni rimaste senza posto e gruppi divisi dall'ultima disposizione. */

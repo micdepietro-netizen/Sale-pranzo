@@ -1,4 +1,4 @@
-// The plan section: the capsule of the evening, the rooms and the drawing.
+// The plan section: the drawing, and what floats on it.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ROOMS } from '../../../plan/rooms.js';
 import { useGlass } from '../../controls/glass.js';
@@ -6,14 +6,17 @@ import { ctx, resById, rev } from '../../context.js';
 import { othersOnEvening } from '../../live/state.js';
 import { roomCamera } from '../../plan/camera.js';
 import { Plan } from '../../plan/Plan.jsx';
-import { room, wide } from '../../view.js';
+import { bindPlan, draft } from '../../plan/pointer.js';
+import { camera, room, wide } from '../../view.js';
 import { EveningCapsule } from './EveningCapsule.jsx';
+import { Tools, Undo } from './Tools.jsx';
 
 /**
  * Screen space taken by the floating controls, in each view. On a phone the
- * safe areas of the screen come on top of it.
+ * first and last control start at the safe area, never closer than MARGIN.
  */
-const PHONE = { top: 136, right: 0, bottom: 152, left: 0 };
+const MARGIN = 12;
+const PHONE = { top: 124, right: 0, bottom: 140, left: 0 };
 const TABLET = { top: 86, right: 340, bottom: 16, left: 16 };
 
 const CLASSES = ['saletta', 'rettangolare', 'quadrata'];
@@ -42,7 +45,8 @@ function useSize() {
 /** The screen and the space the controls take on it. */
 function areaOf({ w, h, safeTop, safeBottom }, tablet) {
   if (tablet) return { w, h, ...TABLET };
-  return { w, h, ...PHONE, top: PHONE.top + safeTop, bottom: PHONE.bottom + safeBottom };
+  const clear = (controls, safe) => controls + Math.max(MARGIN, safe);
+  return { w, h, ...PHONE, top: clear(PHONE.top, safeTop), bottom: clear(PHONE.bottom, safeBottom) };
 }
 
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -60,7 +64,10 @@ function Rooms({ seats }) {
           type="button"
           class={c.class}
           aria-pressed={room.value === c.id ? 'true' : 'false'}
-          onClick={() => (room.value = c.id)}
+          onClick={() => {
+            camera.value = null;
+            room.value = c.id;
+          }}
         >
           {c.name}
           {c.seats !== undefined && (
@@ -99,10 +106,28 @@ export function PlanSection() {
   // Redraw when ctx changes.
   void rev.value;
   const [ref, size] = useSize();
+  const svg = useRef(null);
   const { S, A } = ctx;
   const seats = ROOMS.map((_, i) => A.g.reduce((sum, g) => sum + (g.r === i ? g.n : 0), 0));
   const tablet = wide.value;
   const area = size && areaOf(size, tablet);
+  // On a tablet every room is on screen at once.
+  const home = () => roomCamera(tablet ? 'all' : room.peek(), area);
+  // What the listeners see is always the last render.
+  const current = useRef(null);
+  current.current = () => ({ area, camera: camera.peek() ?? home() });
+  useLayoutEffect(() => {
+    if (area) return bindPlan(svg.current, () => current.current());
+  }, [!area]);
+  // A turned screen starts again from the room. The keyboard only takes height,
+  // and leaves the view where it was moved.
+  const shape = area && `${area.w} ${tablet}`;
+  const seen = useRef(shape);
+  useLayoutEffect(() => {
+    if (seen.current && seen.current !== shape) camera.value = null;
+    seen.current = shape;
+  }, [shape]);
+  const view = area && (camera.value ?? roomCamera(tablet ? 'all' : room.value, area));
   const others = othersOnEvening().map(({ name, sel }) => ({ name, sel }));
   return (
     <div class="plan-section" ref={ref}>
@@ -110,15 +135,23 @@ export function PlanSection() {
         <Plan
           tables={S.tables}
           geometry={A.g}
-          // On a tablet every room is on screen at once.
-          camera={roomCamera(tablet ? 'all' : room.value, area)}
+          camera={view}
+          ease={!camera.value}
+          far={!tablet && view.k < 0.25}
+          selected={ctx.sel}
           resById={resById}
           zones={S.zones}
+          draft={draft.value}
           others={others}
           doorsOpen={S.p.doors}
+          svgRef={svg}
         />
       )}
-      <EveningCapsule />
+      <div class="top-row">
+        <EveningCapsule />
+        <Undo />
+      </div>
+      <Tools />
       {tablet ? <Legend seats={seats} tables={S.tables.length} /> : <Rooms seats={seats} />}
     </div>
   );

@@ -29,6 +29,8 @@
   --chair: light-dark(#ffffff, #38434a);
   --chair-line: light-dark(#9aa4a8, #76838a);
   --other: light-dark(#6a3fd1, #a58bf0);
+  --touched: #ffffff;
+  --lift-shadow: rgb(10 30 25 / 40%);
   --building-shadow: rgb(20 35 40 / 22%);
 
   --radius-capsule: 26px;

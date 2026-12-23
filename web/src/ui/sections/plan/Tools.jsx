@@ -1,0 +1,53 @@
+// The floating tools of the plan: undo, add a table, free zone.
+import { useGlass } from '../../controls/glass.js';
+import { Icon } from '../../controls/Icon.jsx';
+import { canUndo, rev, undo } from '../../context.js';
+import { busy, mode } from '../../view.js';
+
+function Tool({ icon, label, ...rest }) {
+  return (
+    <button type="button" aria-label={label} title={label} {...rest}>
+      <Icon name={icon} />
+    </button>
+  );
+}
+
+export function Undo() {
+  const glass = useGlass();
+  void rev.value;
+  return (
+    <div class="glass capsule tools undo" ref={glass}>
+      <Tool icon="undo-2" label="Annulla" disabled={!canUndo.value || !!busy.value} onClick={undo} />
+    </div>
+  );
+}
+
+const MODES = [
+  { id: 'add', icon: 'plus', label: 'Aggiungi tavolo', hint: 'Tocca la pianta…' },
+  { id: 'zone', icon: 'square-dashed', label: 'Zona libera', hint: 'Trascina sulla pianta…' },
+];
+
+export function Tools() {
+  const glass = useGlass();
+  const active = MODES.find((m) => m.id === mode.value);
+  return (
+    <div class="dock">
+      <div class="glass capsule tools" role="group" aria-label="Strumenti" ref={glass}>
+        {MODES.map((m) => (
+          <Tool
+            key={m.id}
+            icon={m.icon}
+            label={m.label}
+            aria-pressed={mode.value === m.id ? 'true' : 'false'}
+            disabled={!!busy.value}
+            onClick={() => (mode.value = mode.value === m.id ? null : m.id)}
+          />
+        ))}
+      </div>
+      {/* Always there, so that screen readers hear the change. */}
+      <p class="hint" role="status">
+        {active && <span>{active.hint}</span>}
+      </p>
+    </div>
+  );
+}

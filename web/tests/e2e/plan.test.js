@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
 
-const { launch, openApp } = browserHelpers;
+const { APP, launch, openApp } = browserHelpers;
 
 const PHONE = { viewport: { width: 412, height: 892 }, device: { hasTouch: true, isMobile: true } };
 const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: true, isMobile: true } };
@@ -16,8 +16,10 @@ after(async () => {
   await browser.close();
 });
 
-const plan = (page) => page.getByRole('img', { name: 'Pianta delle tre sale con i tavoli' });
+const plan = (page) => page.getByRole('group', { name: 'Pianta delle tre sale con i tavoli' });
 const table = (page, id) => page.locator(`[data-table="${id}"]`);
+/** Waits for the view to stop moving. */
+const settled = (page) => page.waitForFunction(() => document.getAnimations().length === 0);
 const saved = (state) => ({
   init: [(s) => localStorage.setItem('simSale2', s), JSON.stringify(state)],
 });
@@ -63,9 +65,11 @@ test('the room buttons show the seats and move the view', async () => {
   }
   assert.equal(await room('Quadrata 75').getAttribute('aria-pressed'), 'true');
   await room('Saletta 6').click();
+  await settled(page);
   assert.equal(await room('Saletta 6').getAttribute('aria-pressed'), 'true');
   await assertInside(page, 'S1', 136, 892 - 152);
   await room('Tutte').click();
+  await settled(page);
   for (const id of ['S1', 'R1', 'Q7']) await assertInside(page, id, 136, 892 - 152);
   assert.deepEqual(errors, []);
   await context.close();
@@ -73,7 +77,7 @@ test('the room buttons show the seats and move the view', async () => {
 
 test('the room buttons all fit on a narrow phone', async () => {
   const { page, context } = await openApp(browser, { viewport: { width: 360, height: 740 } });
-  const strip = page.getByRole('group', { name: 'Sale' });
+  const strip = page.getByRole('group', { name: 'Sale', exact: true });
   assert.ok(await strip.evaluate((e) => e.scrollWidth <= e.clientWidth));
   await context.close();
 });
@@ -245,6 +249,7 @@ test('the group line is left out rather than drawn under 9 px', async () => {
   const group = table(page, 'Q2').locator('text.group');
   assert.ok((await fontSize(group)) >= 9);
   await page.getByRole('button', { name: 'Tutte' }).click();
+  await settled(page);
   assert.equal(await fontSize(group), 0);
   await context.close();
 });
@@ -254,14 +259,14 @@ test('the room names follow the text size, and the strip scrolls', async () => {
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
   const button = page.getByRole('button', { name: 'Tutte' });
   assert.equal(await button.evaluate((e) => getComputedStyle(e).fontSize), '27px');
-  const strip = page.getByRole('group', { name: 'Sale' });
+  const strip = page.getByRole('group', { name: 'Sale', exact: true });
   assert.ok(await strip.evaluate((e) => e.scrollWidth > e.clientWidth && getComputedStyle(e).overflowX === 'auto'));
   await context.close();
 });
 
 test('on a phone the walls start 12 px under the room strip', async () => {
   const { page, context } = await openApp(browser, PHONE);
-  const strip = await page.getByRole('group', { name: 'Sale' }).boundingBox();
+  const strip = await page.getByRole('group', { name: 'Sale', exact: true }).boundingBox();
   const walls = await plan(page).locator('.walls').first().boundingBox();
   assert.ok(Math.abs(walls.y - (strip.y + strip.height) - 16) <= 1, `${walls.y} after ${strip.y + strip.height}`);
   await context.close();
@@ -277,4 +282,419 @@ test('a phone held sideways still shows the chosen room', async () => {
     assert.deepEqual(errors, []);
     await context.close();
   }
+});
+
+// Moving things on the plan.
+
+const state = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('simSale2')));
+const tables = async (page) => (await state(page)).tables;
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+
+/** Screen point of a point of the plan, in centimeters. */
+const screenOf = (page, x, y) =>
+  plan(page)
+    .locator(':scope > g')
+    .evaluate(
+      (g, [x, y]) => {
+        const p = new DOMPoint(x, y).matrixTransform(g.getScreenCTM());
+        return { x: p.x, y: p.y };
+      },
+      [x, y],
+    );
+/** Screen pixels per centimeter. */
+const scale = (page) =>
+  plan(page)
+    .locator(':scope > g')
+    .evaluate((g) => g.getScreenCTM().a);
+const center = async (page, id) => {
+  const box = await table(page, id).locator('.top').boundingBox();
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
+const touched = (page) =>
+  page.locator('[data-table][aria-pressed="true"]').evaluateAll((all) => all.map((e) => e.dataset.table));
+/** Two tables far from each other, the first at x 1600, y 800. */
+const TWO = [at(1600, 800), at(1600, 1200)];
+const two = (options) => openApp(browser, { ...one(TWO, []), ...options });
+
+/** Real touches: points are {x, y, id}. */
+async function fingers(page) {
+  const cdp = await page.context().newCDPSession(page);
+  const send = async (type, points = []) => {
+    const touchPoints = points.map((p) => ({ id: 1, ...p }));
+    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  };
+  return {
+    start: (...points) => send('touchStart', points),
+    move: (...points) => send('touchMove', points),
+    end: (...points) => send('touchEnd', points),
+    cancel: () => send('touchCancel'),
+    async tap(p) {
+      await send('touchStart', [p]);
+      await send('touchEnd');
+    },
+    async drag(from, to, steps = 6) {
+      await send('touchStart', [from]);
+      for (let i = 1; i <= steps; i++) {
+        await send('touchMove', [
+          { x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps },
+        ]);
+      }
+      await send('touchEnd');
+    },
+  };
+}
+const offset = (p, x, y) => ({ x: p.x + x, y: p.y + y });
+/** Waits for the frame and the render after a gesture. */
+const frame = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 1))));
+
+async function mouseDrag(page, from, to) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 5 });
+  await page.mouse.up();
+}
+
+test('drag with the mouse snaps to 5 cm; keys move, rotate, delete', async () => {
+  const { page, context, errors } = await two();
+  const k = await scale(page);
+  const from = await center(page, 'Q1');
+  await mouseDrag(page, from, offset(from, 101 * k, 99 * k));
+  const [moved, other] = await tables(page);
+  assert.ok(moved.x % 5 === 0 && moved.y % 5 === 0);
+  assert.ok(Math.abs(moved.x - 1700) <= 5 && Math.abs(moved.y - 900) <= 5, `${moved.x},${moved.y}`);
+  assert.deepEqual([other.x, other.y], [1600, 1200]);
+  assert.deepEqual(await touched(page), ['Q1']);
+
+  // The pressed table keeps the focus, so the keys work at once.
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Shift+ArrowDown');
+  const [keyed] = await tables(page);
+  assert.deepEqual([keyed.x - moved.x, keyed.y - moved.y], [5, 25]);
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('r');
+  assert.equal((await tables(page))[0].rot, 1);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await touched(page), []);
+  await page.keyboard.press('Delete');
+  assert.equal((await tables(page)).length, 2, 'nothing touched: nothing deleted');
+
+  await plan(page).focus();
+  await page.keyboard.press('Delete');
+  assert.equal((await tables(page)).length, 2);
+  const again = await center(page, 'Q1');
+  await page.mouse.click(again.x, again.y);
+  await page.keyboard.press('Delete');
+  assert.equal((await tables(page)).length, 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('tables are buttons: Tab reaches them, Enter and Space touch them', async () => {
+  const { page, context, errors } = await openApp(browser);
+  const q2 = page.getByRole('button', { name: /^Q2, Gruppo 2, 10 persone/ });
+  assert.equal(await q2.getAttribute('tabindex'), '0');
+  assert.equal(await q2.getAttribute('aria-pressed'), 'false');
+  await q2.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await q2.getAttribute('aria-pressed'), 'true');
+  // Drawn last, above the others, and still focused.
+  assert.equal(await page.locator('[data-table]').last().getAttribute('data-table'), 'Q2');
+  assert.ok(await q2.evaluate((e) => e === document.activeElement));
+  await page.keyboard.press('Escape');
+  assert.equal(await q2.getAttribute('aria-pressed'), 'false');
+  await page.keyboard.press(' ');
+  assert.equal(await q2.getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('with touch the first touch selects and does not move, the second drags', async () => {
+  const { page, context, errors } = await two(PHONE);
+  const touch = await fingers(page);
+  const k = await scale(page);
+  let from = await center(page, 'Q1');
+  const view = await screenOf(page, 0, 0);
+  // Moving at once pans.
+  await touch.drag(from, offset(from, -60, 0));
+  await frame(page);
+  assert.deepEqual(await touched(page), ['Q1']);
+  assert.deepEqual([(await tables(page))[0].x, (await tables(page))[0].y], [1600, 800]);
+  assert.ok(Math.abs((await screenOf(page, 0, 0)).x - (view.x - 60)) < 2, 'the view moved');
+
+  from = await center(page, 'Q1');
+  await touch.drag(from, offset(from, 100 * k, 100 * k));
+  await frame(page);
+  const [moved] = await tables(page);
+  assert.ok(Math.abs(moved.x - 1700) <= 5 && Math.abs(moved.y - 900) <= 5, `${moved.x},${moved.y}`);
+
+  // Another table is selected on touch down, and a tap on an empty spot lets go.
+  const other = await center(page, 'Q2');
+  await touch.start(other);
+  await frame(page);
+  assert.deepEqual(await touched(page), ['Q2']);
+  await touch.end();
+  await touch.tap(await screenOf(page, 2200, 1450));
+  await frame(page);
+  assert.deepEqual(await touched(page), []);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('one finger pans, two zoom, a double touch goes back to the room', async () => {
+  const { page, context, errors } = await two(PHONE);
+  const touch = await fingers(page);
+  const [home, k] = [await screenOf(page, 0, 0), await scale(page)];
+  const empty = await screenOf(page, 2200, 1350);
+  await touch.drag(empty, offset(empty, -50, 0));
+  await frame(page);
+  assert.ok(Math.abs((await screenOf(page, 0, 0)).x - (home.x - 50)) < 2);
+  assert.equal(await page.getByRole('button', { name: /^Quadrata/ }).getAttribute('aria-pressed'), 'true');
+
+  const a = { x: 180, y: 500, id: 1 };
+  const b = { x: 240, y: 500, id: 2 };
+  await touch.start(a);
+  await touch.start(a, b);
+  await touch.move({ ...a, x: 150 }, { ...b, x: 270 });
+  await frame(page);
+  assert.ok(Math.abs((await scale(page)) / k - 2) < 0.05, `${(await scale(page)) / k}`);
+  await touch.end();
+  assert.deepEqual(
+    (await tables(page)).map((t) => [t.x, t.y]),
+    TWO.map((t) => [t.x, t.y]),
+  );
+
+  const spot = { x: 200, y: 620 };
+  await touch.tap(spot);
+  await touch.tap(spot);
+  await settled(page);
+  assert.ok(Math.abs((await scale(page)) - k) < 0.001);
+  assert.ok(Math.abs((await screenOf(page, 0, 0)).x - home.x) < 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('choosing a room eases the view, the wheel zooms and the mouse pans', async () => {
+  const { page, context, errors } = await two();
+  const k = await scale(page);
+  await page.mouse.move(600, 500);
+  await page.mouse.wheel(0, -300);
+  await frame(page);
+  assert.ok((await scale(page)) > k * 1.2);
+  const view = await screenOf(page, 0, 0);
+  const empty = await screenOf(page, 1700, 1100);
+  await mouseDrag(page, empty, offset(empty, -40, -30));
+  await frame(page);
+  const after = await screenOf(page, 0, 0);
+  assert.ok(Math.abs(after.x - view.x + 40) < 2 && Math.abs(after.y - view.y + 30) < 2);
+  await context.close();
+
+  const phone = await openApp(browser, PHONE);
+  const duration = () =>
+    plan(phone.page)
+      .locator(':scope > g')
+      .evaluate((g) => getComputedStyle(g).transitionDuration);
+  assert.equal(await duration(), '0.2s');
+  await phone.context.close();
+  const calm = await openApp(browser, { ...PHONE, device: { ...PHONE.device, reducedMotion: 'reduce' } });
+  assert.equal(
+    await plan(calm.page)
+      .locator(':scope > g')
+      .evaluate((g) => getComputedStyle(g).transitionProperty),
+    'none',
+  );
+  await calm.context.close();
+  assert.deepEqual(errors, []);
+});
+
+test('a second finger ends the drag where it is, and so does a cancel', async () => {
+  const { page, context, errors } = await two(PHONE);
+  const touch = await fingers(page);
+  const k = await scale(page);
+  let from = await center(page, 'Q1');
+  await touch.tap(from);
+  from = await center(page, 'Q1');
+  await touch.start({ ...from, id: 1 });
+  await touch.move({ ...offset(from, 100 * k, 0), id: 1 });
+  await frame(page);
+  await touch.start({ ...offset(from, 100 * k, 0), id: 1 }, { x: 200, y: 640, id: 2 });
+  await touch.move({ ...offset(from, 100 * k, 40), id: 1 }, { x: 200, y: 700, id: 2 });
+  await touch.end();
+  await frame(page);
+  assert.ok(Math.abs((await tables(page))[0].x - 1700) <= 5);
+  assert.equal((await tables(page))[0].y, 800);
+
+  from = await center(page, 'Q1');
+  await touch.start(from);
+  await touch.move(offset(from, 0, 100 * (await scale(page))));
+  await touch.cancel();
+  await frame(page);
+  assert.ok(Math.abs((await tables(page))[0].y - 900) <= 5);
+  await button(page, 'Annulla').click();
+  assert.equal((await tables(page))[0].y, 800);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('add and zone mode: each stays pressed and turns the other off', async () => {
+  for (const options of [PHONE, TABLET]) {
+    const { page, context, errors } = await two(options);
+    const touch = await fingers(page);
+    const add = button(page, 'Aggiungi tavolo');
+    const zone = button(page, 'Zona libera');
+    const pressed = async () => [await add.getAttribute('aria-pressed'), await zone.getAttribute('aria-pressed')];
+    assert.deepEqual(await pressed(), ['false', 'false']);
+    await zone.click();
+    assert.deepEqual(await pressed(), ['false', 'true']);
+    assert.ok(await page.getByText('Trascina sulla pianta…').isVisible());
+    await add.click();
+    assert.deepEqual(await pressed(), ['true', 'false']);
+    assert.ok(await page.getByText('Tocca la pianta…').isVisible());
+
+    await touch.tap(await screenOf(page, 2100, 1000));
+    await frame(page);
+    const all = await tables(page);
+    assert.equal(all.length, 3);
+    assert.deepEqual([all[2].x, all[2].y], [2060, 960]);
+    assert.equal((await touched(page)).length, 1);
+    assert.deepEqual(await pressed(), ['true', 'false']);
+    // Outside every room nothing is added.
+    await touch.tap(await screenOf(page, 1380, 900));
+    await frame(page);
+    assert.equal((await tables(page)).length, 3);
+    // A finger that moves pans.
+    const empty = await screenOf(page, 2000, 1450);
+    await touch.drag(empty, offset(empty, -40, 0));
+    await frame(page);
+    assert.equal((await tables(page)).length, 3);
+    await add.click();
+    assert.deepEqual(await pressed(), ['false', 'false']);
+    assert.equal(await page.getByText('Tocca la pianta…').count(), 0);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('draw a free zone, ignore a tiny one, delete a touched one', async () => {
+  const { page, context, errors } = await two(PHONE);
+  const touch = await fingers(page);
+  const zones = () => page.locator('[data-zone]').count();
+  const before = await zones();
+  await button(page, 'Zona libera').click();
+  await touch.drag(await screenOf(page, 2000, 1300), await screenOf(page, 2200, 1450));
+  await frame(page);
+  assert.equal(await zones(), before + 1);
+  assert.deepEqual((await state(page)).zones.at(-1), [2000, 1300, 200, 150]);
+  await touch.drag(await screenOf(page, 1600, 1350), await screenOf(page, 1630, 1450));
+  await frame(page);
+  assert.equal(await zones(), before + 1, 'under 40 cm');
+  // A second finger zooms and draws nothing.
+  const a = { ...(await screenOf(page, 1600, 1350)), id: 1 };
+  await touch.start(a);
+  await touch.move(offset(a, 60, 40));
+  await touch.start(offset(a, 60, 40), { x: 300, y: 600, id: 2 });
+  await touch.end();
+  await frame(page);
+  assert.equal(await zones(), before + 1);
+  await settled(page);
+  await touch.tap(await screenOf(page, 2100, 1375));
+  await frame(page);
+  assert.equal(await zones(), before);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('undo restores the tables, and is disabled with nothing to undo', async () => {
+  for (const options of [PHONE, TABLET]) {
+    const { page, context, errors } = await two(options);
+    const undo = button(page, 'Annulla');
+    assert.ok(await undo.isDisabled());
+    await table(page, 'Q1').focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Delete');
+    assert.equal((await tables(page)).length, 1);
+    await undo.click();
+    assert.equal((await tables(page)).length, 2);
+    assert.ok(await undo.isDisabled());
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('while a calculation runs the tools are off and panning still works', async () => {
+  // The first opening arranges the sample groups; its first pause never ends.
+  const context = await browser.newContext(PHONE.device);
+  const page = await context.newPage();
+  await page.setViewportSize(PHONE.viewport);
+  await page.addInitScript(() => {
+    const later = window.setTimeout;
+    window.setTimeout = (run, ms, ...args) => (ms === 0 ? 0 : later(run, ms, ...args));
+  });
+  await page.goto('file://' + APP);
+  await page.locator('html[data-busy]').waitFor();
+  for (const name of ['Aggiungi tavolo', 'Zona libera', 'Annulla'])
+    assert.ok(await button(page, name).isDisabled(), name);
+  const touch = await fingers(page);
+  const view = await screenOf(page, 0, 0);
+  await touch.drag({ x: 200, y: 600 }, { x: 140, y: 600 });
+  await frame(page);
+  assert.ok(Math.abs((await screenOf(page, 0, 0)).x - view.x + 60) < 2);
+  await context.close();
+});
+
+test('dragging a table never redraws an unrelated one', async () => {
+  const { page, context, errors } = await openApp(browser, one([at(1600, 800), at(1600, 1200), at(2000, 1200)], []));
+  const from = await center(page, 'Q1');
+  await page.mouse.click(from.x, from.y);
+  await page.evaluate(() => {
+    window.redrawn = {};
+    for (const node of document.querySelectorAll('[data-table]')) {
+      new MutationObserver((changes) => {
+        window.redrawn[node.dataset.table] = (window.redrawn[node.dataset.table] ?? 0) + changes.length;
+      }).observe(node, { subtree: true, childList: true, attributes: true, characterData: true });
+    }
+  });
+  const k = await scale(page);
+  await mouseDrag(page, from, offset(from, 100 * k, 0));
+  await frame(page);
+  assert.equal((await tables(page))[0].x, 1700);
+  const redrawn = await page.evaluate(() => window.redrawn);
+  assert.ok(!redrawn.Q2 && !redrawn.Q3, JSON.stringify(redrawn));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the phone keeps 12 px under the room strip with deep safe areas', async () => {
+  const { page, context } = await openApp(browser, PHONE);
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 48, bottom: 34 } });
+  await settled(page);
+  await page.waitForFunction(() => document.querySelector('.rooms').getBoundingClientRect().top === 108);
+  await frame(page);
+  await settled(page);
+  const strip = await page.getByRole('group', { name: 'Sale', exact: true }).boundingBox();
+  const walls = await plan(page).locator('.walls').first().boundingBox();
+  assert.ok(Math.abs(walls.y - (strip.y + strip.height) - 16) <= 1, `${walls.y} after ${strip.y + strip.height}`);
+  await context.close();
+});
+
+test('a shorter window keeps the moved view, a turned screen goes back to the room', async () => {
+  const { page, context } = await two(PHONE);
+  const touch = await fingers(page);
+  const empty = await screenOf(page, 2200, 1350);
+  const home = (await screenOf(page, 0, 0)).x;
+  await touch.drag(empty, offset(empty, -50, 0));
+  await frame(page);
+  // The keyboard of the phone takes height only.
+  await page.setViewportSize({ width: 412, height: 560 });
+  // The size is observed, then drawn.
+  await frame(page);
+  await frame(page);
+  await settled(page);
+  assert.ok(Math.abs((await screenOf(page, 0, 0)).x - home + 50) < 2);
+  await page.setViewportSize({ width: 740, height: 360 });
+  await frame(page);
+  await settled(page);
+  assert.ok(Math.abs((await scale(page)) - 0.3) < 0.001);
+  await context.close();
 });

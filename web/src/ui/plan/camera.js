@@ -23,6 +23,62 @@ const allScale = (a) => Math.max(MIN_ALL_SCALE, Math.min(free(a).w / (X1 - X0), 
 
 const clamp = (v, a, b) => Math.min(Math.max(v, Math.min(a, b)), Math.max(a, b));
 
+/** The floor of the building with its walls, in parts that do not overlap. */
+const PARTS = [
+  [X0, Y0, ROOMS[1].x - WALL, ROOMS[0].y + ROOMS[0].h + WALL],
+  [ROOMS[1].x - WALL, Y0, X1, ROOMS[1].y + ROOMS[1].h + WALL],
+  [ROOMS[2].x - WALL, ROOMS[1].y + ROOMS[1].h + WALL, X1, Y1],
+];
+/** Where a view that has strayed is pulled back to. */
+const ANCHORS = PARTS.concat([[X0, Y0, X1, Y1]]).map(([l, t, r, b]) => [(l + r) / 2, (t + b) / 2]);
+
+/** Square centimeters of building in the free area. */
+function shown({ x, y, k }, a) {
+  const left = x + (a.left + MARGIN) / k;
+  const top = y + (a.top + MARGIN) / k;
+  const { w, h } = free(a);
+  return PARTS.reduce((sum, [l, t, r, b]) => {
+    const across = Math.min(left + w / k, r) - Math.max(left, l);
+    const down = Math.min(top + h / k, b) - Math.max(top, t);
+    return sum + Math.max(0, across) * Math.max(0, down);
+  }, 0);
+}
+
+/**
+ * The closest view with the building on a quarter of the free area, or on as
+ * much of it as the zoom allows.
+ */
+function inReach(cam, a) {
+  const { w, h } = free(a);
+  const centers = ANCHORS.map(([cx, cy]) => ({
+    x: cx - (a.left + MARGIN + w / 2) / cam.k,
+    y: cy - (a.top + MARGIN + h / 2) / cam.k,
+    k: cam.k,
+  }));
+  const need = Math.min((w * h) / cam.k / cam.k / 4, Math.max(...centers.map((c) => shown(c, a)))) - 1e-6;
+  if (shown(cam, a) >= need) return cam;
+  let best = cam;
+  let shortest = Infinity;
+  for (const center of centers) {
+    // One axis at a time first, so a view slides along the limit.
+    for (const to of [{ ...cam, x: center.x }, { ...cam, y: center.y }, center]) {
+      if (shown(to, a) < need) continue;
+      const at = (f) => ({ x: cam.x + (to.x - cam.x) * f, y: cam.y + (to.y - cam.y) * f, k: cam.k });
+      let low = 0;
+      let high = 1;
+      for (let i = 0; i < 30; i++) {
+        const mid = (low + high) / 2;
+        if (shown(at(mid), a) >= need) high = mid;
+        else low = mid;
+      }
+      const found = at(high);
+      const length = Math.hypot(found.x - cam.x, found.y - cam.y);
+      if (length < shortest) [best, shortest] = [found, length];
+    }
+  }
+  return best;
+}
+
 /** Keeps the plan in reach: inside the free area when it fits, covering it when it does not. */
 function within({ x, y, k }, a) {
   return {
@@ -62,12 +118,12 @@ export function roomCamera(room, area) {
 /** Zoom by factor around the screen point px, py. */
 export function zoomAt(cam, px, py, factor, area) {
   const k = clamp(cam.k * factor, allScale(area), MAX_SCALE);
-  return within({ x: cam.x + px / cam.k - px / k, y: cam.y + py / cam.k - py / k, k }, area);
+  return inReach({ x: cam.x + px / cam.k - px / k, y: cam.y + py / cam.k - py / k, k }, area);
 }
 
 /** Moves the plan by dx, dy screen pixels. */
 export function pan(cam, dx, dy, area) {
-  return within({ x: cam.x - dx / cam.k, y: cam.y - dy / cam.k, k: cam.k }, area);
+  return inReach({ x: cam.x - dx / cam.k, y: cam.y - dy / cam.k, k: cam.k }, area);
 }
 
 /** The smallest move that brings the rectangle bb into the free area. */

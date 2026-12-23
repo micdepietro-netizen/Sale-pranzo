@@ -42,12 +42,59 @@ test('zoom stops at the whole plan and at 1.6 px per centimeter', () => {
   assert.equal(zoomAt(c, 200, 400, 0.01, PHONE).k, roomCamera('all', PHONE).k);
 });
 
-test('pan follows the finger and keeps the plan in reach', () => {
+/** Part of the free area that lies on the building. */
+function onBuilding({ x, y, k }, a) {
+  const view = [x + a.left / k, y + a.top / k, x + (a.w - a.right) / k, y + (a.h - a.bottom) / k];
+  const rooms = [
+    [50, 50, 972, 540],
+    [972, 50, 2368, 665],
+    [1432, 665, 2368, 1586],
+  ];
+  let sum = 0;
+  for (const [l, t, r, b] of rooms) {
+    const w = Math.min(view[2], r) - Math.max(view[0], l);
+    const h = Math.min(view[3], b) - Math.max(view[1], t);
+    sum += Math.max(0, w) * Math.max(0, h);
+  }
+  return sum / ((view[2] - view[0]) * (view[3] - view[1]));
+}
+
+test('pan follows the finger', () => {
   const c = roomCamera(2, PHONE);
-  assert.ok(Math.abs(pan(c, 100, 0, PHONE).x - (c.x - 100 / c.k)) < 0.001);
-  const far = pan(c, 100000, 100000, PHONE);
-  assert.ok(Math.abs((50 - far.x) * far.k - 4) < 0.001);
-  assert.equal(far.y, c.y);
+  const moved = pan(c, 100, -40, PHONE);
+  assert.ok(Math.abs(moved.x - (c.x - 100 / c.k)) < 0.001);
+  assert.ok(Math.abs(moved.y - (c.y + 40 / c.k)) < 0.001);
+});
+
+test('a quarter of the free area always shows the building', () => {
+  const home = roomCamera(2, PHONE);
+  const zoomed = zoomAt(home, 200, 400, 3, PHONE);
+  for (const from of [home, zoomed]) {
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+      [1, 1],
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+    ]) {
+      const far = pan(from, dx * 1e5, dy * 1e5, PHONE);
+      assert.ok(onBuilding(far, PHONE) >= 0.24, `${from.k} ${dx},${dy}: ${onBuilding(far, PHONE)}`);
+    }
+  }
+});
+
+test('zooming into the empty corner under Saletta keeps the building in view', () => {
+  const all = roomCamera('all', PHONE);
+  const corner = zoomAt(all, (300 - all.x) * all.k, (1300 - all.y) * all.k, 100, PHONE);
+  assert.ok(onBuilding(corner, PHONE) >= 0.24, String(onBuilding(corner, PHONE)));
+});
+
+test('a sideways drag past the limit does not move the view up or down', () => {
+  const c = roomCamera(2, PHONE);
+  assert.equal(pan(c, 1e5, 0, PHONE).y, c.y);
 });
 
 test('a table under the sheet is brought above it', () => {

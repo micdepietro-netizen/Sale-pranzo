@@ -11,6 +11,8 @@ export const upright = signal(false);
 export const road = signal(false);
 /** Room shown on a phone: its index in ROOMS, or 'all'. */
 export const room = signal(2);
+/** The view of the plan after a pan or a zoom; null shows the chosen room. */
+export const camera = signal(null);
 /** null, 'add' or 'zone'. */
 export const mode = signal(null);
 /** null, or {progress: number|null} while a long calculation runs. */

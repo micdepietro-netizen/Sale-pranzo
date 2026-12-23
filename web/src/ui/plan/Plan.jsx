@@ -1,6 +1,7 @@
 // The plan of the three rooms. It draws only what it is given, so the screen,
 // Serata and print can show different moments.
 import { Component } from 'preact';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { ENTRANCES, OBSTACLES, OPENINGS, ROOMS, RQ_DOORS } from '../../plan/rooms.js';
 import { MODULE } from '../../tables/shape.js';
 import { fitLabel, LOCK, tableText } from './labels.js';
@@ -161,12 +162,27 @@ function Lock({ x, y, turn }) {
   );
 }
 
-function TableView({ view }) {
-  const { modules, chairs, text, fit, room, free } = view;
+/** What a screen reader says of a table. count is "10", "6/8" or "8 posti". */
+function nameOf({ id, group, part, count, locked }) {
+  const [people, seats] = count.split('/');
+  const size = count.endsWith('posti') ? [count] : [`${people} persone`, seats && `${seats} posti`];
+  return [id, group, ...size, part, locked && 'fisso'].filter(Boolean).join(', ');
+}
+
+function TableView({ view, index }) {
+  const { modules, chairs, text, fit, room, free, on } = view;
   const run = longestRun(modules);
   const [x, y] = modules[0];
   return (
-    <g class={`table ${FLOORS[room] ?? 'outside'}${free ? ' free' : ''}`} data-table={text.id}>
+    <g
+      class={`table ${FLOORS[room] ?? 'outside'}${free ? ' free' : ''}${on ? ' on' : ''}`}
+      data-table={text.id}
+      data-index={index}
+      role="button"
+      tabindex="0"
+      aria-pressed={on ? 'true' : 'false'}
+      aria-label={nameOf(text)}
+    >
       {chairs.map((z, i) => (
         <rect key={i} class="chair" {...box(chair(z))} rx="9" />
       ))}
@@ -180,22 +196,22 @@ function TableView({ view }) {
 }
 
 /** What a table shows; the signature of this decides whether it is redrawn. */
-function viewOf(t, g, tables, resById) {
+function viewOf(t, g, tables, resById, on) {
   const text = tableText(t, g, tables, resById);
   const fit =
     g.m.length === 1
       ? { name: Math.min(36, (MODULE - 8) / textWidth(text.id, 700)) }
       : fitLabel(text, longestRun(g.m).length * MODULE, text.locked, textWidth);
-  return { modules: g.m, chairs: g.ch, text, fit, room: g.r, free: t.p == null || !resById(t.p) };
+  return { modules: g.m, chairs: g.ch, text, fit, room: g.r, free: t.p == null || !resById(t.p), on };
 }
 
 /** Redraws only when what it shows changes; tables are edited in place. */
 class Table extends Component {
   shouldComponentUpdate(next) {
-    return next.signature !== this.props.signature;
+    return next.signature !== this.props.signature || next.index !== this.props.index;
   }
-  render({ view }) {
-    return <TableView view={view} />;
+  render({ view, index }) {
+    return <TableView view={view} index={index} />;
   }
 }
 
@@ -216,22 +232,72 @@ function Others({ others, tables, geometry }) {
   });
 }
 
+/** Drawing the touched table last moves it in the page, which drops its focus. */
+function useKeptFocus() {
+  const ref = useRef(null);
+  const active = document.activeElement;
+  const focused = ref.current?.contains(active) ? active : null;
+  const visible = focused?.matches(':focus-visible');
+  useLayoutEffect(() => {
+    if (focused?.isConnected && document.activeElement !== focused) {
+      focused.focus({ preventScroll: true, focusVisible: visible });
+    }
+  });
+  return ref;
+}
+
 /**
- * camera is applied to one group, so moving the view never redraws a table.
+ * camera is applied to one group, so moving the view never redraws a table; with
+ * ease it glides there. selected is the index of the touched table, drawn above
+ * the others. far widens the space between name and count, which small labels
+ * lose.
  */
-export function Plan({ tables, geometry, camera, resById, zones = [], others = [], doorsOpen = false }) {
+export function Plan({
+  tables,
+  geometry,
+  camera,
+  resById,
+  zones = [],
+  draft = null,
+  others = [],
+  doorsOpen = false,
+  selected = -1,
+  ease = false,
+  far = false,
+  svgRef,
+}) {
   const { x, y, k } = camera;
   // Measure again when the font arrives.
   void fontLoaded.value;
+  const kept = useKeptFocus();
+  const order = tables.map((_, i) => i);
+  if (tables[selected]) order.push(...order.splice(selected, 1));
   return (
-    <svg class="plan" role="img" aria-label="Pianta delle tre sale con i tavoli">
-      <g transform={`scale(${k}) translate(${-x} ${-y})`} style={{ '--u': 1 / k }}>
+    <svg
+      class={far ? 'plan far' : 'plan'}
+      role="group"
+      aria-label="Pianta delle tre sale con i tavoli"
+      tabindex="0"
+      ref={(e) => {
+        kept.current = e;
+        if (svgRef) svgRef.current = e;
+      }}
+    >
+      <g
+        class={ease ? 'ease' : undefined}
+        style={{ '--u': 1 / k, transform: `scale(${k}) translate(${-x}px, ${-y}px)` }}
+      >
         <Building doorsOpen={doorsOpen} />
         <Zones zones={zones} />
-        {tables.map((t, i) => {
-          const view = viewOf(t, geometry[i], tables, resById);
-          return <Table key={i} view={view} signature={JSON.stringify(view)} />;
+        {order.map((i) => {
+          const view = viewOf(tables[i], geometry[i], tables, resById, i === selected);
+          return <Table key={i} index={i} view={view} signature={JSON.stringify(view)} />;
         })}
+        {draft && (
+          <g class="zone">
+            <rect {...box(draft)} rx="14" />
+          </g>
+        )}
         <Others others={others} tables={tables} geometry={geometry} />
       </g>
     </svg>
