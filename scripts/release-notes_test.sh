@@ -8,7 +8,8 @@ for want in \
   "curl -fLO https://github.com/owner/repo/releases/download/v3.0.0/sale-pranzo-installer-linux-amd64" \
   "./sale-pranzo-installer-linux-amd64" \
   "simulatore-sale.apk" \
-  "sha256sum -c SHA256SUMS"; do
+  "sha256sum -c SHA256SUMS" \
+  "disinstallala una volta"; do
   if [[ "$notes" == *"$want"* ]]; then echo "✓ $want"; else
     echo "✗ manca: $want"
     fail=1
