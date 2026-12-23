@@ -1,6 +1,7 @@
 // Start of the page: load the saved state and show the app.
 import { effect } from '@preact/signals';
 import { render } from 'preact';
+import { fingerprint } from '../state/evenings.js';
 import { restore, sectionOf } from '../state/restore.js';
 import { autoArrange } from './actions/layout.js';
 import { select } from './actions/tables.js';
@@ -35,7 +36,12 @@ function start(data) {
   watchScreen();
   render(<App />, document.getElementById('app'));
   // First opening: the sample groups take their places.
-  if (!saved) autoArrange();
+  // Remembered, so that leaving it untouched loses nothing.
+  if (!saved)
+    autoArrange().then(() => {
+      ctx.S.fresh = fingerprint(ctx.S);
+      save();
+    });
   window.claude?.hot?.snapshot?.(currentSnapshot);
 }
 

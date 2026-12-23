@@ -238,10 +238,16 @@
   touch-action: pan-y;
   -webkit-user-select: none;
   user-select: none;
-  transition: transform 150ms ease-out;
 }
-.evening-row.dragged {
-  transition: none;
+/* Short of where "Elimina" comes, so that the name can be read beside it. */
+.evening-row .row-text {
+  max-width: calc(100% - 104px);
+}
+.evening-menu {
+  margin-left: auto;
+}
+.evening.revealed .evening-row > :last-child {
+  visibility: hidden;
 }
 .evening-name-text {
   display: -webkit-box;
@@ -256,9 +262,14 @@
   right: 0;
   bottom: 0;
   width: 96px;
+  z-index: 1;
+  transition: transform 150ms ease-out;
   background: var(--problem);
   color: var(--on-room);
   font-weight: 650;
+}
+.evening-delete.dragged {
+  transition: none;
 }
 .evening-delete:focus-visible {
   outline-offset: -4px;
@@ -275,6 +286,22 @@
 }
 .evening-menu:focus-visible {
   opacity: 1;
+}
+/* A touch screen swipes: the dots are only for the keys. */
+@media (hover: none) {
+  .evening-menu:not(:focus-visible) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .evening-menu:not(:focus-visible) + * {
+    margin-left: auto;
+  }
+}
+.evening:focus-visible {
+  outline-offset: -2px;
 }
 @media (hover: hover) {
   .evening-row:hover .evening-menu {
@@ -393,6 +420,22 @@
 }
 .room-size .row > .row-text {
   color: var(--text);
+}
+.room-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 50%;
+}
+.room-size.saletta .room-dot {
+  background: var(--saletta);
+}
+.room-size.rettangolare .room-dot {
+  background: var(--rettangolare);
+}
+.room-size.quadrata .room-dot {
+  background: var(--quadrata);
 }
 .room-size .each {
   display: block;

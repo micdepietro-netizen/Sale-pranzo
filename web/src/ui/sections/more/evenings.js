@@ -22,18 +22,18 @@ export function when(ms, short = false) {
   return short ? `alle ${time}` : `oggi alle ${time}`;
 }
 
-/** False when nothing was saved: no name, or another evening to keep. */
+/** The name saved under; nothing when there is none, or another evening is kept. */
 export async function saveAs(typed) {
-  const name = typed.trim();
-  if (!name) return false;
-  if (name !== ctx.S.name && (await list()).some((e) => e.name === name)) {
+  const name = typed.replace(/\s+/g, ' ').trim();
+  if (!name) return;
+  if (name !== ctx.S.opened && (await list()).some((e) => e.name === name)) {
     const yes = await ask({
       title: `Sostituire «${name}»?`,
       text: 'Esiste già una serata con questo nome: al suo posto viene salvata questa pianta.',
       action: 'Sostituisci',
     });
-    if (!yes) return false;
+    if (!yes) return;
   }
   await save(name);
-  return true;
+  return name;
 }

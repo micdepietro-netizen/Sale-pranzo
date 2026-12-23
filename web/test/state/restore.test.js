@@ -97,3 +97,13 @@ test('the evening name is saved, and defaults to 31/12', () => {
   assert.equal(restore({ tables: [], res: [] }).name, '31/12');
   assert.equal(restore(snapshot({ ...initialState(), name: 'Capodanno' }, 'plan')).name, 'Capodanno');
 });
+
+test('the evening opened in this app is kept, and old states have none', () => {
+  const old = initialState();
+  assert.equal('opened' in restore(old), false);
+  assert.equal('opened' in snapshot(restore(old), 'plan'), false);
+  assert.equal('fresh' in snapshot(restore(old), 'plan'), false);
+  const s = restore({ ...old, opened: 'prova', fresh: 'x' });
+  const kept = snapshot(s, 'plan');
+  assert.deepEqual([kept.opened, kept.fresh], ['prova', 'x']);
+});

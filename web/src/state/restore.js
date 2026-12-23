@@ -77,6 +77,9 @@ export function snapshot(s, tab) {
   return {
     ver: s.ver,
     name: s.name,
+    // The evening saved or opened in this app, and the plan of the first start.
+    ...(s.opened && { opened: s.opened }),
+    ...(s.fresh && { fresh: s.fresh }),
     p: s.p,
     sim: s.sim,
     gen: s.gen,

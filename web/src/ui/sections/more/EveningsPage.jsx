@@ -1,9 +1,11 @@
 // The saved evenings: save, open, delete.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { isChanged, isOpen, isUnsaved } from '../../../state/evenings.js';
 import { open, remove } from '../../actions/evenings.js';
 import { ask } from '../../controls/Confirm.jsx';
 import { Icon } from '../../controls/Icon.jsx';
 import { ctx, rev } from '../../context.js';
+import { busy } from '../../view.js';
 import { useEvenings, when } from './evenings.js';
 import { SaveButton } from './SaveButton.jsx';
 
@@ -15,7 +17,7 @@ const SLOP = 10;
  * A row that a finger drags to the left to show "Elimina". The stylesheet
  * leaves vertical movements to the browser, which then cancels the pointer.
  */
-function Evening({ evening, current, revealed, onReveal, onDelete }) {
+function Evening({ evening, current, changed, revealed, onReveal, onOpen, onDelete }) {
   const { name, savedAt } = evening;
   const [drag, setDrag] = useState(null);
   const start = useRef(null);
@@ -62,13 +64,19 @@ function Evening({ evening, current, revealed, onReveal, onDelete }) {
   };
   const offset = drag ?? (revealed ? -ACTION : 0);
   return (
-    <li class="evening" onKeyDown={onKeyDown}>
-      <button type="button" class="evening-delete" ref={action} hidden={!offset} onClick={onDelete}>
+    <li class={revealed && drag === null ? 'evening revealed' : 'evening'} tabIndex={-1} onKeyDown={onKeyDown}>
+      <button
+        type="button"
+        class={drag === null ? 'evening-delete' : 'evening-delete dragged'}
+        ref={action}
+        hidden={!offset}
+        style={{ transform: `translateX(${ACTION + offset}px)` }}
+        onClick={onDelete}
+      >
         Elimina
       </button>
       <div
-        class={drag === null ? 'evening-row' : 'evening-row dragged'}
-        style={{ transform: `translateX(${offset}px)` }}
+        class="evening-row"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -91,11 +99,11 @@ function Evening({ evening, current, revealed, onReveal, onDelete }) {
         >
           <Icon name="ellipsis" />
         </button>
-        {current ? (
+        {current && !changed ? (
           <b class="evening-current">aperta</b>
         ) : (
-          <button type="button" class="mini" onClick={() => open(name)}>
-            Apri
+          <button type="button" class="mini" disabled={!!busy.value} onClick={(e) => onOpen(e.currentTarget)}>
+            {current ? 'Ripristina' : 'Apri'}
           </button>
         )}
       </div>
@@ -107,10 +115,33 @@ export function EveningsPage() {
   void rev.value;
   const evenings = useEvenings();
   const current = ctx.S.name;
+  const opened = isOpen(ctx.S);
+  const changed = isChanged(ctx.S);
   const [name, setName] = useState(current);
   useEffect(() => setName(current), [current]);
   const [revealed, setRevealed] = useState(null);
   const rows = useRef(null);
+
+  const onOpen = async (other, from) => {
+    const row = from.closest('li');
+    const question =
+      opened && other === current
+        ? {
+            title: `Ripristinare «${other}»?`,
+            text: 'Le modifiche alla pianta e all’elenco fatte dopo il salvataggio si perdono.',
+            action: 'Ripristina',
+          }
+        : isUnsaved(ctx.S) && {
+            title: `Aprire «${other}»?`,
+            text: 'Hai modifiche non salvate. Aprire lo stesso?',
+            action: 'Apri',
+          };
+    if (question && !(await ask(question))) return;
+    setRevealed(null);
+    await open(other);
+    // The button that had the focus is gone.
+    requestAnimationFrame(() => row.focus({ preventScroll: true }));
+  };
 
   const onDelete = async (other) => {
     const yes = await ask({
@@ -135,7 +166,7 @@ export function EveningsPage() {
             value={name}
             onInput={(e) => setName(e.currentTarget.value)}
           />
-          <SaveButton type="submit" class="primary" name={name} />
+          <SaveButton type="submit" class="primary" name={name} onSaved={setName} />
         </form>
         <p class="more-hint">Salva pianta ed elenco con questo nome.</p>
       </div>
@@ -147,9 +178,11 @@ export function EveningsPage() {
               <Evening
                 key={e.name}
                 evening={e}
-                current={e.name === current}
+                current={opened && e.name === current}
+                changed={changed}
                 revealed={revealed === e.name}
                 onReveal={(yes) => setRevealed(yes ? e.name : null)}
+                onOpen={(from) => onOpen(e.name, from)}
                 onDelete={() => onDelete(e.name)}
               />
             ))}
