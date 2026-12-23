@@ -1,5 +1,6 @@
 // The shell: the four sections and the bottom bar.
 import { TabBar } from './controls/TabBar.jsx';
+import { EveningSection } from './sections/evening/EveningSection.jsx';
 import { PlanSection } from './sections/plan/PlanSection.jsx';
 import { section, upright, wide } from './view.js';
 
@@ -26,6 +27,8 @@ export function App() {
               hidden={section.value !== id}
             >
               {id === 'plan' && <PlanSection />}
+              {/* Only while shown: leaving it stops the animation. */}
+              {id === 'evening' && section.value === 'evening' && <EveningSection />}
             </section>
           ))}
         </main>

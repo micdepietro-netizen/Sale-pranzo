@@ -26,10 +26,18 @@ export const notice = signal('');
 /** Page open in Altro: null, 'evenings', 'spaces', 'shared', 'layout' or 'updates'. */
 export const page = signal(null);
 
+/** View of Serata: 'plan', 'tables' or 'summary'. A tablet shows the plan always. */
+export const eveningView = signal('plan');
+/** The view of Serata's plan after a pan or a zoom. */
+export const eveningCamera = signal(null);
+/** The table every 30 minutes is open in Serata. */
+export const halfHoursOpen = signal(false);
+
 /** One step back; false when there is nowhere to go, so the Android app can close. */
 export function back() {
   const open = panel.peek();
-  if (open?.close) open.close();
+  if (halfHoursOpen.peek() && section.peek() === 'evening') halfHoursOpen.value = false;
+  else if (open?.close) open.close();
   else if (open) panel.value = null;
   else if (section.peek() !== 'plan') section.value = 'plan';
   else return false;

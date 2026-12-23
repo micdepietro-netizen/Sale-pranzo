@@ -26,7 +26,7 @@ const CONTROLS = '.top-row > *, .rooms:not(.away), .dock .tools, .hint span';
 const CLASSES = ['saletta', 'rettangolare', 'quadrata'];
 
 /** Size and safe areas of the element, kept while it is hidden. */
-function useSize() {
+export function useSize() {
   const ref = useRef(null);
   const [size, setSize] = useState(null);
   useLayoutEffect(() => {

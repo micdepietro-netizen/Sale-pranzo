@@ -13,6 +13,17 @@ export function toMinutes(s) {
   return h * 60 + (m || 0);
 }
 
+const NIGHT_ENDS = 6 * 60;
+
+/**
+ * toMinutes for a time of an evening that opens at `open` (minutes): an hour
+ * before six is the night after it, unless the opening itself is before six.
+ */
+export function eveningMinutes(text, open) {
+  const t = toMinutes(text);
+  return open >= NIGHT_ENDS && t < NIGHT_ENDS ? t + 24 * 60 : t;
+}
+
 /** Minuti dalla mezzanotte → "20:30" (oltre la mezzanotte ricomincia da 00). */
 export function hhmm(min) {
   const m = Math.round(min);

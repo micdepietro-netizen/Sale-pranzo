@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decimal, esc, hhmm, shortDateTime, toMinutes } from '../../src/core/format.js';
+import { decimal, esc, eveningMinutes, hhmm, shortDateTime, toMinutes } from '../../src/core/format.js';
 
 test('esc escapes HTML', () => {
   assert.equal(esc(`<a href="x">'&'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
@@ -22,4 +22,15 @@ test('shortDateTime', () => {
 
 test('decimal uses a comma', () => {
   assert.equal(decimal(39.2512, 2), '39,25');
+});
+
+test('an hour before six belongs to the night after an evening opening', () => {
+  const open = toMinutes('19:30');
+  assert.equal(eveningMinutes('00:00', open), 1440);
+  assert.equal(eveningMinutes('05:59', open), 1799);
+  assert.equal(eveningMinutes('06:00', open), 360);
+  assert.equal(eveningMinutes('23:59', open), 1439);
+  assert.equal(eveningMinutes('00:30', toMinutes('06:00')), 1470);
+  assert.equal(eveningMinutes('00:30', toMinutes('05:59')), 30);
+  assert.equal(eveningMinutes('01:00', toMinutes('00:30')), 60);
 });

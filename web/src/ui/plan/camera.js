@@ -119,9 +119,10 @@ const centered = (a, b, k, at, space) => ((b - a) * k <= space ? (a + b) / 2 - (
 
 /**
  * The view of one room, or of them all. All rooms share the scale at which the
- * plan fills the free height.
+ * plan fills the free height, never under min. A plan taller than that starts at
+ * the top of the room, or of the building with fromTop.
  */
-export function roomCamera(room, area) {
+export function roomCamera(room, area, { min = MIN_ROOM_SCALE, fromTop = false } = {}) {
   const space = free(area);
   const left = area.left + MARGIN;
   const top = area.top + MARGIN;
@@ -131,10 +132,10 @@ export function roomCamera(room, area) {
     const y = space.w > space.h ? Y0 - top / k : centered(Y0, Y1, k, top, space.h);
     return { x: centered(X0, X1, k, left, space.w), y, k };
   }
-  const k = Math.max(MIN_ROOM_SCALE, space.h / (Y1 - Y0));
+  const k = Math.max(min, space.h / (Y1 - Y0));
   const [from, roomTop, to] = walls([ROOMS[room]]);
   // Every room starts at the top of the plan, unless the plan is too tall.
-  const y = ((Y1 - Y0) * k <= space.h + 1 ? Y0 : roomTop) - top / k;
+  const y = (fromTop || (Y1 - Y0) * k <= space.h + 1 ? Y0 : roomTop) - top / k;
   return within({ x: centered(from, to, k, left, space.w), y, k }, area);
 }
 

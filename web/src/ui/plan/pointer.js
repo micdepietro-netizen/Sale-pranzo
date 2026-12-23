@@ -18,9 +18,10 @@ const DOUBLE_PX = 30;
 
 /**
  * Listens on the drawing. current() gives the camera on screen and the area it
- * is in. Returns the function that stops listening.
+ * is in. With still the drawing only pans and zooms, keeping its view in the
+ * given signal. Returns the function that stops listening.
  */
-export function bindPlan(svg, current) {
+export function bindPlan(svg, current, { still = false, view = camera } = {}) {
   const pointers = new Map();
   let gesture = null;
   let lastTap = null;
@@ -98,9 +99,9 @@ export function bindPlan(svg, current) {
 
     const slop = e.pointerType === 'mouse' ? SLOP.mouse : SLOP.touch;
     const base = { start: at, last: at, at, slop, moved: false };
-    const table = e.target.closest('[data-table]');
+    const table = !still && e.target.closest('[data-table]');
     const zone = e.target.closest('[data-zone]');
-    if (mode.peek() === 'zone' && !busy.peek()) {
+    if (!still && mode.peek() === 'zone' && !busy.peek()) {
       focus(svg);
       gesture = { ...base, kind: 'zone', from: snapped(at), erase: zone && !table ? +zone.dataset.zone : null };
       return;
@@ -136,7 +137,7 @@ export function bindPlan(svg, current) {
       if (pointers.size < 2) return;
       const { center, spread } = pinch();
       const zoomed = zoomAt(current().camera, ...gesture.center, spread / gesture.spread, area);
-      camera.value = pan(zoomed, center[0] - gesture.center[0], center[1] - gesture.center[1], area);
+      view.value = pan(zoomed, center[0] - gesture.center[0], center[1] - gesture.center[1], area);
       Object.assign(gesture, { center, spread });
       return;
     }
@@ -144,7 +145,7 @@ export function bindPlan(svg, current) {
     if (!gesture.moved && distance(at, gesture.start) < gesture.slop) return;
     gesture.moved = true;
     if (gesture.kind === 'pan') {
-      camera.value = pan(current().camera, at[0] - gesture.last[0], at[1] - gesture.last[1], area);
+      view.value = pan(current().camera, at[0] - gesture.last[0], at[1] - gesture.last[1], area);
       gesture.last = at;
     } else if (gesture.kind === 'drag') {
       press.value = 'drag';
@@ -157,19 +158,19 @@ export function bindPlan(svg, current) {
   }
 
   function tap(e, at) {
-    if (mode.peek() === 'add') {
+    if (!still && mode.peek() === 'add') {
       // One table at a time.
       if (addAt(...onPlan(at))) mode.value = null;
       return;
     }
     if (lastTap && e.timeStamp - lastTap.time < DOUBLE_MS && distance(at, lastTap.at) < DOUBLE_PX) {
       // Back to the chosen room.
-      camera.value = null;
+      view.value = null;
       lastTap = null;
       return;
     }
     lastTap = { time: e.timeStamp, at };
-    select(-1);
+    if (!still) select(-1);
   }
 
   /** The pointer is lifted, or the system took it. */
@@ -213,11 +214,11 @@ export function bindPlan(svg, current) {
     // A pinch on a trackpad comes as ctrl and small deltas; a wheel notch with
     // ctrl must not jump.
     const factor = e.ctrlKey ? Math.exp(-Math.min(25, Math.max(-25, delta)) * 0.01) : Math.exp(-delta * 0.0015);
-    camera.value = zoomAt(current().camera, ...local(e), factor, area);
+    view.value = zoomAt(current().camera, ...local(e), factor, area);
   }
 
   function key(e) {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (still || e.ctrlKey || e.metaKey || e.altKey) return;
     // Nothing changes under a drag; Tab still moves the focus.
     if (gesture?.kind === 'drag') {
       if (e.key !== 'Tab') e.preventDefault();

@@ -9,7 +9,7 @@ import { Segmented } from '../../controls/Segmented.jsx';
 import { Stepper } from '../../controls/Stepper.jsx';
 import { Switch } from '../../controls/Switch.jsx';
 import { ctx, resById, rev } from '../../context.js';
-import { tableText } from '../../plan/labels.js';
+import { tableText, groupName } from '../../plan/labels.js';
 import { busy, panel, wide } from '../../view.js';
 import { headsOf, TableDrawing } from './TableDrawing.jsx';
 
@@ -91,7 +91,7 @@ function Groups({ table, onDone }) {
         <Row
           key={r.id}
           icon={chosen === r.id ? 'check' : null}
-          text={r.n}
+          text={groupName(r.n)}
           note={count(r.p, 'persona', 'persone')}
           value={at(r.id)}
           onClick={() => choose(r.id)}

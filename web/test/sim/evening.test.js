@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { analyze } from '../../src/checks/analyze.js';
 import { simulate, summary } from '../../src/sim/evening.js';
+import { initialState } from '../../src/state/defaults.js';
 import { makeEnv, table } from '../helpers.js';
 
 const SIM = { open: '19:30', last: '22:30', close: '23:30', reset: 10, wait: 20, order: 'QRS' };
@@ -88,4 +90,46 @@ test('summary numbers', () => {
   const empty = summary(run([], []).out, [], 0);
   assert.equal(empty.turnover, null);
   assert.equal(empty.avgWait, 0);
+});
+
+const LATE = { ...SIM, last: '01:00' };
+
+test('a group after midnight comes at the end of the same evening', () => {
+  const { out } = run(two, [res(1, '00:30', 4, 90)], LATE);
+  assert.deepEqual(out.out[0], { s: 1470, e: 1560, w: 0, table: 'Q1', room: 2 });
+  assert.equal(out.open, 1170);
+});
+
+test('a last entry after midnight keeps the groups of the evening', () => {
+  const { out } = run(two, [res(1, '20:30', 4, 90)], { ...SIM, last: '00:30' });
+  assert.equal(out.out[0].s, 1230);
+  assert.equal(out.last, 1470);
+});
+
+test('after midnight, too, a group is lost past the last entry, however late', () => {
+  const { out } = run(two, [res(1, '01:30', 2, 60), res(2, '05:59', 2, 60)], LATE);
+  assert.deepEqual(out.out, [{ lost: "oltre l'ultimo ingresso" }, { lost: "oltre l'ultimo ingresso" }]);
+});
+
+test('from six in the morning a time is before the opening', () => {
+  const { out } = run(two, [res(1, '06:00', 2, 60)], LATE);
+  assert.equal(out.out[0].s, 1170);
+});
+
+test('with an opening before six, times are those of one day', () => {
+  const night = { ...SIM, open: '00:30', last: '03:00', close: '04:00' };
+  const { out } = run(two, [res(1, '00:10', 2, 30), res(2, '01:00', 2, 30), res(3, '23:00', 2, 30)], night);
+  assert.equal(out.open, 30);
+  assert.equal(out.out[0].s, 30);
+  assert.equal(out.out[1].s, 60);
+  assert.deepEqual(out.out[2], { lost: "oltre l'ultimo ingresso" });
+});
+
+test('the default evening is calculated as before midnight was told apart', () => {
+  // Recorded from the app's first plan, before times after midnight changed.
+  const recorded = JSON.parse(readFileSync(new URL('default-evening.json', import.meta.url), 'utf8'));
+  const S = initialState();
+  const env = { ...makeEnv(S.p, S.res), zones: S.zones };
+  const result = simulate(recorded.tables, analyze(recorded.tables, env, true), S.res, S.sim);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), recorded.result);
 });
