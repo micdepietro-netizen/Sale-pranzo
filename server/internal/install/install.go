@@ -30,6 +30,7 @@ type Deps struct {
 	Get     tailscale.Get // scarica i file del repository Tailscale
 	Ping    func(ctx context.Context, url string) error
 	Server  func() ([]byte, error) // programma del server da installare
+	Self    func() ([]byte, error) // this installer, copied to do the updates
 	Euid    int                    // utente effettivo: serve root (0)
 	Arch    string                 // architettura dell'installer
 	PinEnv  string                 // codice passato con la variabile SALE_PRANZO_PIN, se c'è

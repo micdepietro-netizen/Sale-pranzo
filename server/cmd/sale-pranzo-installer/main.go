@@ -1,6 +1,15 @@
 // Comando sale-pranzo-installer: installa il simulatore in un Debian (ad
 // esempio un container LXC di Proxmox). Va lanciato come root.
 //
+// Commands:
+//
+//	(none)            install, asking what is needed
+//	update            install the latest release, if newer (daily timer)
+//	update --request  do what the app asked for (path unit)
+//	apply             put this version in place of the installed one
+//
+// The installed copy, run as sale-pranzo-update, means update.
+//
 // Variabili d'ambiente facoltative:
 //
 //	SALE_PRANZO_PIN  codice di 6 cifre, per installare senza domande
@@ -68,6 +77,7 @@ func deps(in *os.File, out io.Writer, interactive bool, getenv func(string) stri
 		Get:     tailscale.HTTPGet,
 		Ping:    install.HTTPPing,
 		Server:  payload.Server,
+		Self:    self,
 		Euid:    os.Geteuid(),
 		Arch:    runtime.GOARCH,
 		PinEnv:  getenv("SALE_PRANZO_PIN"),
@@ -78,8 +88,20 @@ func deps(in *os.File, out io.Writer, interactive bool, getenv func(string) stri
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := install.Run(ctx, deps(os.Stdin, os.Stdout, isTerminal(os.Stdout), os.Getenv)); err != nil {
-		fmt.Fprintln(os.Stderr)
+	d := func() install.Deps { return deps(os.Stdin, os.Stdout, isTerminal(os.Stdout), os.Getenv) }
+	err := dispatch(ctx, os.Args, commands{
+		install: func(ctx context.Context) error { return install.Run(ctx, d()) },
+		apply:   func(ctx context.Context) error { return install.Apply(ctx, d()) },
+		update: func(ctx context.Context, requested bool) error {
+			u, err := newUpdater()
+			if err != nil {
+				return err
+			}
+			return runUpdate(ctx, u, os.Geteuid(), requested)
+		},
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "\n"+err.Error())
 		os.Exit(1)
 	}
 }

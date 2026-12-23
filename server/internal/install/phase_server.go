@@ -33,5 +33,28 @@ func serverPhase(ctx context.Context, d *Deps, s *state) error {
 		return err
 	}
 	st.Done("ok")
+
+	return dailyUpdate(ctx, d)
+}
+
+// dailyUpdate installs the automatic updates.
+func dailyUpdate(ctx context.Context, d *Deps) error {
+	st := d.UI.Start("Aggiornamento automatico")
+	err := func() error {
+		// The time zone of Rome, for the timer.
+		if _, err := d.Run.Run(ctx, "apt-get", "install", "-y", "tzdata"); err != nil {
+			return err
+		}
+		if err := updaterFiles(d); err != nil {
+			return err
+		}
+		return service.EnableUpdates(ctx, d.Run)
+	}()
+	if err != nil {
+		st.Fail("")
+		d.UI.Bullets(err.Error())
+		return err
+	}
+	st.Done("ogni giorno alle 7:00")
 	return nil
 }
