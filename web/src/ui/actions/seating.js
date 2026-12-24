@@ -18,11 +18,14 @@ export const written = new Set();
 /** The change that moves others, while it waits to be confirmed: {id, proposal, sig}. */
 export const moving = signal(null);
 
+// The names of the groups change no answer.
+const asText = (value) => JSON.stringify(value, (key, v) => (key === 'n' ? undefined : v));
+
 /** Equal as long as nothing the engine reads has changed. */
-export const signature = (id) => JSON.stringify([id, question()]);
+export const signature = (id) => asText([id, question()]);
 
 /** As signature, but the time that passes is no change. */
-export const evening = (id) => JSON.stringify([id, question({ now: null })]);
+export const evening = (id) => asText([id, question({ now: null })]);
 
 /** Whether a change waiting to be confirmed can still be made. */
 export function stillHolds({ id, sig, proposal }) {

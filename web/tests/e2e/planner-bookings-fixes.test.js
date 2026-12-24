@@ -117,3 +117,36 @@ test('bug 36: "Disponi i tavoli" starts with a booking open that does not fit it
   await waitTables(page, 3);
   await finish(app);
 });
+
+test('bug 37: the panel does not move while the answer is asked again', async () => {
+  const app = await open(
+    small([table(150, 1, 1)], [booking(1, 'Rossi', '19:30', 4, { d: 60 }), booking(2, 'Bianchi', '19:30', 4)], {
+      stock: 1,
+    }),
+  );
+  const { page } = app;
+  await row(page, 'Bianchi').click();
+  await seen(button(panel(page), '20:50'));
+  const watch = () =>
+    page.evaluate(() => {
+      window.tops = new Set();
+      const look = () => {
+        const dialog = document.querySelector('[role="dialog"]');
+        window.tops.add(Math.round(dialog.getBoundingClientRect().top));
+        window.frame = requestAnimationFrame(look);
+      };
+      look();
+    });
+  const tops = () => page.evaluate(() => [...window.tops]);
+  await watch();
+  await button(panel(page), 'Una persona in meno').click();
+  await page.waitForTimeout(1200);
+  assert.equal((await tops()).length, 1, String(await tops()));
+  const name = panel(page).getByRole('textbox', { name: 'Nome' });
+  await name.fill('Gialli');
+  await name.blur();
+  await page.waitForTimeout(100);
+  // A name asks nothing: the answer stays on screen.
+  assert.equal(await panel(page).getByText('è tutto pieno').isVisible(), true);
+  await finish(app);
+});

@@ -50,6 +50,7 @@
   font-weight: 800;
 }
 .table-answer {
+  box-sizing: border-box;
   margin: 0;
   padding: 10px 0;
 }

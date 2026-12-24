@@ -1,6 +1,6 @@
 // Under the time of a booking: whether there is a table for it, asked to the
 // engine while it is written.
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ROOMS } from '../../../plan/rooms.js';
 import { geometry } from '../../../tables/geom.js';
 import {
@@ -112,6 +112,16 @@ export function TableAnswer({ booking: r, onTime }) {
     return () => asked.abort();
   }, [stuck, sig]);
 
+  // While it is asked again the answer keeps its room, so that nothing under a
+  // finger moves.
+  const pending = !!sig && failed !== sig && (!answer || (looking && timed && !others));
+  const box = useRef(null);
+  const height = useRef(0);
+  useLayoutEffect(() => {
+    if (!pending) height.current = box.current?.offsetHeight ?? 0;
+  });
+  const room = { ref: box, style: pending && height.current ? { minHeight: `${height.current}px` } : undefined };
+
   const proposed = stuck && change?.sig === evening(id) ? change : null;
   const said = (list) =>
     list.map((w) => (
@@ -124,10 +134,10 @@ export function TableAnswer({ booking: r, onTime }) {
     return <p class="table-answer quiet">Per sapere se c'è posto indica i tavoli disponibili in "Disponi i tavoli".</p>;
   }
   if (failed === sig) return <p class="table-answer quiet">Non sono riuscito a controllare se c'è posto.</p>;
-  if (!show) return null;
+  if (!show) return pending && height.current ? <div class="table-answer" {...room} /> : null;
   if (found) {
     return (
-      <div class="table-answer" role="status">
+      <div class="table-answer" role="status" {...room}>
         <p class="answer-yes">
           <Icon name="check" />
           C'è posto alle {r.t}
@@ -137,7 +147,7 @@ export function TableAnswer({ booking: r, onTime }) {
     );
   }
   return (
-    <div class="table-answer" role="status">
+    <div class="table-answer" role="status" {...room}>
       <p class="answer-no">
         <span class="alert-mark" aria-hidden="true">
           !
