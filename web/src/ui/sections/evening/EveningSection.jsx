@@ -1,5 +1,5 @@
 // Serata: the evening at a chosen time, table by table, and its numbers.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { hhmm } from '../../../core/format.js';
 import { useGlass } from '../../controls/glass.js';
 import { Icon } from '../../controls/Icon.jsx';
@@ -10,6 +10,7 @@ import { Plan } from '../../plan/Plan.jsx';
 import { peopleText } from '../../plan/labels.js';
 import { bindPlan } from '../../plan/pointer.js';
 import { tabletSpace } from '../../plan/tablet.js';
+import { choose, isTimed, pickedMinute, presentMinute, shownMinute } from '../../moment.js';
 import { compact, eveningCamera, eveningView, halfHoursOpen, narrow, section, wide } from '../../view.js';
 import { useSize } from '../plan/PlanSection.jsx';
 import { eveningData, halfHours, momentAt, numbers } from './data.js';
@@ -17,6 +18,7 @@ import { HalfHourTable } from './HalfHourTable.jsx';
 import { Summary } from './Summary.jsx';
 import { TablesOverTime } from './TablesOverTime.jsx';
 import { TimeChart } from './TimeChart.jsx';
+import { usePlay } from './usePlay.js';
 
 /**
  * Space the floating controls take on the plan, see evening.css. On a phone part
@@ -29,48 +31,21 @@ const PHONE_BOTTOM = 80;
 const MIN_SCALE = 0.28;
 const MARGIN = 12;
 
+/**
+ * The minute of Serata, within the evening it simulates. An evening with nothing
+ * that depends on the time starts an hour after the opening.
+ */
+function eveningMinute() {
+  const { S, SIM, tNow } = ctx;
+  const at = pickedMinute() ?? presentMinute() ?? (isTimed(S) ? shownMinute() : tNow);
+  return Math.min(SIM.close, Math.max(SIM.open, at));
+}
+
 const VIEWS = [
   ['plan', 'Pianta'],
   ['tables', 'Tavoli'],
   ['summary', 'Riepilogo'],
 ];
-
-function setTime(t) {
-  if (t === ctx.tNow) return;
-  ctx.tNow = t;
-  rev.value = rev.peek() + 1;
-}
-
-/** Walks the time on, 5 minutes at each step, until the end or a hidden page. */
-function usePlay(from, to) {
-  const [playing, setPlaying] = useState(false);
-  const held = useRef(false);
-  useEffect(() => {
-    if (!playing) return;
-    const slow = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const timer = setInterval(
-      () => {
-        if (held.current) return;
-        const next = Math.min(to, ctx.tNow + 5);
-        setTime(next);
-        if (next >= to) setPlaying(false);
-      },
-      slow ? 600 : 220,
-    );
-    const hidden = () => document.hidden && setPlaying(false);
-    document.addEventListener('visibilitychange', hidden);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', hidden);
-    };
-  }, [playing, to]);
-  const toggle = () => {
-    if (!playing && ctx.tNow >= to) setTime(from);
-    setPlaying(!playing);
-  };
-  const hold = (on) => (held.current = on);
-  return [playing, toggle, hold];
-}
 
 function Capsule({ title, children }) {
   const glass = useGlass();
@@ -93,7 +68,7 @@ function Views({ value }) {
 
 function ChartCard({ data, now, strip }) {
   const glass = useGlass();
-  const [playing, toggle, hold] = usePlay(data.from, data.to);
+  const [playing, toggle, hold] = usePlay(data.from, data.to, eveningMinute, choose);
   return (
     <div
       class="glass sheet evening-chart"
@@ -105,7 +80,7 @@ function ChartCard({ data, now, strip }) {
       <button type="button" class="play" aria-label={playing ? 'Pausa' : 'Avvia animazione'} onClick={toggle}>
         <Icon name={playing ? 'pause' : 'play'} />
       </button>
-      <TimeChart series={data.series} from={data.from} to={data.to} now={now} onChange={setTime} onHold={hold} />
+      <TimeChart series={data.series} from={data.from} to={data.to} now={now} onChange={choose} onHold={hold} />
     </div>
   );
 }
@@ -182,7 +157,8 @@ function Empty() {
 function Evening({ size }) {
   // ctx changes under the same props: read here too, to redraw.
   void rev.value;
-  const { S, A, SIM, tNow } = ctx;
+  const { S, A, SIM } = ctx;
+  const tNow = eveningMinute();
   // The only reading of the simulation.
   const { data, lines } = useMemo(
     () => ({

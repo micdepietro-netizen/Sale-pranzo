@@ -1,4 +1,5 @@
 // What can be done to the tables and the free zones of the plan.
+import { standOf } from '../../evening/stand.js';
 import { heightOf, newTable, widthOf } from '../../tables/shape.js';
 import { ctx, remember, rememberZones, rev, roomOf } from '../context.js';
 import { snap5 } from '../dom.js';
@@ -13,12 +14,25 @@ export function select(i) {
   rev.value = rev.peek() + 1;
 }
 
-/** One step of a drag: only the light calculation. */
-export function moveTo(i, x, y) {
+/** What one table has in common with every record of it. */
+const FORM = ['sh', 'k', 'a', 'rot', 'mir'];
+
+/** Where the records `members` are now: another device may have sent new copies. */
+const current = (members) =>
+  members.map((u) => (ctx.S.tables.includes(u) ? u : ctx.S.tables.find((v) => u.id && v.id === u.id))).filter(Boolean);
+
+/**
+ * One step of a drag: only the light calculation. members are the records of
+ * the dragged table, as they were when it was taken.
+ */
+export function moveTo(i, x, y, members = []) {
   const t = ctx.S.tables[i];
   if (busy.peek() || !t || (t.x === x && t.y === y)) return;
-  t.x = x;
-  t.y = y;
+  const [dx, dy] = [x - t.x, y - t.y];
+  for (const u of new Set([...current(members), t])) {
+    u.x += dx;
+    u.y += dy;
+  }
   ctx.refresh(true);
 }
 
@@ -26,8 +40,12 @@ export function moveTo(i, x, y) {
  * The end of a drag of table t, which started at [x, y]. Undo takes back that
  * move alone, not what other devices did meanwhile.
  */
-export function drop(t, [x, y]) {
-  if (t.x !== x || t.y !== y) remember(ctx.S.tables.map((u) => (u === t ? { ...u, x, y } : u)));
+export function drop(t, [x, y], members = []) {
+  const [dx, dy] = [t.x - x, t.y - y];
+  if (dx || dy) {
+    const moved = new Set([...current(members), t]);
+    remember(ctx.S.tables.map((u) => (moved.has(u) ? { ...u, x: u.x - dx, y: u.y - dy } : u)));
+  }
   ctx.refresh();
 }
 
@@ -43,12 +61,31 @@ export function addAt(x, y) {
   return true;
 }
 
+/**
+ * Carries what a change did to `t` to the other records of the same table: its
+ * form, its place and whether it is fixed. Group and chairs stay their own.
+ */
+function together(t, was, others) {
+  const reformed = FORM.some((key) => t[key] !== was[key]);
+  for (const u of others) {
+    if (reformed) for (const key of [...FORM, 'x', 'y']) u[key] = t[key];
+    else {
+      u.x += t.x - was.x;
+      u.y += t.y - was.y;
+    }
+    if (t.lock !== was.lock) u.lock = t.lock;
+  }
+}
+
 /** Changes the touched table, remembering it for undo if undoable. */
 export function change(fn, undoable = true) {
   const t = selected();
   if (!t || busy.peek()) return;
   if (undoable) remember();
+  const others = standOf(ctx.S.tables, t).filter((u) => u !== t);
+  const was = { ...t };
   fn(t);
+  together(t, was, others);
   ctx.refresh();
 }
 
@@ -70,7 +107,8 @@ export const rotate = () => modify((t) => (t.rot = ((t.rot || 0) + 1) % 4));
 export function deleteSelected() {
   if (!selected() || busy.peek()) return;
   remember();
-  ctx.S.tables.splice(ctx.sel, 1);
+  const gone = new Set(standOf(ctx.S.tables, selected()));
+  ctx.S.tables = ctx.S.tables.filter((t) => !gone.has(t));
   ctx.sel = -1;
   ctx.refresh();
 }

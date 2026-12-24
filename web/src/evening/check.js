@@ -7,6 +7,39 @@ import { movesBetween, seatedAt } from './moves.js';
 import { overruns } from './now.js';
 import { interval, moments } from './timeline.js';
 
+/** The checks that depend only on where the tables are, kept in layouts. */
+function layoutOf(list, env, layouts) {
+  // analyze reads nothing else of a table, its group apart: equal keys give equal geometry.
+  const layout = list.map(placeKey).join();
+  if (!layouts.has(layout)) {
+    const free = list.map((t) => ({ ...t, p: null }));
+    const own = analyze(free, env, true).V;
+    const full = analyze(free, env);
+    layouts.set(layout, { msgs: full.msgs, more: full.V.map((v, i) => v.slice(own[i].length)) });
+  }
+  return { layout, ...layouts.get(layout) };
+}
+
+/**
+ * Fills layouts for the evening a moment at a time, so that a page can draw in
+ * between; checkEvening with the same layouts then has little left to do.
+ */
+export function* layoutsAhead(tables, env, layouts) {
+  for (const span of moments(tables)) {
+    layoutOf(
+      span.idx.map((i) => tables[i]),
+      env,
+      layouts,
+    );
+    yield;
+  }
+}
+
+/** A line of analyze with the names of `list` where it names another table. */
+export function renamed(line, geometry, names) {
+  return line.replace(/(?<= (?:verso|a) )[SRQ]\d+$/, (id) => names[geometry.findIndex((g) => g.id === id)] ?? id);
+}
+
 /**
  * analyze for one evening. The checks on the grid depend only on where the
  * tables are, so they run once per layout of the room; the light checks run
@@ -18,15 +51,7 @@ import { interval, moments } from './timeline.js';
 function judge(env, layouts) {
   const seatings = new Map();
   return (list) => {
-    // analyze reads nothing else of a table, its group apart: equal keys give equal geometry.
-    const layout = list.map(placeKey).join();
-    if (!layouts.has(layout)) {
-      const free = list.map((t) => ({ ...t, p: null }));
-      const own = analyze(free, env, true).V;
-      const full = analyze(free, env);
-      layouts.set(layout, { msgs: full.msgs, more: full.V.map((v, i) => v.slice(own[i].length)) });
-    }
-    const { msgs, more } = layouts.get(layout);
+    const { layout, msgs, more } = layoutOf(list, env, layouts);
     const seating = layout + JSON.stringify(list.map((t) => t.p));
     if (!seatings.has(seating)) seatings.set(seating, analyze(list, env, true));
     const { g, V } = seatings.get(seating);
@@ -62,12 +87,14 @@ function heldIn(t, span, groups) {
  * @param {Map<string,object>} [layouts] the layouts already analysed, filled
  *   here: the same one may be passed again as long as env does not change, apart
  *   from resById
+ * @param {{names?:string[]}} [options] names: the name of each record for the
+ *   whole evening, by index, in place of its place among those of a moment
  * @returns {{warnings:string[],general:string[],byTable:string[][],moves:{at:number,from:number[],to:number[]}[],moments:{from:number,to:number,idx:number[]}[]}}
  *   general holds the warnings that name no table: analyze's general messages and
  *   the stock, time and move texts. byTable holds, for each record by index, only the texts analyze gives it, without
  *   the table name.
  */
-export function checkEvening(tables, reservations, env, sim, limits, layouts = new Map()) {
+export function checkEvening(tables, reservations, env, sim, limits, layouts = new Map(), { names } = {}) {
   const warnings = new Set();
   const general = new Set();
   const say = (text) => {
@@ -85,9 +112,11 @@ export function checkEvening(tables, reservations, env, sim, limits, layouts = n
     const list = standing[k].map((t) => heldIn(t, span, groups));
     const { g, V, msgs } = analysed(list);
     msgs.forEach(say);
+    const here = names && span.idx.map((i) => names[i]);
     V.forEach((v, i) =>
-      v.forEach((m) => {
-        warnings.add(`${g[i].id}: ${m}`);
+      v.forEach((line) => {
+        const m = here ? renamed(line, g, here) : line;
+        warnings.add(`${here ? here[i] : g[i].id}: ${m}`);
         byTable[span.idx[i]].add(m);
       }),
     );

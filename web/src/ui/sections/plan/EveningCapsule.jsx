@@ -5,14 +5,35 @@ import { useGlass } from '../../controls/glass.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { ctx, rev } from '../../context.js';
 import { press } from '../../plan/pointer.js';
-import { mode, page, panel, section } from '../../view.js';
+import { isTimed, presentMinute } from '../../moment.js';
+import { mode, page, panel, section, timeOpen, wide } from '../../view.js';
+import { TimePill } from './TimePill.jsx';
 
-/** What the second line says: the problem, or their number, or all is fine. */
+/** "gio 31/12" for an evening of another day, or else nothing. */
+function otherDay(date) {
+  if (!date || presentMinute() !== null) return '';
+  const [y, m, d] = date.split('-').map(Number);
+  const weekday = ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab'][new Date(y, m - 1, d).getDay()];
+  return `${weekday} ${d}/${m}`;
+}
+
+/** What the second line says: the problem, or their number, the day, or all is fine. */
 function status(wrong, notes, note) {
   if (wrong.length) return { kind: 'bad', text: wrong.length > 1 ? `${wrong.length} problemi` : wrong[0].short };
   if (note) return { kind: 'note', text: note };
+  const day = otherDay(ctx.S.sim.date);
+  if (day) return { kind: 'note', text: day };
   const counted = notes ? `, ${notes} ${notes === 1 ? 'nota' : 'note'}` : '';
   return { kind: 'ok', text: 'Passaggi rispettati' + counted };
+}
+
+function Glass({ as: Tag = 'div', children, ...props }) {
+  const ref = useGlass();
+  return (
+    <Tag {...props} ref={ref}>
+      {children}
+    </Tag>
+  );
 }
 
 /**
@@ -22,7 +43,6 @@ function status(wrong, notes, note) {
  * screen readers, but for the mark of a problem.
  */
 export function EveningCapsule({ wrong, notes, note, compact, onShow }) {
-  const glass = useGlass();
   // Redraw when ctx changes.
   void rev.value;
   const { kind, text } = status(wrong, notes, note);
@@ -50,28 +70,48 @@ export function EveningCapsule({ wrong, notes, note, compact, onShow }) {
     }
   };
 
+  const timed = isTimed(ctx.S);
+  const toggleTime = () => {
+    const show = !timeOpen.peek();
+    if (show) {
+      // The chart takes the place of the tools and of what is under them.
+      mode.value = null;
+      if (!wide.peek()) {
+        select(-1);
+        panel.value = null;
+      }
+    }
+    timeOpen.value = show;
+  };
+  const small = compact ? ' compact' : '';
+  // The capsule is the button, unless the time stands in it too.
+  const name = (Button, props) => (
+    <Button type="button" onClick={open} {...props}>
+      <span class="evening-title">
+        <b>{ctx.S.name}</b>
+        <Icon name="chevron-down" />
+      </span>
+      <span class={'evening-state ' + kind}>
+        {kind === 'ok' && <Icon name="check" />}
+        {kind === 'bad' && (
+          <i class="mark" aria-hidden="true">
+            !
+          </i>
+        )}
+        <span>{text}</span>
+      </span>
+    </Button>
+  );
   return (
     <>
-      <button
-        type="button"
-        class={compact ? 'glass capsule evening-name compact' : 'glass capsule evening-name'}
-        ref={glass}
-        onClick={open}
-      >
-        <span class="evening-title">
-          <b>{ctx.S.name}</b>
-          <Icon name="chevron-down" />
-        </span>
-        <span class={'evening-state ' + kind}>
-          {kind === 'ok' && <Icon name="check" />}
-          {kind === 'bad' && (
-            <i class="mark" aria-hidden="true">
-              !
-            </i>
-          )}
-          <span>{text}</span>
-        </span>
-      </button>
+      {timed ? (
+        <Glass key="timed" class={'glass capsule name-capsule' + small}>
+          {name('button', { class: 'evening-name' })}
+          <TimePill onToggle={toggleTime} />
+        </Glass>
+      ) : (
+        name(Glass, { key: 'name', as: 'button', class: 'glass capsule evening-name' + small })
+      )}
       <p class="sr-only" role="status">
         {said.current}
       </p>

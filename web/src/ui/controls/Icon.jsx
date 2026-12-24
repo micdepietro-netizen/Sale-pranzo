@@ -25,6 +25,7 @@ import chevronLeft from 'lucide-static/icons/chevron-left.svg';
 import flip from 'lucide-static/icons/flip-horizontal-2.svg';
 import lock from 'lucide-static/icons/lock.svg';
 import minus from 'lucide-static/icons/minus.svg';
+import rotateBack from 'lucide-static/icons/rotate-ccw.svg';
 import rotate from 'lucide-static/icons/rotate-cw.svg';
 import trash from 'lucide-static/icons/trash-2.svg';
 import users from 'lucide-static/icons/users.svg';
@@ -61,6 +62,7 @@ const ICONS = {
   'flip-horizontal-2': flip,
   lock: lock,
   minus: minus,
+  'rotate-ccw': rotateBack,
   'rotate-cw': rotate,
   'trash-2': trash,
   users: users,

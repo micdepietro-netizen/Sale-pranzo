@@ -9,25 +9,20 @@ import { ctx, resById, rev } from '../../context.js';
 import { connectionNote, othersOnEvening } from '../../live/state.js';
 import { bringIn, center, limit, reveal, roomCamera, uncover } from '../../plan/camera.js';
 import { atHome, chosen, shownAt, START, viewOf } from '../../plan/home.js';
-import {
-  allDistances,
-  passagesOf,
-  pickDistances,
-  pillSize,
-  problems,
-  tableProblems,
-  withGrid,
-  zoomStep,
-} from '../../plan/labels.js';
+import { passagesOf, pickDistances, pillSize, withGrid, zoomStep } from '../../plan/labels.js';
 import { passageImage, theme } from '../../plan/passages.js';
 import { Plan } from '../../plan/Plan.jsx';
 import { bindPlan, draft, press } from '../../plan/pointer.js';
 import { tabletSpace } from '../../plan/tablet.js';
-import { camera, compact, narrow, panel, road, room, section, upright, wide } from '../../view.js';
+import { useProblems } from '../../plan/useProblems.js';
+import { goToTime } from './goToTime.js';
+import { camera, compact, narrow, panel, road, room, section, timeOpen, upright, wide } from '../../view.js';
 import { ArrangePanel } from './ArrangePanel.jsx';
 import { ChecksPanel } from './ChecksPanel.jsx';
 import { EveningCapsule } from './EveningCapsule.jsx';
+import { PlanTime } from './PlanTime.jsx';
 import { TablePanel } from './TablePanel.jsx';
+import { useFloor, useFloorPassages } from './useFloor.js';
 import { Tools, Undo } from './Tools.jsx';
 
 /**
@@ -36,6 +31,8 @@ import { Tools, Undo } from './Tools.jsx';
  */
 const MARGIN = 12;
 const PHONE = { top: 124, right: 0, bottom: 140, left: 0 };
+/** The bottom when the chart of the time stands where the tools are. */
+const PHONE_CHART = 264;
 /** What a touched table must not lie under on a phone, besides the sheet. */
 const CONTROLS = '.top-row > *, .rooms:not(.away), .dock .tools, .dock .split, .hint span';
 
@@ -63,9 +60,10 @@ export function useSize() {
 }
 
 /** The screen and the space the controls take on it. */
-function areaOf({ w, h, safeTop, safeBottom }) {
+function areaOf({ w, h, safeTop, safeBottom }, charted) {
   const clear = (controls, safe) => controls + Math.max(MARGIN, safe);
-  return { w, h, ...PHONE, top: clear(PHONE.top, safeTop), bottom: clear(PHONE.bottom, safeBottom) };
+  const bottom = charted ? PHONE_CHART : PHONE.bottom;
+  return { w, h, ...PHONE, top: clear(PHONE.top, safeTop), bottom: clear(bottom, safeBottom) };
 }
 
 /** The space reveal leaves above and below the table. */
@@ -188,7 +186,8 @@ function Rooms({ seats, away }) {
   );
 }
 
-function Legend({ seats, tables, modules, strip }) {
+/** seated: the people of each room at the minute shown, or null for the seats alone. */
+function Legend({ seats, seated, tables, modules, strip }) {
   const total = seats.reduce((a, b) => a + b, 0);
   return (
     <div class="legend" style={strip ? { width: strip + 'px' } : undefined}>
@@ -199,11 +198,11 @@ function Legend({ seats, tables, modules, strip }) {
           <i>, {count(modules, 'modulo', 'moduli')}</i>
         </span>
       </p>
-      <ul aria-label="Posti per sala">
+      <ul aria-label={seated ? 'Seduti e posti per sala' : 'Posti per sala'}>
         {ROOMS.map((r, i) => (
           <li key={r.k} class={CLASSES[i]}>
             <span>{r.name}</span>
-            <b>{seats[i]}</b>
+            <b>{seated ? `${seated[i]} su ${seats[i]}` : seats[i]}</b>
           </li>
         ))}
       </ul>
@@ -217,7 +216,8 @@ export function PlanSection() {
   const [ref, size] = useSize();
   const svg = useRef(null);
   const { S, A } = ctx;
-  const seats = ROOMS.map((_, i) => A.g.reduce((sum, g) => sum + (g.r === i ? g.n : 0), 0));
+  const floor = useFloor();
+  const seats = ROOMS.map((_, i) => floor.geometry.reduce((sum, g) => sum + (g.r === i ? g.n : 0), 0));
   const tablet = wide.value;
   // What the panel of the touched table takes from the bottom of a phone.
   const [measured, setCovered] = useState(0);
@@ -228,20 +228,23 @@ export function PlanSection() {
   const touched = panel.value?.kind === 'table' && S.tables[ctx.sel];
   const { checked, passable } = useChecked(A);
   // Not at each pan: everything they are made from comes with a new analysis.
-  const { list, wrong, marked } = useMemo(() => {
-    const list = problems({ S, A: checked, unplaced: ctx.unplaced, autoSplit: ctx.autoSplit });
-    const wrong = list.filter((p) => !p.ok);
-    return { list, wrong, marked: tableProblems(list, S.tables.length) };
-  }, [checked, ctx.unplaced, ctx.autoSplit]);
-  const near = useMemo(() => allDistances(A.g, S.p), [A]);
+  const { list, wrong, marked } = useProblems(checked, floor);
+  const near = floor.near;
   const onScreen = section.value === 'plan' && !upright.value;
-  const passages = usePassages(passable, road.value && onScreen && press.value !== 'drag');
+  const roadOn = road.value && onScreen;
+  const floorFull = useFloorPassages(floor.indexes, !!floor.live, roadOn);
+  const passages = usePassages(floor.live ? (floorFull ?? A) : passable, roadOn && press.value !== 'drag');
   const checking = panel.value?.kind === 'checks';
+  // A table touched on a phone takes the place of the chart.
+  useLayoutEffect(() => {
+    if (touched && !tablet) timeOpen.value = false;
+  }, [touched && !tablet]);
   // On a tablet the options are there whenever no table is touched.
   const kind = panel.value?.kind;
   const options = section.value === 'plan' && (kind === 'arrange' || (tablet && !kind));
   const space = size && tablet ? tabletSpace(size.w, size.h, { small: compact.value, narrow: narrow.value }) : null;
-  const base = space ? space.area : size && areaOf(size);
+  const charted = timeOpen.value;
+  const base = space ? space.area : size && areaOf(size, charted);
   // On a tablet every room is on screen at once. The sheet does not change the
   // scale of the view.
   const roomView = () => (space ? space.view : roomCamera(room.peek(), base));
@@ -288,7 +291,7 @@ export function PlanSection() {
   // A change of the size of the window starts again from home, and on a turned
   // tablet from the whole plan. On a tablet the keyboard only takes height, and
   // leaves the view where it was moved.
-  const shape = base && `${tablet} ${compact.value} ${base.w} ${tablet ? '' : base.h}`;
+  const shape = size && `${tablet} ${compact.value} ${size.w} ${tablet ? '' : size.h}`;
   const seen = useRef(shape);
   useLayoutEffect(() => {
     const before = seen.current;
@@ -402,6 +405,7 @@ export function PlanSection() {
   );
   // Where the person asks to look, so it is kept as the view they have chosen.
   const showTables = (indexes) => {
+    goToTime(floor.live, indexes);
     // Clear of the legend too: beside it, or above the strip of a small tablet.
     const legend = compact.peek() ? { bottom: STRIP } : { left: LEGEND };
     const clear = tablet ? { ...base, ...legend } : base;
@@ -417,6 +421,7 @@ export function PlanSection() {
         <Plan
           tables={S.tables}
           geometry={A.g}
+          live={floor.live}
           camera={view}
           ease={camera.value.glide}
           far={!tablet && view.k < 0.25}
@@ -445,21 +450,25 @@ export function PlanSection() {
         />
         <Undo />
       </div>
-      <Tools>
-        <ArrangeButton docked={tablet && options} />
-      </Tools>
-      {tablet ? (
+      {(tablet || !charted) && (
+        <Tools>
+          <ArrangeButton docked={tablet && options} />
+        </Tools>
+      )}
+      {charted && <PlanTime strip={tablet && compact.value ? space?.strip : undefined} />}
+      {tablet && charted ? null : tablet ? (
         <Legend
           seats={seats}
-          tables={S.tables.length}
-          modules={S.tables.reduce((sum, t) => sum + shapeOf(t).n, 0)}
+          seated={floor.seated}
+          tables={floor.indexes.length}
+          modules={floor.indexes.reduce((sum, i) => sum + shapeOf(S.tables[i]).n, 0)}
           strip={compact.value ? space?.strip : undefined}
         />
       ) : (
         <Rooms seats={seats} away={!!area?.crowded} />
       )}
       {options && <ArrangePanel docked={tablet} />}
-      {checking && <ChecksPanel list={list} onShow={showTables} />}
+      {checking && <ChecksPanel list={list} floor={floor} onShow={showTables} />}
       {touched && <TablePanel lowered={!tablet && press.value === 'drag'} onCover={setCovered} svgRef={svg} />}
     </div>
   );

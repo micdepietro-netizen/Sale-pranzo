@@ -1,0 +1,156 @@
+// The plan at the minute: the tables standing then, each with what it is doing.
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import browserHelpers from '../browser.cjs';
+import timed from './timed.cjs';
+
+const { fingers, launch } = browserHelpers;
+const { PHONE, TABLET, openTimed } = timed;
+
+let browser;
+before(async () => {
+  browser = await launch();
+});
+after(async () => {
+  await browser.close();
+});
+
+const planOf = (page) => page.getByRole('tabpanel', { name: 'Pianta' });
+const table = (page, id) => planOf(page).locator(`[data-table="${id}"]`);
+const label = (page, id) => table(page, id).getAttribute('aria-label');
+const classes = (page, id) => table(page, id).getAttribute('class');
+/** Chooses a minute with the chart, then closes it. */
+export async function goTo(page, value) {
+  await planOf(page).locator('.time-pill').click();
+  const chart = planOf(page).getByRole('slider', { name: 'Ora della serata' });
+  await chart.focus();
+  const minutes = (t) => t.split(':').reduce((h, m) => +h * 60 + +m);
+  await page.keyboard.press('Home');
+  for (let t = minutes('19:30'); t < minutes(value); t += 5) await page.keyboard.press('ArrowRight');
+  await planOf(page).locator('.time-pill').click();
+}
+
+for (const [device, options] of [
+  ['a phone', PHONE],
+  ['a tablet', TABLET],
+]) {
+  test(`on ${device} each table says who sits, is late or expected, or when it is next used`, async () => {
+    const { page, context, errors } = await openTimed(browser, options);
+    // 17 places, two of them used twice: one record for each place.
+    assert.equal(await planOf(page).locator('[data-table]').count(), 17);
+    const ids = await planOf(page)
+      .locator('[data-table]')
+      .evaluateAll((all) => all.map((e) => e.dataset.table));
+    assert.equal(new Set(ids).size, 17);
+    assert.equal(await label(page, 'Q1'), 'Q1, Santoro, 14 persone, 16 posti, fisso');
+    // Marked arrived and past its time: red, with its name, until marked gone.
+    assert.equal(await label(page, 'R5'), 'R5, Colombo, 6 persone, in ritardo');
+    assert.match(await classes(page, 'R5'), /\bbad\b/);
+    // Due at 21:00 and not marked: waited for, on a white table.
+    assert.equal(await label(page, 'Q7'), 'Q7, 9 posti, attesi Giordano, 9 persone');
+    assert.match(await classes(page, 'Q7'), /\bfree\b/);
+    assert.equal(await table(page, 'Q7').getByText('Giordano').count(), 1);
+    // Free now, used later.
+    assert.equal(await label(page, 'R1'), 'R1, 8 posti, libero, occupato dalle 21:40');
+    assert.equal(await table(page, 'R1').getByText('alle 21:40').count(), 1);
+    // Ferri is due out at 21:30: at 21:35 the table is being tidied.
+    await goTo(page, '21:35');
+    assert.equal(await label(page, 'Q2'), 'Q2, riassetto');
+    assert.match(await classes(page, 'Q2'), /\breset\b/);
+    assert.equal(await table(page, 'Q2').getByText('riassetto').count(), 1);
+    assert.equal(await label(page, 'Q7'), 'Q7, Giordano, 9 persone');
+    await goTo(page, '22:05');
+    assert.equal(await label(page, 'Q2'), 'Q2, Neri, 10 persone');
+    assert.equal(await planOf(page).locator('[data-table]').count(), 17);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+test('a table taken by another record stays touched when the time passes to it', async () => {
+  const { page, context, errors } = await openTimed(browser, TABLET);
+  await planOf(page).locator('.time-pill').click();
+  await table(page, 'Q2').click();
+  assert.ok(await page.getByRole('heading', { name: 'Ferri' }).isVisible());
+  const chart = planOf(page).getByRole('slider', { name: 'Ora della serata' });
+  await chart.focus();
+  await page.keyboard.press('End');
+  assert.ok(await page.getByRole('heading', { name: 'Neri' }).isVisible());
+  assert.equal(await table(page, 'Q2').getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+/** The records of the saved evening whose modules start where those of group p do. */
+const records = (page, p) =>
+  page.evaluate((id) => {
+    const { tables } = JSON.parse(localStorage.getItem('simSale2'));
+    const mine = tables.find((t) => t.p === id);
+    const other = { 2: 18, 18: 2 }[id];
+    return [mine, tables.find((t) => t.p === other)].map((t) => t && [t.x, t.y, t.rot, !!t.lock]);
+  }, p);
+
+for (const [device, options] of [
+  ['a phone', PHONE],
+  ['a tablet', TABLET],
+]) {
+  test(`on ${device} a table used twice is dragged, fixed and deleted as one, and Annulla brings all back`, async () => {
+    const { page, context, errors } = await openTimed(browser, options);
+    const was = await records(page, 2);
+    assert.deepEqual(was[0], was[1]);
+    await table(page, 'Q2').click();
+    const box = await table(page, 'Q2').boundingBox();
+    const finger = await fingers(page);
+    const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    // On a phone the plan may have moved to bring the table out from the sheet.
+    await finger.drag(from, { x: from.x + 40, y: from.y }, 8);
+    await page.waitForFunction(
+      (x) => JSON.parse(localStorage.getItem('simSale2')).tables.find((t) => t.p === 2).x !== x,
+      was[0][0],
+    );
+    const moved = await records(page, 2);
+    assert.deepEqual(moved[0], moved[1]);
+    await page.getByRole('button', { name: 'Fissa', exact: true }).click();
+    assert.deepEqual(
+      (await records(page, 2)).map((r) => r[3]),
+      [true, true],
+    );
+    await page.getByRole('button', { name: 'Elimina', exact: true }).click();
+    // The place is empty, and the names follow.
+    assert.equal(await planOf(page).locator('[data-table]').count(), 16);
+    assert.deepEqual(
+      await page.evaluate(
+        () => JSON.parse(localStorage.getItem('simSale2')).tables.filter((t) => [2, 18].includes(t.p)).length,
+      ),
+      0,
+    );
+    // Fixing is not a step of "Annulla": the delete, then the drag.
+    await page.getByRole('button', { name: 'Annulla', exact: true }).click();
+    await page.getByRole('button', { name: 'Annulla', exact: true }).click();
+    assert.deepEqual(
+      (await records(page, 2)).map((r) => r.slice(0, 3)),
+      was.map((r) => r.slice(0, 3)),
+    );
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+test('on a tablet the legend says who sits of the seats, room by room, at the minute shown', async () => {
+  const { page, context, errors } = await openTimed(browser, TABLET);
+  const rows = () => planOf(page).locator('.legend li').allTextContents();
+  // At 21:10 Colombo is late and still counts, Giordano is waited for and does not.
+  assert.deepEqual(await rows(), ['Saletta6 su 6', 'Rettangolare19 su 46', 'Quadrata60 su 75']);
+  await goTo(page, '22:05');
+  assert.deepEqual(await rows(), ['Saletta3 su 6', 'Rettangolare36 su 46', 'Quadrata69 su 75']);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('on a phone the room buttons keep the seats', async () => {
+  const { page, context } = await openTimed(browser);
+  for (const name of ['Saletta 6', 'Rettangolare 46', 'Quadrata 75']) {
+    assert.equal(await page.getByRole('button', { name, exact: true }).count(), 1, name);
+  }
+  await context.close();
+});

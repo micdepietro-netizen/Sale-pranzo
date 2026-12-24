@@ -2,10 +2,12 @@
 // della pagina (selezione, modalità, risultati dei calcoli).
 import { signal } from '@preact/signals';
 import { analyze } from '../checks/analyze.js';
+import { tableNames } from '../evening/names.js';
 import { buildFloor } from '../plan/floor.js';
 import { simulate } from '../sim/evening.js';
 import { ENTRY_KEYS, readEntries, writeEntries } from '../state/entries.js';
 import { History } from '../state/history.js';
+import { geometry } from '../tables/geom.js';
 import { roomOfTable } from '../tables/place.js';
 import { live } from './live/state.js';
 import { blocked, changesOf, takeBackStep } from './live/undo.js';
@@ -25,6 +27,8 @@ export const ctx = {
   sel: -1,
   /** Ora mostrata nella simulazione, in minuti. */
   tNow: 0,
+  /** Grows at every recalculation: what is built from the evening is built again. */
+  version: 0,
   /** Prenotazioni rimaste senza posto e gruppi divisi dall'ultima disposizione. */
   unplaced: [],
   autoSplit: [],
@@ -236,10 +240,43 @@ export function forgetArrangement() {
   ctx.autoSplit = [];
 }
 
+const usedInTurn = (tables) => tables.some((t) => t.s !== undefined || t.e !== undefined);
+
+/**
+ * analyze for the tables on screen. Under a finger, where records share their
+ * places in turn, only their geometry: judged together they would all overlap,
+ * and Pianta judges the floor at its minute itself.
+ */
+function analysis(light) {
+  const { tables } = ctx.S;
+  if (!light || !usedInTurn(tables)) return analyze(tables, env(), light);
+  return { g: geometry(tables, env()), V: tables.map(() => []), msgs: [] };
+}
+
+/** The names given at the last whole recalculation, by record. */
+let named = new WeakMap();
+
+/**
+ * A table used by several groups has one name all evening, not one for each
+ * record. Under a finger the names stay as they were: nothing is renamed before
+ * the table is let go, and the frame is short of time.
+ */
+function nameForEvening(geometry, light) {
+  const { tables } = ctx.S;
+  if (!usedInTurn(tables)) return;
+  if (!light || !tables.every((t) => named.has(t))) {
+    const names = tableNames(tables, env());
+    named = new WeakMap(tables.map((t, i) => [t, names[i]]));
+  }
+  tables.forEach((t, i) => (geometry[i].id = named.get(t)));
+}
+
 export function refresh(light = false) {
   // A group is without room only while it exists and has no table.
   ctx.unplaced = ctx.unplaced.filter((id) => resById(id) && !ctx.S.tables.some((t) => t.p === id));
-  ctx.A = analyze(ctx.S.tables, env(), light);
+  ctx.version++;
+  ctx.A = analysis(light);
+  nameForEvening(ctx.A.g, light);
   if (!light) {
     runSimulation();
     ctx.changed();

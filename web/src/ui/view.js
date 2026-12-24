@@ -11,8 +11,11 @@ export const section = signal('plan');
  * close(), if there, is how it is closed; a new focus moves the focus to it.
  */
 export const panel = signal(null);
+/** The chart of the time is open in Pianta. */
+export const timeOpen = signal(false);
 // The options and the list of a section do not stay on for the next one.
 section.subscribe(() => {
+  timeOpen.value = false;
   if (['arrange', 'checks'].includes(panel.peek()?.kind)) panel.value = null;
 });
 /** Tablet view. */
@@ -64,6 +67,7 @@ export function back() {
   const docked = panel.peek()?.kind === 'arrange' && wide.peek() && section.peek() === 'plan';
   const open = docked ? null : panel.peek();
   if (halfHoursOpen.peek() && section.peek() === 'evening') halfHoursOpen.value = false;
+  else if (timeOpen.peek()) timeOpen.value = false;
   else if (open?.close) open.close();
   else if (open) panel.value = null;
   // A tablet shows Spazi minimi beside the list even with no page chosen.
