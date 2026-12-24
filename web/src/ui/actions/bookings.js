@@ -138,8 +138,10 @@ export function setCount(id, key, value) {
   r[key] = value;
   const wait = last + PAUSE - performance.now();
   if (wait <= 0) return calculate();
-  // Saved now: the app may be closed before the calculation.
+  // Saved and shared now: the app may be closed, or a change of another arrive,
+  // before the calculation.
   save();
+  ctx.changed();
   timer ||= setTimeout(calculate, wait);
   rev.value = rev.peek() + 1;
 }

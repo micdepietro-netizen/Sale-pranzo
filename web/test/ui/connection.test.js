@@ -5,7 +5,7 @@ import { restore } from '../../src/state/restore.js';
 import { toDoc } from '../../src/sync/doc.js';
 import { analyze } from '../../src/checks/analyze.js';
 import { canUndo, ctx, env, rebuildFloor, remember, rememberZones, undo, undoDrops } from '../../src/ui/context.js';
-import { replace, setField } from '../../src/ui/actions/bookings.js';
+import { add, replace, setCount, setField } from '../../src/ui/actions/bookings.js';
 import * as actions from '../../src/ui/actions/evenings.js';
 import { autoArrange, fillCapacity } from '../../src/ui/actions/arrange.js';
 import {
@@ -632,3 +632,18 @@ for (const [what, arrange] of [
     assert.ok(ctx.S.tables.some((u) => u.id === 'b'));
   });
 }
+
+test('quick taps on a count are all shared at once, and survive a change of another', async () => {
+  const id = add();
+  await wait(300);
+  setCount(id, 'p', 5);
+  setCount(id, 'p', 6);
+  const there = () => server.serate.get('31/12').doc.r[String(id)];
+  await wait();
+  assert.equal(there().p, 6, 'recorded and sent before the plan is calculated again');
+  setCount(id, 'p', 7);
+  await theyDo([{ k: 'r', id: String(id), v: { ...there(), n: 'Rossi' } }]);
+  await wait(300);
+  const here = ctx.S.res.find((r) => r.id === id);
+  assert.deepEqual([there().p, here.p, here.n], [7, 7, 'Rossi']);
+});
