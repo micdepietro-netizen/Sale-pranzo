@@ -324,16 +324,9 @@ export class Session {
     const flying = opsOf(this.#flying(this.seq));
     const queued = this.pending.filter(unsentYet);
     let next = queued;
-    const theirs = applyOps(this.confirmed, flying);
-    if (this.stale) {
-      // The read that precedes any sending compares, but shows only where things
-      // ended up: what the page puts back by itself goes once another writes it.
-      const back = opsOf(queued).filter((o) => o.f && !o.mend);
-      const refused = new Set(reconcile(theirs, back).conflicts.map(thing));
-      next = queued
-        .map((b) => ({ ...b, ops: b.ops.filter((o) => !(o.f && !o.mend && refused.has(thing(o)))) }))
-        .filter((b) => b.ops.length);
-    } else if (queued.length) {
+    // While stale the read that precedes any sending compares.
+    if (queued.length && !this.stale) {
+      const theirs = applyOps(this.confirmed, flying);
       const mine = opsOf(queued).filter((o) => !o.mend);
       const result = reconcile(theirs, mine);
       next = held(result.ops, Math.min(actions(queued), result.ops.length));
