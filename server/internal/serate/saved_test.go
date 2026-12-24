@@ -18,6 +18,16 @@ func opened(t *testing.T) (string, *Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Before the folder is removed: no timer left, and the write under way over.
+	// The lock is kept, so that none starts after.
+	t.Cleanup(func() {
+		s.saving.Lock()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.timer != nil {
+			s.timer.Stop()
+		}
+	})
 	return dir, s
 }
 
