@@ -92,7 +92,7 @@ export function write(tables) {
 
 /**
  * What the last answer said of a booking, for the list: 'misfit' when its table
- * no longer serves. It holds while the booking and its tables stay as they were.
+ * no longer serves, 'free' when it has none and there is a place. It holds while the booking and its tables stay as they were.
  */
 export const answers = signal(new Map());
 
@@ -108,7 +108,8 @@ export function answerOf(id) {
 }
 
 export function noteAnswer(id, found) {
-  const kind = !found && hasTable(ctx.S.tables, id) ? 'misfit' : null;
+  const own = hasTable(ctx.S.tables, id);
+  const kind = own ? (found ? null : 'misfit') : found ? 'free' : null;
   if ((answers.peek().get(id)?.kind ?? null) === kind && (!kind || answers.peek().get(id).key === asked(id))) return;
   const next = new Map(answers.peek());
   if (kind) next.set(id, { kind, key: asked(id) });

@@ -202,7 +202,10 @@ export function BookingsSection() {
   const rowsNow = isTimed(ctx.S) ? statesNow() : null;
   const stateOf = (r, k) => {
     const state = rowsNow ? timedState(r, rowsNow.get(r.id), ctx) : bookingState(r, k, ctx);
-    if (answerOf(r.id) !== 'misfit') return state;
+    const said = answerOf(r.id);
+    // No "!" while there is a place that it gets when it is left.
+    if (said === 'free' && state.state === 'lost') return { ...state, state: 'none', mark: '', note: 'senza tavolo' };
+    if (said !== 'misfit') return state;
     return { ...state, unfit: true, note: 'il suo tavolo non va più bene' };
   };
   const states = new Map(res.map((r, k) => [r, stateOf(r, k)]));

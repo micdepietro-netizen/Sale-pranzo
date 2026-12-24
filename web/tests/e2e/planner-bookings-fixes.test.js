@@ -174,3 +174,15 @@ test('bug 52: opening a booking without a table where there is a place gives it 
   await waitTables(page, 1);
   await finish(app);
 });
+
+test('bug 46: no "!" beside "C\'è posto"', async () => {
+  const app = await open(
+    small([table(150, 2, 1)], [booking(1, 'Verdi', '19:30', 4), booking(2, 'Rossi', '23:00', 4)], { stock: 4 }),
+  );
+  const { page } = app;
+  await row(page, 'Rossi').click();
+  await seen(panel(page).getByText("C'è posto alle 23:00"));
+  assert.equal(await panel(page).locator('.booking-badge.lost').count(), 0);
+  assert.equal(await row(page, 'Rossi').locator('.booking-mark.lost').count(), 0);
+  await finish(app);
+});
