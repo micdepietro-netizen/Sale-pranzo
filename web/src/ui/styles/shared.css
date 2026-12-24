@@ -200,6 +200,15 @@
   color: var(--ground);
   pointer-events: auto;
 }
+/* The ground of the notice shows all around the pill. */
+.notice-wait {
+  gap: 12px;
+  padding: 4px;
+  border-radius: var(--radius-capsule);
+}
+.notice-wait .stop {
+  background: var(--fill-solid);
+}
 .notice-stays[hidden] {
   display: none;
 }
@@ -207,8 +216,7 @@
 .notice-wait p span {
   padding: 8px 0 8px 16px;
 }
-.notice-stays button,
-.notice-wait button {
+.notice-stays button {
   flex: none;
   display: grid;
   place-items: center;
@@ -219,13 +227,6 @@
   border-radius: 22px;
   background: none;
   color: inherit;
-}
-.notice .notice-wait button {
-  width: auto;
-  padding: 0 16px;
-  font-size: 0.875rem;
-  font-weight: 700;
-  text-decoration: underline;
 }
 .notice p span {
   font-size: 0.875rem;

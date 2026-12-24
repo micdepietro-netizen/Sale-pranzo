@@ -83,7 +83,7 @@ function Searching() {
     <>
       <p class="proposal-search">
         Cerco altre proposte…
-        <button type="button" onClick={stop}>
+        <button type="button" class="stop" onClick={stop}>
           Ferma
         </button>
       </p>
@@ -144,15 +144,11 @@ function Side({ state }) {
   return (
     <Panel
       title="Proposte"
-      subtitle={searching ? undefined : stopped ? 'Ricerca fermata' : `La ${shown + 1} è sulla pianta`}
+      // An empty line while searching: the words that come later push nothing down.
+      subtitle={searching ? '\u00a0' : stopped ? 'Ricerca fermata' : `La ${shown + 1} è sulla pianta`}
       docked
     >
       <div class="panel-content proposal-list">
-        {searching && (
-          <div role="status">
-            <Searching />
-          </div>
-        )}
         {list.map((plan, i) => (
           <button
             key={i}
@@ -168,6 +164,12 @@ function Side({ state }) {
             <Numbers plan={plan} searching={searching} />
           </button>
         ))}
+        {/* Where the others will come, so that the first one stays still. */}
+        {searching && (
+          <div role="status">
+            <Searching />
+          </div>
+        )}
         <button type="button" class="pri" onClick={keep}>
           {searching || update ? 'Tieni questa' : `Tieni la proposta ${shown + 1}`}
         </button>

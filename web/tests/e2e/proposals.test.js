@@ -707,6 +707,79 @@ test('67: "Rifai da zero" is stopped by "Ferma" and by another section, leaving 
   await context.close();
 });
 
+// The end of the search comes only when the page is told to let it through.
+const held = between((data, send) => {
+  if (data.type !== 'done' || window.letGo) return send(data);
+  (window.waiting ??= []).push(() => send(data));
+});
+const letGo = (page) =>
+  page.evaluate(() => {
+    window.letGo = true;
+    window.waiting?.forEach((send) => send());
+  });
+
+test('"Ferma" is one pill in the card and in the notice, seen on both in light and dark', async () => {
+  for (const o of [PHONE, TABLET])
+    for (const colorScheme of ['light', 'dark']) {
+      const look = async (tables, res, start) => {
+        const { page, context, errors } = await openApp(browser, {
+          ...o,
+          device: { ...o.device, colorScheme },
+          ...saved(tables, res, { stock: 30 }),
+          ...held,
+        });
+        await start(page);
+        const pill = button(page, 'Ferma');
+        await pill.waitFor();
+        const found = await pill.evaluate((b) => {
+          const { backgroundColor, ...style } = getComputedStyle(b);
+          const names = ['color', 'fontSize', 'fontWeight', 'padding', 'borderRadius', 'textDecorationLine'];
+          return {
+            same: [...names.map((name) => style[name]), b.offsetWidth, b.offsetHeight],
+            fill: backgroundColor,
+            under: getComputedStyle(b.parentElement).backgroundColor,
+          };
+        });
+        assert.equal(found.same.at(-1), 44);
+        // The tables of the plan are still going to their places.
+        const pale = (await faint(page)).filter((said) => /^"(Ferma|Cerco|Rifaccio)/.test(said));
+        assert.deepEqual(pale, [], colorScheme);
+        assert.deepEqual(errors, []);
+        await context.close();
+        return found;
+      };
+      const card = await look([], GROUPS, (page) => arrange(page).click());
+      const notice = await look([table(1600, 3, 1)], [group(1, 'Rossi', 2)], async (page) => {
+        if (o === PHONE) await button(page, 'Opzioni per disporre').click();
+        await button(page, 'Rifai da zero').click();
+      });
+      assert.deepEqual(notice.same, card.same);
+      const light = (color) => {
+        const [r, g, b] = color.match(/[\d.]+/g).map((v) => (v / 255) ** 2.2);
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+      };
+      const [low, high] = [light(notice.fill), light(notice.under)].sort((a, b) => a - b);
+      assert.ok(high / low >= 3, `${colorScheme}: ${notice.fill} on ${notice.under}`);
+    }
+});
+
+test('the proposals stay where they are when the search ends', async () => {
+  for (const [o, parts] of [
+    [PHONE, [':scope', '.round', '.proposal-numbers', '.pri']],
+    [TABLET, ['h2', '.proposal-box']],
+  ]) {
+    const { page, context } = await openApp(browser, { ...o, ...saved([], GROUPS, { stock: 30 }), ...held });
+    const boxes = () => Promise.all(parts.map((part) => region(page).locator(part).first().boundingBox()));
+    await arrange(page).click();
+    await button(region(page), 'Ferma').waitFor();
+    const before = await boxes();
+    await letGo(page);
+    await searched(page);
+    assert.deepEqual(await boxes(), before);
+    await context.close();
+  }
+});
+
 test('69: the main button of the list casts no shadow for the panel to cut', async () => {
   const { page, context } = await openApp(browser, {
     ...PHONE,
