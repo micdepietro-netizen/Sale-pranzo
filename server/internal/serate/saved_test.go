@@ -48,14 +48,14 @@ func TestAWriteThatFailsIsSaidAndTheSameRequestCanComeAgain(t *testing.T) {
 	broken.Store(true)
 	setWrite(s, func(path string, b []byte) error {
 		if broken.Load() {
-			return full
+			return errFull
 		}
 		return writeSynced(path, b)
 	})
 	put(t, s, "one")
 	// Twice: with nothing new, as for an evening that is kept, still not saved.
 	for range 2 {
-		if err := s.Saved(); !errors.Is(err, full) {
+		if err := s.Saved(); !errors.Is(err, errFull) {
 			t.Fatalf("err = %v", err)
 		}
 	}

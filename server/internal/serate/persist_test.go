@@ -68,13 +68,13 @@ func setWrite(s *Store, write func(string, []byte) error) {
 	s.write = write
 }
 
-var full = errors.New("no space left on device")
+var errFull = errors.New("no space left on device")
 
 func TestAFailedWriteLeavesThePresentFile(t *testing.T) {
 	cases := map[string]func(path string, b []byte) error{
 		"disk full": func(path string, b []byte) error {
 			_ = os.WriteFile(path, b[:len(b)/2], 0o644)
-			return full
+			return errFull
 		},
 		// Said to be written, and it is not all there: only reading it back tells.
 		"cut short": func(path string, b []byte) error { return os.WriteFile(path, b[:len(b)-3], 0o644) },
@@ -111,7 +111,7 @@ func TestAFailedSaveIsTriedAgain(t *testing.T) {
 	setWrite(s, func(path string, b []byte) error {
 		if failures > 0 {
 			failures--
-			return full
+			return errFull
 		}
 		err := writeSynced(path, b)
 		if filepath.Base(path) == "serate.json.tmp" {
