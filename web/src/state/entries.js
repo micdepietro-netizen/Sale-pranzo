@@ -75,6 +75,19 @@ export function readEntries(s) {
 }
 
 /**
+ * Puts back the value of initial where an entry of a saved state is bad or
+ * missing; drops it where initial has none.
+ */
+export function repairEntries(s, initial) {
+  for (const [key, part, check] of ENTRIES) {
+    if (check(s[part]?.[key]) !== undefined) continue;
+    const target = (s[part] ||= {});
+    if (initial[part][key] === undefined) delete target[key];
+    else target[key] = initial[part][key];
+  }
+}
+
+/**
  * Writes in the state the entries that flat has; of those it has not, drops the
  * ones in clear and keeps the others. True when a setting of p changed.
  */
@@ -115,5 +128,12 @@ export function cleanTable(t) {
   return t;
 }
 
-/** A reservation's actual arrival and departure: bad ones are dropped. */
-export const cleanReservation = (r) => cleanPair(r, 'arr', 'left');
+/**
+ * A reservation's actual arrival and departure: bad ones are dropped, and a
+ * departure before the arrival.
+ */
+export function cleanReservation(r) {
+  cleanPair(r, 'arr', 'left');
+  if (r.left < r.arr) delete r.left;
+  return r;
+}

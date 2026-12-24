@@ -25,7 +25,7 @@ export function loadEvening(s, name) {
   const d = s.scen && s.scen[name];
   if (!d) return false;
   const c = clone(d);
-  s.tables = c.tables;
+  s.tables = c.tables.map(normalizeTable);
   s.res = c.res.map(normalizeReservation);
   s.zones = c.zones || [];
   s.p.doors = !!c.doors;
@@ -78,8 +78,19 @@ const plan = ({ tables, res, zones }, { doors, party, merge }) => [
 /** The plan, the list and the entries on screen, to compare them later. */
 export const fingerprint = (s) => stable([...plan(s, s.p), readEntries(s)]);
 
-/** A fingerprint taken before evenings had entries, with those of s. */
-export const withEntries = (print, s) => stable([...JSON.parse(print).slice(0, 6), readEntries(s)]);
+/**
+ * A fingerprint taken before evenings had entries, with those of s; undefined
+ * when it cannot be read.
+ */
+export function withEntries(print, s) {
+  let list;
+  try {
+    list = JSON.parse(print);
+  } catch {
+    return undefined;
+  }
+  return Array.isArray(list) ? stable([...list.slice(0, 6), readEntries(s)]) : undefined;
+}
 
 /**
  * Whether the screen is as the saved evening. A setting that the evening does

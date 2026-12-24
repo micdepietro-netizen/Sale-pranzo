@@ -46,7 +46,7 @@ function setMeta(S, view) {
   }
   const news = { ...m };
   if (was) for (const k in news) if (k in was && entryOf(was, k) === entryOf(news, k)) delete news[k];
-  // No date or no limit, said by settings that know them. One set here and not
+  // No date, said by settings that know it. One set here and not
   // yet told stays.
   const none = complete(m) ? CLEARABLE.filter((k) => !(k in m) && (!was || k in was)) : [];
   // The date on screen may be of another evening, which says nothing of this one.

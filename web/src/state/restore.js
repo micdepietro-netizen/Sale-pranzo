@@ -1,7 +1,7 @@
 // Ripristino di uno stato salvato, anche nei formati delle versioni precedenti.
 import { clone } from '../core/clone.js';
 import { readTime } from '../reservations/model.js';
-import { cleanReservation, cleanTable, entryOf } from './entries.js';
+import { cleanReservation, cleanTable, repairEntries } from './entries.js';
 import { withEntries } from './evenings.js';
 import { DEFAULT_GEN, DEFAULT_SIM, DEFAULT_SPACING, DEFAULT_ZONES, VERSION, initialState } from './defaults.js';
 
@@ -50,8 +50,11 @@ export function migrate(s) {
   }
   if (ver < 6) (s.zones || []).forEach((z) => z[0] === 75 && z[1] === 75 && z[2] === 245 && (z[2] = 210));
   // The time between two groups went from 10 to 20 minutes. Once: a 10 chosen
-  // afterwards stays.
-  if (ver < 7 && +s.sim?.reset === 10) s.sim.reset = DEFAULT_SIM.reset;
+  // afterwards stays. 3.0.1 writes the state back as version 6, so the note that
+  // it was done is in sim, which it keeps as it is.
+  s.sim ||= {};
+  if (ver < 7 && !s.sim.reset20 && +s.sim.reset === 10) s.sim.reset = DEFAULT_SIM.reset;
+  s.sim.reset20 = true;
   if (ver < 7) {
     // What was noted to tell an untouched plan now holds the entries too.
     for (const key of ['fresh', 'unarranged']) if (s[key]) s[key] = withEntries(s[key], s);
@@ -88,8 +91,7 @@ export function restore(saved) {
     s.res.forEach(normalizeReservation);
   }
   migrate(s);
-  for (const key of ['date', 'stock']) if (entryOf(s.sim, key) === undefined) delete s.sim[key];
-  if (entryOf(s.sim, 'maxMoves') === undefined) s.sim.maxMoves = DEFAULT_SIM.maxMoves;
+  repairEntries(s, initialState());
   if (!Array.isArray(s.zones)) s.zones = clone(DEFAULT_ZONES);
   s.scen = s.scen || {};
   s.scenDel = s.scenDel || {};

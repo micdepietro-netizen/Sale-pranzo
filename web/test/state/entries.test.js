@@ -55,7 +55,7 @@ test('written: what is there; kept: what is not, unless asked to drop it', () =>
   assert.deepEqual([s.sim.stock, 'date' in s.sim], [20, false]);
 });
 
-test('only an evening written with the entries says that there is no limit', () => {
+test('only an evening written with the entries says which entries it leaves out', () => {
   assert.equal(complete(readEntries(initialState())), true);
   assert.equal(complete({ doors: true, party: false, merge: false }), false);
   assert.equal(complete({ chair: 45 }), false);
@@ -70,5 +70,5 @@ test('times of tables and reservations are checked', () => {
   for (const bad of [{ done: true }, { s: 'x', done: true }]) assert.deepEqual(cleanTable(bad), {});
   assert.deepEqual(cleanTable({ s: 1200, done: 'yes' }), { s: 1200 });
   assert.deepEqual(cleanReservation({ arr: -1, left: 3000 }), {});
-  assert.deepEqual(cleanReservation({ arr: 1500, left: 1450 }), { arr: 1500, left: 1450 });
+  assert.deepEqual(cleanReservation({ arr: 1500, left: 1550 }), { arr: 1500, left: 1550 });
 });

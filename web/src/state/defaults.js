@@ -49,7 +49,8 @@ export function initialState() {
     scen: {},
     scenDel: {},
     p: { ...DEFAULT_SPACING },
-    sim: { ...DEFAULT_SIM },
+    // reset20: the 10 minute default has nothing to be converted here.
+    sim: { ...DEFAULT_SIM, reset20: true },
     gen: clone(DEFAULT_GEN),
     tables: [],
     res: SAMPLE_PARTIES.map((p, i) => ({
