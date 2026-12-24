@@ -8,7 +8,7 @@ import { canUndo, ctx, env, rebuildFloor, remember, rememberZones, undo, undoDro
 import { add, replace, setCount, setField } from '../../src/ui/actions/bookings.js';
 import * as actions from '../../src/ui/actions/evenings.js';
 import { moveTo } from '../../src/ui/actions/tables.js';
-import { autoArrange } from '../../src/ui/actions/arrange.js';
+import { firstArrange } from '../../src/ui/actions/arrange.js';
 import {
   connect,
   disconnect,
@@ -641,7 +641,7 @@ function atWaits(t, count, during) {
   );
 }
 
-for (const [what, arrange] of [['arranging', autoArrange]]) {
+for (const [what, arrange] of [['arranging', firstArrange]]) {
   test(`a fixed table moved by another during ${what}: calculated once more from there`, async (t) => {
     await theyDo([{ k: 't', id: 'a', v: fixed(1500) }]);
     atWaits(
@@ -653,7 +653,7 @@ for (const [what, arrange] of [['arranging', autoArrange]]) {
     await wait();
     assert.equal(notice.value, '');
     assert.equal(busy.value, null);
-    if (arrange === autoArrange) assert.equal(xOf('31/12', 'a'), 1525);
+    if (arrange === firstArrange) assert.equal(xOf('31/12', 'a'), 1525);
   });
 }
 
@@ -666,7 +666,7 @@ test('changed again during the second arranging: nothing is applied', async (t) 
     (n) => n > 1,
     () => theyDo([{ k: 't', id: 'a', v: fixed((x += 25)) }]),
   );
-  assert.equal(await autoArrange(), false);
+  assert.equal(await firstArrange(), false);
   assert.equal(notice.value, CHANGED);
   assert.equal(busy.value, null);
   assert.equal(xOf('31/12', 'a'), x, 'what they did stays');
