@@ -186,3 +186,13 @@ test('bug 46: no "!" beside "C\'è posto"', async () => {
   assert.equal(await row(page, 'Rossi').locator('.booking-mark.lost').count(), 0);
   await finish(app);
 });
+
+test('bug 47: a group that keeps the name of its table is told where it stays', async () => {
+  const app = await open(pair('20:00'));
+  const { page } = app;
+  await row(page, 'Bassi').click();
+  await more(page, 4);
+  await button(panel(page), 'Vedi chi cambia tavolo').click();
+  await seen(panel(page).getByText('resta S1, in un altro punto'));
+  await finish(app);
+});

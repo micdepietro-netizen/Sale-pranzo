@@ -43,6 +43,12 @@
   font-style: normal;
   font-weight: 700;
 }
+.who-same {
+  max-width: 55%;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  text-align: right;
+}
 .who-note {
   margin: 0;
   font-size: 0.8125rem;

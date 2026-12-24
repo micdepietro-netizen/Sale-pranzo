@@ -40,6 +40,20 @@ const chips = (names) => (
   </span>
 );
 
+/** From where to where; the names may be the same, as they follow the position. */
+function Change({ from, to }) {
+  const names = [...from].join(' e ');
+  if (names === [...to].join(' e ')) return <span class="who-same">resta {names}, in un altro punto</span>;
+  return (
+    <>
+      {chips(from)}
+      <Icon name="arrow-right" />
+      <span class="sr-only">va a</span>
+      {chips(to)}
+    </>
+  );
+}
+
 const people = (r) => `${r.p} persone${r.t ? ` alle ${r.t}` : ''}`;
 
 /**
@@ -75,10 +89,7 @@ export function WhoMoves({ proposal, onConfirm, onCancel }) {
                 <b>{r.n}</b>
                 <small>{people(r)}</small>
               </span>
-              {chips(was.get(r.id) ?? [])}
-              <Icon name="arrow-right" />
-              <span class="sr-only">va a</span>
-              {chips(will.get(r.id) ?? [])}
+              <Change from={was.get(r.id) ?? []} to={will.get(r.id) ?? []} />
             </li>
           ))}
           {entering.map((r) => (
