@@ -200,7 +200,7 @@ const cardOf = async (page) => {
 
 test('a copy with another date leaves the original its date, after the question too', async () => {
   const { page, context, errors } = await start();
-  let card = await cardOf(page);
+  const card = await cardOf(page);
   await card.getByLabel('Data', { exact: true }).fill('2026-12-26');
   await nameOf(card).fill('Vecchia');
   await button(card, 'Salva').click();
