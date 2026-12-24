@@ -9,6 +9,7 @@ import { App } from './App.jsx';
 import { goOnWhenSent } from './live/atstart.js';
 import { localChanged, sendPresence, sharedName, startServer } from './live/connection.js';
 import { ctx, forget, rebuildFloor, refresh, rev } from './context.js';
+import { watchClock } from './moment.js';
 import { watchScreen } from './screen.js';
 import { currentSnapshot, load, save } from './storage.js';
 import { back, busy, panel, section } from './view.js';
@@ -78,6 +79,7 @@ function start(data) {
     document.documentElement.toggleAttribute('data-busy', !!busy.value);
   });
   watchScreen();
+  watchClock();
   render(<App />, document.getElementById('app'));
   firstArrangement(!saved);
   window.claude?.hot?.snapshot?.(currentSnapshot);

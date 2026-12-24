@@ -2,6 +2,7 @@
 // della pagina (selezione, modalità, risultati dei calcoli).
 import { signal } from '@preact/signals';
 import { analyze } from '../checks/analyze.js';
+import { tableNames } from '../evening/names.js';
 import { buildFloor } from '../plan/floor.js';
 import { simulate } from '../sim/evening.js';
 import { History } from '../state/history.js';
@@ -24,6 +25,8 @@ export const ctx = {
   sel: -1,
   /** Ora mostrata nella simulazione, in minuti. */
   tNow: 0,
+  /** Grows at every recalculation: what is built from the evening is built again. */
+  version: 0,
   /** Prenotazioni rimaste senza posto e gruppi divisi dall'ultima disposizione. */
   unplaced: [],
   autoSplit: [],
@@ -234,10 +237,19 @@ export function forgetArrangement() {
   ctx.autoSplit = [];
 }
 
+/** A table used by several groups has one name all evening, not one for each record. */
+function nameForEvening(geometry) {
+  const { tables } = ctx.S;
+  if (!tables.some((t) => t.s !== undefined || t.e !== undefined)) return;
+  tableNames(tables, env()).forEach((name, i) => (geometry[i].id = name));
+}
+
 export function refresh(light = false) {
   // A group is without room only while it exists and has no table.
   ctx.unplaced = ctx.unplaced.filter((id) => resById(id) && !ctx.S.tables.some((t) => t.p === id));
+  ctx.version++;
   ctx.A = analyze(ctx.S.tables, env(), light);
+  nameForEvening(ctx.A.g);
   if (!light) {
     runSimulation();
     ctx.changed();
