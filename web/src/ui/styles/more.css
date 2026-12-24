@@ -19,7 +19,7 @@
 .more.two .more-list {
   left: 0;
   width: calc(var(--bar-width) + 8px);
-  padding: var(--top) 8px var(--under-bar) 24px;
+  padding: var(--top) 8px var(--under-bar) var(--left);
 }
 .more.two .more-page {
   left: calc(var(--bar-width) + 8px);
@@ -27,7 +27,8 @@
   padding: var(--top) 24px var(--top) 28px;
 }
 .more h1 {
-  margin: 8px 8px 0;
+  /* As high as the title of Prenotazioni. */
+  margin: 4px 8px 0;
   font-size: 1.875rem;
   line-height: 1.1;
   letter-spacing: -0.035em;
@@ -55,7 +56,6 @@
 }
 .more.two h2 {
   margin-left: 6px;
-  font-size: 1.5rem;
 }
 /* Lists fade under the bar. */
 .more-fade {

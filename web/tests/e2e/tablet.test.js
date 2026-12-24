@@ -14,6 +14,7 @@ const SIZES = [
   size(1024, 600, 640),
   size(940, 560, 600),
   size(904, 540, 600),
+  size(900, 540, 600),
   size(1280, 740, 800),
   size(1280, 800, 800),
   size(1024, 700, 768),
@@ -286,6 +287,12 @@ test('the top of each section keeps to one line on a tablet', async () => {
       .locator('.bookings-caps, .bookings-add, .bookings-actions .split')
       .evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)));
     assert.equal(new Set(tops).size, 1, `${name(s)}: ${tops}`);
+    const title = page.getByRole('heading', { name: 'Prenotazioni', exact: true });
+    assert.equal(await title.evaluate((e) => getComputedStyle(e).fontSize), '30px', name(s));
+    const [words, caps] = await page
+      .locator('.bookings-title h1, .bookings-caps')
+      .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().toJSON()));
+    assert.ok(words.right <= caps.left && caps.top < words.bottom, `${name(s)}: the title is beside the controls`);
     await page.getByRole('tab', { name: 'Pianta' }).click();
     assert.deepEqual(await lines(page.locator('.evening-state > span:last-child')), [1], name(s));
     await page.locator('[data-table="R1"]').press('Enter');

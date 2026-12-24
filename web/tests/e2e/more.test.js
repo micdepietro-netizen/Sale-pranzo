@@ -673,6 +673,54 @@ test('on a tablet every full page is one column of 640 in the middle, in Altro a
   }
 });
 
+/** Where the words of a title stand and how big they are. */
+const titleOf = (locator) =>
+  locator.evaluate((e) => {
+    const range = document.createRange();
+    range.selectNodeContents(e);
+    const { x, y, height } = range.getBoundingClientRect();
+    const { fontSize, fontWeight, letterSpacing } = getComputedStyle(e);
+    return { x, middle: y + height / 2, fontSize, fontWeight, letterSpacing };
+  });
+
+test('the title of each section is in one place, and so is the title of each inner page', async () => {
+  const init = () => Object.defineProperty(navigator, 'clipboard', { value: undefined });
+  for (const options of [PHONE, TABLET]) {
+    const { page, context, errors } = await openApp(browser, { ...options, init });
+    const tablet = options === TABLET;
+    await tab(page, 'Prenotazioni').click();
+    const section = await titleOf(heading(page, 'Prenotazioni'));
+    assert.equal(section.x, tablet ? 24 : 20);
+    assert.equal(section.fontSize, '30px');
+    // The controls beside it are as high as the panel or the edge of the screen.
+    const bar = await page.getByRole('tablist').boundingBox();
+    assert.equal((await page.locator('.bookings-caps').boundingBox()).y, bar.x);
+    await tab(page, 'Altro').click();
+    assert.deepEqual(await titleOf(heading(page, 'Altro')), section);
+
+    let first;
+    for (const [title, go] of Object.entries(INNER)) {
+      await go(page);
+      await heading(page, title).waitFor();
+      const shown = await titleOf(heading(page, title));
+      assert.equal(shown.fontSize, '22px', title);
+      const back = button(page, 'Indietro');
+      if (await back.count()) {
+        const arrow = await back.boundingBox();
+        assert.equal(shown.x, arrow.x + arrow.width + 12, title);
+      }
+      // Its place from the left goes with the arrow, or with the list it is beside.
+      delete shown.x;
+      first ??= shown;
+      assert.ok(Math.abs(shown.middle - first.middle) < 1, `${title}: ${shown.middle}, ${first.middle}`);
+      assert.deepEqual({ ...shown, middle: 0 }, { ...first, middle: 0 }, title);
+      if (await back.count()) await back.click();
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
 /** The box of a field, with the letters written in it, and its ring with the focus of the keyboard. */
 async function fieldLook(field) {
   await field.page().keyboard.press('Shift');

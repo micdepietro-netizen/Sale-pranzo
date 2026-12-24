@@ -21,6 +21,7 @@ import {
   options,
   question,
   replace,
+  saved,
   rules,
   screenOf,
   state,
@@ -105,6 +106,17 @@ test('Festa and Capienza massima ask before the plan is replaced, as clearing it
     assert.deepEqual(errors, []);
     await context.close();
   }
+});
+
+test('Festa asks nothing with no table in Quadrata: it takes none away', async () => {
+  const table = { x: 1100, y: 200, k: 2, h: [0, 0], p: null };
+  const { page, context, errors } = await openApp(browser, { ...PHONE, ...saved({ tables: [table], res: [] }) });
+  await arrow(page).click();
+  await button(options(page), FESTA).click();
+  await page.locator('[data-table]').nth(4).waitFor();
+  assert.equal(await tables(page), 5);
+  assert.deepEqual(errors, []);
+  await context.close();
 });
 
 test('Festa and Capienza massima ask nothing on an empty plan', async () => {

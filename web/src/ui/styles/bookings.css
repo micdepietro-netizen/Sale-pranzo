@@ -17,7 +17,7 @@
   display: flex;
   /* With large text the buttons go under the title. */
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
   padding: var(--top) var(--right) 4px var(--left);
 }
@@ -45,12 +45,6 @@
 .narrow .bookings-head {
   gap: 8px;
 }
-.narrow .bookings-title {
-  padding-left: 0;
-}
-.narrow .bookings-title h1 {
-  font-size: 1.375rem;
-}
 .narrow .bookings-add,
 .narrow .bookings-actions .split-main {
   padding: 0 12px;
@@ -58,6 +52,7 @@
 .narrow .bookings-caps button {
   width: 44px;
 }
+.narrow .bookings-add .icon,
 .narrow .bookings-actions .split-main .icon {
   display: none;
 }
@@ -69,17 +64,13 @@
   flex: 1;
   /* The title is never broken inside its word. */
   min-width: min-content;
-  padding-left: 8px;
+  padding: 4px 0 0 8px;
 }
 .bookings-title h1 {
   margin: 0;
   font-size: min(1.875rem, 13vw);
-  font-weight: 750;
   line-height: 1.1;
   letter-spacing: -0.035em;
-}
-.wide .bookings-title h1 {
-  font-size: 1.625rem;
 }
 .bookings-title p {
   margin: 3px 0 0;
