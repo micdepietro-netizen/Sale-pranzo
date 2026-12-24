@@ -43,6 +43,8 @@ let tableCounter = 0;
 let pending = null;
 /** The evening being opened, or null. */
 let opening = null;
+/** The last request to open one. */
+let asked = null;
 /** Sending what waits for other evenings: {name, session, done} of the current one. */
 let delivering = null;
 let sweeping = false;
@@ -563,6 +565,8 @@ const settled = (name) => (delivering?.name === name ? delivering.done : null);
 
 /** Apre una serata del server e la mostra; not at all when wanted() turns false. */
 export async function openEvening(name, wanted) {
+  const mine = { name };
+  asked = mine;
   opening = name;
   try {
     await settled(name);
@@ -575,7 +579,8 @@ export async function openEvening(name, wanted) {
     showRemote(view, null);
     live.session.mend();
   } finally {
-    opening = null;
+    // One given up may end while another is being opened.
+    if (asked === mine) opening = null;
   }
   sendPresence();
   sendWaiting();

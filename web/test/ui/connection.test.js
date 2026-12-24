@@ -7,6 +7,7 @@ import { analyze } from '../../src/checks/analyze.js';
 import { canUndo, ctx, env, rebuildFloor, remember, rememberZones, undo, undoDrops } from '../../src/ui/context.js';
 import { add, replace, setCount, setField } from '../../src/ui/actions/bookings.js';
 import * as actions from '../../src/ui/actions/evenings.js';
+import { moveTo } from '../../src/ui/actions/tables.js';
 import { autoArrange, fillCapacity } from '../../src/ui/actions/arrange.js';
 import {
   connect,
@@ -646,4 +647,67 @@ test('quick taps on a count are all shared at once, and survive a change of anot
   await wait(300);
   const here = ctx.S.res.find((r) => r.id === id);
   assert.deepEqual([there().p, here.p, here.n], [7, 7, 'Rossi']);
+});
+
+/** The server takes its time to give an evening: answer() lets it, or fails it. */
+function slow() {
+  const { get } = api;
+  let answer;
+  const gate = new Promise((resolve, reject) => (answer = (error) => (error ? reject(error) : resolve())));
+  api.get = async (name) => {
+    await gate;
+    return get(name);
+  };
+  return answer;
+}
+async function loading() {
+  await api.put({ name: '24/12', doc: toDoc(ctx.S, () => 'n') });
+  server.serate.get('24/12').doc.t.a.x = 1600;
+  server.queue('page').length = 0;
+  ctx.unplaced = [7];
+  ctx.S.res = [{ id: 7, n: 'Rossi', t: '20:00', p: 2, d: 120, r: '', sh: 'A' }];
+  ctx.refresh();
+  await wait();
+  const answer = slow();
+  const done = actions.open('24/12');
+  await wait();
+  return { answer, done };
+}
+const aX = () => ctx.S.tables.find((t) => t.id === 'a').x;
+
+test('while an evening of the server loads nothing can be changed', async () => {
+  const { answer, done } = await loading();
+  assert.equal(busy.value.text, 'Apro la serata…');
+  moveTo(0, 1650, 800);
+  assert.equal(aX(), 1500);
+  answer();
+  await done;
+  assert.equal(busy.value, null);
+  assert.equal(ctx.S.name, '24/12');
+  assert.equal(aX(), 1600);
+});
+
+test('the wait for an evening can be given up', async () => {
+  const { answer, done } = await loading();
+  busy.value.giveUp();
+  await done;
+  assert.equal(busy.value, null);
+  assert.deepEqual(ctx.unplaced, [7]);
+  moveTo(0, 1525, 800);
+  ctx.refresh();
+  answer();
+  await wait(300);
+  assert.equal(ctx.S.name, '31/12');
+  assert.equal(aX(), 1525);
+  assert.equal(xOf('31/12', 'a'), 1525);
+  assert.equal(xOf('24/12', 'a'), 1600);
+});
+
+test('an evening that cannot be loaded leaves everything as it was', async () => {
+  const { answer, done } = await loading();
+  answer(Object.assign(new Error('guasto'), { status: 500 }));
+  await assert.rejects(done, /guasto/);
+  assert.equal(busy.value, null);
+  assert.equal(ctx.S.name, '31/12');
+  assert.deepEqual(ctx.unplaced, [7]);
 });

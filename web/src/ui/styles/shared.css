@@ -183,7 +183,8 @@
 .shell:not(.wide):has(.notice-stays:not([hidden])) .more {
   padding-bottom: calc(var(--under-bar) + 8.75rem);
 }
-.notice-stays {
+.notice-stays,
+.notice-wait {
   display: flex;
   align-items: center;
   border-radius: 22px;
@@ -194,10 +195,12 @@
 .notice-stays[hidden] {
   display: none;
 }
-.notice-stays p span {
+.notice-stays p span,
+.notice-wait p span {
   padding: 8px 0 8px 16px;
 }
-.notice-stays button {
+.notice-stays button,
+.notice-wait button {
   flex: none;
   display: grid;
   place-items: center;
@@ -208,6 +211,13 @@
   border-radius: 22px;
   background: none;
   color: inherit;
+}
+.notice .notice-wait button {
+  width: auto;
+  padding: 0 16px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-decoration: underline;
 }
 .notice p span {
   font-size: 0.875rem;

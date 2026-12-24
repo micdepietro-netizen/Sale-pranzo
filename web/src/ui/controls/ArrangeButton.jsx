@@ -12,9 +12,13 @@ import { Icon } from './Icon.jsx';
 export function ArrangeButton({ onArranged, docked, disabled, options }) {
   const running = busy.value;
   const p = running?.progress;
-  const text = !running ? 'Disponi i tavoli' : p == null ? 'Calcolo…' : `Dispongo… ${Math.round(100 * p)}%`;
+  // What else the page is waiting for says so itself.
+  const other = running?.text;
+  const text = !running
+    ? 'Disponi i tavoli'
+    : (other ?? (p == null ? 'Calcolo…' : `Dispongo… ${Math.round(100 * p)}%`));
   // Announced in quarters, not at every percent.
-  const said = !running ? '' : p == null ? 'Calcolo…' : `Dispongo… ${25 * Math.min(3, Math.floor(4 * p))}%`;
+  const said = !running || other ? '' : p == null ? 'Calcolo…' : `Dispongo… ${25 * Math.min(3, Math.floor(4 * p))}%`;
   const open = (event) => {
     // A touched table would take the panel back.
     select(-1);

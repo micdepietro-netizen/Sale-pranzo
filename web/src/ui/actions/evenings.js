@@ -29,14 +29,7 @@ export async function save(name) {
 
 export async function open(name) {
   if (busy.peek()) return;
-  if (live.api) {
-    select(-1);
-    forgetArrangement();
-    await openEvening(name);
-    // What others do in it cannot be undone from here.
-    forgetHistory();
-    return;
-  }
+  if (live.api) return openShared(name);
   if (!ctx.S.scen[name]) return;
   select(-1);
   const opened = rememberEvening();
@@ -49,6 +42,32 @@ export async function open(name) {
   rebuildFloor();
   opened();
   ctx.refresh();
+}
+
+/**
+ * Opens an evening of the server. Nothing can be changed while it loads, as it
+ * would be lost; the wait can be given up, and then nothing happens.
+ */
+async function openShared(name) {
+  let wanted = true;
+  let stop;
+  const givenUp = new Promise((resolve) => (stop = resolve));
+  const giveUp = () => {
+    wanted = false;
+    busy.value = null;
+    stop(false);
+  };
+  const wait = { progress: null, text: 'Apro la serata…', giveUp };
+  busy.value = wait;
+  try {
+    const loaded = openEvening(name, () => wanted).then(() => true);
+    if (!(await Promise.race([loaded, givenUp]))) return;
+    select(-1);
+    // What others do in it cannot be undone from here.
+    forgetHistory();
+  } finally {
+    if (busy.peek() === wait) busy.value = null;
+  }
 }
 
 export async function remove(name) {
