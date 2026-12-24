@@ -50,7 +50,7 @@ test('the list has the preparation and the moves in order, the next one in evide
   assert.equal(lines.length, 3);
   assert.match(lines[0], /fatto\s+Sala preparata\s+Prima dell'apertura, 19:30/);
   assert.match(lines[1], /21:40\s+tra 30 min\s+Unisci .* per Rossi\s+8 persone alle 21:45 · 1 tavolo da spostare/);
-  assert.match(lines[1], /c'è ancora Colombo\. Con «Fatto» risulta andato via\./);
+  assert.match(lines[1], /ATTENZIONE: R2 risulta occupato da Colombo/);
   assert.match(lines[2], /22:05\s+Unisci .* per Marchetti/);
   assert.match(await list(section).nth(1).getAttribute('class'), /next/);
   assert.match(await capsule(section), /21:10\s+2 spostamenti da fare/);
@@ -208,7 +208,7 @@ test('without a date there is no "adesso", and "Fatto" marks nobody gone', async
   const { page, context, section } = await open(state);
   await view(section, 'Spostamenti');
   assert.match(await capsule(section), /Spostamenti\s+2 spostamenti da fare/);
-  assert.doesNotMatch(await section.innerText(), /tra \d+ min|c'è ancora/);
+  assert.doesNotMatch(await section.innerText(), /tra \d+ min|ATTENZIONE/);
   await section
     .getByRole('button', { name: /^Fatto/ })
     .first()

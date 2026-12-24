@@ -114,10 +114,11 @@
   padding: 0 10px 10px;
 }
 .move-note {
-  flex: 1 1 12rem;
+  flex: 1 1 100%;
   margin: 0;
   font-size: 0.8125rem;
   font-weight: 600;
+  text-align: center;
   color: var(--problem-text);
 }
 .move-note.early {

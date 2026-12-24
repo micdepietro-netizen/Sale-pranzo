@@ -18,16 +18,16 @@ function about({ groups, modules }) {
 /** What a waiter has to know before pressing "Fatto". */
 export function Warnings({ entry }) {
   if (entry.done) return null;
-  const { note, coming, occupied, blocked } = entry;
+  const { coming, occupied, blocked } = entry;
   // Before its time a group at the table is no problem yet.
   const early = entry.in > 0;
   return (
     <>
-      {note && (
-        <p class={early ? 'move-note early' : 'move-note'}>
-          {note} Con «Fatto» {occupied.length === 1 ? 'risulta andato via.' : 'risultano andati via.'}
+      {occupied.map((o) => (
+        <p key={o.id} class={early ? 'move-note early' : 'move-note'}>
+          ATTENZIONE: {o.table} risulta occupato da {o.name}
         </p>
-      )}
+      ))}
       {coming && <p class={early ? 'move-note early' : 'move-note'}>{coming}</p>}
       {blocked > 0 && (
         <p class="move-note">

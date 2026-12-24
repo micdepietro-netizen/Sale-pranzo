@@ -60,5 +60,5 @@ test('bug 78: "Fatto" pressed late does not name a group that came after the min
   const [entry] = listOf(tables, reservations, 1350);
   assert.equal(entry.at, 1300);
   assert.deepEqual(entry.occupied, []);
-  assert.equal(entry.note, null);
+  assert.deepEqual(entry.occupied, []);
 });

@@ -121,7 +121,8 @@ test('every row that opens a page has the arrow of Altro', async () => {
     await tab(page, 'Altro').click();
     const model = await arrow(more(page).locator('[data-page="spaces"] .row'));
     assert.equal(model.edge, 14);
-    await see('serata aperta', more(page).locator('.link.action .row'));
+    // It leads where the row under it does, and has its own button: no arrow.
+    assert.equal(await more(page).locator('.link.action .row .icon').count(), 1);
     await see('serate salvate', more(page).locator('[data-page="evenings"] .row'));
     await see('collegamento', more(page).locator('[data-page="shared"] .row'));
     await more(page).locator('[data-page="evenings"] .row').click();

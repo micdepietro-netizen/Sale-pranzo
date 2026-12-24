@@ -28,7 +28,6 @@ import { interval, moments, standsAt } from './timeline.js';
  * @property {number} blocked     how many cannot get to their place
  * @property {{table:string,id:number,name:string}[]} occupied groups now at a
  *   table that is to be taken apart
- * @property {string|null} note   the same, in a sentence
  * @property {string} [coming]    who is still awaited at those tables before the
  *   set-up, in a sentence
  * @property {number[]} records   indexes of the records on which "Fatto" writes done
@@ -142,7 +141,6 @@ function entryOf(set, at, context) {
   const records = set.news.map((t) => tables.indexOf(t));
   const done = records.length > 0 && set.news.every((t) => t.done);
   const occupied = done ? [] : occupants(set, at, context);
-  const note = occupied.map((x) => `al tavolo ${x.table} c'è ancora ${x.name}`).join(', ');
   const coming = done ? null : awaited(set, at, context);
   return {
     ...(coming && { coming }),
@@ -155,7 +153,6 @@ function entryOf(set, at, context) {
     modules: set.moves.length,
     blocked: set.blocked,
     occupied,
-    note: note ? `${note[0].toUpperCase()}${note.slice(1)}.` : null,
     records,
     done,
     late: !done && now !== null && now > at,
@@ -177,7 +174,6 @@ function preparation(service, sim, now) {
     modules: 0,
     blocked: 0,
     occupied: [],
-    note: null,
     records: [],
     done,
     late: false,
