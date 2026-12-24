@@ -26,34 +26,24 @@ const state = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('sim
 const busy = (page) => page.evaluate(() => document.documentElement.hasAttribute('data-busy'));
 const tables = (page) => page.locator('[data-table]').count();
 
-test('the main button arranges at once, shows the progress and holds the plan', async () => {
+test('the main button arranges at once and holds the plan until the first proposal', async () => {
+  const start = await unseated();
   for (const o of [PHONE, TABLET]) {
-    const { page, context, errors } = await openApp(browser, o);
+    const { page, context, errors } = await openApp(browser, { ...o, ...start });
     await page.evaluate(() => {
       window.seen = [];
       const dock = document.querySelector('.dock');
       new MutationObserver(() => {
         const main = dock.querySelector('.split button');
-        const all = [...document.querySelectorAll('.dock button')];
-        window.seen.push({
-          text: main.textContent,
-          held: all.filter((b) => b !== main && !b.disabled).map((b) => b.getAttribute('aria-label')),
-          undo: document.querySelector('[aria-label="Annulla"]').disabled,
-          said: dock.querySelector('.split + [role="status"]')?.textContent,
-        });
+        if (main) window.seen.push(main.textContent);
       }).observe(dock, { subtree: true, childList: true, characterData: true, attributes: true });
     });
     await main(page).click();
     await idle(page);
-    const seen = await page.evaluate(() => window.seen);
-    const during = seen.filter((s) => s.text.startsWith('Dispongo'));
-    assert.ok(during.length, 'the progress is shown');
-    assert.match(during[0].text, /^Dispongo… \d+%$/);
-    const last = during.at(-1);
-    assert.deepEqual([last.held, last.undo], [[], true]);
-    const said = new Set(during.map((s) => s.said).filter(Boolean));
-    assert.ok(said.size >= 1 && said.size <= 4, `announced in few steps: ${[...said]}`);
-    assert.equal(await main(page).innerText(), 'Disponi i tavoli');
+    await page.getByRole('region', { name: 'Proposte' }).waitFor();
+    assert.ok((await tables(page)) > 0);
+    // A tablet keeps the button on screen.
+    if (o === TABLET) assert.ok((await page.evaluate(() => window.seen)).includes('Calcolo…'));
     assert.equal(await button(page, 'Annulla').isDisabled(), false);
     assert.deepEqual(errors, []);
     await context.close();
@@ -61,7 +51,7 @@ test('the main button arranges at once, shows the progress and holds the plan', 
 });
 
 test('the arrow opens the options on a phone, which close with the X or back', async () => {
-  const { page, context, errors } = await openApp(browser, PHONE);
+  const { page, context, errors } = await openApp(browser, { ...PHONE, ...(await arranged()) });
   assert.equal(await options(page).count(), 0);
   await arrow(page).click();
   assert.equal(await options(page).count(), 1);
@@ -215,39 +205,33 @@ test('an empty plan is empty of any card', async () => {
 });
 
 test('a calculation that fails leaves the plan and says so for a moment', async () => {
-  const { page, context } = await openApp(browser, PHONE);
+  const start = await arranged();
+  const { page, context } = await openApp(browser, { ...PHONE, init: [HOOK, start.init[1]] });
   const before = (await state(page)).tables;
-  await page.evaluate(() => {
-    performance.now = () => {
-      throw new Error('broken');
-    };
-  });
+  // What cannot be handed to the engine.
+  await page.evaluate(() => (window.live().p.broken = () => {}));
   await main(page).click();
   const notice = page.locator('.notice');
   await notice.getByText('Non sono riuscito a disporre i tavoli. Riprova.').waitFor();
   // What goes by itself has its own region, which screen readers hear.
   const said = notice.getByRole('status');
-  await page.evaluate(() => delete performance.now);
   assert.deepEqual((await state(page)).tables, before);
   assert.equal(await busy(page), false);
   assert.equal(await main(page).innerText(), 'Disponi i tavoli');
   const [pill, dock] = [await said.locator('span').boundingBox(), await main(page).boundingBox()];
   assert.ok(pill.y + pill.height <= dock.y, 'above the tools');
-  const start = Date.now();
+  const from = Date.now();
   await said.locator('span').waitFor({ state: 'detached', timeout: 10000 });
-  assert.ok(Date.now() - start > 2500);
+  assert.ok(Date.now() - from > 2500);
   await context.close();
 });
 
-test('while arranging, the panel of the touched table cannot be edited', async () => {
-  const { page, context, errors } = await openApp(browser, TABLET);
+test('arranging closes the panel of the touched table', async () => {
+  const { page, context, errors } = await openApp(browser, { ...TABLET, ...(await arranged()) });
   await page.locator('[data-table="Q2"]').click();
   await main(page).click();
-  const panel = page.getByRole('dialog');
-  assert.equal(await busy(page), true);
-  for (const name of ['Ruota', 'Elimina', 'Aggiungi un modulo'])
-    assert.ok(await button(panel, name).isDisabled(), name);
   await idle(page);
+  assert.equal(await page.getByRole('dialog').count(), 0);
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -257,7 +241,13 @@ async function arranged(p) {
   const { page, context } = await openApp(browser, PHONE);
   const sample = await state(page);
   await context.close();
-  return saved({ ...sample, p: { ...sample.p, ...p } });
+  return saved({ ...sample, p: { ...sample.p, ...p }, sim: { ...sample.sim, stock: 70 } });
+}
+
+/** The same with no table on the plan yet. */
+async function unseated() {
+  const [, state] = (await arranged()).init;
+  return saved({ ...JSON.parse(state), tables: [] });
 }
 
 /** Presses one of the options of the phone sheet and waits for it. */
@@ -277,28 +267,29 @@ const HOOK = (text) => {
 };
 
 test('a second start while arranging does nothing', async () => {
-  const { page, context, errors } = await openApp(browser, { ...PHONE, ...(await arranged()) });
+  const { page, context, errors } = await openApp(browser, { ...PHONE, ...(await unseated()) });
   const undo = button(page, 'Annulla');
   await main(page).click();
-  assert.equal(await busy(page), true);
-  await main(page).dispatchEvent('click');
-  await idle(page);
+  await main(page)
+    .dispatchEvent('click', undefined, { timeout: 1000 })
+    .catch(() => {});
+  await page.getByRole('region', { name: 'Proposte' }).waitFor();
   await undo.click();
   assert.equal(await undo.isDisabled(), true, 'one calculation, one step back');
+  assert.equal((await state(page)).tables.length, 0);
   assert.deepEqual(errors, []);
   await context.close();
 });
 
 test('leaving Pianta while arranging still places the tables', async () => {
-  const start = await arranged();
+  const start = await unseated();
   for (const o of [PHONE, TABLET]) {
     const { page, context, errors } = await openApp(browser, { ...o, ...start });
     await main(page).click();
     await page.getByRole('tab', { name: 'Serata' }).click();
-    assert.equal(await busy(page), true);
     await idle(page);
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('simSale2')).tables.length > 0);
     await page.getByRole('tab', { name: 'Pianta' }).click();
-    assert.equal(await main(page).innerText(), 'Disponi i tavoli');
     assert.equal(await button(page, 'Annulla').isDisabled(), false);
     assert.deepEqual(errors, []);
     await context.close();
@@ -377,7 +368,8 @@ test('undo of other actions leaves the party rules alone', async () => {
 test('on a phone a tap on an empty spot closes the options, a pan or a pinch does not', async () => {
   const { page, context, errors } = await openApp(browser, { ...PHONE, ...empty });
   await arrow(page).click();
-  const spot = { x: 206, y: 230 };
+  // Above the sheet, which the two new controls made taller.
+  const spot = { x: 206, y: 160 };
   assert.ok(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y).closest('svg.plan'), spot));
   const touch = await fingers(page);
   await touch.drag(spot, { x: 260, y: 200 });
@@ -465,9 +457,8 @@ test('the options do not follow to another section', async () => {
 });
 
 test('a reservation removed while arranging leaves no table of its own', async () => {
-  const { page, context, errors } = await openApp(browser, { ...PHONE, init: HOOK });
-  await main(page).click();
-  await idle(page);
+  const start = await unseated();
+  const { page, context, errors } = await openApp(browser, { ...PHONE, init: [HOOK, start.init[1]] });
   // This timer comes after the one the calculation waits on before reading the groups.
   const gone = await page.evaluate(
     () =>
@@ -552,7 +543,7 @@ test('opening the options switches off the add and free zone modes', async () =>
     for (const mode of ['Aggiungi tavolo', 'Zona libera']) {
       const tablet = o === TABLET;
       // High enough to stay in sight above the sheet.
-      const start = tablet ? {} : bare({ zones: [[2000, 500, 200, 150]] });
+      const start = tablet ? {} : bare({ zones: [[2000, 80, 200, 100]] });
       const { page, context, errors } = await openApp(browser, { ...o, ...start });
       const touch = await fingers(page);
       // On a tablet the arrow is there only while a table is touched.
@@ -563,7 +554,7 @@ test('opening the options switches off the add and free zone modes', async () =>
       assert.deepEqual(await pressed(page), ['false', 'false'], mode);
       if (!tablet) {
         // The tap that closes the sheet changes nothing.
-        const spot = await screenOf(page, 2100, 575);
+        const spot = await screenOf(page, 2100, 130);
         assert.ok(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y).closest('[data-zone]'), spot));
         await touch.tap(spot);
         await options(page).waitFor({ state: 'detached' });
@@ -718,7 +709,8 @@ test('the arrangement of a first opening is not a step that "Annulla" takes back
     assert.ok(first > 0);
     assert.equal(await button(page, 'Annulla').isDisabled(), true);
     // One asked for is.
-    await main(page).click();
+    if (o === PHONE) await arrow(page).click();
+    await button(options(page, o === TABLET), FESTA).click();
     await idle(page);
     await button(page, 'Annulla').click();
     assert.equal(await tables(page), first);

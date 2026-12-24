@@ -110,8 +110,10 @@ function apply(plan, step) {
     if (step.pushed) amend();
     else remember();
     step.pushed = true;
+    // A table touched meanwhile stays touched, if the plan has it too.
+    const held = ctx.S.tables[ctx.sel];
+    ctx.sel = held ? tables.findIndex((t) => placeKey(t) === placeKey(held) && t.p === held.p) : -1;
     ctx.S.tables = tables;
-    ctx.sel = -1;
   }
   ctx.unplaced = plan.missing.map((m) => m.id);
   ctx.autoSplit = divided(tables);
@@ -191,7 +193,13 @@ async function search(at, done) {
   try {
     const last = await planner.plan(input, { kind, onPlan });
     onPlan(last);
-    if (at !== run || !proposals.peek()) return first(false);
+    if (at !== run) return first(false);
+    if (!proposals.peek()) {
+      // No plan could go on the page.
+      if (evening() !== at.key) return askAgain(at);
+      notice.value = FAILED;
+      return first(false);
+    }
     if (kind === 'updateEvening') {
       const nothing = !at.pushed && !last.proposal && !last.missing.length;
       if (nothing) {
@@ -252,10 +260,7 @@ export async function autoArrange() {
 
 // What is done by others while searching is not overwritten: the question is
 // asked again. After the search, a change of the evening ends the choice.
-effect(() => {
-  void rev.value;
-  const at = run;
-  if (!at || at.applying || press.value === 'drag' || evening() === at.key) return;
+function askAgain(at) {
   const searching = !proposals.peek() || proposals.peek().searching;
   const over = ctx.S !== at.S || ctx.S.name !== at.name || undos !== at.undos;
   run = null;
@@ -269,6 +274,12 @@ effect(() => {
     busy.value = null;
     at.done(false);
   });
+}
+
+effect(() => {
+  void rev.value;
+  const at = run;
+  if (at && !at.applying && press.value !== 'drag' && evening() !== at.key) askAgain(at);
 });
 
 /** The layouts already analysed, for as long as the rooms and the rules are the same. */
