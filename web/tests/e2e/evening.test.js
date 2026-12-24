@@ -67,7 +67,7 @@ const noScroll = (page) => page.evaluate(() => document.scrollingElement.scrollH
 test('at 21:35 the plan shows who sits, what is being reset and the totals', async () => {
   const { page, context, errors, section } = await openEvening();
   await goTo(page, '21:35');
-  assert.ok(await section.getByText('54 seduti, 19 in attesa').isVisible());
+  assert.ok(await section.getByText('45 seduti, 28 in attesa').isVisible());
   assert.equal(await section.locator('[data-table]').count(), 17);
   assert.equal(await table(section, 'Q1').getAttribute('aria-label'), 'Q1, Santoro, 12 persone');
   assert.ok(await table(section, 'Q1').getByText('Santoro').isVisible());
@@ -213,7 +213,7 @@ test('Tavoli has a row for each table, in full color who is seated', async () =>
       .getByTitle(new RegExp('^' + name + ' '))
       .evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color]);
   assert.deepEqual(await color('Santoro'), ['rgb(0, 122, 92)', 'rgb(255, 255, 255)']);
-  assert.notDeepEqual(await color('Fontana'), await color('Santoro'));
+  assert.notDeepEqual(await color('Esposito'), await color('Santoro'));
   assert.ok(await chart(page).isVisible());
   assert.ok(await noScroll(page));
   assert.deepEqual(errors, []);
@@ -225,12 +225,12 @@ test('Riepilogo has the numbers, and writes hours and times', async () => {
   await view(section, 'Riepilogo');
   assert.ok(await section.getByText('30 gruppi, 131 persone').isVisible());
   const line = (label) => section.getByRole('listitem').filter({ hasText: label }).innerText();
-  assert.match(await line('Gruppi serviti'), /29 su 30/);
-  assert.match(await line('Persone servite'), /118/);
-  assert.match(await line('Gruppo perso'), /Ricci alle 21:30, attesa oltre 20 min\s+13 persone/);
-  assert.match(await line('Attesa media'), /2 min/);
-  assert.match(await line('Picco'), /alle 22:05\s+81 persone/);
-  assert.match(await line('Persone per posto'), /0,93/);
+  assert.match(await line('Gruppi serviti'), /27 su 30/);
+  assert.match(await line('Persone servite'), /107/);
+  assert.match(await line('Gruppi persi'), /Ricci alle 21:30, attesa oltre 20 min[\s\S]+24 persone/);
+  assert.match(await line('Attesa media'), /4 min/);
+  assert.match(await line('Picco'), /alle 22:00\s+70 persone/);
+  assert.match(await line('Persone per posto'), /0,84/);
   assert.equal(await chart(page).isVisible(), false);
   const fields = [
     ['Apertura', 'open', '19:00'],
@@ -246,7 +246,7 @@ test('Riepilogo has the numbers, and writes hours and times', async () => {
     await field.blur();
     assert.equal(await page.evaluate((k) => JSON.parse(localStorage.getItem('simSale2')).sim[k], key), value);
   }
-  assert.doesNotMatch(await line('Gruppi serviti'), /29 su 30/);
+  assert.doesNotMatch(await line('Gruppi serviti'), /27 su 30/);
   // An emptied field keeps what it had.
   await section.getByLabel('Apertura').fill('');
   await section.getByLabel('Apertura').blur();
@@ -262,8 +262,8 @@ test('the table every 30 minutes opens as a page, and back closes it first', asy
   const shown = section.getByRole('table', { name: 'Tabella ogni 30 minuti' });
   const row = (hour) => shown.getByRole('row').filter({ hasText: hour }).innerText();
   assert.deepEqual((await row('19:30')).split(/\s+/), ['19:30', '100%', '75%', '0%', '26', '0']);
-  assert.deepEqual((await row('21:30')).split(/\s+/), ['21:30', '100%', '63%', '100%', '58', '19']);
-  assert.deepEqual((await row('00:30')).split(/\s+/), ['00:30', '0%', '0%', '14%', '7', '0']);
+  assert.deepEqual((await row('21:30')).split(/\s+/), ['21:30', '50%', '50%', '100%', '49', '28']);
+  assert.deepEqual((await row('00:30')).split(/\s+/), ['00:30', '0%', '0%', '14%', '8', '0']);
   const box = await shown.boundingBox();
   assert.ok(box.x >= 0 && box.x + box.width <= 360, `${box.x} ${box.width}`);
   const cut = await shown.evaluate((t) =>
@@ -305,7 +305,7 @@ test('on a tablet plan, chart and Tavoli are together, clear of the entrance arr
     assert.ok(x < card.x || x > card.x + card.width || y < card.y || y > card.y + card.height, `${x} ${y}`);
   }
   await view(section, 'Riepilogo');
-  assert.ok(await section.getByText('29 su 30').isVisible());
+  assert.ok(await section.getByText('27 su 30').isVisible());
   assert.ok(await chart(page).isVisible());
   assert.ok(await noScroll(page));
   assert.deepEqual(errors, []);
