@@ -56,6 +56,8 @@ export function EveningCapsule({ wrong, notes, note, compact, onShow }) {
     // A touched table would keep its panel, which hides part of the plan and
     // leaves the bar of another section inert.
     select(-1);
+    // The chart does not stay under the list.
+    if (!wide.peek()) timeOpen.value = false;
     if (!wrong.length && !notes) {
       panel.value = null;
       section.value = 'more';
