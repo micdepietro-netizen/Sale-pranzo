@@ -123,3 +123,12 @@
 .answer-moves {
   margin-top: 10px;
 }
+
+/* What "Arrivato" also does, under it. */
+.presence-note {
+  margin: -4px 8px 8px;
+  text-align: center;
+  font-size: 0.8125rem;
+  font-weight: 550;
+  color: var(--text-2);
+}

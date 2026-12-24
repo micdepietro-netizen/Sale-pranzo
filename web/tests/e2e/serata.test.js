@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
+import { table } from '../../test/helpers.js';
 import { moving } from './serata.kit.mjs';
 
 const { launch, openApp } = browserHelpers;
@@ -193,5 +194,37 @@ test('bug 51: on a tablet the move shown has one "Fatto"', async () => {
   await section.getByRole('button', { name: /21:40/ }).first().click();
   assert.equal(await section.getByRole('button', { name: /^Fatto: .* per Rossi/ }).count(), 1);
   assert.equal(await section.getByRole('button', { name: /^Fatto: .* per Marchetti/ }).count(), 1);
+  await context.close();
+});
+
+/** Colombo sits on time until 22:15 where Neri sits at 21:45. */
+const sameTable = () => ({
+  ...moving(example),
+  section: 'bookings',
+  res: [
+    { id: 1, n: 'Neri', t: '21:45', d: 90, p: 4, r: '', sh: 'A' },
+    { id: 3, n: 'Colombo', t: '20:45', d: 90, p: 4, r: '', sh: 'A', arr: 1245 },
+  ],
+  tables: [table({ id: 'a', x: 1400, y: 200, p: 3, e: 1300 }), table({ id: 'b', x: 1400, y: 200, p: 1, s: 1300 })],
+});
+
+const booked = (page, name) =>
+  page
+    .getByRole('tabpanel', { name: 'Prenotazioni', exact: true })
+    .getByRole('listitem')
+    .getByRole('button')
+    .filter({ has: page.getByText(name, { exact: true }) })
+    .click();
+
+test('bug 43: "Arrivato" on a table where another group sits marks it gone, and says so', async () => {
+  const { page, context, errors } = await open(sameTable());
+  await booked(page, 'Neri');
+  const panel = page.getByRole('dialog');
+  assert.ok(await panel.getByText('Colombo risulta andato via', { exact: true }).isVisible());
+  await panel.getByRole('button', { name: 'Arrivato', exact: true }).click();
+  const state = await saved(page);
+  assert.equal(state.res[0].arr, 1270);
+  assert.equal(state.res[1].left, 1270);
+  assert.deepEqual(errors, []);
   await context.close();
 });
