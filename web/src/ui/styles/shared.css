@@ -137,22 +137,74 @@
   right: var(--right);
   bottom: calc(var(--bottom) + var(--bar-height) + 72px);
   display: flex;
-  justify-content: center;
-  margin: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
   pointer-events: none;
+}
+.notice p {
+  display: flex;
+  margin: 0;
+}
+/* A phone sheet has its buttons down there. */
+.shell:not(.wide) .notice.over-sheet {
+  top: calc(var(--top) + 60px);
+  bottom: auto;
 }
 .wide .notice {
   top: calc(var(--top) + 62px);
   right: calc(var(--right) + var(--panel-width) + 12px);
   bottom: auto;
   left: auto;
+  align-items: flex-end;
 }
-.notice span {
+/* Beside the title of the page of Altro, above its fields. */
+.wide:has(#section-more:not([hidden])) .notice {
+  top: var(--top);
+  right: var(--right);
+  max-width: 600px;
+}
+/* What is under the notice that stays can be brought out from under it. */
+.shell.wide:has(.notice-stays:not([hidden])) .more-page {
+  padding-top: calc(var(--top) + 64px);
+}
+.shell:not(.wide):has(.notice-stays:not([hidden])) .more {
+  padding-bottom: calc(var(--under-bar) + 140px);
+}
+.notice-stays {
+  display: flex;
+  align-items: center;
+  border-radius: 22px;
+  background: var(--text);
+  color: var(--ground);
+  pointer-events: auto;
+}
+.notice-stays[hidden] {
+  display: none;
+}
+.notice-stays p span {
+  padding: 8px 0 8px 16px;
+}
+.notice-stays button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  background: none;
+  color: inherit;
+}
+.notice p span {
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: center;
+}
+.notice > p span {
   padding: 10px 16px;
   border-radius: var(--radius-capsule);
   background: var(--text);
   color: var(--ground);
-  font-size: 0.875rem;
-  font-weight: 600;
-  text-align: center;
 }

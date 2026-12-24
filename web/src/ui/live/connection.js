@@ -13,7 +13,7 @@ import { press } from '../plan/pointer.js';
 import { sharedId } from './ids.js';
 import { pendingStore } from './pending.js';
 import { live, sharing } from './state.js';
-import { deleted, notSent, tell } from './words.js';
+import { deleted, keep } from './words.js';
 
 /** Ogni quanto il dispositivo dice al server che è ancora collegato. */
 export const PRESENCE_MS = 30000;
@@ -161,7 +161,7 @@ function onConflicts(conflicts, { name, by, before, theirs }) {
       if (canonical(before.t[id]) !== canonical(theirs.t[id])) ctx.editors.set(id, who);
     }
   }
-  tell(notSent(items, who, onScreen ? '' : name));
+  keep({ kind: 'unsent', items, by: who, evening: onScreen ? '' : name });
 }
 
 /** Says that the evening was deleted; onScreen when the plan shown is that one. */
@@ -171,7 +171,7 @@ function gone(name, onScreen = ctx.S.name === name) {
     live.offline = null;
     live.message = deleted(name, true);
   }
-  tell(deleted(name, onScreen));
+  keep({ kind: 'deleted', name, onScreen });
   live.render();
 }
 

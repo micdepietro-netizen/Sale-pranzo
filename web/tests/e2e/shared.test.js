@@ -285,7 +285,7 @@ async function moveUnsent(a, name) {
   return start;
 }
 
-const notice = (page, text) => page.locator('.notice').filter({ hasText: text }).waitFor({ timeout: 30000 });
+const notice = (page, text) => page.locator('.notice p').filter({ hasText: text }).waitFor({ timeout: 30000 });
 
 test('changes waiting for an evening go out although another one is open', async () => {
   const [a, b] = await two('lasciata');
@@ -312,6 +312,16 @@ test('what the other changed while a change was waiting is not overwritten, and 
   assert.equal(byId(await saved(a.page))[mine.id].x, mine.x, 'their version is shown');
   const there = (await onServer('contesa')).t[mine.id];
   assert.deepEqual([there.x, there.y], [mine.x, mine.y + 25]);
+
+  // It stays until closed, whatever else is said meanwhile.
+  await a.page.waitForTimeout(9000);
+  await notice(a.page, /la tua modifica non è stata inviata/);
+  const close = button(a.page, 'Chiudi l’avviso');
+  const box = await close.boundingBox();
+  assert.deepEqual([box.width, box.height], [44, 44]);
+  await close.focus();
+  await a.page.keyboard.press('Enter');
+  await a.page.getByText('la tua modifica non è stata inviata').waitFor({ state: 'detached', timeout: 5000 });
   await end(a, b);
 });
 

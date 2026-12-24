@@ -17,7 +17,8 @@ import {
   waitingCount,
 } from '../../src/ui/live/connection.js';
 import { live, othersOnEvening, sharing } from '../../src/ui/live/state.js';
-import { notice } from '../../src/ui/view.js';
+import { lastingText } from '../../src/ui/live/words.js';
+import { lasting, notice } from '../../src/ui/view.js';
 import { FakeServer } from '../sync/fakeserver.js';
 
 const items = new Map();
@@ -106,6 +107,7 @@ beforeEach(async () => {
   };
   ctx.refresh();
   notice.value = '';
+  lasting.value = [];
   await startServer(later);
   await hello();
   await saveEvening('31/12');
@@ -157,7 +159,7 @@ test('their change stays and a notice names them', async () => {
   await back();
   assert.equal(xOf('31/12', 'a'), 1700);
   assert.equal(ctx.S.tables.find((t) => t.id === 'a').x, 1700);
-  assert.match(notice.value, /^[SRQ]\d+ è stato cambiato da Marco: la tua modifica non è stata inviata$/);
+  assert.match(lastingText(lasting.value), /^[SRQ]\d+ è stato cambiato da Marco: la tua modifica non è stata inviata$/);
 });
 
 test('several refused at once make one notice, with an unknown name', async () => {
@@ -167,7 +169,7 @@ test('several refused at once make one notice, with an unknown name', async () =
   await elsewhere('31/12', (d) => (delete d.t.a, delete d.t.b), '');
   await back();
   assert.match(
-    notice.value,
+    lastingText(lasting.value),
     /^[SRQ]\d+ e un altro sono stati eliminati da un altro dispositivo: le tue modifiche non sono state inviate$/,
   );
   assert.equal(ctx.S.tables.length, 0);
@@ -183,7 +185,7 @@ test('the notice names the evening that is not on screen', async () => {
   await openEvening('24/12');
   await hello();
   await wait(300);
-  assert.match(notice.value, /^[SRQ]\d+ nella serata «31\/12» è stato cambiato da Marco: /);
+  assert.match(lastingText(lasting.value), /^[SRQ]\d+ nella serata «31\/12» è stato cambiato da Marco: /);
   assert.equal(xOf('31/12', 'a'), 1700);
 });
 
