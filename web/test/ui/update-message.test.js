@@ -196,7 +196,11 @@ test('an app older than the page it shows is offered the update', async () => {
   assert.equal(s.asked.length, 1);
   assert.equal(s.asked[0].action, 'Aggiorna');
   // The server takes this page: nothing is said of changes that stay here.
-  assert.deepEqual(s.message.info(), { refused: false, why: 'C’è un’app nuova da installare.', action: 'Aggiorna l’app' });
+  assert.deepEqual(s.message.info(), {
+    refused: false,
+    why: 'C’è un’app nuova da installare.',
+    action: 'Aggiorna l’app',
+  });
 });
 
 test('an app of the same format as the page is offered nothing', async () => {
