@@ -36,6 +36,8 @@ function Field({ value, read, onSave, inputRef, ...rest }) {
     written.current = false;
     const typed = input.current.value.trim();
     if (typed) onSave(typed);
+    // "Clear" in Android's time picker leaves the focus here, and no blur follows.
+    else if (rest.type === 'time') input.current.value = read();
   };
   const leave = () => {
     save();

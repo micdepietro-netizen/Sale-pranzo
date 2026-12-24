@@ -46,6 +46,8 @@
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--problem-text);
+  -webkit-user-select: text;
+  user-select: text;
 }
 .text-actions {
   display: flex;

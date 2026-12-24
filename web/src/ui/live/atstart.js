@@ -9,6 +9,24 @@ const AT_START = '#send';
 /** With nothing gone out for this long, the copy stays. */
 const GIVE_UP_MS = 10000;
 const LOOK_MS = 200;
+/** What a person works with. A touch on the bare plan or page is not work. */
+const CONTROL = 'button, input, select, textarea, label, a[href], [role="button"], [role="slider"], [data-table]';
+
+/**
+ * Calls done() at the first thing the person does here: a control touched or a
+ * key pressed. Closing the notice that stays is not one. Returns how to stop.
+ */
+function atFirstWork(done) {
+  const listening = new AbortController();
+  const work = ({ type, target }) => {
+    if (target.closest?.('.notice-stays') || (type === 'pointerdown' && !target.closest?.(CONTROL))) return;
+    listening.abort();
+    done();
+  };
+  for (const type of ['pointerdown', 'keydown'])
+    addEventListener(type, work, { capture: true, signal: listening.signal });
+  return () => listening.abort();
+}
 
 /** To be called once the connection has been started. Never holds the page up. */
 export function goOnWhenSent() {
@@ -17,8 +35,12 @@ export function goOnWhenSent() {
   let left = changesWaiting();
   let since = Date.now();
   sending.value = left > 0;
+  // Once the person works in the copy, the app does not leave it by itself.
+  let worked = false;
+  const unwatch = atFirstWork(() => (worked = true));
   const stop = () => {
     clearInterval(timer);
+    unwatch();
     sending.value = false;
   };
   const timer = setInterval(() => {
@@ -29,9 +51,9 @@ export function goOnWhenSent() {
     if (live.lost) stop();
     else if (!now && live.api) {
       // What was not sent is told here: the page of the server does not know it.
-      if (lasting.value.length) return;
+      if (!worked && lasting.value.length) return;
       stop();
-      app.reloadFromServer();
+      if (!worked) app.reloadFromServer();
     } else if (Date.now() - since >= GIVE_UP_MS) stop();
   }, LOOK_MS);
 }
