@@ -102,7 +102,7 @@ for (const [device, options] of [
     // On a phone the plan moves to bring the table out from the sheet: its end
     // is waited for, as a slow computer is still moving it here.
     let box = null;
-    for (let same = 0, last = ''; same < 3; ) {
+    for (let same = 0, last = ''; same < 3;) {
       box = await table(page, 'Q2').boundingBox();
       const now = JSON.stringify(box);
       same = now === last ? same + 1 : 0;
