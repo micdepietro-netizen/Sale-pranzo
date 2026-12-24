@@ -18,7 +18,7 @@ function about({ groups, modules }) {
 /** What a waiter has to know before pressing "Fatto". */
 export function Warnings({ entry }) {
   if (entry.done) return null;
-  const { note, occupied, blocked } = entry;
+  const { note, coming, occupied, blocked } = entry;
   // Before its time a group at the table is no problem yet.
   const early = entry.in > 0;
   return (
@@ -28,6 +28,7 @@ export function Warnings({ entry }) {
           {note} Con «Fatto» {occupied.length === 1 ? 'risulta andato via.' : 'risultano andati via.'}
         </p>
       )}
+      {coming && <p class={early ? 'move-note early' : 'move-note'}>{coming}</p>}
       {blocked > 0 && (
         <p class="move-note">
           {blocked === 1 ? 'Un tavolo non ha la strada libera.' : `${blocked} tavoli non hanno la strada libera.`}

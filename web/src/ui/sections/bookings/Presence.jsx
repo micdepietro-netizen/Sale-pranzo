@@ -1,6 +1,6 @@
 // "Arrivato" and "Andato via", and the warning on a group past its time.
 import { hhmm } from '../../../core/format.js';
-import { arrive, leave, sittingBefore, statesNow, stillHere } from '../../actions/presence.js';
+import { arrive, leave, sittingBefore, sittingNow, statesNow, stillHere } from '../../actions/presence.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { resById, rev } from '../../context.js';
 import { presentMinute } from '../../moment.js';
@@ -15,14 +15,22 @@ function Button({ icon, text, main, onClick }) {
   );
 }
 
+const together = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} e ${names.at(-1)}` : names[0]);
+
+/** A group marked as gone comes back only to a free table. */
+function Gone({ id }) {
+  const names = sittingNow(id).map((r) => groupName(r.n));
+  if (names.length) return <p class="presence-note">Al suo tavolo ora c’è {together(names)}</p>;
+  return <Button icon="rotate-ccw" text="È ancora qui" onClick={() => stillHere(id)} />;
+}
+
 /** What "Arrivato" also does, said before it is pressed. */
 function Sent({ id }) {
   const names = sittingBefore(id).map((r) => groupName(r.n));
   if (!names.length) return null;
-  const who = names.length > 1 ? `${names.slice(0, -1).join(', ')} e ${names.at(-1)}` : names[0];
   return (
     <p class="presence-note">
-      {who} {names.length > 1 ? 'risultano andati via' : 'risulta andato via'}
+      {together(names)} {names.length > 1 ? 'risultano andati via' : 'risulta andato via'}
     </p>
   );
 }
@@ -33,7 +41,7 @@ export function Presence({ id }) {
   const r = resById(id);
   if (!r || presentMinute() === null) return null;
   // Said on the reservation itself: it holds after a reload and on every device.
-  if (r.left != null) return <Button icon="rotate-ccw" text="È ancora qui" onClick={() => stillHere(id)} />;
+  if (r.left != null) return <Gone id={id} />;
   const row = statesNow().get(id);
   if (!row || row.state === 'none') return null;
   const late = row.state === 'late';
