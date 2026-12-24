@@ -574,21 +574,52 @@ test('the back arrow is the same on every inner page', async () => {
         }
         const shown = await arrow(page);
         first ??= shown;
-        // On a tablet the head of the example stands over its fields.
-        if (options === TABLET && title === 'Genera un esempio') {
-          assert.equal(shown.box[0], (await page.locator('.example-page .card').boundingBox()).x);
-          shown.box[0] = first.box[0];
-        }
         assert.deepEqual(shown, first, `${title}, ${colorScheme}`);
         await button(page, 'Indietro').click();
         await heading(page, title).waitFor({ state: 'hidden' });
       }
-      // Clear of the edges as the floating controls are.
+      // Clear of the edges as the floating controls are; on a tablet at the start of the column.
       const bar = await page.getByRole('tablist').boundingBox();
-      assert.deepEqual(first.box, [bar.x, bar.x, 48, 48]);
+      assert.deepEqual(first.box, [options === TABLET ? (1280 - 640) / 2 : bar.x, bar.x, 48, 48]);
       assert.deepEqual(errors, []);
       await context.close();
     }
+});
+
+test('on a tablet every full page is one column of 640 in the middle, in Altro as wide as its pages', async () => {
+  const init = () => Object.defineProperty(navigator, 'clipboard', { value: undefined });
+  /** Left edge and width of what the page of a title is made of. */
+  const parts = (page, title) =>
+    heading(page, title).evaluate((h) =>
+      [...h.closest('header').parentElement.children].map((e) => {
+        const { x, width } = e.getBoundingClientRect();
+        return [x, width];
+      }),
+    );
+  for (const viewport of [TABLET.viewport, { width: 960, height: 620 }]) {
+    const { page, context, errors } = await openApp(browser, { ...TABLET, viewport, init });
+    for (const title of ['Incolla prenotazioni', 'Copia come testo', 'Genera un esempio', 'Tabella ogni 30 minuti']) {
+      await INNER[title](page);
+      await heading(page, title).waitFor();
+      for (const part of await parts(page, title))
+        assert.deepEqual(part, [(viewport.width - 640) / 2, 640], `${title}, ${viewport.width}`);
+      if (title === 'Incolla prenotazioni') {
+        // A long line scrolls in the text, not the page.
+        const text = page.getByRole('textbox', { name: title });
+        await text.fill('Rossi;20:30;'.repeat(40));
+        assert.ok(await text.evaluate((e) => e.scrollWidth > e.clientWidth));
+        assert.ok(await text.evaluate((e) => e.parentElement.scrollWidth === e.parentElement.clientWidth));
+      }
+      await button(page, 'Indietro').click();
+    }
+    await INNER['Spazi minimi'](page);
+    const [column] = await parts(page, 'Spazi minimi');
+    await INNER['Copia o carica la disposizione'](page);
+    await layoutText(page).waitFor();
+    for (const part of await parts(page, 'Copia o carica la disposizione')) assert.deepEqual(part, column);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
 });
 
 test('an evening of the old app with the same name is not the open one', async () => {
