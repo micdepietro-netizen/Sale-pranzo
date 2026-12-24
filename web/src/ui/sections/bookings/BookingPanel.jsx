@@ -11,7 +11,10 @@ import { ctx, resById } from '../../context.js';
 import { busy } from '../../view.js';
 import { groupName, peopleText } from '../../plan/labels.js';
 import { picture } from '../plan/TablePanel.jsx';
+import { written } from '../../actions/seating.js';
 import { markClass } from './BookingRow.jsx';
+import { Presence } from './Presence.jsx';
+import { TableAnswer } from './TableAnswer.jsx';
 
 const SHAPES = [
   ['A', 'Auto', 'layout-grid'],
@@ -103,8 +106,20 @@ async function confirmRemove(id, onRemove) {
  */
 export function BookingPanel({ booking: r, state, open, row, onClose, onRemove, onCover }) {
   const name = useRef(null);
-  const set = (key) => (value) => setField(r.id, key, value);
-  const count = (key) => (value) => setCount(r.id, key, value);
+  // What changes the table it needs is noted: the booking is then saved on leaving.
+  const note = (key, value) => key !== 'n' && resById(r.id)?.[key] !== value && written.add(r.id);
+  const set = (key) => (value) => {
+    note(key, value);
+    setField(r.id, key, value);
+  };
+  const count = (key) => (value) => {
+    note(key, value);
+    setCount(r.id, key, value);
+  };
+  // A booking just added is saved too, with what it starts with.
+  useLayoutEffect(() => {
+    if (open.select) written.add(r.id);
+  }, [open.select]);
   const saved = (key) => () => String(resById(r.id)?.[key] ?? '');
   const own = tablesOf(r, ctx.S.tables);
 
@@ -163,6 +178,7 @@ export function BookingPanel({ booking: r, state, open, row, onClose, onRemove, 
       disabled={!!busy.value}
     >
       <div class="panel-content booking-content" key={r.id}>
+        <Presence id={r.id} />
         <div class="card">
           <Counter
             name="Persone"
@@ -185,6 +201,7 @@ export function BookingPanel({ booking: r, state, open, row, onClose, onRemove, 
               onSave={set('t')}
             />
           </label>
+          <TableAnswer booking={r} onTime={set('t')} />
           <Counter
             name="Durata"
             text={duration(+r.d)}

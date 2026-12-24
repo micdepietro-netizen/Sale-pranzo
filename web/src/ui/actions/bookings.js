@@ -9,6 +9,7 @@ import { ctx, forgetArrangement, rememberList, resById, rev } from '../context.j
 import { newReservationId } from '../live/connection.js';
 import { save } from '../storage.js';
 import { busy, camera, panel, room, section, wide } from '../view.js';
+import { stateNote } from '../sections/bookings/states.js';
 import { chosen } from '../plan/home.js';
 import { select } from './tables.js';
 
@@ -59,9 +60,33 @@ export function bookingState(r, k, { S, A, SIM, unplaced }) {
     .filter(Boolean)
     .join(', ');
   if (!own.length) return { mark: '', room: -1, state: 'none', note };
+  return { ...tableMark(own, A), note };
+}
+
+/** The mark of a reservation with the tables `own`. */
+function tableMark(own, A) {
   const first = A.g[own[0]];
   const more = own.length > 1 ? ` +${own.length - 1}` : '';
-  return { mark: first.id + more, room: first.r, state: 'table', note };
+  return { mark: first.id + more, room: first.r, state: 'table' };
+}
+
+/**
+ * bookingState of an evening with a date or with times, from its
+ * reservationStates row: what was tried by the simulation is not said.
+ */
+export function timedState(r, row, { S, A, unplaced }) {
+  const note = [
+    stateNote(row, unplaced.includes(r.id)),
+    ROOMS.find((R) => R.k === r.r)?.name,
+    SHAPE_NAMES[r.sh],
+    r.tv > 1 && `su ${r.tv} tavoli`,
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const own = tablesOf(r, S.tables);
+  if (own.length) return { ...tableMark(own, A), note };
+  // Before any table is on the plan nobody has been left out.
+  return S.tables.length ? { mark: '!', room: -1, state: 'lost', note } : { mark: '', room: -1, state: 'none', note };
 }
 
 /**

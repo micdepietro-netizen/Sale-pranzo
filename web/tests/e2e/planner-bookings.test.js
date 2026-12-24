@@ -1,0 +1,167 @@
+// Prenotazioni with the engine: the answer while a booking is written, what
+// saving does, "Arrivato" and "Andato via", and the change that moves others.
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { ROOMS } from '../../src/plan/rooms.js';
+import browserHelpers from '../browser.cjs';
+import timed from './timed.cjs';
+
+const { launch, openApp } = browserHelpers;
+const { PHONE, TABLET, NOW, timedState } = timed;
+
+let browser;
+before(async () => {
+  browser = await launch();
+});
+after(async () => {
+  await browser.close();
+});
+
+const state = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('simSale2')));
+const button = (scope, name) => scope.getByRole('button', { name, exact: true });
+const panel = (page) => page.getByRole('dialog');
+const list = (page) => page.getByRole('tabpanel', { name: 'Prenotazioni', exact: true });
+const row = (page, name) =>
+  list(page)
+    .getByRole('listitem')
+    .getByRole('button')
+    .filter({ has: page.getByText(name, { exact: true }) });
+const booking = (id, n, t, p, o) => ({ id, n, t, p, d: 120, r: '', sh: 'A', ...o });
+const table = (x, k, p) => ({ id: 'T' + x, x, y: 200, k, h: [1, 1], p });
+const close = (page) => button(panel(page), 'Chiudi').click();
+const tablesOf = async (page, id) => (await state(page)).tables.filter((t) => t.p === id).length;
+const waitTables = (page, id) =>
+  page.waitForFunction((id) => JSON.parse(localStorage.getItem('simSale2')).tables.some((t) => t.p === id), id);
+
+/** The app on Prenotazioni with the sample state changed by `change`. */
+async function open(change, { size = PHONE, now } = {}) {
+  const sample = await timedState(browser);
+  const saved = JSON.stringify(change(sample) ?? sample);
+  const app = await openApp(browser, {
+    ...size,
+    init: [(s) => localStorage.getItem('simSale2') || localStorage.setItem('simSale2', s), saved],
+    routes: now && ((page) => page.clock.install({ time: new Date(now) })),
+  });
+  await app.page.getByRole('tab', { name: 'Prenotazioni', exact: true }).click();
+  return app;
+}
+const finish = async ({ context, errors }) => {
+  assert.deepEqual(errors, []);
+  await context.close();
+};
+
+/** An evening without date: its sample settings with only these tables and groups. */
+const small = (tables, res, more) => (s) => {
+  delete s.sim.date;
+  return { ...s, tables, res, nid: 9, sim: { ...s.sim, ...more?.sim }, ...(more?.zones && { zones: more.zones }) };
+};
+
+test('a full time offers the near ones, and leaving the booking gives it its table', async () => {
+  const app = await open(
+    small([], [booking(1, 'Rossi', '19:30', 4, { d: 60 }), booking(2, 'Bianchi', '19:30', 4)], { sim: { stock: 1 } }),
+  );
+  const { page } = app;
+  await row(page, 'Rossi').click();
+  await button(panel(page), 'Una persona in meno').click();
+  await panel(page).getByText("C'è posto alle 19:30").waitFor();
+  await close(page);
+  await waitTables(page, 1);
+
+  await row(page, 'Bianchi').click();
+  await panel(page).getByText('Alle 19:30 è tutto pieno').waitFor();
+  await button(panel(page), '20:50').click();
+  await panel(page).getByText("C'è posto alle 20:50").waitFor();
+  assert.equal(await tablesOf(page, 2), 0);
+  await close(page);
+  await waitTables(page, 2);
+  assert.equal(await tablesOf(page, 1), 1);
+  await finish(app);
+});
+
+test('without the number of tables it says so, and the booking is kept', async () => {
+  const app = await open(small([], [booking(1, 'Rossi', '19:30', 4)]));
+  const { page } = app;
+  await row(page, 'Rossi').click();
+  await button(panel(page), 'Una persona in più').click();
+  await panel(page).getByText('indica i tavoli disponibili').waitFor();
+  await close(page);
+  assert.equal((await state(page)).res[0].p, 5);
+  await finish(app);
+});
+
+test('the table against the wall is taken only with its button', async () => {
+  // Everything is kept free but a band under the top wall of the Quadrata.
+  const zones = ROOMS.map((R, i) => (i === 2 ? [R.x, R.y + 160, R.w, R.h - 160] : [R.x, R.y, R.w, R.h]));
+  const app = await open(small([], [booking(1, 'Rossi', '20:30', 4)], { sim: { stock: 4 }, zones }));
+  const { page } = app;
+  await row(page, 'Rossi').click();
+  await button(panel(page), 'Durata più lunga').click();
+  await panel(page).getByText('solo con un lato contro il muro').waitFor();
+  assert.equal(await tablesOf(page, 1), 0);
+  await button(panel(page), 'Usa il tavolo al muro').click();
+  await waitTables(page, 1);
+  await finish(app);
+});
+
+test('a change that moves another group is confirmed first', async () => {
+  const app = await open(
+    small([table(150, 2, 1), table(600, 1, 2)], [booking(1, 'Verdi', '20:00', 2), booking(2, 'Bassi', '20:00', 2)], {
+      sim: { stock: 3 },
+    }),
+  );
+  const { page } = app;
+  await row(page, 'Bassi').click();
+  for (let i = 0; i < 4; i++) await button(panel(page), 'Una persona in più').click();
+  await button(panel(page), 'Vedi chi cambia tavolo').click();
+  await panel(page).getByText('Cambiano tavolo 2 gruppi').waitFor();
+  const before = (await state(page)).tables;
+  assert.equal(before.find((t) => t.p === 1).x, 150);
+  await button(panel(page), 'Cambia i tavoli').click();
+  await page.waitForFunction(
+    () => JSON.parse(localStorage.getItem('simSale2')).tables.find((t) => t.p === 1)?.x === 600,
+  );
+  assert.equal(await tablesOf(page, 1), 1);
+  await finish(app);
+});
+
+for (const size of [PHONE, TABLET]) {
+  test(`arrival and departure with one touch, ${size.viewport.width} px`, async () => {
+    const app = await open(() => undefined, { size, now: NOW });
+    const { page } = app;
+    for (const [name, note] of [
+      ['Riva', 'seduto, fino alle 21:30'],
+      ['Giordano', 'atteso alle 21:00'],
+      ['Colombo', 'doveva liberare alle 20:45'],
+      ['Marino', 'fino alle 23:40'],
+    ]) {
+      assert.match(await row(page, name).textContent(), new RegExp(note));
+    }
+    await row(page, 'Giordano').click();
+    await button(panel(page), 'Arrivato').click();
+    assert.equal((await state(page)).res.find((r) => r.id === 3).arr, 1270);
+    await button(panel(page), 'Andato via').waitFor();
+
+    await row(page, 'Colombo').click();
+    await panel(page).getByText('Doveva liberare alle 20:45').waitFor();
+    await panel(page).getByText('Qui alle 21:50 arriva Gallo, in 5.').waitFor();
+    // Gallo comes while Colombo are still there: they have gone by now.
+    await row(page, 'Gallo').click();
+    await button(panel(page), 'Arrivato').click();
+    const res = (await state(page)).res;
+    assert.equal(res.find((r) => r.id === 17).left, 1270);
+    assert.equal(res.find((r) => r.id === 19).arr, 1270);
+    assert.match(await row(page, 'Colombo').textContent(), /andato via alle 21:10/);
+
+    // One "Annulla" takes both back.
+    await close(page);
+    await page.getByRole('tab', { name: 'Pianta', exact: true }).click();
+    await button(page, 'Annulla').click();
+    const confirm = page.locator('dialog.confirm');
+    if (await confirm.count()) await confirm.locator('button[value=yes]').click();
+    const after = (await state(page)).res;
+    assert.equal(after.find((r) => r.id === 17).left, undefined);
+    assert.equal(after.find((r) => r.id === 19).arr, undefined);
+    assert.equal(after.find((r) => r.id === 3).arr, 1270);
+    await finish(app);
+  });
+}

@@ -1,0 +1,131 @@
+/* The booking and its table: arrival, departure and the answer of the engine. */
+.presence-main,
+.presence-other {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  font-weight: 650;
+}
+.presence-other {
+  min-height: 48px;
+  border-radius: var(--radius-capsule);
+  background: var(--fill);
+}
+.presence-main .icon svg,
+.presence-other .icon svg {
+  width: 20px;
+  height: 20px;
+}
+.notice-box {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 20px;
+  background: var(--fill);
+}
+.notice-box b {
+  color: var(--problem-text);
+}
+.notice-box p {
+  margin: 2px 0 0;
+  font-size: 0.875rem;
+}
+.alert-mark {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--problem);
+  color: var(--on-problem);
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+.table-answer {
+  margin: 0;
+  padding: 10px 0;
+}
+.table-answer p {
+  margin: 0;
+}
+.table-answer.quiet,
+.answer-hint {
+  font-size: 0.8125rem;
+  color: var(--text-2);
+}
+.answer-no,
+.answer-yes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+.answer-no {
+  color: var(--problem-text);
+}
+.answer-yes {
+  color: var(--good-text);
+}
+.answer-yes .icon svg {
+  width: 20px;
+  height: 20px;
+}
+.answer-warning {
+  font-size: 0.8125rem;
+  color: var(--problem-text);
+}
+.table-answer .answer-hint {
+  margin: 2px 0 6px;
+}
+.answer-times {
+  display: flex;
+  gap: 8px;
+}
+.answer-times button {
+  flex: 1;
+  min-height: 48px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 24px;
+  background: var(--card);
+  font-weight: 700;
+}
+.answer-wall {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 18px;
+  background: var(--card);
+}
+.answer-wall b {
+  display: block;
+  font-size: 0.9375rem;
+}
+.table-answer .answer-wall p {
+  margin: 6px 0 10px;
+  font-size: 0.8125rem;
+  color: var(--text-2);
+}
+.answer-wall button,
+.answer-moves {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 22px;
+  background: var(--fill);
+  font-weight: 650;
+}
+.answer-moves {
+  margin-top: 10px;
+}
+.who-moves ul {
+  margin: 0;
+  list-style: none;
+}
+.who-moves .booking-mark {
+  min-width: 42px;
+}
+.who-moves .pri {
+  flex: none;
+}
