@@ -80,6 +80,25 @@ test('chair zones lie outside the table, chair deep', () => {
   ]);
 });
 
+test('no chair lies on a module or on another chair, however deep', () => {
+  const overlap = ([ax, ay, aw, ah], [bx, by, bw, bh]) => ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah;
+  for (const fields of [
+    { sh: 'L', k: 2, a: 1 },
+    { sh: 'U', k: 3, a: 3 },
+    { sh: 'U', k: 4, a: 2, rot: 1 },
+  ]) {
+    for (const chair of [40, 45, 80, 100, 170]) {
+      const t = table({ x: 400, y: 400, ...fields });
+      const zones = chairZones(t, chair);
+      for (const [i, z] of zones.entries()) {
+        for (const other of [...modulesOf(t), ...zones.slice(i + 1)]) {
+          assert.ok(!overlap(z, other), `${JSON.stringify(fields)} chair ${chair}`);
+        }
+      }
+    }
+  }
+});
+
 test('the key of a table says where it is and how it is made, not who sits at it or when', () => {
   const t = table({ x: 1600, y: 800, k: 2 });
   assert.equal(placeKey({ ...t, p: 3, s: 1200, e: 1300, lock: true }), placeKey(t));
