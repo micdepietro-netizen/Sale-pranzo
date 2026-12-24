@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fitGroup } from '../../src/engine/insert.js';
+import { updateEvening } from '../../src/engine/keep.js';
 import { solve } from '../../src/engine/plan.js';
 import { table } from '../helpers.js';
 import { group, inputFor, own, spot } from './insert.kit.js';
@@ -17,6 +18,11 @@ const change = (fields) => [
   table({ x: 1600, y: 800, k: 2, p: 3, s: 1250, ...fields }),
 ];
 const joined = (tables) => own(tables, 3).map((t) => [...spot(t), t.k, t.s, t.done]);
+const last = (run) => {
+  let step = run.next();
+  while (!step.done) step = run.next();
+  return step.value;
+};
 
 test('a move marked as done is set up already: kept in place before its minute, and still marked', () => {
   const tables = change({ done: true });
@@ -24,6 +30,7 @@ test('a move marked as done is set up already: kept in place before its minute, 
   const input = inputFor(reservations, { tables, now: 1240 });
   const kept = [[1600, 800, 2, 1250, true]];
   assert.deepEqual(joined(solve(input).best.tables), kept);
+  assert.deepEqual(joined(last(updateEvening(input)).tables), kept);
   const out = fitGroup(tables, group(4, 2, '22:30'), input);
   assert.deepEqual(joined(out.tables), kept);
   assert.equal(out.tables.filter((t) => t.done).length, 1);
