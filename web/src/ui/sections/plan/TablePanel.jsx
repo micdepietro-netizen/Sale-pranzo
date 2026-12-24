@@ -9,7 +9,7 @@ import { Segmented } from '../../controls/Segmented.jsx';
 import { Stepper } from '../../controls/Stepper.jsx';
 import { Switch } from '../../controls/Switch.jsx';
 import { ctx, resById, rev } from '../../context.js';
-import { floorTables } from '../../plan/atMinute.js';
+import { floorGeometry, floorTables, standing } from '../../plan/atMinute.js';
 import { tableText, groupName } from '../../plan/labels.js';
 import { busy, panel, wide } from '../../view.js';
 import { headsOf, TableDrawing } from './TableDrawing.jsx';
@@ -200,9 +200,9 @@ function Controls({ table: t, seats, room, free, onGroup, groupButton, onDelete 
 export function TablePanel({ lowered, onCover, svgRef }) {
   // Redraw when ctx changes.
   void rev.value;
-  const { S, A, sel } = ctx;
+  const { S, sel } = ctx;
   const t = S.tables[sel];
-  const g = A.g[sel];
+  const g = floorGeometry(standing())[sel];
   // The table whose groups are being chosen. Another device sends a new copy of
   // a table it changes, with the same id.
   const [choosing, setChoosing] = useState(null);

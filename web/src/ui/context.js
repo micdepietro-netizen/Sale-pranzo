@@ -3,6 +3,7 @@
 import { signal } from '@preact/signals';
 import { analyze } from '../checks/analyze.js';
 import { tableNames } from '../evening/names.js';
+import { seatedGeometry } from '../evening/seats.js';
 import { buildFloor } from '../plan/floor.js';
 import { simulate } from '../sim/evening.js';
 import { ENTRY_KEYS, readEntries, writeEntries } from '../state/entries.js';
@@ -359,10 +360,22 @@ const usedInTurn = (tables) => tables.some((t) => t.s !== undefined || t.e !== u
  * and Pianta judges the floor at its minute itself.
  */
 function analysis(light) {
-  const { tables } = ctx.S;
-  if (!light || !usedInTurn(tables)) return analyze(tables, env(), light);
-  return { g: geometry(tables, env()), V: tables.map(() => []), msgs: [] };
+  const { tables, sim } = ctx.S;
+  if (!usedInTurn(tables)) return analyze(tables, env(), light);
+  if (light) {
+    // Pianta measures its floor itself: the others stay as they were.
+    const g = tables.map((t) => ({ ...(judged.get(t) ?? geometry([t], env())[0]) }));
+    return { g, V: tables.map(() => []), msgs: [] };
+  }
+  const found = analyze(tables, env());
+  // The chairs of each record are those it has at its own minute.
+  const g = seatedGeometry(tables, resById, env(), sim);
+  judged = new WeakMap(tables.map((t, i) => [t, g[i]]));
+  return { ...found, g };
 }
+
+/** The geometry of the last whole recalculation, by record. */
+let judged = new WeakMap();
 
 /** The names given at the last whole recalculation, by record. */
 let named = new WeakMap();

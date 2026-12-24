@@ -2,7 +2,7 @@
 // engine while it is written.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ROOMS } from '../../../plan/rooms.js';
-import { geometry } from '../../../tables/geom.js';
+import { seatedGeometry } from '../../../evening/seats.js';
 import {
   answerOf,
   arranged,
@@ -26,12 +26,12 @@ import { proposals } from '../../actions/proposals.js';
 import { thePlanner, stockGiven } from '../../planning.js';
 import { busy } from '../../view.js';
 import { Icon } from '../../controls/Icon.jsx';
-import { ctx, env, rev, roomOf } from '../../context.js';
+import { ctx, env, resById, rev, roomOf } from '../../context.js';
 
 /** Where the table against the wall is, as "Saletta, 8 posti". */
 function wallPlace(tables, id) {
   const i = tables.findIndex((t) => t.p === id);
-  const seats = geometry(tables, env())[i].n;
+  const seats = seatedGeometry(tables, resById, env(), ctx.S.sim)[i].n;
   return `${ROOMS[roomOf(tables[i])]?.name ?? 'Fuori sala'}, ${seats} posti`;
 }
 

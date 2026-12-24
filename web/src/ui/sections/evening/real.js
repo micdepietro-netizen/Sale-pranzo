@@ -4,7 +4,8 @@ import { decimal, eveningMinutes, hhmm, toMinutes } from '../../../core/format.j
 import { ROOMS } from '../../../plan/rooms.js';
 import { peopleAt, recordsOf } from '../../../evening/groups.js';
 import { seatedOver, tableStates } from '../../../evening/states.js';
-import { interval } from '../../../evening/timeline.js';
+import { interval, standsAt } from '../../../evening/timeline.js';
+import { geometry } from '../../../tables/geom.js';
 import { groupName, peopleText } from '../../plan/labels.js';
 
 const number = (name) => +name.slice(1);
@@ -97,16 +98,15 @@ export function realHalfHours(data, state, geometry) {
 }
 
 /** The most seats on the floor at once: tables used in turn count once. */
-function seatsAtOnce(tables, geometry) {
+function seatsAtOnce(tables, env) {
   const cuts = new Set([-Infinity, ...tables.flatMap((t) => (t.s === undefined ? [] : [t.s]))]);
   return Math.max(
     0,
     ...[...cuts].map((at) =>
-      tables.reduce(
-        (sum, t, i) =>
-          (t.s ?? -Infinity) <= at && at < (t.e ?? Infinity) && geometry[i].r >= 0 ? sum + geometry[i].n : sum,
-        0,
-      ),
+      geometry(
+        tables.filter((t) => standsAt(t, at)),
+        env,
+      ).reduce((sum, g) => sum + (g.r >= 0 ? g.n : 0), 0),
     ),
   );
 }
@@ -137,10 +137,10 @@ function without(res, seated, sim) {
 }
 
 /** "Com'è andata" of a timed evening, one entry for each line. */
-export function realNumbers(data, { tables, res, sim }, geometry) {
+export function realNumbers(data, { tables, res, sim }) {
   const ids = new Set(tables.map((t) => t.p));
   const served = res.filter((r) => ids.has(r.id));
-  const seats = seatsAtOnce(tables, geometry);
+  const seats = seatsAtOnce(tables, data.evening.env);
   const peak = Math.max(0, ...data.seated);
   return [
     { label: 'Gruppi con un tavolo', value: `${served.length} su ${res.length}` },

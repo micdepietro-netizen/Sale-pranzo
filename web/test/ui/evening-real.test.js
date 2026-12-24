@@ -38,8 +38,8 @@ test('the people and the bars follow the plan, not a queue', () => {
 test('the groups without a table are named, one gone without sitting is not', () => {
   const state = moving({ sim: SIM });
   state.res.push({ id: 4, n: 'Verdi', t: '20:00', d: 90, p: 2 }, { id: 5, n: 'Neri', t: '20:00', p: 2, left: 1200 });
-  const { data, g } = read(state);
-  const lines = Object.fromEntries(realNumbers(data, state, g).map((l) => [l.label, l]));
+  const { data } = read(state);
+  const lines = Object.fromEntries(realNumbers(data, state).map((l) => [l.label, l]));
   assert.equal(lines['Gruppi con un tavolo'].value, '3 su 5');
   assert.equal(lines['Senza tavolo'].value, '2 persone');
   assert.equal(lines['Senza tavolo'].note, 'Verdi alle 20:00');
