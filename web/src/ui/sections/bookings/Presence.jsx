@@ -1,6 +1,6 @@
 // "Arrivato" and "Andato via", and the warning on a group past its time.
 import { hhmm } from '../../../core/format.js';
-import { arrive, leave, sittingBefore, statesNow } from '../../actions/presence.js';
+import { arrive, leave, sittingBefore, statesNow, stillHere } from '../../actions/presence.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { resById, rev } from '../../context.js';
 import { presentMinute } from '../../moment.js';
@@ -32,8 +32,10 @@ export function Presence({ id }) {
   void rev.value;
   const r = resById(id);
   if (!r || presentMinute() === null) return null;
+  // Said on the reservation itself: it holds after a reload and on every device.
+  if (r.left != null) return <Button icon="rotate-ccw" text="È ancora qui" onClick={() => stillHere(id)} />;
   const row = statesNow().get(id);
-  if (!row || row.state === 'none' || r.left != null) return null;
+  if (!row || row.state === 'none') return null;
   const late = row.state === 'late';
   return (
     <>

@@ -228,3 +228,17 @@ test('bug 43: "Arrivato" on a table where another group sits marks it gone, and 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('bug 44: "È ancora qui" takes "Andato via" back, also after a reload', async () => {
+  const state = sameTable();
+  state.res[1].left = 1260;
+  const { page, context, errors } = await open(state);
+  await booked(page, 'Colombo');
+  await page.getByRole('dialog').getByRole('button', { name: 'È ancora qui' }).click();
+  const after = await saved(page);
+  assert.equal(after.res[1].left, undefined);
+  assert.equal(after.res[1].arr, 1245);
+  assert.equal(await page.getByRole('dialog').getByRole('button', { name: 'Andato via' }).count(), 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

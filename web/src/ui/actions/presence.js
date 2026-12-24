@@ -65,3 +65,13 @@ export function leave(id) {
   done();
   ctx.refresh();
 }
+
+/** "È ancora qui": the group marked as gone is still at its table. */
+export function stillHere(id) {
+  const r = resById(id);
+  if (presentMinute() === null || r?.left == null || busy.peek()) return;
+  const done = rememberList();
+  delete r.left;
+  done();
+  ctx.refresh();
+}
