@@ -117,12 +117,21 @@
   overscroll-behavior: contain;
   padding-inline: var(--left) var(--right);
   /* Fades out under the floating controls; any opaque color works in a mask. */
+  /* And under the title, which the rows pass when the list is scrolled. */
   -webkit-mask-image: linear-gradient(
     to bottom,
+    transparent,
+    var(--text) 16px,
     var(--text) calc(100% - var(--fade)),
     transparent calc(100% - var(--gone))
   );
-  mask-image: linear-gradient(to bottom, var(--text) calc(100% - var(--fade)), transparent calc(100% - var(--gone)));
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    var(--text) 16px,
+    var(--text) calc(100% - var(--fade)),
+    transparent calc(100% - var(--gone))
+  );
 }
 .shell:not(.wide) .bookings-list {
   --fade: calc(var(--bar-space) + 110px);
@@ -419,6 +428,19 @@
   width: 6em;
   background: var(--fill);
   padding: 0 10px;
+}
+.booking-time {
+  /* As in Riepilogo: Android's own width is far larger. */
+  width: 5.75em;
+}
+/* With large text the time goes under its label, which is never broken. */
+label.row:has(.booking-time) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+label.row:has(.booking-time) .stepper-name {
+  flex: 1 0 auto;
+  max-width: 100%;
 }
 .booking-time::-webkit-calendar-picker-indicator {
   display: none;

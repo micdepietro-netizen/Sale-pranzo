@@ -114,6 +114,8 @@ public class MainActivity extends ComponentActivity {
     s.setAllowFileAccess(true);
     view.setWebViewClient(new Client());
     view.addJavascriptInterface(new Bridge(), "AndroidApp");
+    // Or Android draws a line around the page once a key or a double tap focuses it.
+    if (Build.VERSION.SDK_INT >= 26) view.setDefaultFocusHighlightEnabled(false);
     return view;
   }
 

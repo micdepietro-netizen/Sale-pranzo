@@ -1,4 +1,4 @@
-// Small tablets: nothing covers the plan, words stay whole.
+// Small tablets: nothing covers the plan, labels stay whole, fields are wide enough to touch.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { generateReservations } from '../../src/reservations/generate.js';
@@ -183,6 +183,59 @@ test('no word of Spazi minimi is broken', async () => {
   }
 });
 
+const TIMES = ['Apertura', 'Ultimo ingresso', 'Chiusura', 'Riassetto del tavolo', 'Attesa massima'];
+
+for (const s of SIZES) {
+  test(`the times of Riepilogo and of a group stay on one line at ${name(s)}`, async () => {
+    const { page, context } = await open(s, 'evening');
+    await page.getByRole('radio', { name: 'Riepilogo' }).click();
+    const last = page.getByLabel('Ultimo ingresso');
+    await last.fill('22:30');
+    const labels = page.locator('.summary-card label .summary-label');
+    assert.deepEqual(
+      await lines(labels),
+      TIMES.map(() => 1),
+    );
+    const check = async () => {
+      for (const [label, field] of [
+        ['Ultimo ingresso', last],
+        ['Ora di arrivo', page.getByLabel('Ora di arrivo')],
+      ]) {
+        if (!(await field.count())) continue;
+        const fit = await field.evaluate((e) => {
+          const card = e.closest('li, label').getBoundingClientRect();
+          const box = e.getBoundingClientRect();
+          return { cut: e.scrollWidth > e.clientWidth, inside: box.right <= card.right && box.left >= card.left };
+        });
+        assert.deepEqual(fit, { cut: false, inside: true }, label);
+      }
+    };
+    await check();
+    for (const label of ['Riassetto del tavolo, minuti', 'Attesa massima, minuti']) {
+      const box = await page.getByLabel(label).boundingBox();
+      const pill = await page.getByLabel(label).locator('..').boundingBox();
+      assert.ok(box.width >= 44 && box.height >= 44, `${label}: ${box.width}`);
+      assert.ok(Math.abs(box.width - pill.width) < 1, `${label}: ${box.width} in ${pill.width}`);
+    }
+    await page.getByRole('tab', { name: 'Prenotazioni' }).click();
+    await page.locator('.booking-row').first().click();
+    const arrival = page.getByText('Ora di arrivo');
+    assert.deepEqual(await lines(arrival), [1]);
+    await page.getByLabel('Ora di arrivo').fill('22:30');
+    await check();
+    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+    assert.deepEqual(await lines(arrival), [1]);
+    await check();
+    await page.getByRole('tab', { name: 'Serata' }).click();
+    await page.getByRole('radio', { name: 'Riepilogo' }).click();
+    assert.deepEqual(await broken(page, '.summary-card label'), []);
+    // A label longer than the card takes two lines, between its words.
+    assert.deepEqual(await lines(labels.filter({ hasText: 'Ultimo ingresso' })), [1]);
+    await check();
+    await context.close();
+  });
+}
+
 test('the top of each section keeps to one line on a tablet', async () => {
   for (const s of SIZES) {
     const { page, context } = await open(s, 'bookings');
@@ -195,6 +248,21 @@ test('the top of each section keeps to one line on a tablet', async () => {
     await page.locator('[data-table="R1"]').press('Enter');
     await page.locator('.panel').waitFor();
     assert.deepEqual(await crossing(page), [], name(s));
+    await page.getByRole('tab', { name: 'Serata' }).click();
+    await page.getByRole('radio', { name: 'Riepilogo' }).click();
+    const rows = await page
+      .locator('.summary-card label')
+      .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().height));
+    assert.ok(Math.max(...rows) < 60, `${name(s)}: ${rows}`);
+    await context.close();
+  }
+});
+
+test('the list of reservations fades under the title, on every screen', async () => {
+  for (const s of [size(412, 892, 892), size(1280, 800, 800)]) {
+    const { page, context } = await open(s, 'bookings');
+    const mask = await page.locator('.bookings-list').evaluate((e) => getComputedStyle(e).maskImage);
+    assert.match(mask, /^linear-gradient\((rgba\(0, 0, 0, 0\)|transparent)/, mask);
     await context.close();
   }
 });

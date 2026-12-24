@@ -325,6 +325,10 @@ button[aria-disabled='true'] {
   transform: translateX(20px);
 }
 
+.narrow .panel .card {
+  padding: 0 10px;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
