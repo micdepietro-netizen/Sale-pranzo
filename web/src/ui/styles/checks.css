@@ -209,10 +209,8 @@ button.evening-name.compact {
 }
 
 .checks h3 {
-  margin: 4px 0 -4px;
-  font-size: 0.875rem;
-  font-weight: 650;
-  color: var(--text-2);
+  margin: 4px 0 0;
+  font-size: 1.0625rem;
 }
 .checks p {
   margin: 0;
