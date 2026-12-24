@@ -30,10 +30,11 @@ test('normalizeBase', () => {
 });
 
 test('requests carry the code and JSON', async () => {
-  const f = fakeFetch(() => json(200, { ok: true, seq: 4 }));
+  const answer = { ok: true, seq: 4, doc: {} };
+  const f = fakeFetch(() => json(200, answer));
   const api = serverApi('100.64.0.5/', '123456', f.fn);
   assert.equal(api.base, 'http://100.64.0.5');
-  assert.deepEqual(await api.ops({ name: 'a', ops: [] }), { ok: true, seq: 4 });
+  assert.deepEqual(await api.ops({ name: 'a', ops: [] }), answer);
   await api.get('31/12 sera');
   await api.remove('x');
   await api.list();
@@ -224,4 +225,13 @@ test('an older server can be asked to update, and reading it does not clear that
   assert.deepEqual(sent, ['/api/ping', '/api/list', '/api/update']);
   assert.deepEqual(heard, [true]);
   stop();
+});
+
+test('an answer without the evening in it is an error, not an empty evening', async () => {
+  for (const data of [{}, { name: 'A', seq: 3 }, { name: 'A', seq: 3, doc: null }]) {
+    const api = serverApi('h', '1', async () => json(200, data));
+    await assert.rejects(api.get('A'), { status: 502 });
+  }
+  const whole = { name: 'A', seq: 3, doc: { t: {}, r: {} } };
+  assert.deepEqual(await serverApi('h', '1', async () => json(200, whole)).get('A'), whole);
 });

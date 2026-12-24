@@ -242,3 +242,17 @@ test('bug 44: "È ancora qui" takes "Andato via" back, also after a reload', asy
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('bug 65: "È ancora qui" says who sits there now instead of seating two groups', async () => {
+  const state = sameTable();
+  state.res[0].arr = 1262;
+  state.res[1].left = 1260;
+  const { page, context, errors } = await open(state);
+  await booked(page, 'Colombo');
+  const panel = page.getByRole('dialog');
+  assert.ok(await panel.getByText('Al suo tavolo ora c’è Neri', { exact: true }).isVisible());
+  assert.equal(await panel.getByRole('button', { name: 'È ancora qui' }).count(), 0);
+  assert.equal((await saved(page)).res[1].left, 1260);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

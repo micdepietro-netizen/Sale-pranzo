@@ -402,7 +402,7 @@ test('with no tables the list cannot come from the plan', async () => {
 });
 
 test('"Disponi i tavoli" goes to Pianta and arranges', async () => {
-  const app = await open(PHONE, { tables: [], res: three().res });
+  const app = await open(PHONE, { tables: [], res: three().res, sim: { stock: 30 } });
   const { page } = app;
   await button(section(page), 'Disponi i tavoli').click();
   // The section changes when the calculation is over, which may be after the click returns.

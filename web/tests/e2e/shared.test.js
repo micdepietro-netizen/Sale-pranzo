@@ -136,16 +136,16 @@ test('the code is checked, two devices edit together, the server restarts', asyn
   await connected(a.page);
 
   // Replacing and deleting on the server ask first.
-  await evenings(b.page);
-  await b.page.getByRole('textbox', { name: 'Nome della serata' }).fill('altra');
-  await b.page.getByRole('form', { name: 'Salva la serata' }).getByRole('button', { name: 'Salva' }).click();
-  await row(b.page, 'altra').getByText('aperta').waitFor();
-  await b.page.getByRole('textbox', { name: 'Nome della serata' }).fill('31/12');
-  await b.page.getByRole('form', { name: 'Salva la serata' }).getByRole('button', { name: 'Salva' }).click();
+  await share(b.page, 'altra');
+  await b.page.locator('.open-edit').click();
+  const card = b.page.getByRole('form', { name: 'Serata aperta' });
+  await card.getByRole('textbox', { name: 'Nome' }).fill('31/12');
+  await card.getByRole('button', { name: 'Salva' }).click();
   const replace = dialog(b.page, 'Esiste già la serata «31/12» sul server.');
   await replace.getByText('Sostituirla per tutti con questa pianta?').waitFor();
   await replace.getByRole('button', { name: 'Annulla' }).click();
-  await row(b.page, 'altra').getByText('aperta').waitFor();
+  await evenings(b.page);
+  await row(b.page, 'altra').getByText('aperta', { exact: true }).waitFor();
 
   await evenings(a.page);
   await a.page.getByRole('button', { name: 'Altre azioni per 31/12' }).focus();

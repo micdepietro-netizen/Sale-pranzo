@@ -141,7 +141,12 @@ export function serverApi(base, pin, fetchFn = (...a) => fetch(...a), timeout = 
     askUpdate: (action) => request('POST', '/api/update', { action }),
     auth: () => request('POST', '/api/auth', { pin }),
     list: () => request('GET', '/api/list'),
-    get: (name) => request('GET', '/api/serata' + q(name)),
+    get: async (name) => {
+      const serata = await request('GET', '/api/serata' + q(name));
+      // Without the evening in it, the answer is broken: it is not an empty evening.
+      if (!serata?.doc || typeof serata.doc !== 'object') throw new ServerError(502, 'Errore dal server.');
+      return serata;
+    },
     put: (body) => request('POST', '/api/serata', body),
     remove: (name) => request('DELETE', '/api/serata' + q(name)),
     ops: (body) => request('POST', '/api/ops', body),

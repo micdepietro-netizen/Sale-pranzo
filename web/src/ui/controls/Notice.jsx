@@ -26,7 +26,7 @@ export function Notice() {
             <span>{busy.value.text}</span>
           </p>
           <button type="button" onClick={busy.value.giveUp}>
-            Annulla
+            {busy.value.action ?? 'Annulla'}
           </button>
         </div>
       )}

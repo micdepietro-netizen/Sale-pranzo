@@ -79,4 +79,25 @@ async function fingers(page) {
   };
 }
 
-module.exports = { APP, launch, openApp, idle, fingers };
+/**
+ * "Disponi i tavoli" needs the number of tables and does nothing without it:
+ * writes it in the saved evening and loads the page again.
+ */
+async function giveStock(page, stock = 70) {
+  await page.evaluate((n) => {
+    const state = JSON.parse(localStorage.getItem('simSale2'));
+    state.sim.stock = n;
+    localStorage.setItem('simSale2', JSON.stringify(state));
+  }, stock);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await idle(page);
+}
+
+/** Waits for the search of "Disponi i tavoli" to end and keeps the plan shown. */
+async function keepPlan(page) {
+  await page.getByText('Cerco altre proposte').waitFor({ state: 'detached', timeout: 120000 });
+  const keep = page.getByRole('button', { name: /^Tieni/ });
+  if (await keep.count()) await keep.click();
+}
+
+module.exports = { APP, launch, openApp, idle, fingers, giveStock, keepPlan };
