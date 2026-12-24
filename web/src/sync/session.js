@@ -346,15 +346,13 @@ export class Session {
     this.pending = this.pending
       .map((b) => (unsentYet(b) ? { ...b, ops: b.ops.filter((o) => !owes(o)) } : b))
       .filter((b) => b.ops.length);
-    // What still waits for a thing lands over it: until then it may stand.
-    const waiting = new Set(opsOf(this.pending.filter(unsentYet)).map(thing));
-    const done = new Set([...request.done.keys()].filter((key) => !waiting.has(key)));
     // Owed only where nothing has changed since it was worked out.
     const meant = applyOps(before, reconcile(before, owed).ops);
-    const { ops, conflicts } = takenBack(before, mine, done, meant);
+    const { ops, conflicts } = takenBack(before, mine, request.done, meant);
     // What flies or waits lands over it: nothing they build on is removed.
     const flying = new Set(opsOf(this.#flying(msg.seq)).map(thing));
     let back = ops.filter((o) => !flying.has(thing(o)));
+    const waiting = new Set(opsOf(this.pending.filter(unsentYet)).map(thing));
     // A read has gone past it: only what nobody has touched since goes back.
     if (msg.seq < this.seq) back = reconcile(this.confirmed, back).ops;
     this.#queue(held(back, 0, true));
@@ -472,7 +470,6 @@ export class Session {
     const ops = diff(view, doc);
     if (ops.length) {
       this.#checkTaken();
-      this.#dealt(ops);
       const after = applyOps(view, ops);
       this.#add(
         ops.map((o) => {

@@ -739,7 +739,9 @@ export class World {
     }
     // When what is being written over got there, which may be after the choice
     // of whoever chose it: the same value carried along since.
-    const there = Math.max(last.stamp, this.history.get(at)?.at(-1)?.stamp ?? 0);
+    // Of a table that is not there, when it went.
+    const has = from === NONE ? this.history.get(`${evening} ${key.split('|')[0]}|has`)?.at(-1)?.stamp : 0;
+    const there = Math.max(last.stamp, this.history.get(at)?.at(-1)?.stamp ?? 0, has ?? 0);
     if (there > had && !sent.behind) {
       this.exempt.add('unheard');
       // Only carried along: the page has to give it back once it hears of theirs.

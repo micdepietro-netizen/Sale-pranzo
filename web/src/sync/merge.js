@@ -297,7 +297,8 @@ export function reconcile(doc, ops) {
   let result = doc;
   const send = (k, id, w, v) => {
     const list = steps.get(thing({ k, id }));
-    const held = list?.flatMap(possible) ?? [];
+    // Not "gone": kept, it would let a later comparison add back what others deleted.
+    const held = list?.flatMap(possible).filter((value) => value !== null) ?? [];
     const group = groupName(list, v?.p);
     const op = {
       k,

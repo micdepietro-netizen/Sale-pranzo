@@ -62,15 +62,6 @@ let receiving = false;
 
 live.render = () => (rev.value = rev.peek() + 1);
 
-/** The record of the evening shared last, or null. */
-function lastRecord() {
-  try {
-    return JSON.parse(localStorage.getItem(OPEN_KEY));
-  } catch {
-    return null;
-  }
-}
-
 /** The evening shared last, opened again by itself, and its server. */
 const lastOpen = {
   /** The name, if it was shared on that server, or null. */
@@ -89,17 +80,9 @@ const lastOpen = {
     }
     return kept;
   },
-  /**
-   * The plan is being saved under another name: should the page close before the
-   * answer, the evening it leaves is not opened over what was done meanwhile.
-   */
-  saving(server) {
-    const at = lastRecord();
-    return !!at?.saving && at.server === server;
-  },
-  set(name, server, saving) {
+  set(name, server) {
     try {
-      if (name) localStorage.setItem(OPEN_KEY, JSON.stringify({ server, name, ...(saving && { saving }) }));
+      if (name) localStorage.setItem(OPEN_KEY, JSON.stringify({ server, name }));
       else localStorage.removeItem(OPEN_KEY);
     } catch {
       // Storage full or off: the evening is not reopened by itself.
@@ -236,7 +219,7 @@ async function reopen() {
   const { server } = live.session;
   // What this tab was recording, also when another tab has moved on since.
   const last = live.offline?.name ?? lastOpen.get(server);
-  if (!last || sharing() || opening || lastOpen.saving(server)) return;
+  if (!last || sharing() || opening) return;
   if (ctx.S.name !== last) return leftShared();
   const wanted = () => ctx.S.name === last && (live.offline?.name ?? lastOpen.get(server)) === last;
   try {
@@ -599,7 +582,7 @@ export async function saveEvening(name) {
   saving = job;
   // A page closed now keeps the work in its plan, and does not replace it with
   // the evening it is leaving.
-  if (from !== null) lastOpen.set(from, session.server, true);
+  if (from !== null) lastOpen.set(null);
   let view;
   try {
     view = await session.saveAs(name, sent);
