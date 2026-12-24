@@ -11,7 +11,7 @@ import { Plan } from '../../plan/Plan.jsx';
 import { peopleText } from '../../plan/labels.js';
 import { bindPlan } from '../../plan/pointer.js';
 import { tabletSpace } from '../../plan/tablet.js';
-import { choose, eveningNow, isTimed, pickedMinute, presentMinute, shownMinute } from '../../moment.js';
+import { choose, eveningNow, followPresent, isTimed, pickedMinute, presentMinute, shownMinute } from '../../moment.js';
 import {
   compact,
   eveningCamera,
@@ -84,6 +84,24 @@ function Capsule({ title, children }) {
     <div class="glass capsule evening-capsule" ref={glass}>
       <b>{title}</b>
       <span>{children}</span>
+    </div>
+  );
+}
+
+/** The capsule of a chosen time, with the way back to now, as in Pianta. */
+function ChosenCapsule({ at, present, children }) {
+  const glass = useGlass();
+  return (
+    <div class="glass capsule evening-capsule chosen" ref={glass}>
+      <span class="time-pill dark">
+        <b>{hhmm(at)}</b>
+        <small>scelta</small>
+      </span>
+      <span>{children}</span>
+      <button type="button" class="time-back" aria-label={'Torna ad adesso, ' + hhmm(present)} onClick={followPresent}>
+        <Icon name="rotate-ccw" />
+        <small>{hhmm(present)}</small>
+      </button>
     </div>
   );
 }
@@ -334,16 +352,26 @@ function Evening({ size }) {
       </Capsule>
     );
   } else {
-    capsule = (
-      <Capsule key="time" title={hhmm(tNow)}>
+    const who = (
+      <>
         {seated} {seated === 1 ? 'seduto' : 'seduti'}
         {moment?.waiting > 0 && (
           <>
             , <em>{moment.waiting} in attesa</em>
           </>
         )}
-      </Capsule>
+      </>
     );
+    capsule =
+      present !== null && pickedMinute() !== null ? (
+        <ChosenCapsule key="chosen" at={tNow} present={present}>
+          {who}
+        </ChosenCapsule>
+      ) : (
+        <Capsule key="time" title={hhmm(tNow)}>
+          {who}
+        </Capsule>
+      );
   }
   const space = size && planSpace(size, tablet);
   const scrolls = !tablet && shown !== 'plan';

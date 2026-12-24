@@ -172,3 +172,17 @@ test('on a tablet the list is in the panel and the move on the plan beside it', 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('bug 49: a chosen time says so, and one touch goes back to now', async () => {
+  const { page, context, errors, section } = await open();
+  const back = section.getByRole('button', { name: 'Torna ad adesso, 21:10' });
+  assert.equal(await back.count(), 0);
+  await section.getByRole('slider', { name: 'Ora della serata' }).focus();
+  await page.keyboard.press('ArrowRight');
+  assert.match(await capsule(section), /21:15\s+scelta/);
+  await back.click();
+  assert.match(await capsule(section), /21:10\s+4 seduti/);
+  assert.equal(await back.count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
