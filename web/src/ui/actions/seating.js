@@ -132,10 +132,14 @@ export function markFull(id, full) {
  * now. A table against the wall is never taken here.
  */
 export async function save(id) {
+  const open = () => JSON.stringify([ctx.S.name, ctx.S.opened, ctx.S.sim.date]);
+  const from = open();
   // Another device may go on changing the evening: a few times are enough.
   for (let i = 0; i < 4; i++) {
     if (!stockGiven() || busy.peek() || !askable(resById(id))) return;
     const { sig, answer } = await askFit(id);
+    // Another evening was opened meanwhile: its booking with this id is not this one.
+    if (open() !== from) return;
     if (!resById(id) || signature(id) !== sig) continue;
     if (answer.tables && !answer.wall) return write(answer.tables);
     noteAnswer(id, false);

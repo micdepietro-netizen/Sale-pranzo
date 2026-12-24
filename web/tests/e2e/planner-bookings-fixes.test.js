@@ -196,3 +196,44 @@ test('bug 47: a group that keeps the name of its table is told where it stays', 
   await seen(panel(page).getByText('resta S1, in un altro punto'));
   await finish(app);
 });
+
+/** The answers of the engine arrive late. */
+const slow = () => {
+  const Real = window.Worker;
+  window.Worker = function (url) {
+    const real = new Real(url);
+    const worker = {
+      postMessage: (m) => real.postMessage(m),
+      terminate: () => real.terminate(),
+    };
+    real.onmessage = (e) => setTimeout(() => worker.onmessage?.({ data: e.data }), e.data.type === 'fit' ? 2500 : 0);
+    return worker;
+  };
+};
+
+test('bug 48: a slow save does not end in another evening', async () => {
+  const app = await open(
+    (s) => {
+      const out = small([], [booking(1, 'Rossi', '19:30', 4)], { stock: 4 })(s);
+      const other = { tables: [], res: [booking(1, 'Altri', '19:30', 4)], zones: [], stock: 4, savedAt: 1 };
+      return { ...out, name: 'Uno', scen: { Altra: other } };
+    },
+    { init: slow },
+  );
+  const { page } = app;
+  await row(page, 'Rossi').click();
+  await button(panel(page), 'Una persona in meno').click();
+  await close(page);
+  await page.getByRole('tab', { name: 'Altro', exact: true }).click();
+  await page.getByRole('button', { name: /^Serate salvate/ }).click();
+  await page
+    .getByRole('listitem')
+    .filter({ has: page.getByText('Altra', { exact: true }) })
+    .getByRole('button', { name: 'Apri', exact: true })
+    .click();
+  await page.locator('dialog.confirm button[value="yes"]').click();
+  await page.waitForTimeout(6000);
+  const now = await state(page);
+  assert.deepEqual([now.res[0].n, now.tables.length], ['Altri', 0]);
+  await finish(app);
+});
