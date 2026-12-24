@@ -477,6 +477,56 @@ test('the frame of the focused name has its own room, on a phone and on a tablet
   }
 });
 
+test('the heading of a group is laid out as in the card of its table, and its name is 44 px to the finger', async () => {
+  const data = three();
+  // As many as the places of its table: the line under the name is the same in both.
+  data.res[0].p = 6;
+  for (const size of [PHONE, TABLET]) {
+    const app = await open(size, data);
+    const { page } = app;
+    const heading = async () => {
+      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+      return panel(page).evaluate((e) => {
+        const top = e.getBoundingClientRect().top;
+        const place = (selector) => {
+          const box = e.querySelector(selector).getBoundingClientRect();
+          return { x: box.x, middle: box.y + box.height / 2 - top };
+        };
+        const name = e.querySelector('h2 input') ?? e.querySelector('h2');
+        const style = getComputedStyle(name);
+        const box = name.getBoundingClientRect();
+        const left = parseFloat(style.paddingLeft);
+        return {
+          badge: place('.badge'),
+          name: { x: box.x + left, middle: box.y + box.height / 2 - top },
+          room: { width: box.width - left - parseFloat(style.paddingRight) },
+          line: place('.panel-title p'),
+          close: place('.panel-head .round'),
+        };
+      });
+    };
+    await row(page, 'Verdi').click();
+    const here = await heading();
+    const name = panel(page).getByRole('textbox', { name: 'Nome' });
+    const touched = await name.evaluate((e) => {
+      const box = e.getBoundingClientRect();
+      const x = box.x + box.width / 2;
+      const middle = box.y + box.height / 2;
+      return [middle - 21.5, middle + 21.5].every((y) => document.elementFromPoint(x, y) === e);
+    });
+    assert.equal(touched, true);
+    await button(panel(page), 'Vedi in pianta').click();
+    await name.waitFor({ state: 'detached' });
+    const plan = await heading();
+    for (const part of ['badge', 'name', 'room', 'line', 'close']) {
+      for (const [key, value] of Object.entries(plan[part])) {
+        assert.ok(Math.abs(here[part][key] - value) < 0.5, `${part} ${key}: ${here[part][key]}, in Pianta ${value}`);
+      }
+    }
+    await finish(app);
+  }
+});
+
 test('a name of 80 characters pushes nothing off screen', async () => {
   const long = 'Associazione dei pescatori della laguna di sopra e di sotto, con familiari tutti';
   const data = three();
