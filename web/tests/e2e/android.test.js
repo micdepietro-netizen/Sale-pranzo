@@ -355,6 +355,22 @@ test('a change made in the copy: closing the notice does not take the app away',
   await context.close();
 });
 
+test('a click with no touch before it, as TalkBack makes, is work too', async () => {
+  const left = await leftWaiting('talkback', 'phone13');
+  const { page, context, errors, start, atStart } = left;
+  const spare = await startServer(build, left.spare.addr);
+  await changedByAnother(spare, 'talkback', start.id);
+  await atStart();
+  await says(page, /la tua modifica non è stata inviata/);
+  await page.getByRole('tab', { name: 'Altro', exact: true }).evaluate((e) => e.click());
+  await button(page, 'Chiudi l’avviso').evaluate((e) => e.click());
+  await page.waitForTimeout(1500);
+  await stayed(page);
+  await spare.stop();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('a touch on the empty floor is not work: closing the notice goes on', async () => {
   const left = await leftWaiting('sfiorata', 'phone11');
   const { page, context, errors, start, atStart } = left;

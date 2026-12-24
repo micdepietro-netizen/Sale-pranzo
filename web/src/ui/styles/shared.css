@@ -50,6 +50,12 @@
 .more-problem:empty {
   display: none;
 }
+/* To be copied when asking for help, as the errors of the text pages. */
+.more-problem,
+.notice-stays p {
+  -webkit-user-select: text;
+  user-select: text;
+}
 .shared-copy {
   margin-top: 8px !important;
 }
