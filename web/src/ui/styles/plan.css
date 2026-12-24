@@ -259,7 +259,6 @@
   top: var(--top);
   right: calc(var(--right) + var(--panel-width) + 12px);
   bottom: auto;
-  left: auto;
   flex-direction: row-reverse;
   align-items: center;
 }
@@ -271,13 +270,13 @@
   margin: 0;
 }
 .hint span {
-  display: block;
   padding: 8px 14px;
   border-radius: var(--radius-capsule);
   background: var(--text);
   color: var(--ground);
   font-size: 0.875rem;
   font-weight: 600;
+  text-align: center;
 }
 
 .rooms {

@@ -627,6 +627,45 @@ test('zone mode stays on, add mode turns off after one table', async () => {
   }
 });
 
+/** A black message: its box, its words and how they are set. */
+const message = (page, selector) =>
+  page.locator(selector).evaluate((span) => {
+    const words = document.createRange();
+    words.selectNodeContents(span);
+    const { left, right, top, bottom, width } = span.getBoundingClientRect();
+    const text = words.getBoundingClientRect();
+    const { textAlign, paddingLeft, paddingRight, fontSize } = getComputedStyle(span);
+    const around = parseFloat(paddingLeft) + parseFloat(paddingRight);
+    return { left, right, top, bottom, spare: width - text.width - around, textAlign, fontSize };
+  });
+
+test('what a tool waits for is as wide as its words and placed as the notices', async () => {
+  for (const options of [PHONE, TABLET]) {
+    const { page, context, errors } = await openApp(browser, { ...options, ...saved({ tables: [], res: [] }) });
+    await page.locator('.dock .split button').first().click();
+    const notice = await message(page, '.notice > p span');
+    const place = ({ left, right }) => (options === PHONE ? (left + right) / 2 : right);
+    for (const tool of ['Aggiungi tavolo', 'Zona libera']) {
+      await button(page, tool).click();
+      const hint = await message(page, '.hint span');
+      assert.ok(Math.abs(hint.spare) < 1, `${tool}: ${hint.spare} more than its words`);
+      assert.ok(Math.abs(place(hint) - place(notice)) < 1, `${tool}: ${place(hint)}, notice ${place(notice)}`);
+      assert.equal(hint.textAlign, notice.textAlign);
+      assert.equal(hint.fontSize, notice.fontSize);
+    }
+    // Longer words take more lines, clear of the tools and of the edges.
+    const short = await message(page, '.hint span');
+    await page.locator('.hint span').evaluate((span) => (span.firstChild.data = `${span.textContent} `.repeat(8)));
+    const long = await message(page, '.hint span');
+    const tools = await page.getByRole('group', { name: 'Strumenti' }).boundingBox();
+    assert.ok(long.bottom - long.top > short.bottom - short.top, 'on more lines');
+    assert.ok(long.left >= 12 && long.right <= options.viewport.width - 12, `${long.left}..${long.right}`);
+    assert.ok(options === PHONE ? long.bottom < tools.y : long.top > tools.y + tools.height, 'clear of the tools');
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
 test('draw a free zone, ignore a tiny one, delete a touched one', async () => {
   const { page, context, errors } = await two(PHONE);
   const touch = await fingers(page);

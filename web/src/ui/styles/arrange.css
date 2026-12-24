@@ -60,6 +60,8 @@ button.pri,
   column-gap: 10px;
 }
 .dock .hint {
+  display: flex;
+  justify-content: center;
   flex-basis: 100%;
 }
 .shell:not(.wide) .split {
@@ -85,7 +87,6 @@ button.pri,
   justify-content: flex-end;
 }
 .wide .dock .hint {
-  display: flex;
   justify-content: flex-end;
 }
 .wide .split {
