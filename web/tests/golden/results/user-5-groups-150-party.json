@@ -73,23 +73,48 @@
       1
     ],
     [
-      330,
-      150,
-      6,
-      0,
+      810,
+      200,
+      3,
+      1,
       1,
       1,
       "I",
       0,
       0,
       1
+    ],
+    [
+      595,
+      200,
+      3,
+      1,
+      1,
+      1,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      380,
+      275,
+      3,
+      1,
+      1,
+      0,
+      "I",
+      0,
+      0,
+      1
     ]
   ],
-  "kpis": "7 tavoli · 58 moduli 80 × 80 127 coperti in pianta 150 persone prenotate 14 Saletta · 1 tavoli 50 Rettangolare · 2 tavoli 63 Quadrata · 4 tavoli",
+  "kpis": "9 tavoli · 61 moduli 80 × 80 136 coperti in pianta 150 persone prenotate 23 Saletta · 3 tavoli 50 Rettangolare · 2 tavoli 63 Quadrata · 4 tavoli",
   "messages": [
-    "! Non c'è posto per Sara (23 persone)",
+    "! Non c'è posto per Ballo (14 persone)",
     "✓ Colombo (28 persone) diviso in 2 tavoli per farlo stare",
     "✓ Azzini (35 persone) diviso in 2 tavoli per farlo stare",
+    "✓ Sara (23 persone) diviso in 3 tavoli per farlo stare",
     "✓ Voluntas (50 persone) diviso in 2 tavoli per farlo stare"
   ],
   "assigned": [
@@ -106,12 +131,12 @@
     {
       "name": "Ballo",
       "people": "14",
-      "table": "S1 · in linea · 6 mod. · 14 posti"
+      "table": "non c'è posto"
     },
     {
       "name": "Sara",
       "people": "23",
-      "table": "non c'è posto"
+      "table": "S2 + S1 + S3 · 3 tavoli · 23 posti"
     },
     {
       "name": "Voluntas",
