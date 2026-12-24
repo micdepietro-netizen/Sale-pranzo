@@ -17,14 +17,14 @@ export const PAIRS = 6;
 export const CHANGES = 12;
 
 /** Seats each group of the list that can, without moving anyone, then by the wall. */
-function* enter(tables, list, input) {
+function* enter(tables, list, input, layouts) {
   let out = tables;
   let work = 0;
   const wall = [];
   for (const ways of ['plain', 'wall']) {
     for (const { r } of list) {
       if (out.some((t) => t.p === r.id)) continue;
-      const got = fit(out, r, { ...input, tables: out }, { times: false, ways });
+      const got = fit(out, r, { ...input, tables: out }, { times: false, ways, layouts });
       work += got.work;
       if (got.tables) {
         out = got.tables;
@@ -63,11 +63,11 @@ function movable(tables, group, evening, now) {
 }
 
 /** The list with the group in and those displaced seated elsewhere, or null. */
-function change(tables, wanted, displaced, input, carried) {
+function change(tables, wanted, displaced, input, carried, layouts) {
   let out = displaced.reduce((list, { r }) => without(list, r.id, carried), tables);
   let work = 0;
   for (const { r } of [wanted, ...displaced]) {
-    const got = fit(out, r, { ...input, tables: out }, { own: [], times: false, ways: 'plain' });
+    const got = fit(out, r, { ...input, tables: out }, { own: [], times: false, ways: 'plain', layouts });
     work += got.work;
     if (!got.tables) return { tables: null, work };
     out = got.tables;
@@ -114,7 +114,7 @@ function* update(input) {
   const { sim } = evening;
   const now = input.now ?? null;
   const limit = Number.isFinite(input.work) ? input.work : DEFAULT_WORK;
-  const run = yield* enter(input.tables, outside(evening, input.tables), input);
+  const run = yield* enter(input.tables, outside(evening, input.tables), input, evening.layouts);
   let { work } = run;
   const kept = evening.plan(run.tables).plan;
   if (run.wall.length) kept.wall = run.wall;
@@ -131,7 +131,7 @@ function* update(input) {
       for (const displaced of displacements(movable(tables, wanted.group, evening, now), size)) {
         if (tried >= CHANGES || spent >= limit) break;
         tried++;
-        const got = change(tables, wanted, displaced, { ...input, sim }, carried);
+        const got = change(tables, wanted, displaced, { ...input, sim }, carried, evening.layouts);
         spent += got.work;
         yield null;
         if (got.tables && evening.plan(got.tables).clean) {
@@ -181,7 +181,7 @@ function* redo(input) {
     const lost = candidate.missing.filter((m) => had.has(m.id));
     if (lost.length > OUT_TRIED) return;
     for (const { id } of lost) {
-      const got = fit(tables, evening.byId.get(id), { ...input, tables }, { times: false });
+      const got = fit(tables, evening.byId.get(id), { ...input, tables }, { times: false, layouts: evening.layouts });
       work += got.work;
       yield null;
       if (!got.tables) return;
@@ -214,7 +214,7 @@ function* redo(input) {
   // has won, once more for those alone, then the others as they would enter.
   if (best !== present) return clone({ ...best, work });
   const first = yield* planned(input.reservations.filter((r) => had.has(r.id)));
-  const run = yield* enter(first.tables, outside(evening, first.tables), input);
+  const run = yield* enter(first.tables, outside(evening, first.tables), input, evening.layouts);
   work += run.work;
   if (first.missing.length <= OUT_TRIED) {
     const { plan } = evening.plan(run.tables);

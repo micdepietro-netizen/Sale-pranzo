@@ -145,11 +145,13 @@ function spans(boxes) {
 }
 
 /**
- * What walls, zones and aisles allowed the last Space built: they cost more than
- * the rest of it, and a plan builds several alike. One entry, taken again only
- * for the same floor object and equal settings, zones and lean; nothing writes it.
+ * What walls, zones and aisles allowed the last Spaces built: they cost more than
+ * the rest of one, and a call builds several alike, with and without aisles. A few
+ * entries, taken again only for the same floor object and equal settings, zones
+ * and lean; nothing writes them.
  */
-let lastValid = null;
+const VALID = [];
+const VALID_KEPT = 4;
 
 export class Space {
   /**
@@ -168,11 +170,14 @@ export class Space {
     this.shapes = new Map();
     this.placed = [];
     const key = JSON.stringify([p, env.zones, lean]);
-    if (lastValid?.floor !== floor || lastValid.key !== key) {
+    let lastValid = VALID.find((v) => v.floor === floor && v.key === key);
+    if (!lastValid) {
       // A rectangle is clear when it touches neither the cells outside the room nor these.
       const zones = zoneMask(env.zones);
       if (lean !== null) reserveAisles(env, lean).forEach((v, c) => (zones[c] |= v));
       lastValid = { floor, key, taken: prefix(zones), ok: [] };
+      if (VALID.length === VALID_KEPT) VALID.shift();
+      VALID.push(lastValid);
     }
     // What valid positions depend on, kept for the alignments asked for later.
     this.taken = lastValid.taken;

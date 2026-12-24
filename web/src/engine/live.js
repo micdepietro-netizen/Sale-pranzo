@@ -52,14 +52,14 @@ function present(tables, state, now) {
 }
 
 /** Seats the groups of the list on these tables, in this order; then the wall for those left. */
-function* seat(tables, list, own, input) {
+function* seat(tables, list, own, input, layouts) {
   let out = tables;
   let work = 0;
   const wall = [];
   for (const ways of ['plain', 'wall']) {
     for (const { r } of list) {
       if (out.some((t) => t.p === r.id)) continue;
-      const got = fit(out, r, { ...input, tables: out }, { own: own.get(r.id) ?? [], times: false, ways });
+      const got = fit(out, r, { ...input, tables: out }, { own: own.get(r.id) ?? [], times: false, ways, layouts });
       work += got.work;
       if (got.tables) {
         out = got.tables;
@@ -88,7 +88,7 @@ function* serving(input) {
   let best = null;
   let work = 0;
   for (const order of orders) {
-    const run = yield* seat(base, order, own, input);
+    const run = yield* seat(base, order, own, input, evening.layouts);
     work += run.work;
     const found = evening.plan(run.tables);
     if (found.clean && (!best || evening.better(found.plan, best))) {

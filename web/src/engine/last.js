@@ -26,14 +26,15 @@ export function* againstWall(input, plan) {
   const wall = [];
   const made = new Set();
   let people = 0;
+  const layouts = new Map();
   for (const { r, group } of left) {
     // First a table the wall has already given, then a new one.
     let got = null;
     for (const place of made) {
-      got = fit(tables, r, { ...input, tables }, { own: [place], times: false, ways: 'own' });
+      got = fit(tables, r, { ...input, tables }, { own: [place], times: false, ways: 'own', layouts });
       if (got.tables) break;
     }
-    if (!got?.tables) got = fit(tables, r, { ...input, tables }, { own: [], times: false, ways: 'wall' });
+    if (!got?.tables) got = fit(tables, r, { ...input, tables }, { own: [], times: false, ways: 'wall', layouts });
     yield null;
     if (!got.tables) continue;
     tables = got.tables;

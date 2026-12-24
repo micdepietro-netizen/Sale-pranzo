@@ -56,6 +56,7 @@ export function eveningOf(input) {
   return {
     sim,
     env,
+    layouts,
     reservations,
     byId,
     plan,

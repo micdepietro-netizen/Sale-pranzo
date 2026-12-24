@@ -38,8 +38,22 @@ export function wallTurns(group, env) {
   return [...new Set(all.map((t) => t.n))].sort((a, b) => a - b).map((n) => all.filter((t) => t.n === n));
 }
 
+// The last ones built, as in space.js: every question of a call reads the same.
+const TAKEN = [];
+const TAKEN_KEPT = 4;
+
 /** What zones and, with a lean, reserved aisles take, as prefix sums. */
 function takenBy(env, lean) {
+  const key = JSON.stringify([env.p, env.zones, lean]);
+  const known = TAKEN.find((v) => v.floor === env.floor && v.key === key);
+  if (known) return known.sums;
+  const sums = takenFor(env, lean);
+  if (TAKEN.length === TAKEN_KEPT) TAKEN.shift();
+  TAKEN.push({ floor: env.floor, key, sums });
+  return sums;
+}
+
+function takenFor(env, lean) {
   const mask = zoneMask(env.zones);
   if (lean !== null) reserveAisles(env, lean).forEach((v, c) => (mask[c] |= v));
   return prefix(mask);
