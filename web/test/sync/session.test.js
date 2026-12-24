@@ -681,6 +681,14 @@ test('a change queued behind a request is not sent over the same thing changed b
   );
 });
 
+test('saving under a new name does not keep a seat in a group that is not there', async () => {
+  const server = new FakeServer();
+  const a = device(server, 'A');
+  await a.session.saveAs('31/12', docWith({ ...table('t1', 100), p: 7, pp: 1 }));
+  const { t1 } = server.serate.get('31/12').doc.t;
+  assert.deepEqual([t1.p, t1.pp, a.session.view().t.t1.p], [null, undefined, null]);
+});
+
 /** The first request of ops is given up; land() makes the server take it after all. */
 function late(server, d) {
   const api = d.session.api;
@@ -732,6 +740,31 @@ test('a request given up that lands later does not take back a newer change made
   await settle();
   assert.equal(server.serate.get('31/12').doc.t.t1.x, 150);
   assert.equal(a.session.view().t.t1.x, 150);
+});
+
+test('what was to be put back is dropped once another has written it, although it ends as it was', async () => {
+  const { server, a } = await withGroup();
+  const other = server.api('C');
+  const set = (x) => other.ops({ name: '31/12', client: 'C', ops: [{ k: 't', id: 't1', v: table('t1', x) }] });
+  const land = late(server, a);
+  a.edit((d) => (d.t.t1.x = 111));
+  await settle();
+  a.retries.shift()[0]();
+  await settle();
+  await set(200);
+  await land();
+  // Heard of both, with the read before putting 200 back failing.
+  server.offline = true;
+  server.deliver('A', a.session);
+  await settle();
+  server.offline = false;
+  await set(300);
+  await set(111);
+  server.deliver('A', a.session);
+  a.retries.splice(0).forEach(([retry]) => retry());
+  await settle();
+  await settle();
+  assert.equal(server.serate.get('31/12').doc.t.t1.x, 111);
 });
 
 test('a server that lost an accepted change gets it again', async () => {

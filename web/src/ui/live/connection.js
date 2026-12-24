@@ -225,6 +225,8 @@ async function reopen() {
   const last = toReopen();
   if (!last || sharing() || opening) return;
   if (ctx.S.name !== last) return leftShared();
+  // What is done while it is being read, or if it cannot be read, must not be lost.
+  if (!live.offline) record(live.config, last);
   const wanted = () => ctx.S.name === last && toReopen() === last;
   try {
     await openEvening(last, wanted);
@@ -667,6 +669,22 @@ export function leaveEvening() {
   return dropped;
 }
 
+/** Starts recording, without the server, the changes to the plan shown. */
+function record(c, name) {
+  const offline = new Session({
+    client: c.client,
+    by: c.name,
+    server: serverKey(c.server),
+    onChange: () => {},
+    store: store(),
+    listening: () => false,
+  });
+  offline.restore({ name, base: toDoc(ctx.S, newTableId), ops: [], n: 0 });
+  forgetSteps(name);
+  live.offline = offline;
+  return offline;
+}
+
 /** Takes up what was kept, so that changes made without the server are not lost. */
 async function takeUp(c) {
   const server = serverKey(c.server);
@@ -674,17 +692,7 @@ async function takeUp(c) {
   if (!last || ctx.S.name !== last) return;
   // Recorded from this moment on the plan as it is shown, also when another open
   // tab holds what waits: nothing done here goes unnoticed.
-  const offline = new Session({
-    client: c.client,
-    by: c.name,
-    server,
-    onChange: () => {},
-    store: store(),
-    listening: () => false,
-  });
-  offline.restore({ name: last, base: toDoc(ctx.S, newTableId), ops: [], n: 0 });
-  forgetSteps(last);
-  live.offline = offline;
+  const offline = record(c, last);
   // What closed tabs left is shown, so that changes are compared with it.
   if (await offline.adopt()) {
     applyView(ctx.S, offline.view(), null);

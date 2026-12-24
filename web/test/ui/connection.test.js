@@ -7,6 +7,7 @@ import { analyze } from '../../src/checks/analyze.js';
 import { ctx, env, rebuildFloor, undo } from '../../src/ui/context.js';
 import * as actions from '../../src/ui/actions/evenings.js';
 import {
+  connect,
   disconnect,
   forget,
   leaveEvening,
@@ -234,6 +235,20 @@ test('found deleted at opening: nothing done from then on is recorded, however s
   await startServer(later);
   await wait(300);
   assert.equal(xOf('31/12', 'a'), 1500);
+});
+
+test('a change made while the evening is being opened again is not lost', async () => {
+  const read = api.get;
+  let release;
+  api.get = (name) => new Promise((done) => (release = () => done(read(name))));
+  const connecting = connect(live.config);
+  await wait();
+  api.get = read;
+  move('a', 1525);
+  release();
+  await connecting;
+  await wait(300);
+  assert.equal(xOf('31/12', 'a'), 1525);
 });
 
 test('started without the server, another evening opened: the screen is left alone', async () => {

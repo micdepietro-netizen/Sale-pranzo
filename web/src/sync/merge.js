@@ -55,14 +55,27 @@ export function changedGroups({ k, w, v, c = [] }) {
   return [...new Set([...c, ...groups.map((group) => group.join())])];
 }
 
+const toFront = (steps, i) => (i > 0 ? [steps[i], ...steps.slice(0, i), ...steps.slice(i + 1)] : steps);
+
 /**
  * Gathered from two tabs, a change can come before the addition it was made
  * on: the addition goes back to the front.
  */
-function additionFirst(steps) {
-  const i = steps.findIndex((o) => !o.w && o.v && steps[0].w && steps[0].v && same(o.v, steps[0].w));
-  return i > 0 ? [steps[i], ...steps.slice(0, i), ...steps.slice(i + 1)] : steps;
-}
+const additionFirst = (steps) =>
+  toFront(
+    steps,
+    steps.findIndex((o) => !o.w && o.v && steps[0].w && steps[0].v && same(o.v, steps[0].w)),
+  );
+
+/**
+ * Of zones and order, gathered from two tabs: what had already left is what
+ * the others were made on.
+ */
+const sentFirst = (steps) =>
+  toFront(
+    steps,
+    steps.findIndex((o) => o.s && !same(o.w, o.v) && same(o.v, steps[0].w)),
+  );
 
 /**
  * Steps made without knowing of each other (two tabs, each with its own
@@ -83,6 +96,8 @@ function chain(steps) {
       else {
         kept.push(step);
         now = v;
+        // Whoever added it chose all of it.
+        if (!w && v) for (const group of fieldGroups(v)) changed.add(group.join());
       }
       continue;
     }
@@ -183,10 +198,7 @@ function entity(theirs, all) {
 /** Zones are only added and removed: both are done to theirs. */
 function zones(theirs, steps) {
   let out = theirs;
-  // Gathered from two tabs, what had already left is what the others were made on.
-  const sent = steps.findIndex((o, i) => i > 0 && o.s && !same(o.w, o.v) && same(o.v, steps[0].w));
-  const ordered = sent < 0 ? steps : [steps[sent], ...steps.slice(0, sent), ...steps.slice(sent + 1)];
-  for (const { w, v } of ordered) {
+  for (const { w, v } of sentFirst(steps)) {
     const has = (list, zone) => list.some((z) => same(z, zone));
     out = out.filter((z) => !has(w, z) || has(v, z));
     out = [...out, ...v.filter((z) => !has(w, z) && !has(out, z))];
@@ -381,10 +393,12 @@ export function reconcile(doc, ops) {
   }
 
   if (of('ro').length) {
+    // A group the order does not list is shown last: it is there all the same.
+    const there = [...new Set([...doc.ro, ...Object.keys(doc.r)])];
     // The groups deleted here keep their place, and the order goes before their
     // deletion: it may yet be refused when the server is read again.
-    const full = [...doc.ro, ...result.ro.filter((id) => !doc.ro.includes(id))];
-    const r = order(full, of('ro')[0], doc.ro);
+    const full = [...new Set([...there, ...result.ro])];
+    const r = order(full, sentFirst(of('ro')[0]), there);
     if (r.refused) refuse('ro', undefined, null, result.ro);
     if (!same(r.send, full)) {
       // After the additions, or the server would list an added group twice.

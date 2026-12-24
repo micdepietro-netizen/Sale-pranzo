@@ -43,6 +43,16 @@ const unsentYet = (b) => !b.sent && b.ack === null;
 const opsOf = (batches) => batches.flatMap((b) => b.ops);
 const actions = (batches) => batches.reduce((total, b) => total + b.n, 0);
 
+/** A seat in a group that is not there is given back: the ops that do it. */
+const freed = (doc) =>
+  Object.entries(doc.t)
+    .filter(([, t]) => t.p != null && !doc.r[t.p])
+    .map(([id, t]) => {
+      const v = { ...t, p: null };
+      delete v.pp;
+      return { k: 't', id, v, w: t, f: true, mend: true };
+    });
+
 /** What of a conflict concerns only what the page sends by itself. */
 function told(conflicts, ops) {
   const own = new Set(ops.filter((o) => !o.f).map(thing));
@@ -314,9 +324,16 @@ export class Session {
     const flying = opsOf(this.#flying(this.seq));
     const queued = this.pending.filter(unsentYet);
     let next = queued;
-    // While stale the read that precedes any sending compares.
-    if (queued.length && !this.stale) {
-      const theirs = applyOps(this.confirmed, flying);
+    const theirs = applyOps(this.confirmed, flying);
+    if (this.stale) {
+      // The read that precedes any sending compares, but shows only where things
+      // ended up: what the page puts back by itself goes once another writes it.
+      const back = opsOf(queued).filter((o) => o.f && !o.mend);
+      const refused = new Set(reconcile(theirs, back).conflicts.map(thing));
+      next = queued
+        .map((b) => ({ ...b, ops: b.ops.filter((o) => !(o.f && !o.mend && refused.has(thing(o)))) }))
+        .filter((b) => b.ops.length);
+    } else if (queued.length) {
       const mine = opsOf(queued).filter((o) => !o.mend);
       const result = reconcile(theirs, mine);
       next = held(result.ops, Math.min(actions(queued), result.ops.length));
@@ -438,6 +455,7 @@ export class Session {
       return this.view();
     }
     const was = this.#expect(name);
+    doc = applyOps(doc, freed(doc));
     const r = await this.api.put({ name, by: this.by, client: this.sender, doc, keep });
     if (r.kept) return this.openSerata(name);
     // Replaced for everyone: what waited for it has no meaning any more.
@@ -697,14 +715,7 @@ export class Session {
    */
   mend() {
     if (!this.api || !this.open || this.unsent) return;
-    const view = this.view();
-    const ops = Object.entries(view.t)
-      .filter(([, t]) => t.p != null && !view.r[t.p])
-      .map(([id, t]) => {
-        const v = { ...t, p: null };
-        delete v.pp;
-        return { k: 't', id, v, w: t, f: true, mend: true };
-      });
+    const ops = freed(this.view());
     if (!ops.length) return;
     this.pending.push({ ops, n: 0, sent: false, ack: null });
     this.#keep();
