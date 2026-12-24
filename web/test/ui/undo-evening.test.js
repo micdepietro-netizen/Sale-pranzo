@@ -142,14 +142,22 @@ test('an opening drops nothing until a reservation changes', async () => {
   assert.equal(undoDrops(), null);
 });
 
-test('a reservation added or deleted after an opening would be dropped', async () => {
-  for (const act of [() => add(), () => remove(1)]) {
-    await open('B');
-    act();
-    assert.deepEqual(undoDrops(), { name: 'A' });
-    undo();
-    assert.equal(ctx.S.name, 'A');
-  }
+test('a reservation added after an opening would be dropped', async () => {
+  await open('B');
+  add();
+  assert.deepEqual(undoDrops(), { name: 'A' });
+  undo();
+  assert.equal(ctx.S.name, 'A');
+});
+
+test('a deletion is a step of its own, taken back before the opening', async () => {
+  await open('B');
+  remove(1);
+  assert.equal(undoDrops(), null);
+  undo();
+  assert.deepEqual([ctx.S.name, ctx.S.res.map((r) => r.n)], ['B', ['Rossi']]);
+  undo();
+  assert.equal(ctx.S.name, 'A');
 });
 
 test('a new list is a list of the same evening, with no name to say', () => {

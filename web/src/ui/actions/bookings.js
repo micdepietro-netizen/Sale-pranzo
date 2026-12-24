@@ -183,9 +183,11 @@ export function flushCount() {
 export function remove(id) {
   const at = ctx.S.res.findIndex((r) => r.id === id);
   if (at < 0 || busy.peek()) return;
+  const done = rememberList();
   ctx.S.res.splice(at, 1);
   ctx.S.tables.forEach((t) => t.p === id && (t.p = null));
   ctx.unplaced = ctx.unplaced.filter((other) => other !== id);
+  done();
   ctx.refresh();
 }
 
