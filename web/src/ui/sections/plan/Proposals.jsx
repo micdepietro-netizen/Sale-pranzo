@@ -5,6 +5,7 @@ import { useGlass } from '../../controls/glass.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { Panel } from '../../controls/Panel.jsx';
 import { resById, rev } from '../../context.js';
+import { presentMinute } from '../../moment.js';
 import { wide } from '../../view.js';
 import { WhoMoves } from './WhoMoves.jsx';
 
@@ -14,19 +15,31 @@ const about = (plan) => {
   return notes.get(plan);
 };
 
+/** The tables still to be carried: in service those past are done. */
+function toCarry(plan) {
+  const now = presentMinute();
+  return plan.moves.filter((m) => now === null || m.at >= now).length;
+}
+
 /** What tells a proposal from the best one. */
 function kindOf(plan, best, i) {
   if (!i) return 'La più completa';
   if (plan.unlimited) return 'Oltre il limite di spostamenti';
-  if (plan.moves.length < best.moves.length) return 'Meno tavoli da spostare';
+  if (toCarry(plan) < toCarry(best)) return 'Meno tavoli da spostare';
   if (plan.missing.length < best.missing.length) return 'Meno gruppi senza tavolo';
   return 'Un’altra disposizione';
 }
 
+/** Why a group cannot even be planned. */
+const LACKING = { time: 'manca l’ora', people: 'manca il numero di persone' };
+
 function outOf(plan) {
-  const [first, ...rest] = plan.missing.map((m) => resById(m.id)).filter(Boolean);
+  const [{ r: first, why } = {}, ...rest] = plan.missing
+    .map((m) => ({ r: resById(m.id), why: m.why }))
+    .filter((m) => m.r);
   if (!first) return '';
-  const who = `${first.n}, ${first.p} persone${first.t ? ` alle ${first.t}` : ''}`;
+  const what = LACKING[why] ?? `${first.p} persone${first.t ? ` alle ${first.t}` : ''}`;
+  const who = `${first.n}, ${what}`;
   return `Fuori: ${who}${rest.length ? ` e altri ${rest.length}` : ''}`;
 }
 
@@ -47,7 +60,7 @@ function Numbers({ plan, searching }) {
           <b>{without}</b> <small>senza tavolo</small>
         </span>
         <span>
-          <b>{plan.moves.length}</b> <small>da spostare</small>
+          <b>{toCarry(plan)}</b> <small>da spostare</small>
         </span>
       </span>
       {[outOf(plan), over].filter(Boolean).map((line) => (
@@ -84,7 +97,8 @@ function title({ list, shown, searching, update }) {
   return update ? 'Tavoli assegnati' : `Proposta ${shown + 1} di ${list.length}`;
 }
 
-function subtitle({ list, shown, update }) {
+function subtitle({ list, shown, update, stopped }) {
+  if (stopped) return 'Ricerca fermata';
   if (update) return 'Chi aveva un tavolo lo tiene';
   return list.length === 1 ? 'La più completa, non ce ne sono di diverse' : kindOf(list[shown], list[0], shown);
 }
@@ -126,9 +140,13 @@ function Card({ state }) {
 }
 
 function Side({ state }) {
-  const { list, shown, searching, update } = state;
+  const { list, shown, searching, update, stopped } = state;
   return (
-    <Panel title="Proposte" subtitle={searching ? undefined : `La ${shown + 1} è sulla pianta`} docked>
+    <Panel
+      title="Proposte"
+      subtitle={searching ? undefined : stopped ? 'Ricerca fermata' : `La ${shown + 1} è sulla pianta`}
+      docked
+    >
       <div class="panel-content proposal-list">
         {searching && (
           <div role="status">
@@ -163,6 +181,7 @@ export function Proposals() {
   void rev.value;
   const state = proposals.value;
   if (!state) return null;
-  if (state.proposal) return <WhoMoves proposal={state.proposal} onConfirm={confirmMoves} onCancel={keep} />;
+  if (state.proposal)
+    return <WhoMoves proposal={state.proposal} given={state.given} onConfirm={confirmMoves} onCancel={keep} />;
   return wide.value ? <Side state={state} /> : <Card state={state} />;
 }

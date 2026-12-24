@@ -2,9 +2,14 @@
 // who changes table and "Rifai da zero".
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { fullEvening, tightEvening } from '../../test/evenings.js';
 import browserHelpers from '../browser.cjs';
+import serverHelpers from '../server.cjs';
+import sharing from './sharing.cjs';
 
 const { idle, launch, openApp } = browserHelpers;
+const { buildServer, startServer } = serverHelpers;
+const { connect, openShared, share, tab } = sharing;
 
 const PHONE = { viewport: { width: 412, height: 915 }, device: { hasTouch: true, isMobile: true } };
 const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: true, isMobile: true } };
@@ -41,6 +46,30 @@ const places = async (page) => (await state(page)).tables.map((t) => [t.p, t.x, 
 async function searched(page) {
   await region(page).waitFor();
   await page.getByText('Cerco altre proposte').waitFor({ state: 'detached', timeout: 60000 });
+}
+
+/**
+ * Stands between the engine and the page: `edit` gets each message of the worker
+ * and passes on what it likes with `send`.
+ */
+const between = (edit) => ({
+  routes: (page) =>
+    page.addInitScript(`{
+      const edit = ${edit};
+      const Real = window.Worker;
+      window.Worker = class extends Real {
+        set onmessage(send) {
+          super.onmessage = (event) => edit(event.data, (data) => send({ data }));
+        }
+      };
+    }`),
+});
+const at = (time) => new Date(`2026-12-24T${time}:00+01:00`);
+/** The people of the evening who have a table on the plan. */
+async function atTables(page) {
+  const { tables, res } = await state(page);
+  const seated = new Set(tables.map((t) => t.p));
+  return res.filter((r) => seated.has(r.id)).reduce((sum, r) => sum + +r.p, 0);
 }
 
 test('without the number of tables the options ask for it, then arrange', async () => {
@@ -80,6 +109,22 @@ test('the steppers show the number they set', async () => {
   assert.equal((await state(page)).sim.maxMoves, 99);
   assert.deepEqual(errors, []);
   await context.close();
+});
+
+test('the buttons of the two numbers are aligned, also with no limit', async () => {
+  for (const o of [PHONE, TABLET]) {
+    for (const maxMoves of [4, 99]) {
+      const { page, context } = await openApp(browser, { ...o, ...saved([], GROUPS, { stock: 30, maxMoves }) });
+      if (o === PHONE) await button(page, 'Opzioni per disporre').click();
+      const [first, second] = await page
+        .locator('.limit')
+        .evaluateAll((rows) =>
+          rows.map((r) => [...r.querySelectorAll('button')].map((b) => Math.round(b.getBoundingClientRect().x))),
+        );
+      assert.deepEqual(second, first, `${maxMoves}`);
+      await context.close();
+    }
+  }
 });
 
 test('"Capienza massima" and "Festa" leave no time without its table', async () => {
@@ -217,5 +262,288 @@ test('"Rifai da zero" says who changes and asks first', async () => {
   await button(page, 'Annulla').click();
   assert.deepEqual(await places(page), before);
   assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('54: on an overfull evening each proposal shown is the one on the plan', async () => {
+  const { reservations, stock } = tightEvening(3);
+  const { page, context, errors } = await openApp(browser, { ...PHONE, ...saved([], reservations, { stock }) });
+  await arrange(page).click();
+  await searched(page);
+  const next = button(region(page), 'Proposta successiva');
+  for (;;) {
+    const [, seated] = /(\d+)\s+seduti/.exec(await region(page).innerText());
+    assert.equal(await atTables(page), +seated, await region(page).innerText());
+    if (!(await next.isEnabled())) break;
+    await next.click();
+  }
+  const shown = await places(page);
+  await button(region(page), 'Tieni questa').click();
+  assert.deepEqual(await places(page), shown);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('55: a proposal left open never moves who has sat down meanwhile', async () => {
+  const list = saved(
+    [table(1600, 2, 1), table(1900, 1, null)],
+    [group(1, 'Rossi', 2), group(2, 'Villa', 4, { t: '21:00', cap: 'no' })],
+    { stock: 3, maxMoves: 0, date: '2026-12-24' },
+  );
+  // Before the opening, for a group due earlier than it.
+  const redo = saved([table(1600, 3, 1)], [group(1, 'Rossi', 2, { t: '19:00' })], { stock: 30, date: '2026-12-24' });
+  for (const [evening, asked, later, ask, question, confirm] of [
+    [
+      list,
+      '20:28',
+      '20:40',
+      async (page) => arrange(page).click(),
+      'Cambia tavolo 1 gruppo',
+      'Cambia e aggiungi Villa',
+    ],
+    [
+      redo,
+      '18:55',
+      '19:05',
+      async (page) => {
+        await button(page, 'Opzioni per disporre').click();
+        await button(page.getByRole('dialog', { name: 'Come disporli' }), 'Rifai da zero').click();
+      },
+      'Rifare da zero?',
+      'Rifai',
+    ],
+  ]) {
+    const { page, context, errors } = await openApp(browser, {
+      ...PHONE,
+      ...evening,
+      routes: (p) => p.clock.setFixedTime(at(asked)),
+    });
+    await ask(page);
+    const dialog = page.getByRole('dialog', { name: question });
+    await dialog.waitFor();
+    const before = await places(page);
+    await page.clock.setFixedTime(at(later));
+    await button(dialog, confirm).click();
+    await page.locator('.notice').getByText('Nel frattempo si è seduto Rossi').waitFor({ timeout: 5000 });
+    await idle(page);
+    assert.deepEqual(
+      (await places(page)).filter((t) => t[0] === 1),
+      before.filter((t) => t[0] === 1),
+    );
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('55: the list is withdrawn when one of its groups sits down', async () => {
+  const { page, context } = await openApp(browser, {
+    ...PHONE,
+    ...saved(
+      [table(1600, 2, 1), table(1900, 1, null)],
+      [group(1, 'Rossi', 2), group(2, 'Villa', 4, { t: '21:00', cap: 'no' })],
+      { stock: 3, maxMoves: 0, date: '2026-12-24' },
+    ),
+    routes: (p) => p.clock.setFixedTime(at('20:28')),
+  });
+  await arrange(page).click();
+  const dialog = page.getByRole('dialog', { name: 'Cambia tavolo 1 gruppo' });
+  await dialog.waitFor();
+  await page.clock.setFixedTime(at('20:40'));
+  await page.evaluate(() => dispatchEvent(new Event('focus')));
+  await dialog.waitFor({ state: 'detached', timeout: 5000 });
+  await context.close();
+});
+
+test('56: only the tables still to be carried are counted', async () => {
+  const { page, context } = await openApp(browser, {
+    ...PHONE,
+    ...saved([], GROUPS, { stock: 30, date: '2026-12-24' }),
+    routes: async (p) => {
+      await p.clock.setFixedTime(at('20:00'));
+      // A table carried at 19:00, already past, in every plan.
+      await between((data, send) => {
+        const past = { at: 1140, from: [0, 0], to: [80, 0] };
+        if (data.plan?.tables) data.plan.moves = [...data.plan.moves, past];
+        send(data);
+      }).routes(p);
+    },
+  });
+  await arrange(page).click();
+  await region(page).waitFor();
+  assert.match(await region(page).innerText(), /(^|\n)0\s+da spostare/);
+  await context.close();
+});
+
+/** Anna on a phone and Marco on a tablet, on the same evening of a real server. */
+async function together(engine) {
+  const server = await startServer(buildServer());
+  const url = server.url + '/app';
+  const anna = await openApp(browser, {
+    ...PHONE,
+    url,
+    ...saved([], tightEvening(3).reservations, { stock: 8 }),
+    ...engine,
+  });
+  const marco = await openApp(browser, { ...TABLET, url });
+  await connect(anna.page, 'Anna', 'Telefono');
+  await share(anna.page, 'Prova');
+  await connect(marco.page, 'Marco', 'Tablet');
+  await openShared(marco.page, 'Prova');
+  await tab(marco.page, 'Pianta');
+  const change = () => button(marco.page, 'Un tavolo in più').click();
+  const close = async () => {
+    await anna.context.close();
+    await marco.context.close();
+    await server.stop();
+  };
+  return { page: anna.page, change, close };
+}
+
+test('57: another device changes the evening before the first plan, the page still goes to Pianta', async () => {
+  const { page, change, close } = await together(
+    between((data, send) => setTimeout(() => send(data), data.type === 'ready' ? 0 : 2500)),
+  );
+  await tab(page, 'Prenotazioni');
+  await page.locator('.split-main:visible').click();
+  await change();
+  await page.getByRole('tab', { name: 'Pianta', selected: true }).waitFor({ timeout: 15000 });
+  await close();
+});
+
+test('58: a change from another device while searching keeps the proposals, and one "Annulla"', async () => {
+  const { page, change, close } = await together(
+    between((data, send) => setTimeout(() => send(data), data.type === 'done' ? 3000 : 0)),
+  );
+  await tab(page, 'Pianta');
+  await arrange(page).click();
+  await region(page).waitFor();
+  await change();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('simSale2')).sim.stock === 9);
+  await searched(page);
+  await button(region(page), 'Tieni questa').click();
+  await button(page, 'Annulla').click();
+  assert.deepEqual(await places(page), []);
+  assert.equal(await button(page, 'Annulla').isDisabled(), true);
+  await close();
+});
+
+test('59: a stopped search says so', async () => {
+  const { page, context } = await openApp(browser, {
+    ...PHONE,
+    ...saved([], fullEvening(1).reservations, { stock: 60 }),
+  });
+  await arrange(page).click();
+  await button(region(page), 'Ferma').click();
+  assert.match(await region(page).innerText(), /Ricerca fermata/);
+  assert.doesNotMatch(await region(page).innerText(), /non ce ne sono/);
+  await context.close();
+});
+
+test('60: the list of who changes table names who got one at once', async () => {
+  const { page, context } = await openApp(browser, {
+    ...PHONE,
+    ...saved(
+      [table(1600, 3, 1), table(2000, 1, null)],
+      [group(1, 'Rossi', 2), group(2, 'Villa', 4), group(3, 'Neri', 2)],
+      { stock: 4 },
+    ),
+  });
+  await arrange(page).click();
+  const dialog = page.getByRole('dialog', { name: /Cambia tavolo/ });
+  await dialog.waitFor();
+  assert.match(await dialog.innerText(), /Neri ha già avuto un tavolo/);
+  await context.close();
+});
+
+test('61: the card says what a group left out is missing', async () => {
+  for (const [more, said] of [
+    [{ t: '' }, 'Fuori: Neri, manca l’ora'],
+    [{ p: 0 }, 'Fuori: Neri, manca il numero di persone'],
+  ]) {
+    const { page, context } = await openApp(browser, {
+      ...PHONE,
+      ...saved([], [group(1, 'Rossi', 4), group(2, 'Neri', 3, more)], { stock: 30 }),
+    });
+    await arrange(page).click();
+    await searched(page);
+    assert.ok((await region(page).innerText()).includes(said), await region(page).innerText());
+    await context.close();
+  }
+});
+
+test('62: a failed search for others, and a proposal that cannot be applied, say so', async () => {
+  const others = await openApp(browser, {
+    ...PHONE,
+    ...saved([], GROUPS, { stock: 30 }),
+    routes: (p) =>
+      p.addInitScript(() => {
+        const send = Worker.prototype.postMessage;
+        // No engine knows this kind: the question for the others fails.
+        Worker.prototype.postMessage = function (m) {
+          send.call(this, m.kind === 'alternatives' ? { ...m, kind: 'none' } : m);
+        };
+      }),
+  });
+  await arrange(others.page).click();
+  await others.page.locator('.notice').getByText('Non ho trovato altre proposte.').waitFor({ timeout: 10000 });
+  assert.equal(await region(others.page).count(), 1);
+  await others.context.close();
+
+  // A list that would leave Rossi out.
+  const { page, context } = await openApp(browser, {
+    ...PHONE,
+    ...saved([table(1600, 2, 1), table(1900, 1, null)], [group(1, 'Rossi', 2), group(2, 'Villa', 4, { cap: 'no' })], {
+      stock: 3,
+      maxMoves: 0,
+    }),
+    ...between((data, send) => {
+      const proposal = data.type === 'done' && data.plan.proposal;
+      if (proposal) proposal.tables = proposal.tables.filter((t) => t.p !== 1);
+      send(data);
+    }),
+  });
+  await arrange(page).click();
+  await button(page, 'Cambia e aggiungi Villa').click();
+  await page.locator('.notice').getByText('Rossi resterebbe senza tavolo').waitFor({ timeout: 5000 });
+  await context.close();
+});
+
+test('63: better plans reach the plan at most every half second, the last one always', async () => {
+  const { page, context } = await openApp(browser, {
+    ...PHONE,
+    ...saved([], GROUPS, { stock: 30 }),
+    // After the first plan, six more 30 ms apart, each with a table shifted a little.
+    ...between((data, send) => {
+      window.queue ??= Promise.resolve();
+      const wait = () => new Promise((done) => setTimeout(done, 30));
+      window.queue = window.queue.then(async () => {
+        send(data);
+        if (data.type !== 'plan' || window.burst) return;
+        window.burst = true;
+        for (let n = 1; n <= 6; n++) {
+          await wait();
+          const plan = structuredClone(data.plan);
+          plan.tables[0].x += 5 * n;
+          send({ ...data, plan });
+        }
+      });
+    }),
+  });
+  await page.evaluate(() => {
+    window.changes = [];
+    let last = '[]';
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      const tables = key === 'simSale2' && JSON.stringify(JSON.parse(value).tables);
+      if (tables && tables !== last) window.changes.push([performance.now(), (last = tables)]);
+      set.call(this, key, value);
+    };
+  });
+  await arrange(page).click();
+  await searched(page);
+  const changes = await page.evaluate(() => window.changes);
+  const gaps = changes.slice(1).map((c, i) => Math.round(c[0] - changes[i][0]));
+  // The alternative found at the end may take the place of the best one at once.
+  assert.ok(gaps.slice(0, -1).every((g) => g >= 450) && gaps.length <= 3, `gaps ${gaps}`);
   await context.close();
 });

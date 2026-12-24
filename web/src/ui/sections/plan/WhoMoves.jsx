@@ -4,10 +4,12 @@
 import { useState } from 'preact/hooks';
 import { tableNames } from '../../../evening/names.js';
 import { ROOMS } from '../../../plan/rooms.js';
+import { presence } from '../../../evening/now.js';
 import { modulesOf } from '../../../tables/shape.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { Panel } from '../../controls/Panel.jsx';
 import { ctx, env, resById, rev } from '../../context.js';
+import { presentMinute } from '../../moment.js';
 import { wide } from '../../view.js';
 
 const CLASSES = { S: 'saletta', R: 'rettangolare', Q: 'quadrata' };
@@ -44,9 +46,10 @@ const people = (r) => `${r.p} persone${r.t ? ` alle ${r.t}` : ''}`;
 
 /**
  * @param {{proposal:{tables:object[],changes:{id:number}[]},onConfirm:()=>void,onCancel:()=>void}} props
- *   proposal: as updateEvening returns it
+ *   proposal: as updateEvening returns it; given: the groups who got a table
+ *   at once, before the list, and keep it whatever is chosen
  */
-export function WhoMoves({ proposal, onConfirm, onCancel }) {
+export function WhoMoves({ proposal, given = [], onConfirm, onCancel }) {
   // Redraw when ctx changes.
   void rev.value;
   const [focus] = useState({});
@@ -58,7 +61,10 @@ export function WhoMoves({ proposal, onConfirm, onCancel }) {
     .map(resById)
     .filter(Boolean);
   const title = moved.length === 1 ? 'Cambia tavolo 1 gruppo' : `Cambiano tavolo ${moved.length} gruppi`;
+  const got = given.map(resById).filter(Boolean);
   const [first] = entering;
+  const now = presentMinute();
+  const seated = now !== null && moved.some((r) => presence(r, ctx.S.sim, now) === 'here');
   const who = !first ? '' : entering.length === 1 ? first.n : `${entering.length} gruppi`;
   const reason = !first
     ? undefined
@@ -92,9 +98,14 @@ export function WhoMoves({ proposal, onConfirm, onCancel }) {
           ))}
         </ul>
         <p class="who-note">
-          Nessuno di loro è già seduto.{' '}
+          {seated ? '' : 'Nessuno di loro è già seduto. '}
           {standStill(ctx.S.tables, proposal.tables) ? 'I tavoli restano dove sono.' : 'Alcuni tavoli vanno spostati.'}
         </p>
+        {got.length > 0 && (
+          <p class="who-note">
+            {got.map((r) => r.n).join(', ')} {got.length > 1 ? 'hanno' : 'ha'} già avuto un tavolo.
+          </p>
+        )}
         <button type="button" class="pri" onClick={onConfirm}>
           {who ? `Cambia e aggiungi ${who}` : 'Cambia tavolo'}
         </button>
