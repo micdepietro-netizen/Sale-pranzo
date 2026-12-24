@@ -259,7 +259,7 @@ export function PlanSection() {
   // scale of the view.
   const roomView = () => (space ? space.view : roomCamera(room.peek(), base));
   const homeView = (state) => state.home ?? roomView();
-  const bb = touched && A.g[ctx.sel].bb;
+  const bb = touched && floor.all[ctx.sel].bb;
   // While a sheet is up on a phone: the touched table, what the person had done
   // when it was touched, and where the app has last placed it.
   const visit = useRef(null);
@@ -354,7 +354,7 @@ export function PlanSection() {
     const region = [0, safeTop, w, h - now.area.bottom];
     const controls = controlsOn(ref.current, svg.current);
     // The modules and the chairs, so that the whole table stays in sight.
-    const rects = [...modulesOf(S.tables[ctx.sel]), ...A.g[ctx.sel].ch];
+    const rects = [...modulesOf(S.tables[ctx.sel]), ...floor.all[ctx.sel].ch];
     // The first table of a sheet is shown from home, whatever a glide stopped
     // half way has left on screen; then from where the view is.
     const state = camera.peek();
@@ -419,7 +419,7 @@ export function PlanSection() {
     // Clear of the legend too: beside it, or above the strip of a small tablet.
     const legend = compact.peek() ? { bottom: STRIP } : { left: LEGEND };
     const clear = tablet ? { ...base, ...legend } : base;
-    const bb = bbox(indexes.map((i) => A.g[i].bb));
+    const bb = bbox(indexes.map((i) => floor.all[i].bb));
     // From the view that comes back, if the sheet of a table is closing.
     const from = visit.current ? homeView(camera.peek()) : current.current().camera;
     const to = bringIn(from, bb, clear);
@@ -430,7 +430,7 @@ export function PlanSection() {
       {area && (
         <Plan
           tables={S.tables}
-          geometry={A.g}
+          geometry={floor.all}
           live={floor.live}
           camera={view}
           ease={camera.value.glide}

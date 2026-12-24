@@ -5,7 +5,7 @@ import { useGlass } from '../../controls/glass.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { Segmented } from '../../controls/Segmented.jsx';
 import { ctx, resById, rev } from '../../context.js';
-import { drawnNow } from '../../plan/atMinute.js';
+import { drawnNow, floorGeometry } from '../../plan/atMinute.js';
 import { limit, roomCamera } from '../../plan/camera.js';
 import { Plan } from '../../plan/Plan.jsx';
 import { peopleText } from '../../plan/labels.js';
@@ -187,12 +187,12 @@ function EveningPlan({ area, tablet, moved, first, of, live, moment, children })
     seen.current = shape;
   }, [shape]);
   const view = seenAs(moved.value);
-  const { S, A } = ctx;
+  const { S } = ctx;
   return (
     <>
       <Plan
         tables={S.tables}
-        geometry={A.g}
+        geometry={floorGeometry(live && live.flatMap((drawn, i) => (drawn ? [i] : [])))}
         camera={view}
         ease={!moved.value && !of}
         far={!tablet && view.k < 0.25}
@@ -271,7 +271,7 @@ function Evening({ size }) {
       };
     }
     const real = realData(S, A.g, eveningNow(), { now: present });
-    return { data: real, lines: realNumbers(real, S, A.g) };
+    return { data: real, lines: realNumbers(real, S) };
   }, [SIM, present]);
   const tNow = eveningMinute(data);
   useEffect(

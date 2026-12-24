@@ -2,6 +2,7 @@
 // what it is doing. An evening with nothing about the time draws them all.
 import { hhmm } from '../../core/format.js';
 import { tableStates } from '../../evening/states.js';
+import { geometry } from '../../tables/geom.js';
 import { ctx, env } from '../context.js';
 import { eveningNow, isTimed, presentMinute, shownMinute } from '../moment.js';
 import { groupName, peopleText, seatsText } from './labels.js';
@@ -29,6 +30,28 @@ function statesNow(at = shownMinute()) {
   const states = tableStates(S.tables, S.res, env(), S.sim, { at, now, evening: eveningNow() });
   built = { S, key, at, now, states, records: [...S.tables] };
   return states;
+}
+
+const measured = new WeakMap();
+/**
+ * ctx.A.g with the chairs the records of `indexes` have standing together, as
+ * they do at the minute shown. Without tables used in turn it is ctx.A.g.
+ */
+export function floorGeometry(indexes) {
+  const { S, A } = ctx;
+  if (!indexes || !S.tables.some((t) => t.s !== undefined || t.e !== undefined)) return A.g;
+  if (!measured.has(A)) measured.set(A, new Map());
+  const key = indexes.join();
+  if (!measured.get(A).has(key)) {
+    const found = geometry(
+      indexes.map((i) => S.tables[i]),
+      env(),
+    );
+    const all = [...A.g];
+    indexes.forEach((i, k) => (all[i] = { ...found[k], id: A.g[i].id }));
+    measured.get(A).set(key, all);
+  }
+  return measured.get(A).get(key);
 }
 
 /** The indexes of the tables on the floor at the minute shown, or null for all of them. */
@@ -85,7 +108,7 @@ function drawn(state, g, table, divided) {
 export function drawnNow(at) {
   const states = statesNow(at);
   if (!states) return null;
-  const { S, A } = ctx;
+  const { S } = ctx;
   const live = new Array(S.tables.length).fill(null);
   const groups = new Map();
   for (const s of states) {
@@ -93,6 +116,7 @@ export function drawnNow(at) {
     if (!groups.has(s.who.id)) groups.set(s.who.id, []);
     groups.get(s.who.id).push(S.tables[s.i]);
   }
-  for (const s of states) live[s.i] = drawn(s, A.g[s.i], S.tables[s.i], groups.get(s.who?.id) ?? []);
+  const g = floorGeometry(states.map((s) => s.i));
+  for (const s of states) live[s.i] = drawn(s, g[s.i], S.tables[s.i], groups.get(s.who?.id) ?? []);
   return live;
 }

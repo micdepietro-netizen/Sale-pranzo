@@ -6,7 +6,7 @@ import { standOf } from '../../../evening/stand.js';
 import { seatedByRoom } from '../../../evening/states.js';
 import { select } from '../../actions/tables.js';
 import { ctx, env } from '../../context.js';
-import { drawnNow, standing } from '../../plan/atMinute.js';
+import { drawnNow, floorGeometry, standing } from '../../plan/atMinute.js';
 import { eveningNow, presentMinute, shownMinute } from '../../moment.js';
 import { allDistances } from '../../plan/labels.js';
 import { press } from '../../plan/pointer.js';
@@ -17,19 +17,21 @@ import { wide } from '../../view.js';
  * is not timed; live is as Plan takes it, or null.
  */
 export function useFloor() {
-  const { S, A } = ctx;
+  const { S } = ctx;
   const indexes = standing();
   const live = drawnNow();
   const key = indexes ? indexes.join() : '';
   const floor = indexes ?? S.tables.map((_, i) => i);
-  const geometry = useMemo(() => floor.map((i) => A.g[i]), [A, key]);
+  // The chairs of the floor as it is: PlanSection and Plan read `all`.
+  const all = floorGeometry(indexes);
+  const geometry = useMemo(() => floor.map((i) => all[i]), [all, key]);
   // In the indexes of all the tables, as Plan and the touched table are.
   const near = useMemo(
     () => allDistances(geometry, S.p).map((d) => ({ ...d, tables: d.tables.map((i) => floor[i]) })),
     [geometry],
   );
   useFollowing(live);
-  return { indexes: floor, live, geometry, near, seated: useSeated(!!live) };
+  return { indexes: floor, live, all, geometry, near, seated: useSeated(!!live) };
 }
 
 /**

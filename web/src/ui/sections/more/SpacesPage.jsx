@@ -1,4 +1,5 @@
 // Minimum spaces, the two rules that go with them, and the rooms.
+import { floorGeometry, standing } from '../../plan/atMinute.js';
 import { useState } from 'preact/hooks';
 import { decimal } from '../../../core/format.js';
 import { ROOMS } from '../../../plan/rooms.js';
@@ -58,7 +59,10 @@ function RoomSizes() {
       <h3 class="more-group">Sale</h3>
       <div class="card">
         {ROOMS.map((r, i) => {
-          const own = ctx.A.g.filter((g) => g.r === i);
+          // Of an evening with times, the tables standing at the minute shown.
+          const indexes = standing();
+          const all = floorGeometry(indexes);
+          const own = (indexes ? indexes.map((k) => all[k]) : all).filter((g) => g.r === i);
           const seats = own.reduce((sum, g) => sum + g.n, 0);
           const holds = `${own.length} ${own.length === 1 ? 'tavolo' : 'tavoli'}, ${seats} ${seats === 1 ? 'coperto' : 'coperti'}`;
           const each = seats ? `${decimal((r.w * r.h) / 1e4 / seats, 1)} m² a coperto` : '';

@@ -5,7 +5,7 @@ import browserHelpers from '../browser.cjs';
 import timed from './timed.cjs';
 
 const { fingers, launch } = browserHelpers;
-const { PHONE, TABLET, openTimed } = timed;
+const { PHONE, TABLET, openTimed, timedState } = timed;
 
 let browser;
 before(async () => {
@@ -201,3 +201,31 @@ test('Stampa prints the tables standing at the minute shown, with that time', as
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+for (const [device, options] of [
+  ['a phone', PHONE],
+  ['a tablet', TABLET],
+]) {
+  test(`on ${device} a table put beside later takes no chair away before it stands`, async () => {
+    const state = await timedState(browser);
+    // At 21:40 a module is set against Villa's table of 4 (R8).
+    const mine = state.tables.find((t) => t.p === 8);
+    state.tables.push({ ...mine, x: mine.x + 80, p: null, pp: undefined, s: 1300 });
+    const { page, context, errors } = await openTimed(browser, { ...options, state });
+    assert.equal(await label(page, 'R8'), 'R8, Villa, 4 persone');
+    assert.equal(await table(page, 'R8').locator('.chair').count(), 4);
+    if (device === 'a phone') {
+      assert.equal(await page.getByRole('button', { name: 'Rettangolare 46', exact: true }).count(), 1);
+    } else {
+      assert.match((await planOf(page).locator('.legend li').allTextContents()).join(), /su 46/);
+    }
+    // With the keys: on a phone R8 is out of sight.
+    await table(page, 'R8').focus();
+    await page.keyboard.press('Enter');
+    const panel = page.getByRole('dialog').or(page.locator('.panel')).first();
+    assert.ok(await panel.getByText('4 persone alle 20:30').isVisible());
+    assert.equal(await panel.getByText(/3 posti/).count(), 0);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
