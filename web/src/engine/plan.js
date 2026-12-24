@@ -8,6 +8,8 @@ import { clone } from '../core/clone.js';
 import { lexLess } from '../layout/specs.js';
 import { accessWidth, seatGap } from '../plan/rules.js';
 import { ARRIVAL_WORK, builtByArrival } from './arrival.js';
+import { throughDone } from './done.js';
+import { fromNow } from './live.js';
 import { proven } from './prove.js';
 import { Search } from './search.js';
 import { Space } from './space.js';
@@ -55,12 +57,27 @@ const EMPTY_ROUNDS = 8;
  * more people, then fewer moves, fewer divided groups and fewer empty seats.
  * @param {{reservations:object[],tables:object[],env:object,sim:{open:string,reset:number|string},
  *   limits:{stock:number|null,maxMoves:number|null},work:number,seed:number}} input
- *   env as for analyze, with the room order; work is the number of positions
+ *   env as for analyze, with the room order; now is the present minute when the
+ *   evening is in progress (live.js): groups at a table and all that happened
+ *   before now stay, groups gone are not planned, and from the opening on no
+ *   table comes from storage. Groups left out at the end are tried against the
+ *   wall (last.js): their ids are in plan.wall. work is the number of positions
  *   tried after the first plan before stopping, the checks counting as many,
  *   DEFAULT_WORK when not a finite number
  * @returns {Generator<Plan|null,Plan>} the best plan, with all the work done
  */
 export function* planEvening(input) {
+  return yield* throughDone(input, planned);
+}
+
+/** planEvening on records without moves marked as done to read (done.js). */
+function* planned(input) {
+  if (input.now != null) return yield* fromNow(input, planEvening);
+  return yield* fromNothing(input);
+}
+
+/** planEvening with no present minute. */
+function* fromNothing(input) {
   const search = new Search(input);
   const { places } = search;
   // The best arrangement of the search, and the best plan yielded: its tables

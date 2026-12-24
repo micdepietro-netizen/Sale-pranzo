@@ -118,7 +118,8 @@ export function* onOwn({ tables, places, chairs, groups, fixedOwn, p }, mine, gr
   let out = tables;
   for (const key of mine) {
     const place = places.get(key);
-    const gap = suits(place[0], group, p, group.cap) && gapAt(place, group, groups);
+    // A table it had that is no longer in the list takes nobody.
+    const gap = place && suits(place[0], group, p, group.cap) && gapAt(place, group, groups);
     const here = gap ? chairs(place, group) : 0;
     if (!here) return;
     seats += here;
