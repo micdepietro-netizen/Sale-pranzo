@@ -15,9 +15,6 @@
   --glass-shadow: rgb(15 30 35 / 16%);
   --glass-shadow-near: rgb(15 30 35 / 8%);
   --fill: light-dark(rgb(30 45 50 / 7.5%), rgb(255 255 255 / 10%));
-  /* A button that stands out from a gray box: always lighter than it. */
-  --raised: light-dark(var(--card), var(--fill));
-  --raised-edge: light-dark(var(--glass-edge), transparent);
   /* The same gray as --fill has on a sheet, for the ground of a notice. */
   --fill-solid: light-dark(#e2e6e8, #3b4649);
   --lane: light-dark(#fbe0a3, #5d4a1f);

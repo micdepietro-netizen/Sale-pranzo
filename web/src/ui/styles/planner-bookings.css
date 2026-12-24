@@ -69,9 +69,9 @@
 .answer-times button {
   flex: 1;
   min-height: 48px;
-  border: 1px solid var(--raised-edge);
+  border: 1px solid var(--glass-edge);
   border-radius: 24px;
-  background: var(--raised);
+  background: var(--card);
   font-weight: 700;
 }
 .answer-wall {
