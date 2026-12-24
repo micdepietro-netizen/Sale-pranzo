@@ -709,3 +709,21 @@ test('a first opening cut short and then changed by the person is left as it is'
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('the arrangement of a first opening is not a step that "Annulla" takes back', async () => {
+  for (const o of [PHONE, TABLET]) {
+    const { page, context, errors } = await openApp(browser, o);
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('simSale2')).fresh);
+    const first = await tables(page);
+    assert.ok(first > 0);
+    assert.equal(await button(page, 'Annulla').isDisabled(), true);
+    // One asked for is.
+    await main(page).click();
+    await idle(page);
+    await button(page, 'Annulla').click();
+    assert.equal(await tables(page), first);
+    assert.equal(await button(page, 'Annulla').isDisabled(), true);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});

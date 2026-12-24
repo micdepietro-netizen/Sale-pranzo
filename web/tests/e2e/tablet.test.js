@@ -309,3 +309,53 @@ test('the list of reservations fades under the title, on every screen', async ()
     await context.close();
   }
 });
+
+/**
+ * What a time field needs in the Android app: the time and, as the pictures of
+ * the trial show, 5px before it and 24px for the arrow.
+ */
+const timeFields = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('input[type="time"]')]
+      .filter((input) => input.getClientRects().length)
+      .map((input) => {
+        const probe = document.createElement('span');
+        probe.textContent = '10:30 PM';
+        const { font, letterSpacing, fontFeatureSettings } = getComputedStyle(input);
+        probe.style.cssText = 'position:absolute;white-space:nowrap';
+        Object.assign(probe.style, { font, letterSpacing, fontFeatureSettings });
+        document.body.append(probe);
+        const short = Math.ceil(probe.getBoundingClientRect().width) + 29 - input.getBoundingClientRect().width;
+        probe.remove();
+        const row = input.closest('label');
+        const name = row.querySelector('.stepper-name, .summary-label');
+        const words = document.createRange();
+        words.selectNodeContents(name);
+        const lines = new Set([...words.getClientRects()].map((r) => Math.round(r.top))).size;
+        const a = name.getBoundingClientRect();
+        const b = input.getBoundingClientRect();
+        const card = row.parentElement.getBoundingClientRect();
+        return {
+          field: name.textContent,
+          cut: short > 0 ? Math.ceil(short) : 0,
+          lines,
+          beside: b.top < a.bottom && a.top < b.bottom && a.right <= b.left,
+          outside: b.right > card.right,
+        };
+      }),
+  );
+
+test('time fields hold "10:30 PM" whole, beside a label on one line', async () => {
+  const whole = (field) => ({ field, cut: 0, lines: 1, beside: true, outside: false });
+  const phones = [size(412, 892, 892), size(360, 740, 740)];
+  for (const s of [...phones, ...SIZES]) {
+    const evening = await open(s, 'evening');
+    await evening.page.getByRole('radio', { name: 'Riepilogo' }).click();
+    assert.deepEqual(await timeFields(evening.page), ['Apertura', 'Ultimo ingresso', 'Chiusura'].map(whole), name(s));
+    await evening.context.close();
+    const bookings = await open(s, 'bookings');
+    await bookings.page.locator('.booking-row').first().click();
+    assert.deepEqual(await timeFields(bookings.page), [whole('Ora di arrivo')], name(s));
+    await bookings.context.close();
+  }
+});

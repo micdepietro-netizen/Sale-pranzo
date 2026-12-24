@@ -8,7 +8,7 @@ import { select } from './actions/tables.js';
 import { App } from './App.jsx';
 import { goOnWhenSent } from './live/atstart.js';
 import { localChanged, sendPresence, sharedName, startServer } from './live/connection.js';
-import { ctx, rebuildFloor, refresh, rev } from './context.js';
+import { ctx, forget, rebuildFloor, refresh, rev } from './context.js';
 import { watchScreen } from './screen.js';
 import { currentSnapshot, load, save } from './storage.js';
 import { back, busy, panel, section } from './view.js';
@@ -51,7 +51,9 @@ function firstArrangement(first) {
     return;
   }
   save();
-  autoArrange().then(() => {
+  autoArrange().then((done) => {
+    // Where the person starts from: nothing for "Annulla" to take back.
+    if (done) forget();
     delete ctx.S.unarranged;
     // Remembered, so that leaving it untouched loses nothing. Not when something
     // arrived meanwhile: it would count as untouched.
@@ -83,6 +85,13 @@ function start(data) {
   startServer();
   goOnWhenSent();
 }
+
+// The outline of the plan is only for the keys: a WebView counts a touch too.
+for (const [type, keys] of [
+  ['keydown', true],
+  ['pointerdown', false],
+])
+  addEventListener(type, () => document.documentElement.toggleAttribute('data-keys', keys), true);
 
 window.appBack = back;
 const hot = window.claude?.hot;

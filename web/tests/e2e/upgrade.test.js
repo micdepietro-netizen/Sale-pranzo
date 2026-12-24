@@ -88,21 +88,60 @@ test('after the update the device goes on sharing its evening', async () => {
   await end(app);
 });
 
-test('a page of v3.0.1 open beside the new one does not stop the sharing', async () => {
+/**
+ * The server went back to v3.0.1: at the next load its page leaves in the browser
+ * what items says, over the state it saves, which has no name.
+ */
+async function wentBack(page, state, items) {
+  await page.evaluate(
+    (left) => {
+      addEventListener('pagehide', () => {
+        for (const [key, value] of Object.entries(left)) {
+          if (value === null) localStorage.removeItem(key);
+          else localStorage.setItem(key, value);
+        }
+      });
+    },
+    { simSale2: JSON.stringify(state), ...items },
+  );
+  await page.reload();
+}
+
+test('the evening shared in v3.0.1 after the server went back is the one reopened', async () => {
+  const put = await fetch(server.url + '/api/serata', {
+    method: 'POST',
+    headers: { 'x-pin': PIN, 'content-type': 'application/json' },
+    body: JSON.stringify({ name: '25/12', by: 'Anna', client: 'fixture', doc: v301.doc }),
+  });
+  assert.equal(put.status, 200);
   const app = await upgraded({ open: v301.open });
   const { page } = app;
   await sharesIt(page);
-  // What the old page does: it saves its state, which has no name, and drops
-  // the evening to reopen, which it cannot read in its new form.
-  await page.evaluate((state) => {
-    addEventListener('pagehide', () => {
-      localStorage.setItem('simSale2', state);
-      localStorage.removeItem('simSaleServer:open');
-    });
-  }, JSON.stringify(v301.state));
-  await page.reload();
+  await wentBack(page, v301.state, { 'simSaleServer:open': '25/12' });
+  await tab(page, 'Altro');
+  await sharing.connected(page);
+  await page.getByText(/^salvata alle \d\d:\d\d$/).waitFor();
+  assert.equal((await saved(page)).name, '25/12');
+  await end(app);
+});
+
+test('work done in v3.0.1 with no evening to reopen is not replaced', async () => {
+  const app = await upgraded({ open: v301.open });
+  const { page } = app;
   await sharesIt(page);
-  await follows(page, 1517);
+  const [first, ...others] = v301.state.tables;
+  // What the old page does with an evening to reopen that it cannot read: it
+  // drops it, and the person goes on with the plan on screen.
+  await wentBack(page, { ...v301.state, tables: [{ ...first, x: 1333 }, ...others] }, { 'simSaleServer:open': null });
+  await tab(page, 'Altro');
+  await sharing.connected(page);
+  await page.getByText('non ancora salvata').waitFor();
+  const kept = await saved(page);
+  assert.equal(kept.tables[0].x, 1333);
+  assert.notEqual(kept.name, '24/12');
+  assert.equal(await page.evaluate(() => localStorage.getItem('simSaleServer:shared')), null);
+  await evenings(page);
+  await row(page, '24/12').waitFor();
   await end(app);
 });
 
