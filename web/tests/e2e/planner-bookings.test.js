@@ -195,3 +195,31 @@ for (const size of [PHONE, TABLET]) {
     await finish(app);
   });
 }
+
+for (const colorScheme of ['light', 'dark']) {
+  test(`a late group is as red in the list as on the plan, ${colorScheme}`, async () => {
+    const app = await open(() => undefined, { size: { ...PHONE, device: { ...PHONE.device, colorScheme } }, now: NOW });
+    const { page } = app;
+    const mark = (name) => row(page, name).locator('.booking-mark');
+    const paint = (locator, property) => locator.evaluate((e, p) => getComputedStyle(e)[p], property);
+    const onPlan = page.getByRole('tabpanel', { name: 'Pianta', includeHidden: true });
+    const red = await paint(onPlan.locator('[data-table="R5"] .top'), 'fill');
+    assert.equal(await paint(mark('Colombo'), 'backgroundColor'), red);
+    // Ricci is in the same room, on time.
+    const room = await paint(mark('Ricci'), 'backgroundColor');
+    assert.notEqual(room, red);
+    const note = (name) => paint(row(page, name).locator('small'), 'color');
+    const plain = await note('Ricci');
+    const late = await note('Colombo');
+    assert.notEqual(late, plain);
+
+    // As the sentence in its card. Once gone, it is like the others.
+    await row(page, 'Colombo').click();
+    assert.equal(await paint(panel(page).getByText('Doveva liberare alle 20:45'), 'color'), late);
+    await button(panel(page), 'Andato via').click();
+    await close(page);
+    assert.equal(await paint(mark('Colombo'), 'backgroundColor'), room);
+    assert.equal(await note('Colombo'), plain);
+    await finish(app);
+  });
+}

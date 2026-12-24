@@ -37,8 +37,6 @@ function rowsOf({ tables, res }, geometry, evening, sim) {
     const from = others.some((o) => (o.e ?? Infinity) <= (t.s ?? -Infinity)) ? Math.max(time.from, t.s) : time.from;
     const to = others.some((o) => (o.s ?? -Infinity) >= (t.e ?? Infinity)) ? Math.min(time.to, t.e) : time.to;
     if (to <= from) return;
-    // Arrived, not gone and past its time: there until marked gone, whatever the bar ends at.
-    const here = sim.now != null && r.arr != null && r.left == null && time.to <= sim.now;
     const groups = rows.get(name).groups;
     const bar = groups.get(r.id);
     if (bar) {
@@ -51,7 +49,6 @@ function rowsOf({ tables, res }, geometry, evening, sim) {
         to,
         people: peopleAt(t, r, recordsOf(r.id, others, from)),
         name: groupName(r.n),
-        here,
       });
     }
   });

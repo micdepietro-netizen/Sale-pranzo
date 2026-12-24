@@ -18,13 +18,13 @@ export function BookingRow({ booking: r, state, selected, onOpen, rowRef }) {
         onClick={onOpen}
         ref={rowRef}
       >
-        <span class={'booking-mark ' + markClass(state)}>
+        <span class={'booking-mark ' + (state.late ? 'late' : markClass(state))}>
           {state.mark}
           {SPOKEN[state.state] && <span class="sr-only"> {SPOKEN[state.state]}</span>}
         </span>
         <span class="booking-text">
           <b class={String(r.n ?? '').trim() ? undefined : 'unnamed'}>{groupName(r.n)}</b>
-          <small class={state.state === 'lost' || state.unfit ? 'lost' : undefined}>{state.note}</small>
+          <small class={state.state === 'lost' || state.unfit || state.late ? 'lost' : undefined}>{state.note}</small>
         </span>
         <strong>
           {r.p}

@@ -85,7 +85,7 @@ export function timedState(r, row, { S, A, unplaced }) {
     .filter(Boolean)
     .join(', ');
   const own = tablesOf(r, S.tables);
-  if (own.length) return { ...tableMark(own, A), note };
+  if (own.length) return { ...tableMark(own, A), note, late: row.state === 'late' };
   // Before any table is on the plan nobody has been left out.
   return S.tables.length ? { mark: '!', room: -1, state: 'lost', note } : { mark: '', room: -1, state: 'none', note };
 }

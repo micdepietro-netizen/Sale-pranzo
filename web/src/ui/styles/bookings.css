@@ -234,7 +234,8 @@
   line-height: 1.05;
   text-align: center;
 }
-.lost {
+.lost,
+.booking-mark.late {
   --room: var(--problem);
 }
 .booking-mark.lost {

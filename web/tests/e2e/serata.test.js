@@ -370,3 +370,37 @@ test('bug 65: "È ancora qui" says who sits there now instead of seating two gro
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('bug 45: the bar of a late group is still there, red whenever its table on the plan is', async () => {
+  const { page, context, errors, section } = await open(moving(example), TABLET);
+  const bar = section.locator('.times .bar').filter({ hasText: 'Colombo' });
+  const table = section.locator('.plan [data-table][aria-label*="Colombo"]');
+  const looks = async () => ({
+    bar: await bar.evaluate((e) => getComputedStyle(e).backgroundColor),
+    table: await table.locator('.top').evaluate((e) => getComputedStyle(e).fill),
+    said: [await bar.textContent(), await table.getAttribute('aria-label')].map((t) => t.includes('in ritardo')),
+  });
+  const slider = section.getByRole('slider', { name: 'Ora della serata' });
+  const late = await looks();
+  assert.equal(late.bar, late.table);
+  assert.deepEqual(late.said, [true, true]);
+  // Later on it is still at its table; at 20:30 it was on time.
+  await slider.focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
+  assert.deepEqual(await looks(), late);
+  await page.keyboard.press('Home');
+  for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowRight');
+  const before = await looks();
+  assert.notEqual(before.bar, late.bar);
+  assert.equal(before.bar, before.table);
+  assert.deepEqual(before.said, [false, false]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('on another day no bar is late', async () => {
+  const { context, section } = await open(moving(example, '2026-12-20'), TABLET);
+  await section.locator('.times .bar').first().waitFor();
+  assert.equal(await section.locator('.times .bar.late').count(), 0);
+  await context.close();
+});

@@ -7,7 +7,7 @@ import { ROOMS } from '../../plan/rooms.js';
 import { shape } from '../../tables/shape.js';
 import { ctx, env, resById } from '../context.js';
 import { shownMinute } from '../moment.js';
-import { standing } from '../plan/atMinute.js';
+import { lateTables, standing } from '../plan/atMinute.js';
 import { problems, tableProblems } from '../plan/labels.js';
 import { Plan } from '../plan/Plan.jsx';
 import { busy, notice } from '../view.js';
@@ -84,7 +84,11 @@ function PrintPage({ name }) {
   const { S, unplaced, autoSplit } = ctx;
   const paper = paperNow();
   const { tables, A } = paper;
-  const marked = tableProblems(problems({ S: { ...S, tables }, A, unplaced, autoSplit }), tables.length);
+  // Black on white the red is not told apart: a late group has the "!" here too.
+  const late = new Set(lateTables().map((s) => S.tables[s.i]));
+  const marked = tableProblems(problems({ S: { ...S, tables }, A, unplaced, autoSplit }), tables.length).map(
+    (wrong, k) => wrong || late.has(tables[k]),
+  );
   return (
     <>
       <div class="first">

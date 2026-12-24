@@ -345,6 +345,12 @@
     opacity: 0;
   }
 }
+.times li .bar.late {
+  --room: var(--problem);
+  --on-room: var(--on-problem);
+  /* The halo of its table on the plan. */
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--problem) 32%, transparent);
+}
 .times li .bar.past,
 .times li .bar.next {
   background: color-mix(in srgb, var(--room) 24%, var(--card));

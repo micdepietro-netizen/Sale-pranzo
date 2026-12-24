@@ -5,7 +5,7 @@ import { useGlass } from '../../controls/glass.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { Segmented } from '../../controls/Segmented.jsx';
 import { ctx, resById, rev } from '../../context.js';
-import { drawnNow, floorGeometry } from '../../plan/atMinute.js';
+import { drawnNow, floorGeometry, lateTables } from '../../plan/atMinute.js';
 import { limit, roomCamera } from '../../plan/camera.js';
 import { Plan } from '../../plan/Plan.jsx';
 import { peopleText } from '../../plan/labels.js';
@@ -326,7 +326,9 @@ function Evening({ size }) {
     );
   } else if (shown === 'moves') {
     content = <MovesList entries={entries} shown={shownMove.value} onShow={showMove} />;
-  } else content = <TablesOverTime rows={data.rows} from={data.from} to={data.to} now={tNow} />;
+  } else {
+    content = <TablesOverTime rows={data.rows} from={data.from} to={data.to} now={tNow} late={lateTables(tNow)} />;
+  }
   const people = S.res.reduce((sum, r) => sum + Math.max(1, +r.p || 1), 0);
   const seated = data.seated[tNow - data.from] || 0;
 
