@@ -42,8 +42,9 @@ function unitsOf(tables, at) {
  * @param {object[]} reservations
  * @param {object} env as for analyze
  * @param {{open:string,reset:number|string}} sim
+ * @param {string[]} [given] the names of tableNames, when already at hand
  */
-export function eveningOf(tables, reservations, env, sim) {
+export function eveningOf(tables, reservations, env, sim, given) {
   const byId = new Map(reservations.map((r) => [r.id, r]));
   const own = new Map();
   for (const t of tables) {
@@ -84,7 +85,7 @@ export function eveningOf(tables, reservations, env, sim) {
       return near.get(t);
     },
     nameOf(t) {
-      names ??= new Map(tableNames(tables, env).map((name, i) => [tables[i], name]));
+      names ??= new Map((given ?? tableNames(tables, env)).map((name, i) => [tables[i], name]));
       return names.get(t);
     },
     unitsAt: (at) => changesAt(at).units,

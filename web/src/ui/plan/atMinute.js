@@ -5,8 +5,20 @@ import { tableStates } from '../../evening/states.js';
 import { ctx, env } from '../context.js';
 import { eveningNow, isTimed, presentMinute, shownMinute } from '../moment.js';
 import { groupName, peopleText, seatsText } from './labels.js';
+import { press } from './pointer.js';
 
 let built;
+/**
+ * A dragged table keeps what it was doing until it is let go: who sits where
+ * does not change under the finger, and the frame is short of time.
+ */
+const underFinger = (at, now) =>
+  press.peek() === 'drag' &&
+  built.at === at &&
+  built.now === now &&
+  built.records.length === ctx.S.tables.length &&
+  built.records.every((t, i) => t === ctx.S.tables[i]);
+
 /** tableStates of the evening on screen at the minute shown, or null when it is not timed. */
 function statesNow() {
   const { S, version } = ctx;
@@ -14,11 +26,10 @@ function statesNow() {
   const at = shownMinute();
   const now = presentMinute();
   const key = `${version} ${at} ${now}`;
-  if (built?.S !== S || built.key !== key) {
-    const states = tableStates(S.tables, S.res, env(), S.sim, { at, now, evening: eveningNow() });
-    built = { S, key, states };
-  }
-  return built.states;
+  if (built?.S === S && (built.key === key || underFinger(at, now))) return built.states;
+  const states = tableStates(S.tables, S.res, env(), S.sim, { at, now, evening: eveningNow() });
+  built = { S, key, at, now, states, records: [...S.tables] };
+  return states;
 }
 
 /** The indexes of the tables on the floor at the minute shown, or null for all of them. */

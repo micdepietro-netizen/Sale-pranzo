@@ -9,11 +9,13 @@ import { ctx, resById, rev } from '../../context.js';
 import { connectionNote, othersOnEvening } from '../../live/state.js';
 import { bringIn, center, limit, reveal, roomCamera, uncover } from '../../plan/camera.js';
 import { atHome, chosen, shownAt, START, viewOf } from '../../plan/home.js';
-import { passagesOf, pickDistances, pillSize, problems, tableProblems, withGrid, zoomStep } from '../../plan/labels.js';
+import { passagesOf, pickDistances, pillSize, withGrid, zoomStep } from '../../plan/labels.js';
 import { passageImage, theme } from '../../plan/passages.js';
 import { Plan } from '../../plan/Plan.jsx';
 import { bindPlan, draft, press } from '../../plan/pointer.js';
 import { tabletSpace } from '../../plan/tablet.js';
+import { useProblems } from '../../plan/useProblems.js';
+import { goToTime } from './goToTime.js';
 import { camera, compact, narrow, panel, road, room, section, timeOpen, upright, wide } from '../../view.js';
 import { ArrangePanel } from './ArrangePanel.jsx';
 import { ChecksPanel } from './ChecksPanel.jsx';
@@ -226,11 +228,7 @@ export function PlanSection() {
   const touched = panel.value?.kind === 'table' && S.tables[ctx.sel];
   const { checked, passable } = useChecked(A);
   // Not at each pan: everything they are made from comes with a new analysis.
-  const { list, wrong, marked } = useMemo(() => {
-    const list = problems({ S, A: checked, unplaced: ctx.unplaced, autoSplit: ctx.autoSplit });
-    const wrong = list.filter((p) => !p.ok);
-    return { list, wrong, marked: tableProblems(list, S.tables.length) };
-  }, [checked, ctx.unplaced, ctx.autoSplit]);
+  const { list, wrong, marked } = useProblems(checked, floor);
   const near = floor.near;
   const onScreen = section.value === 'plan' && !upright.value;
   const roadOn = road.value && onScreen;
@@ -407,6 +405,7 @@ export function PlanSection() {
   );
   // Where the person asks to look, so it is kept as the view they have chosen.
   const showTables = (indexes) => {
+    goToTime(floor.live, indexes);
     // Clear of the legend too: beside it, or above the strip of a small tablet.
     const legend = compact.peek() ? { bottom: STRIP } : { left: LEGEND };
     const clear = tablet ? { ...base, ...legend } : base;
@@ -469,7 +468,7 @@ export function PlanSection() {
         <Rooms seats={seats} away={!!area?.crowded} />
       )}
       {options && <ArrangePanel docked={tablet} />}
-      {checking && <ChecksPanel list={list} onShow={showTables} />}
+      {checking && <ChecksPanel list={list} floor={floor} onShow={showTables} />}
       {touched && <TablePanel lowered={!tablet && press.value === 'drag'} onCover={setCovered} svgRef={svg} />}
     </div>
   );

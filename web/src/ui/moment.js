@@ -64,9 +64,10 @@ export function watchClock() {
 let built;
 /** eveningOf for the evening on screen, the same one until something changes. */
 export function eveningNow() {
-  const { S, version } = ctx;
+  const { S, A, version } = ctx;
   if (built?.S !== S || built.version !== version) {
-    built = { S, version, evening: eveningOf(S.tables, S.res, env(), S.sim) };
+    const names = A.g.map((g) => g.id);
+    built = { S, version, evening: eveningOf(S.tables, S.res, env(), S.sim, names) };
   }
   return built.evening;
 }

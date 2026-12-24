@@ -10,6 +10,7 @@ import { drawnNow, standing } from '../../plan/atMinute.js';
 import { eveningNow, presentMinute, shownMinute } from '../../moment.js';
 import { allDistances } from '../../plan/labels.js';
 import { press } from '../../plan/pointer.js';
+import { wide } from '../../view.js';
 
 /**
  * indexes are those of the records on the floor, all of them for an evening that
@@ -28,13 +29,21 @@ export function useFloor() {
     [geometry],
   );
   useFollowing(live);
-  return { indexes: floor, live, geometry, near, seated: live && seatedNow() };
+  return { indexes: floor, live, geometry, near, seated: useSeated(!!live) };
 }
 
-/** The people at a table at the minute shown, room by room. */
-function seatedNow() {
+/**
+ * The people at a table at the minute shown, room by room, for the legend of a
+ * tablet; null on a phone and for an evening that is not timed.
+ */
+function useSeated(timed) {
+  const last = useRef(null);
+  if (!timed || !wide.value) return null;
+  // Who sits where does not change under a finger.
+  if (press.value === 'drag' && last.current) return last.current;
   const options = { at: shownMinute(), now: presentMinute(), evening: eveningNow() };
-  return seatedByRoom(ctx.S.tables, ctx.S.res, env(), ctx.S.sim, options).map((r) => r.seated);
+  last.current = seatedByRoom(ctx.S.tables, ctx.S.res, env(), ctx.S.sim, options).map((r) => r.seated);
+  return last.current;
 }
 
 /**

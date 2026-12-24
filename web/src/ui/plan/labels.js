@@ -273,7 +273,7 @@ export function pickDistances(all, { road, selected, k }) {
 const LONGEST = 27;
 
 /** A name cut so that the whole line stays short. */
-function fitted(before, name, after = '') {
+export function fitted(before, name, after = '') {
   const room = LONGEST - before.length - after.length;
   const letters = Array.from(String(name));
   if (letters.join('').length <= room) return before + name + after;
@@ -291,8 +291,17 @@ function general(message) {
   if (entrance) return `Ingresso ${entrance[1] === 'Rettangolare' ? 'Rettang.' : entrance[1]} stretto`;
   const lane = LANE.exec(message);
   if (lane) return `${lane[1]} senza corsia`;
-  return 'Pianta: da controllare';
+  const said = EVENING.find(([pattern]) => pattern.test(message));
+  return said ? said[1](said[0].exec(message)[1]) : 'Pianta: da controllare';
 }
+
+/** What only the checks of a whole evening say, with its short form. */
+const EVENING = [
+  [/^Servono (\d+) tavoli/, (n) => `Servono ${n} tavoli`],
+  [/^Alle (\S+): un tavolo non può/, (at) => `${at}: tavolo bloccato`],
+  [/^Alle \S+: servono \d+ spostamenti per (.+), il limite/, (name) => fitted('', name, ': troppi spostamenti')],
+  [/^(.+): il suo tavolo non è pronto/, (name) => fitted('', name, ': tavolo non pronto')],
+];
 
 const TABLE_SHORTS = [
   ['Fuori sala', 'fuori sala'],
