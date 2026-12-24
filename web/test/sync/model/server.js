@@ -70,14 +70,14 @@ export class Server {
     return s ? structuredClone(s) : null;
   }
 
-  /** onWrite(name, before, after, seq) sees every change before it is stored. */
+  /** onWrite(name, before, after, seq) sees every change before it is stored, and stamps it. */
   put({ name, doc, keep, client, by }, onWrite) {
     const old = this.serate.get(name);
     if (old && keep) return { ok: true, seq: old.seq, kept: true };
     const seq = (old?.seq || 0) + 1;
     const next = { ...emptyDoc(), ...structuredClone(doc) };
-    onWrite?.(name, old?.doc || emptyDoc(), next, seq);
-    this.serate.set(name, { name, seq, by, doc: next });
+    const stamp = onWrite?.(name, old?.doc || emptyDoc(), next, seq);
+    this.serate.set(name, { name, seq, by, doc: next, stamp });
     this.broadcast({ type: 'replace', name, seq, from: client });
     this.broadcast({ type: 'list', list: this.list() });
     return { ok: true, seq, kept: false };
@@ -88,8 +88,8 @@ export class Server {
     if (!s) return null;
     const next = applyOps(s.doc, ops);
     const seq = s.seq + 1;
-    onWrite?.(name, s.doc, next, seq);
-    Object.assign(s, { doc: next, seq, by });
+    const stamp = onWrite?.(name, s.doc, next, seq);
+    Object.assign(s, { doc: next, seq, by, stamp });
     this.broadcast({ type: 'ops', name, seq, ops, from: client });
     return { ok: true, seq };
   }

@@ -1,5 +1,8 @@
 // Devices, tabs and network of the model, on a virtual clock. Every answer and
 // every message waits until the test lets it through.
+//
+// The checks excuse only what a page cannot know without the server's help.
+// Every excuse is one of EXEMPT, and the runs that used it are counted.
 import { loadTab } from './load.js';
 import { NONE, Server, fields, sameOrder, valueOf, written } from './server.js';
 
@@ -7,6 +10,22 @@ const drain = () => new Promise((done) => setImmediate(done));
 /** A channel silent for longer than this must be taken as dead. */
 export const SILENT_MS = 45000;
 const START = 1_800_000_000_000;
+/** The server writes its file this long after a change: a crash loses that much. */
+const SAVE_DELAY_MS = 400;
+
+export const EXEMPT = {
+  unheard:
+    'their change had not reached the page when it sent: on its way, lost with a silent channel not yet 45 s old, or made between the read and the send',
+  'came-back': 'their change left the value ours was made on, which looks like nobody touched it',
+  'late-unheard':
+    'a request given up landed later and the page was not there to hear it: closed, reloaded, on another evening or without the channel',
+  'late-save': 'a whole evening, saved under a new name by a request given up, landed later',
+  'dropped-message': 'a message was lost and none followed: found at the next opening of the channel',
+  'crash-unknown':
+    'the server crashed and lost an accepted change, and the page that made it closed or never saw the number go back',
+};
+
+const NONE_KNOWN = { seq: 0, stamp: 0 };
 
 export class World {
   server = new Server();
@@ -18,8 +37,18 @@ export class World {
   log = [];
   /** Work done on a shared evening. */
   edits = [];
-  refused = [];
   notices = [];
+  /** Entries of the notice that stays, as each device showed them. */
+  told = [];
+  /** Requests given up that the server may still receive. */
+  late = [];
+  /** Writes of the last moments, for a crash to take back. */
+  journal = [];
+  /** Writes a crash took back: {tab, name, seq, values, known}. */
+  crashed = [];
+  /** Overwrites the page can find out about later, and then has to repair. */
+  duties = [];
+  exempt = new Set();
   deleted = [];
   replaced = [];
   /** Every value every field ever had: "evening key" -> [{step, value}]. */
@@ -81,6 +110,15 @@ export class World {
     return tab.chan === 'up' && tab.device.online && this.serverUp && tab.readAt >= tab.upAt;
   }
 
+  /**
+   * Whether the page was in a position to know that it had to read before
+   * sending: it was told of a loss, or heard nothing for too long.
+   */
+  behind(tab) {
+    if (tab.readAt < tab.lossAt) return true;
+    return tab.chan === 'dead' && this.now - tab.deadAt >= SILENT_MS && tab.readAt < tab.deadStamp;
+  }
+
   async openTab(device, slot) {
     const tab = {
       device,
@@ -89,15 +127,18 @@ export class World {
       chan: 'none',
       upAt: Infinity,
       readAt: -1,
-      clock: 0,
+      lossAt: 0,
+      /** What it has of each evening: {seq, stamp of the newest write}. */
       known: new Map(device.screenKnown),
-      fresh: new Map(),
+      /** Stamps of the writes whose message it got, in order. */
+      got: new Set(),
       held: [],
       queue: [],
-      /** "evening seq" of the writes it was told the server has. */
-      learned: new Set(),
       listeners: new Map(),
       fault: null,
+      /** The next channel opens and never says anything. */
+      mute: false,
+      dropped: false,
     };
     device.tabs[slot] = tab;
     tab.app = await loadTab(this.#globals(tab));
@@ -135,10 +176,17 @@ export class World {
     };
     ctx.refresh(true);
     let seen = '';
+    const entries = new Set();
     app.effect(() => {
-      const text = [app.view.notice.value, app.view.lasting && app.words.lastingText(app.view.lasting.value)]
-        .filter(Boolean)
-        .join(' ');
+      for (const entry of app.view.lasting.value) {
+        const id = entry.id ?? entry;
+        if (entries.has(id)) continue;
+        entries.add(id);
+        if (!this.told.some((n) => n.device === tab.device.name && n.id === id)) {
+          this.told.push({ device: tab.device.name, step: this.step, entry, id });
+        }
+      }
+      const text = [app.view.notice.value, app.words.lastingText(app.view.lasting.value)].filter(Boolean).join(' ');
       if (!text || text === seen) return;
       seen = text;
       this.notices.push({ device: tab.device.name, step: this.step, text });
@@ -190,8 +238,8 @@ export class World {
         tab.chan = 'none';
         world.connectChannel(tab);
       }
-      send(text) {
-        if (tab.chan === 'up') tab.queue.push(text);
+      send(data) {
+        if (tab.chan === 'up') tab.queue.push({ data, stamp: world.stamp });
       }
       close() {
         world.server.channels.delete(this);
@@ -235,10 +283,7 @@ export class World {
       Date: VirtualDate,
       Math: math,
       __refused: (list) => {
-        for (const c of list) {
-          world.refused.push({ device: device.name, step: world.step, k: c.k, id: c.id });
-          world.note(`${world.label(tab)} refuses ${c.k} ${c.id ?? ''}`);
-        }
+        for (const c of list) world.note(`${world.label(tab)} refuses ${c.k} ${c.id ?? ''}`);
       },
     };
   }
@@ -246,6 +291,16 @@ export class World {
   // ---- update channel
 
   connectChannel(tab) {
+    // A page that opens a channel reads the server before sending.
+    tab.lossAt = ++this.uniq;
+    if (tab.mute) {
+      tab.mute = false;
+      tab.chan = 'dead';
+      tab.deadAt = this.now;
+      tab.deadStamp = ++this.uniq;
+      this.note(`${this.label(tab)} channel opens and says nothing`);
+      return;
+    }
     if (!tab.device.online || !this.serverUp) {
       tab.chan = 'down';
       queueMicrotask(() => this.#channelError(tab));
@@ -255,13 +310,15 @@ export class World {
     tab.upAt = ++this.uniq;
     this.server.channels.add(tab.stream);
     tab.queue = [
-      JSON.stringify({ type: 'hello', list: this.server.list() }),
-      JSON.stringify({ type: 'presence', list: [...this.server.presence.values()] }),
+      { data: JSON.stringify({ type: 'hello', list: this.server.list() }) },
+      { data: JSON.stringify({ type: 'presence', list: [...this.server.presence.values()] }) },
     ];
   }
 
   #channelError(tab) {
-    if (tab.alive) tab.stream?.onerror?.();
+    if (!tab.alive) return;
+    tab.lossAt = ++this.uniq;
+    tab.stream?.onerror?.();
   }
 
   /** The channel breaks and the page is told. The browser retries by itself. */
@@ -281,6 +338,7 @@ export class World {
     this.server.channels.delete(tab.stream);
     tab.chan = 'dead';
     tab.deadAt = this.now;
+    tab.deadStamp = ++this.uniq;
     tab.queue = [];
   }
 
@@ -294,13 +352,40 @@ export class World {
   /** Delivers up to n messages of the channel. */
   deliver(tab, n = 1) {
     for (let i = 0; i < n && tab.alive && tab.chan === 'up' && tab.queue.length; i++) {
-      const data = tab.queue.shift();
+      const { data, stamp } = tab.queue.shift();
       const msg = JSON.parse(data);
-      if (msg.type === 'ops' && msg.seq === (tab.known.get(msg.name) ?? 0) + 1) tab.known.set(msg.name, msg.seq);
+      const known = tab.known.get(msg.name) ?? NONE_KNOWN;
+      if (msg.type === 'ops' && msg.seq === known.seq + 1) {
+        tab.known.set(msg.name, { seq: msg.seq, stamp: Math.max(stamp, known.stamp) });
+        tab.got.add(stamp);
+        const on = tab.app.live.session?.name === msg.name;
+        for (const d of this.duties) {
+          if (d.tab !== tab || !on) continue;
+          if (d.kind === 'flight' && d.theirs === stamp && !tab.got.has(d.mine)) d.active = true;
+          if (d.kind === 'late' && d.mine === stamp) d.active = true;
+        }
+      }
       if (msg.type === 'ops' || msg.type === 'replace') this.note(`${this.label(tab)} gets ${data.slice(0, 160)}`);
-      if (msg.type === 'ops') tab.learned.add(`${msg.name} ${msg.seq}`);
       tab.stream.onmessage?.({ data });
     }
+  }
+
+  /** The server drops what does not fit in the buffer of a device. */
+  dropMessage(tab) {
+    const at = tab.queue.map((m, i) => (JSON.parse(m.data).type === 'ops' ? i : -1)).filter((i) => i >= 0);
+    if (!at.length) return;
+    const i = at[Math.floor(this.random() * at.length)];
+    this.note(`${this.label(tab)} loses ${tab.queue[i].data.slice(0, 80)}`);
+    tab.queue.splice(i, 1);
+    tab.dropped = true;
+  }
+
+  swapMessages(tab) {
+    if (tab.queue.length < 2) return;
+    const i = Math.floor(this.random() * (tab.queue.length - 1));
+    if (JSON.parse(tab.queue[i].data).type === 'hello') return;
+    this.note(`${this.label(tab)} messages out of order`);
+    [tab.queue[i], tab.queue[i + 1]] = [tab.queue[i + 1], tab.queue[i]];
   }
 
   /** The page is shown again, or the network is back. */
@@ -350,14 +435,32 @@ export class World {
     held?.arrive();
   }
 
-  request(tab, url, { method, body }) {
+  request(tab, url, { method, body, signal }) {
     const { pathname, searchParams } = new URL(url);
     const data = body && JSON.parse(body);
     const name = searchParams.get('name') ?? data?.name;
     const what = `${method} ${pathname}${name && pathname !== '/api/presence' ? ` ${name}` : ''}`;
     const quiet = pathname === '/api/presence' || pathname === '/api/auth' || pathname === '/api/update';
+    const issued = ++this.uniq;
+    const sent = { known: new Map(tab.known), behind: this.behind(tab) };
     const answered = new Promise((resolve, reject) => {
-      const lost = () => reject(new TypeError('network'));
+      const lost = () => {
+        if (!quiet) tab.lossAt = ++this.uniq;
+        reject(new TypeError('network'));
+      };
+      const hold = (entry) => {
+        tab.held.push(entry);
+        return entry;
+      };
+      let held = null;
+      let late = null;
+      signal?.addEventListener('abort', () => {
+        if (held) tab.held = tab.held.filter((h) => h !== held);
+        if (late) late.givenUp = true;
+        if (!tab.alive) return;
+        this.note(`${this.label(tab)} gives up ${what}`);
+        lost();
+      });
       // A request that never leaves.
       const fault = quiet ? null : tab.fault;
       if (!quiet) tab.fault = null;
@@ -369,50 +472,62 @@ export class World {
       // A request on its way for a long time, which never gets there.
       if (fault === 'hang') {
         this.note(`${this.label(tab)} ${what}: request on its way`);
-        tab.held.push({ arrive: lost, lose: lost });
+        held = hold({ arrive: lost, lose: lost });
         return;
       }
+      // One that gets there after the page has given it up.
+      if (fault === 'late' && method === 'POST' && (pathname === '/api/ops' || pathname === '/api/serata')) {
+        this.note(`${this.label(tab)} ${what}: request delayed ${body.slice(0, 200)}`);
+        const doc = structuredClone(this.server.serate.get(name)?.doc);
+        late = { tab, name, pathname, data, sent: { ...sent, doc }, givenUp: false };
+        this.late.push(late);
+        return;
+      }
+      // Refused by something on the way, before or after the server did it.
+      const error = fault === 'error' || fault === 'errorAfter';
       let status = 200;
       let value = { ok: true };
-      let seen = null;
-      if (pathname === '/api/serata' && method === 'GET') {
+      let stamp = 0;
+      if (fault === 'error') value = null;
+      else if (pathname === '/api/serata' && method === 'GET') {
         value = this.server.get(name);
-        if (value) seen = value.seq;
+        stamp = value?.stamp ?? 0;
+        if (value) delete value.stamp;
       } else if (pathname === '/api/serata' && method === 'POST') {
         const existed = this.server.serate.has(name);
-        value = this.server.put(data, this.#onWrite(tab));
-        if (!value.kept) seen = value.seq;
+        value = this.server.put(data, this.#onWrite(tab, sent));
+        if (!value.kept) stamp = this.stamp;
         if (!value.kept && existed) this.replaced.push({ name, step: this.step, device: tab.device.name });
       } else if (pathname === '/api/serata') {
         this.server.remove(name);
         for (const at of this.writer.keys()) if (at.startsWith(`${name} `)) this.writer.delete(at);
+        this.journal = this.journal.filter((j) => j.name !== name);
         this.deleted.push({ name, step: this.step, device: tab.device.name });
-      } else if (pathname === '/api/ops') value = this.server.ops(data, this.#onWrite(tab));
+      } else if (pathname === '/api/ops') value = this.server.ops(data, this.#onWrite(tab, sent));
       else if (pathname === '/api/list') value = this.server.list();
       else if (pathname === '/api/presence') this.server.setPresence(data);
-      if (value === null) {
+      if (error) {
+        status = 502;
+        value = { error: 'Errore dal server.' };
+      } else if (value === null) {
         status = 404;
         value = { error: 'Serata non trovata.' };
       }
       if (!quiet)
         this.note(`${this.label(tab)} ${what} ${status === 200 ? '' : status}${body ? ` ${body.slice(0, 200)}` : ''}`);
-      const issued = ++this.uniq;
       const answer = { ok: status === 200, status, json: async () => structuredClone(value) };
       const arrive = () => {
         if (!quiet) this.note(`${this.label(tab)} answer to ${what} (${value.seq ?? status})`);
-        if (method === 'POST' && value.seq) tab.learned.add(`${name} ${value.seq}`);
-        if (seen !== null && method === 'GET') {
-          tab.known.set(name, Math.max(seen, tab.known.get(name) ?? 0));
-          tab.fresh.set(name, seen);
-          tab.readAt = Math.max(tab.readAt, issued);
-        }
+        if (status >= 500) tab.lossAt = ++this.uniq;
+        if (status === 200 && value.seq && name && !value.kept) this.#learns(tab, name, value.seq, stamp, sent);
+        if (status === 200 && method === 'GET') tab.readAt = Math.max(tab.readAt, issued);
         resolve(answer);
       };
       if (fault === 'answer') {
         this.note(`${this.label(tab)} ${what}: answer lost`);
         queueMicrotask(lost);
       } else if (quiet) queueMicrotask(arrive);
-      else tab.held.push({ arrive, lose: lost });
+      else held = hold({ arrive, lose: lost });
     });
     // A fault of the model itself must not pass for a network error.
     answered.catch((e) => {
@@ -421,74 +536,168 @@ export class World {
     return answered;
   }
 
-  /** Checks a write against what its tab had seen, and records it. */
-  #onWrite(tab) {
+  /** A read or a save tells the page what the server has. A POST of ops does not. */
+  #learns(tab, name, seq, stamp, sent) {
+    if (!stamp) return;
+    const known = tab.known.get(name) ?? NONE_KNOWN;
+    // A number gone back: the server lost something, and the page can tell.
+    const back = seq < (sent.known.get(name)?.seq ?? 0);
+    if (back) for (const c of this.crashed) if (c.tab === tab && c.name === name && c.seq > seq) c.known = true;
+    if (!back && seq < known.seq) return;
+    tab.known.set(name, { seq, stamp: Math.max(stamp, known.stamp) });
+  }
+
+  /** A request given up reaches the server after all. */
+  land(index) {
+    const ready = this.late.filter((l) => l.givenUp);
+    const l = ready[index % ready.length];
+    if (!l || !this.serverUp) return;
+    this.late.splice(this.late.indexOf(l), 1);
+    this.note(`${this.label(l.tab)} delayed ${l.pathname} ${l.name} lands`);
+    if (l.pathname === '/api/ops') this.server.ops(l.data, this.#onWrite(l.tab, l.sent, true));
+    else {
+      const existed = this.server.serate.has(l.name);
+      const r = this.server.put(l.data, this.#onWrite(l.tab, l.sent, true));
+      if (!r.kept && existed) {
+        this.exempt.add('late-save');
+        this.replaced.push({ name: l.name, step: this.step, device: l.tab.device.name });
+      }
+    }
+  }
+
+  /** The server dies before writing its file: the last changes are gone. */
+  async crash() {
+    this.note('server crashes');
+    while (this.journal.length && this.journal.at(-1).at > this.now - SAVE_DELAY_MS) {
+      const j = this.journal.pop();
+      if (j.prev) this.server.serate.set(j.name, j.prev);
+      else this.server.serate.delete(j.name);
+      this.writer = j.writer;
+      for (const list of this.history.values()) while (list.length && list.at(-1).stamp >= j.stamp) list.pop();
+      this.duties = this.duties.filter((d) => d.mine < j.stamp);
+      this.note(`lost: ${j.name} seq ${j.seq} of ${this.label(j.tab)}`);
+      this.crashed.push({ tab: j.tab, name: j.name, seq: j.seq, values: j.values, known: false });
+    }
+    await this.setServer(false);
+  }
+
+  /** Checks a write against what its tab had when it sent it, and records it. */
+  #onWrite(tab, sent, late = false) {
     const device = tab.device.name;
     return (evening, before, after, seq) => {
-      // A channel dead for too short a time to be told from a quiet one.
-      const current = this.current(tab) || (tab.chan === 'dead' && this.now - tab.deadAt < SILENT_MS);
-      const fresh = tab.fresh.get(evening) ?? null;
-      tab.fresh.delete(evening);
-      for (const { key, from, to } of written(before, after)) {
+      const stamp = (this.stamp = ++this.uniq);
+      const changes = written(before, after);
+      this.journal.push({
+        at: this.now,
+        name: evening,
+        seq,
+        stamp,
+        tab,
+        prev: structuredClone(this.server.serate.get(evening)),
+        writer: new Map(this.writer),
+        values: changes.map(({ key, to }) => ({ at: `${evening} ${key}`, to })),
+      });
+      for (const { key, from, to } of changes) {
         // A seat in a group that is not there is given back by whoever sees it.
         if (key.endsWith('|group') && to === '[null,null]' && from !== NONE && !after.r[JSON.parse(from)[0]]) {
           if (!before.r[JSON.parse(from)[0]]) continue;
         }
         const at = `${evening} ${key}`;
-        let last = this.writer.get(at);
+        const [thing] = key.split('|');
         const gone = key.endsWith('|has') && to === 'false';
-        // What is deleted takes with it the work on all its fields.
-        if (gone) {
-          const prefix = `${evening} ${key.split('|')[0]}|`;
-          for (const [k, w] of this.writer) if (k.startsWith(prefix) && !(last?.seq >= w.seq)) last = w;
-        }
-        // Giving back what the other wrote takes nothing from them.
-        if (last && last.device !== device && last.value !== to) {
-          const thing = `${evening} ${key.split('|')[0]}`;
-          const mine = this.edits.filter((e) => e.device === device && `${e.evening} ${e.key.split('|')[0]}` === thing);
-          // A value the device wrote before is only carried along by this request.
-          const carried = this.history.get(at)?.some((h) => h.value === to && h.by === device);
-          const own = mine.filter((e) => e.slot === tab.slot);
-          const chose = (list) => list.findLast((e) => e.key === key && e.value === to);
-          const edit = (!carried && (chose(own) ?? chose(mine))) ||
-            own.at(-1) ||
-            mine.at(-1) || { known: -1, current: true };
-          // Not unseen when the value taken over is the one the change was made on.
-          // Deleted as it was seen, whatever happened to it in between.
-          const prefix = `${key.split('|')[0]}|`;
-          const asSeen =
-            gone &&
-            [...fields(before)].every(
-              ([k, v]) =>
-                !k.startsWith(prefix) ||
-                valueOf(edit.saw ?? new Map(), k) === v ||
-                // Or as it was before a change of this device still on its way.
-                mine.some((e) => `${evening} ${e.key}` === `${evening} ${k}` && e.from === v),
-            );
-          // Nor is the value this device's change was made on, back again.
-          const back = !gone && mine.some((e) => e.key === key && e.from === from);
-          const unseen = last.seq > edit.known && !asSeen && !back && (gone || edit.key !== key || edit.from !== from);
-          const blind = !edit.current || !current;
-          // A request sent again because its answer never came: what was done
-          // on top of it cannot be told from a request that was lost.
-          const again = this.history
-            .get(at)
-            ?.some((h) => h.by === device && h.value === to && !h.tab.learned.has(`${evening} ${h.seq}`));
-          if (unseen && blind && !again && (fresh === null || last.seq <= fresh)) {
-            this.problems.push(
-              `overwrite: ${this.label(tab)} wrote ${at} ${from} -> ${to} (seq ${seq}) over ${last.device}'s seq ${last.seq}, ` +
-                `having seen ${edit.known}; current at the edit ${edit.current}, at the send ${current}, read ${fresh}`,
-            );
-          }
+        let last = this.writer.get(at);
+        const newer = (w) => w && !(last?.stamp >= w.stamp) && (last = w);
+        // What is deleted takes with it the work on all its fields; what comes
+        // back comes over its deletion.
+        if (gone) for (const [k, w] of this.writer) if (k.startsWith(`${evening} ${thing}|`)) newer(w);
+        if (from === NONE) newer(this.writer.get(`${evening} ${thing}|has`));
+        const mine = this.edits.filter((e) => e.device === device && e.evening === evening);
+        const chose = (list) => list.findLast((e) => e.key === key && e.value === to);
+        if (late) {
+          const then = valueOf(fields(sent.doc ?? before), key);
+          if (then !== from) this.duties.push({ kind: 'late', tab, evening, key, to, mine: stamp, step: this.step });
+        } else if (last && last.device !== device && last.value !== to) {
+          // Giving back what the other wrote takes nothing from them.
+          this.#overwrite({ tab, sent, evening, key, from, to, gone, last, mine, chose, stamp, seq, before });
         }
         // A value only carried along, which nobody here chose, is not work of this device.
-        if (this.edits.some((e) => e.device === device && `${e.evening} ${e.key}` === at && e.value === to)) {
-          this.writer.set(at, { device, seq, value: to });
+        if (mine.some((e) => e.key === key && e.value === to)) {
+          this.writer.set(at, { device, stamp, value: to });
         }
-        if (!this.history.has(at)) this.history.set(at, [{ step: 0, value: from }]);
-        this.history.get(at).push({ step: this.step, value: to, by: device, tab, seq });
+        if (!this.history.has(at)) this.history.set(at, [{ step: 0, value: from, stamp: 0 }]);
+        this.history.get(at).push({ step: this.step, value: to, by: device, stamp });
       }
+      return stamp;
     };
+  }
+
+  #overwrite({ tab, sent, evening, key, from, to, gone, last, mine, chose, stamp, seq, before }) {
+    const at = `${evening} ${key}`;
+    const own = mine.filter((e) => e.slot === tab.slot);
+    const edit = chose(own) ?? chose(mine);
+    // The person had their change in front of them.
+    if (edit && edit.known >= last.stamp) return;
+    const prefix = `${key.split('|')[0]}|`;
+    const asSeen =
+      gone &&
+      edit &&
+      [...fields(before)].every(
+        ([k, v]) =>
+          !k.startsWith(prefix) ||
+          valueOf(edit.saw, k) === v ||
+          // Or as it was before a change of this device still on its way.
+          mine.some((e) => e.key === k && e.from === v),
+      );
+    if (asSeen || (!gone && from !== NONE && mine.some((e) => e.key === key && e.from === from))) {
+      this.exempt.add('came-back');
+      return;
+    }
+    const had = sent.known.get(evening)?.stamp ?? 0;
+    if (last.stamp > had && !sent.behind) {
+      this.exempt.add('unheard');
+      // Only carried along: the page has to give it back once it hears of theirs.
+      const carried = !edit || this.history.get(at)?.some((h) => h.by === tab.device.name && h.value === to);
+      if (carried && from !== NONE && !gone) {
+        this.duties.push({ kind: 'flight', tab, evening, key, to, theirs: last.stamp, mine: stamp, step: this.step });
+      }
+      return;
+    }
+    this.problems.push(
+      `overwrite: ${this.label(tab)} wrote ${at} ${from} -> ${to} (seq ${seq}) over ${last.device}'s #${last.stamp}, ` +
+        `having at the edit #${edit?.known} and at the send #${had}${sent.behind ? ', without the read it owed' : ''}`,
+    );
+  }
+
+  /** What the page had to repair once it could tell. */
+  #unrepaired() {
+    const out = [];
+    for (const d of this.duties) {
+      const serata = this.server.serate.get(d.evening);
+      if (!serata || valueOf(fields(serata.doc), d.key) !== d.to) continue;
+      // Chosen since by someone.
+      if (this.edits.some((e) => e.step >= d.step && e.evening === d.evening && e.key === d.key && e.value === d.to)) {
+        continue;
+      }
+      if (!d.active) {
+        if (d.kind === 'late') this.exempt.add('late-unheard');
+        continue;
+      }
+      out.push(`overwrite: ${d.kind}: ${this.label(d.tab)} left ${d.evening} ${d.key} at ${d.to} after it heard`);
+    }
+    return out;
+  }
+
+  /** A notice that stays until closed is still there for whoever got it. */
+  #forgotten() {
+    const out = [];
+    for (const device of this.devices) {
+      const got = this.told.filter((n) => n.device === device.name);
+      if (!got.length) continue;
+      const shown = device.tabs.filter(Boolean).flatMap((tab) => tab.app.view.lasting.value);
+      const missing = got.filter((n) => !shown.some((e) => (e.id ?? e) === n.id));
+      if (missing.length) out.push(`forgotten: ${device.name} no longer shows ${JSON.stringify(missing[0].entry)}`);
+    }
+    return out;
   }
 
   // ---- what people do
@@ -515,9 +724,11 @@ export class World {
     const before = app.toDoc(ctx.S, app.newTableId);
     if (fn(ctx.S, app) === false) return;
     const current = this.current(tab);
-    const known = evening === null ? 0 : (tab.known.get(evening) ?? 0);
+    const known = evening === null ? 0 : (tab.known.get(evening)?.stamp ?? 0);
     const after = app.toDoc(ctx.S, app.newTableId);
-    this.note(`${this.label(tab)} ${what} (evening ${evening}, ${current ? 'current' : 'not current'}, seen ${known})`);
+    this.note(
+      `${this.label(tab)} ${what} (evening ${evening}, ${current ? 'current' : 'not current'}, seen #${known})`,
+    );
     // Also on a plan no longer shared: it takes the place of what was done before.
     {
       for (const { key, from, to } of written(before, after)) {
@@ -531,7 +742,6 @@ export class World {
           from,
           value: to,
           known,
-          current,
           what,
           // Of what is deleted, all that was seen of it.
           saw: fields(before),
@@ -542,6 +752,36 @@ export class World {
   }
 
   // ---- checks
+
+  /** Whether the notice the device showed since the step names the thing. */
+  #told(e, k, id) {
+    const names = new Set();
+    if (k === 't') names.add(id);
+    else if (k === 'ro') names.add('L’ordine delle prenotazioni');
+    else if (k === 'z' || k === 'm') names.add('L’assetto delle sale');
+    else {
+      for (const [at, list] of this.history) {
+        if (at === `${e.evening} r ${id}|name`)
+          for (const h of list) h.value !== NONE && names.add(JSON.parse(h.value));
+      }
+      for (const x of this.edits) {
+        if (x.key !== `r ${id}|name`) continue;
+        for (const v of [x.from, x.value]) if (v !== NONE) names.add(JSON.parse(v));
+      }
+      // A group added with no name of its own in the record.
+      for (const x of this.edits) {
+        const n = x.saw.get(`r ${id}|name`);
+        if (n) names.add(JSON.parse(n));
+      }
+    }
+    return this.told.some(
+      (n) =>
+        n.device === e.device &&
+        n.step >= e.step &&
+        n.entry.kind === 'unsent' &&
+        n.entry.items.some((i) => names.has(i.name)),
+    );
+  }
 
   /** Work that neither reached the server nor was said to have been left out. */
   #vanished() {
@@ -575,12 +815,11 @@ export class World {
       if (e.key === 'ro|order' && JSON.parse(e.value).some(removed)) return;
       // Leaving a group means nothing for a table that another device deleted.
       if (field === 'group' && e.value === '[null,null]' && now && !now.doc.t[id]) return;
-      const refused = this.refused.filter((r) => r.device === e.device && r.step >= e.step);
-      if (refused.some((r) => r.k === k && (id === undefined || k === 'z' || String(r.id) === id))) return;
-      // A seat in a group goes with what was refused of the group.
+      if (this.#told(e, k, k === 'm' || k === 'z' ? undefined : id)) return;
+      // A seat in a group goes with what was said of the group.
       if (field === 'group') {
         const groups = [e.from, e.value].map((v) => (v === NONE ? null : JSON.parse(v)[0]));
-        if (refused.some((r) => r.k === 'r' && groups.some((g) => String(g) === String(r.id)))) return;
+        if (groups.some((g) => g != null && this.#told(e, 'r', String(g)))) return;
       }
       // Removed or replaced on purpose by the same device, or its deletion said.
       if (this.replaced.some((r) => r.name === e.evening && r.step >= e.step && r.device === e.device)) return;
@@ -596,6 +835,11 @@ export class World {
         if (gone.device === e.device && gone.step >= e.step) return;
         if (told(gone.step)) return;
       }
+      // Taken back by a crash, with no way for its page to know.
+      const crash = this.crashed.find(
+        (c) => c.tab.device.name === e.device && c.values.some((v) => v.at === at && equals(v.to)),
+      );
+      if (crash && !(crash.known && crash.tab.alive)) return void this.exempt.add('crash-unknown');
       out.push(
         `vanished: ${e.device}.${e.slot} step ${e.step} «${e.what}» ${at} ${e.from} -> ${e.value}; server has ${now ? valueOf(fields(now.doc), e.key) : 'no evening'}`,
       );
@@ -661,21 +905,33 @@ export class World {
   async finish() {
     this.step++;
     this.note('everything reconnects');
-    for (const tab of this.allTabs()) tab.fault = null;
+    for (const tab of this.allTabs()) Object.assign(tab, { fault: null, mute: false });
     await this.setServer(true);
+    await this.advance(11000);
+    while (this.late.some((l) => l.givenUp)) this.land(0);
     for (const device of this.devices) {
       await this.setOnline(device, true);
       if (!device.tabs.some(Boolean)) await this.openTab(device, 0);
     }
-    for (const tab of this.allTabs()) {
-      if (tab.chan === 'down') this.restoreChannel(tab);
-      if (tab.chan === 'dead') this.signal(tab, 'visibilitychange');
-    }
+    for (const tab of this.allTabs()) if (tab.chan === 'down') this.restoreChannel(tab);
+    // A channel still dead is left to the page to notice.
     await this.settle(20, 500);
     await this.settle(60, 5000);
-    // A channel still dead is left to the page to notice.
     await this.settle(10, 500);
-    return [...this.problems, ...this.#differences(), ...this.#vanished(), ...this.#leftovers()];
+    for (const tab of this.allTabs()) {
+      if (!tab.dropped || !this.#differences().some((d) => d.startsWith(`diverged: ${this.label(tab)}`))) continue;
+      this.exempt.add('dropped-message');
+      this.signal(tab, 'visibilitychange');
+    }
+    await this.settle(20, 500);
+    return [
+      ...this.problems,
+      ...this.#differences(),
+      ...this.#vanished(),
+      ...this.#unrepaired(),
+      ...this.#forgotten(),
+      ...this.#leftovers(),
+    ];
   }
 
   close() {

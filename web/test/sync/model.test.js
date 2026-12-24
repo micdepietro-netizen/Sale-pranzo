@@ -12,7 +12,7 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { SILENT_MS, World } from './model/world.js';
+import { EXEMPT, World } from './model/world.js';
 
 const RUNS = Number(process.env.SYNC_MODEL_RUNS || 150);
 const FIRST = Number(process.env.SYNC_MODEL_SEED || 1);
@@ -191,24 +191,17 @@ async function run(seed) {
       const tab = tabs.length ? pick(tabs) : null;
       const device = pick(world.devices);
       const kinds = [
-        [
-          30,
-          async () => {
-            if (!tab) return;
-            // A silent channel is noticed before the next thing is done.
-            if (tab.chan === 'dead' && world.now - tab.deadAt < SILENT_MS) {
-              if (random() < 0.5) world.signal(tab, 'visibilitychange');
-              else await world.advance(tab.deadAt + SILENT_MS - world.now);
-              await world.advance(1);
-            }
-            if (tab.alive) work(world, tab);
-          },
-        ],
+        [30, () => tab && work(world, tab)],
         [22, () => tab && world.deliver(tab, 1 + Math.floor(random() * 3))],
         [22, () => tab?.held.length && world.answer(tab, random() < 0.8 ? 0 : tab.held.length - 1)],
         [6, () => world.advance(Math.floor(random() * 35000))],
         [3 * bias.net, () => world.setOnline(device, !device.online)],
-        [6 * bias.net, () => tab && (tab.fault = pick(['request', 'answer', 'hang']))],
+        [10 * bias.net, () => tab && (tab.fault = pick(['request', 'answer', 'hang', 'late', 'error', 'errorAfter']))],
+        [5 * bias.net, () => world.land(Math.floor(random() * 3))],
+        [2 * bias.channel, () => tab && world.dropMessage(tab)],
+        [1 * bias.channel, () => tab && world.swapMessages(tab)],
+        [1 * bias.dead, () => tab && (tab.mute = true)],
+        [2 * bias.server, () => world.serverUp && world.crash()],
         [3 * bias.server, () => world.setServer(!world.serverUp)],
         [4 * bias.channel, () => tab && (tab.chan === 'down' ? world.restoreChannel(tab) : world.breakChannel(tab))],
         [3 * bias.dead, () => tab && world.killChannel(tab)],
@@ -227,9 +220,9 @@ async function run(seed) {
       await world.advance(Math.floor(random() * 400));
     }
     const problems = await world.finish();
-    return problems.length ? { seed, problems, log: world.log } : null;
+    return { seed, problems, log: world.log, exempt: world.exempt };
   } catch (e) {
-    return { seed, problems: [`threw: ${e.stack}`], log: world.log };
+    return { seed, problems: [`threw: ${e.stack}`], log: world.log, exempt: world.exempt };
   } finally {
     world.close();
   }
@@ -351,12 +344,18 @@ for (const [name, play] of Object.entries(CASES)) {
   });
 }
 
-test(`model of shared editing, ${RUNS} runs`, { timeout: 1_800_000 }, async () => {
+test(`model of shared editing, ${RUNS} runs`, { timeout: 1_800_000 }, async (t) => {
   const failures = [];
+  const exempted = Object.fromEntries(Object.keys(EXEMPT).map((reason) => [reason, 0]));
+  let any = 0;
   for (let seed = FIRST; seed < FIRST + RUNS; seed++) {
-    const failure = await run(seed);
-    if (failure) failures.push(failure);
+    const result = await run(seed);
+    for (const reason of result.exempt) exempted[reason]++;
+    if (result.exempt.size) any++;
+    if (result.problems.length) failures.push(result);
   }
+  t.diagnostic(`seeds ${FIRST} to ${FIRST + RUNS - 1}: ${failures.length} failed, ${any} used an exemption`);
+  for (const [reason, n] of Object.entries(exempted)) t.diagnostic(`exempt ${reason}: ${n} runs (${EXEMPT[reason]})`);
   if (!failures.length) return;
   const kinds = {};
   for (const f of failures) for (const p of f.problems) kinds[p.split(':')[0]] = (kinds[p.split(':')[0]] ?? 0) + 1;
