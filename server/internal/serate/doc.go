@@ -2,7 +2,11 @@
 // che arrivano dai dispositivi.
 package serate
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"maps"
+	"slices"
+)
 
 // Doc è il contenuto di una serata. Tavoli e prenotazioni sono indicizzati
 // per identificativo, così due dispositivi possono modificare elementi
@@ -41,6 +45,14 @@ type Op struct {
 	K  string          `json:"k"`
 	ID string          `json:"id,omitempty"`
 	V  json.RawMessage `json:"v"`
+}
+
+// clone copies d as far as Apply changes it.
+func (d Doc) clone() Doc {
+	d.Tables, d.Res, d.Meta = maps.Clone(d.Tables), maps.Clone(d.Res), maps.Clone(d.Meta)
+	d.Order = slices.Clone(d.Order)
+	d.Normalize()
+	return d
 }
 
 // Normalize sostituisce le parti mancanti con valori vuoti.
