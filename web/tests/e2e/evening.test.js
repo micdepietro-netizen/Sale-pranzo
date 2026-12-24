@@ -24,9 +24,6 @@ before(async () => {
   example.nid = id;
   example.tables.forEach((t) => (t.p = null));
   example.section = 'evening';
-  // The numbers below are those of 10 minutes between two groups, not the 20 of
-  // a new evening.
-  example.sim = { ...example.sim, reset: 10, reset20: true };
 });
 after(async () => {
   await browser.close();
