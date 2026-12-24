@@ -51,13 +51,23 @@ test('undo, undo, undo: B before the change, A as it was left, A before the chan
   undo();
   assert.deepEqual(onScreen(), { ...b, p: { ...b.p, main: 100 } });
   undo();
-  assert.deepEqual(onScreen(), left);
+  // The space changed after the opening stays: an evening does not keep it.
+  assert.deepEqual(onScreen(), { ...left, p: { ...left.p, main: 100 } });
   assert.deepEqual(ctx.unplaced, [2]);
   // The floor of A again: its doors are closed.
   assert.equal(ctx.S.p.doors, false);
   undo();
   assert.deepEqual(ctx.S.zones, before.zones);
   assert.equal(canUndo.value, false);
+});
+
+test('"Annulla" of an opening takes back only what an evening keeps', async () => {
+  const { doors, party, merge } = ctx.S.p;
+  await open('B');
+  const changed = { main: 100, side: 50, comfort: 'comodo', rows: false, dims: false };
+  Object.assign(ctx.S.p, changed, { doors: !doors, merge: !merge });
+  undo();
+  assert.deepEqual(ctx.S.p, { ...ctx.S.p, ...changed, doors, party, merge });
 });
 
 test('an evening that was never saved comes back as it was', async () => {

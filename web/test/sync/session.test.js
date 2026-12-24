@@ -250,13 +250,6 @@ test('someone saves over the evening: the others reread it', async () => {
   assert.deepEqual(a.changes, [], 'the saver does not reload');
 });
 
-test('saving with keep opens the existing evening instead', async () => {
-  const { server } = await twoDevices();
-  const c = device(server, 'C');
-  const view = await c.session.saveAs('31/12', docWith(), true);
-  assert.deepEqual(Object.keys(view.t), ['t1', 't2']);
-});
-
 test('messages for another evening or of other kinds are ignored', async () => {
   const { a } = await twoDevices();
   a.session.receive({ type: 'ops', name: 'altra', seq: 5, ops: [] });

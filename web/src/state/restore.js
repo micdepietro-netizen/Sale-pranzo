@@ -60,6 +60,9 @@ export function sectionOf(tab) {
   return SECTIONS.includes(name) ? name : 'plan';
 }
 
+/** Section of the app for a saved state. */
+export const savedSection = (saved) => sectionOf(saved?.section ?? saved?.tab);
+
 /** Stato da usare all'avvio: quello salvato se valido, altrimenti quello iniziale. */
 export function restore(saved) {
   const base = initialState();
@@ -85,6 +88,7 @@ export function restore(saved) {
 
 /** Parte dello stato da salvare. */
 export function snapshot(s, tab) {
+  const section = sectionOf(tab);
   return {
     ver: s.ver,
     name: s.name,
@@ -100,6 +104,9 @@ export function snapshot(s, tab) {
     zones: s.zones,
     scen: s.scen,
     scenDel: s.scenDel,
-    tab: sectionOf(tab),
+    section,
+    // For v3.0.1, should the server go back to it: under any name but its two,
+    // it shows no section.
+    tab: section === 'evening' ? 'sim' : 'layout',
   };
 }

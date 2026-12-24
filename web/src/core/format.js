@@ -1,12 +1,5 @@
 // Testo per le pagine.
 
-const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-
-/** Rende un testo sicuro da inserire in HTML o SVG. */
-export function esc(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ENTITIES[c]);
-}
-
 /** "20:30" → minuti dalla mezzanotte. */
 export function toMinutes(s) {
   const [h, m] = String(s).split(':').map(Number);

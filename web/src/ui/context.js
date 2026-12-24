@@ -106,7 +106,9 @@ export function rememberList() {
 export function rememberEvening() {
   const { tables, res, zones, p, name, opened } = ctx.S;
   const notes = [ctx.unplaced, ctx.autoSplit];
-  return listStep({ tables, res, zones, rules: p, name, opened: opened ?? null, notes });
+  // Of the settings, only those that an evening keeps.
+  const rules = { doors: p.doors, party: p.party, merge: p.merge };
+  return listStep({ tables, res, zones, rules, name, opened: opened ?? null, notes });
 }
 
 /**

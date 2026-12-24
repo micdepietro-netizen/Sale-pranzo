@@ -1,4 +1,4 @@
-// Annulla: le ultime 60 versioni dei tavoli.
+// "Annulla": the last 60 steps, each a copy of what it brings back.
 
 export class History {
   #stack = [];
@@ -11,9 +11,9 @@ export class History {
     return this.#stack.length === 0;
   }
 
-  /** Ricorda i tavoli prima di una modifica (o il loro testo già pronto). */
-  push(tables) {
-    this.#stack.push({ step: typeof tables === 'string' ? tables : JSON.stringify(tables) });
+  /** Remembers a step before a change, also given as its JSON text. */
+  push(step) {
+    this.#stack.push({ step: typeof step === 'string' ? step : JSON.stringify(step) });
     if (this.#stack.length > this.limit) this.#stack.shift();
   }
 
@@ -32,7 +32,7 @@ export class History {
     this.#stack = [];
   }
 
-  /** Tavoli dell'ultima versione ricordata, o null. */
+  /** Takes out the newest step, or null. */
   pop() {
     const top = this.#stack.pop();
     return top ? JSON.parse(top.step) : null;
