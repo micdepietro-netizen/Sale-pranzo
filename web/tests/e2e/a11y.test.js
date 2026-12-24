@@ -913,8 +913,9 @@ test('the knob of a switch that is on stands out from its track, light and dark'
   }
 });
 
-/** Text a long press would select, outside the fields and the errors of the text pages. */
+/** Text a long press would select, outside the fields and what may be copied. */
 function selectable() {
+  const copied = '.text-error, .more-problem, .notice-stays p';
   const found = [];
   const select = (element) => {
     for (let e = element; e; e = e.parentElement) {
@@ -927,10 +928,10 @@ function selectable() {
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const element = node.parentElement;
     const text = node.textContent.trim();
-    if (!text || element.closest('style, script, textarea, option, .text-error')) continue;
+    if (!text || element.closest(`style, script, textarea, option, ${copied}`)) continue;
     if (element.checkVisibility() && select(element) !== 'none') found.push(`selectable: "${text.slice(0, 30)}"`);
   }
-  for (const field of document.querySelectorAll('input:not([type="checkbox"]), textarea, .text-error'))
+  for (const field of document.querySelectorAll(`input:not([type="checkbox"]), textarea, ${copied}`))
     if (field.checkVisibility() && select(field) === 'none') found.push(`cannot be selected: ${field.localName}`);
   return [...new Set(found)];
 }
@@ -940,6 +941,23 @@ for (const size of [PHONE, TABLET]) {
     await everywhere(size, {}, (page) => page.evaluate(selectable));
   });
 }
+
+test('the errors of the server and the notices that stay can be copied', async () => {
+  const app = await open(PHONE);
+  const found = await app.page.evaluate(() => {
+    document
+      .querySelector('.shell')
+      .insertAdjacentHTML(
+        'beforeend',
+        '<div class="more"><p class="more-problem">a</p></div><div class="notice-stays"><p>b</p></div>',
+      );
+    return [...document.querySelectorAll('.shell > :nth-last-child(-n + 2) p')].map(
+      (p) => getComputedStyle(p).userSelect,
+    );
+  });
+  assert.deepEqual(found, ['text', 'text']);
+  await app.context.close();
+});
 
 test('light: a control under the sheet leaves no color in it, the plan shows at its top edge', async () => {
   const app = await open(PHONE, { colorScheme: 'light' });

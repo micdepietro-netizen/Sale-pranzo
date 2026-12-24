@@ -13,17 +13,18 @@ const LOOK_MS = 200;
 const CONTROL = 'button, input, select, textarea, label, a[href], [role="button"], [role="slider"], [data-table]';
 
 /**
- * Calls done() at the first thing the person does here: a control touched or a
- * key pressed. Closing the notice that stays is not one. Returns how to stop.
+ * Calls done() at the first thing the person does here: a control touched, or
+ * clicked with no touch as TalkBack does, or a key pressed. Closing the notice
+ * that stays is not one. Returns how to stop.
  */
 function atFirstWork(done) {
   const listening = new AbortController();
   const work = ({ type, target }) => {
-    if (target.closest?.('.notice-stays') || (type === 'pointerdown' && !target.closest?.(CONTROL))) return;
+    if (target.closest?.('.notice-stays') || (type !== 'keydown' && !target.closest?.(CONTROL))) return;
     listening.abort();
     done();
   };
-  for (const type of ['pointerdown', 'keydown'])
+  for (const type of ['pointerdown', 'click', 'keydown'])
     addEventListener(type, work, { capture: true, signal: listening.signal });
   return () => listening.abort();
 }

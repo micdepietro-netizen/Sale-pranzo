@@ -73,25 +73,27 @@ live.render = () => (rev.value = rev.peek() + 1);
 const lastOpen = {
   /** The name, if it was shared on that server, or null. */
   get(server) {
-    try {
-      const at = JSON.parse(localStorage.getItem(SHARED_KEY));
-      if (at?.server === server) return at.name;
-    } catch {
-      // Not there, or storage off: the other key says.
-    }
-    let kept;
-    try {
-      kept = localStorage.getItem(OPEN_KEY);
-    } catch {
-      return null;
-    }
-    try {
-      const at = JSON.parse(kept);
-      if (at?.name) return at.server === server ? at.name : null;
-    } catch {
-      // The bare name, as earlier versions of the page saved it.
-    }
-    return kept;
+    const read = (key) => {
+      try {
+        return localStorage.getItem(key);
+      } catch {
+        return null;
+      }
+    };
+    const json = (text) => {
+      try {
+        return JSON.parse(text);
+      } catch {
+        return null;
+      }
+    };
+    const kept = read(OPEN_KEY);
+    const open = json(kept);
+    // A bare name is what v3.0.1 writes: the latest word, also after the server went back to it.
+    if (kept && !open?.name) return kept;
+    const shared = json(read(SHARED_KEY));
+    if (shared?.server === server) return shared.name;
+    return open?.server === server ? open.name : null;
   },
   set(name, server) {
     try {
@@ -770,8 +772,17 @@ async function takeUp(c) {
 const savedConfig = () =>
   loadConfig({ android: window.AndroidApp, storage: window.localStorage, location: window.location });
 
-/** The evening shared last on the server this device connects to, or null. */
+/**
+ * For a state with no name, as v3.0.1 saves it: the evening shared last on the
+ * server this device connects to, or null. With none left to reopen by v3.0.1,
+ * the plan is work of the person, not to be replaced: the kept one is forgotten.
+ */
 export function sharedName() {
+  try {
+    if (localStorage.getItem(OPEN_KEY) === null) lastOpen.set(null);
+  } catch {
+    return null;
+  }
   const { server } = savedConfig();
   return server ? lastOpen.get(serverKey(server)) : null;
 }
