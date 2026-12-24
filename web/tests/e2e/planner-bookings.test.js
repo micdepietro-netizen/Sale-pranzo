@@ -117,7 +117,7 @@ test('a change that moves another group is confirmed first', async () => {
   await panel(page).getByText('Cambiano tavolo 2 gruppi').waitFor();
   const before = (await state(page)).tables;
   assert.equal(before.find((t) => t.p === 1).x, 150);
-  await button(panel(page), 'Cambia i tavoli').click();
+  await button(panel(page), 'Cambia tavolo').click();
   await page.waitForFunction(
     () => JSON.parse(localStorage.getItem('simSale2')).tables.find((t) => t.p === 1)?.x === 600,
   );
