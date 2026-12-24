@@ -106,12 +106,14 @@ test('far times are offered beside the wall table, and it says when there are no
   await finish(app);
 });
 
-test('without the number of tables it says so, and the booking is kept', async () => {
+test('without the number of tables nothing is said of the place, and the booking is kept', async () => {
   const app = await open(small([], [booking(1, 'Rossi', '19:30', 4)]));
   const { page } = app;
   await row(page, 'Rossi').click();
   await button(panel(page), 'Una persona in più').click();
-  await panel(page).getByText('indica i tavoli disponibili').waitFor();
+  // Nothing is asked and nothing is said.
+  await page.waitForTimeout(400);
+  assert.equal(await panel(page).locator('.table-answer').count(), 0);
   await close(page);
   assert.equal((await state(page)).res[0].p, 5);
   await finish(app);

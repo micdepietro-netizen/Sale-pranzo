@@ -295,26 +295,33 @@ test('bug 70: the mark of a table that no longer serves is back after a reload',
 });
 
 for (const size of [PHONE, TABLET]) {
-  test(`bug 72: "+" stays under the finger when the answer comes, ${size.viewport.width} px`, async () => {
+  test(`bug 72: nothing moves under the finger when the answer comes, ${size.viewport.width} px`, async () => {
     const app = await open(small([table(150, 2, 1)], [booking(1, 'Verdi', '20:00', 2)], { stock: 2 }), { size });
     const { page } = app;
     await row(page, 'Verdi').click();
-    const plus = button(panel(page), 'Una persona in più');
-    await seen(panel(page).getByText('Ha già il suo tavolo.'));
-    await page.waitForTimeout(400);
-    const at = await plus.boundingBox();
-    await plus.click();
+    const persone = button(panel(page), 'Una persona in più');
+    const durata = button(panel(page), 'Durata più lunga');
+    const boxes = async () => [await persone.boundingBox(), await durata.boundingBox()];
+    await page.waitForTimeout(600);
+    const at = await boxes();
+    await persone.click();
     await seen(panel(page).getByText("C'è posto alle 20:00"));
-    assert.deepEqual(await plus.boundingBox(), at);
-    // Held until the answer gets long.
-    await plus.hover();
+    assert.deepEqual(await persone.boundingBox(), at[0]);
+    // Opened again, so that the answer comes for the first time while held.
+    await close(page);
+    await row(page, 'Verdi').click();
+    await page.waitForTimeout(600);
+    const still = await boxes();
+    await persone.hover();
     await page.mouse.down();
-    await page.waitForFunction(() => JSON.parse(localStorage.getItem('simSale2')).res[0].p >= 12);
-    assert.deepEqual(await plus.boundingBox(), at);
+    for (const least of [6, 9, 12]) {
+      await page.waitForFunction((n) => JSON.parse(localStorage.getItem('simSale2')).res[0].p >= n, least);
+      assert.deepEqual(await boxes(), still);
+    }
     await page.mouse.up();
     await seen(panel(page).getByText('il suo tavolo non va più bene'));
     await page.waitForTimeout(1500);
-    assert.deepEqual(await plus.boundingBox(), at);
+    assert.deepEqual(await persone.boundingBox(), still[0]);
     await finish(app);
   });
 }

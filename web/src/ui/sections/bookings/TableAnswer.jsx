@@ -154,14 +154,10 @@ export function TableAnswer({ booking: r, onTime }) {
       </p>
     ));
 
-  /** What the line says; it is there as soon as the booking is open. */
+  /** What there is to say, or null. */
   function line() {
-    if (!stock) {
-      return <p class="quiet">Per sapere se c'è posto indica i tavoli disponibili in "Disponi i tavoli".</p>;
-    }
-    if (!wanted) return <p class="quiet">Ha già il suo tavolo.</p>;
     if (failed === sig) return <p class="quiet">Non sono riuscito a controllare se c'è posto.</p>;
-    if (blank) return <p class="quiet">{'\u00a0'}</p>;
+    if (blank) return null;
     if (found) {
       return (
         <>
@@ -235,11 +231,14 @@ export function TableAnswer({ booking: r, onTime }) {
     );
   }
 
-  if (!askable(r)) return null;
+  // Without the number of tables nothing is asked and nothing is said.
+  if (!askable(r) || !stock || !wanted) return null;
   const room = pending && height.current ? { minHeight: `${height.current}px` } : undefined;
+  const content = line();
+  if (!content && !room) return null;
   return (
     <div class="table-answer" role="status" ref={box} style={room}>
-      {line()}
+      {content}
     </div>
   );
 }
