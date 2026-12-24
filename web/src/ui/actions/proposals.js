@@ -233,10 +233,13 @@ function choose(at, first, others) {
 async function search(at, done) {
   const { input, kind } = at;
   const planner = thePlanner();
+  // Only the first time: later the page may be busy with something else.
+  let told = false;
   const first = (ok) => {
-    if (busy.peek()) busy.value = null;
+    if (told) return;
+    told = true;
+    busy.value = null;
     done(ok);
-    done = () => {};
   };
   // When the last plan went on the page, and the one waiting to.
   let shownAt = -Infinity;
@@ -265,13 +268,15 @@ async function search(at, done) {
     // The last one takes the place of any still waiting, at its time.
     clearTimeout(timer);
     if (proposals.peek() && wait() > 0) await new Promise((done) => setTimeout(done, wait()));
-    if (at.replaced) return;
+    // "Ferma" may have come during that wait.
+    if (at.replaced || proposals.peek()?.stopped) return;
     onPlan(last);
     if (at !== run) return first(false);
     if (!proposals.peek()) {
       // No plan could go on the page.
       if (evening() !== at.key) return askAgain(at);
       notice.value = refusal(last.tables, at.had) || FAILED;
+      run = null;
       return first(false);
     }
     if (kind === 'updateEvening') {
@@ -305,7 +310,11 @@ async function search(at, done) {
       // With a plan on the page, only the search for others has failed.
       notice.value = at.others ? 'Non ho trovato altre proposte.' : FAILED;
     }
-    if (at === run && proposals.peek()) card({ searching: false });
+    if (at === run) {
+      if (proposals.peek()) card({ searching: false });
+      // With nothing on screen, a later change asks nothing.
+      else run = null;
+    }
     first(false);
   }
 }
@@ -369,7 +378,9 @@ function askAgain(at) {
   if (again) at.replaced = true;
   // Only our own proposal is on the page: the question starts again from the
   // tables of before, and stays one step of "Annulla".
-  const ours = at.pushed && contents(ctx.S.tables) === at.shown;
+  // Not once a group we gave a table to has arrived at it: it sits there now.
+  const arrived = (r) => r.arr != null && !at.had.has(r.id) && ctx.S.tables.some((t) => t.p === r.id);
+  const ours = at.pushed && contents(ctx.S.tables) === at.shown && !ctx.S.res.some(arrived);
   const from = ours ? { before: at.before, had: at.had, pushed: true } : {};
   queueMicrotask(() => {
     if (searching) thePlanner().cancel();

@@ -591,3 +591,87 @@ test('69: the main button of the list casts no shadow for the panel to cut', asy
   assert.match(shadow, /^[^)]*\)[^,]*inset$/);
   await context.close();
 });
+
+test('77: a group arrived while searching is asked about with the table it sits at', async () => {
+  const { page, context } = await openApp(browser, {
+    ...PHONE,
+    init: [
+      (s) => {
+        localStorage.setItem('simSale2', s);
+        window.claude = { hot: { snapshot: (read) => (window.live = read) } };
+        window.asked = [];
+        const send = Worker.prototype.postMessage;
+        Worker.prototype.postMessage = function (m) {
+          if (m.kind) window.asked.push(m.input.tables);
+          send.call(this, m);
+        };
+      },
+      saved([], GROUPS, { stock: 30 }).init[1],
+    ],
+    ...between((data, send) => setTimeout(() => send(data), data.type === 'done' ? 3000 : 0)),
+  });
+  await arrange(page).click();
+  await region(page).waitFor();
+  // As marked on another device; touching a table draws the page again.
+  await page.evaluate(() => (window.live().res[0].arr = 1230));
+  await page.locator('[data-table]').first().focus();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.asked.length > 1, null, { timeout: 5000 });
+  assert.ok(await page.evaluate(() => window.asked[1].some((t) => t.p === 1)));
+  await context.close();
+});
+
+test('79: after a failed search a later change does not arrange by itself', async () => {
+  const { page, context } = await openApp(browser, {
+    ...PHONE,
+    ...saved([], GROUPS, { stock: 30 }),
+    routes: (p) =>
+      p.addInitScript(() => {
+        const send = Worker.prototype.postMessage;
+        // The first question fails: no engine knows this kind.
+        Worker.prototype.postMessage = function (m) {
+          const fail = m.kind && !window.failed && (window.failed = true);
+          send.call(this, fail ? { ...m, kind: 'none' } : m);
+        };
+      }),
+  });
+  await arrange(page).click();
+  await page.locator('.notice').getByText('Non sono riuscito a disporre i tavoli.').waitFor();
+  await button(page, 'Opzioni per disporre').click();
+  await button(page, 'Un tavolo in più').click();
+  await page.waitForTimeout(1500);
+  assert.equal((await state(page)).tables.length, 0);
+  assert.equal(await region(page).count(), 0);
+  await context.close();
+});
+
+test('80: "Ferma" in the last half second stops all the same', async () => {
+  const { page, context } = await openApp(browser, {
+    ...PHONE,
+    ...saved([], GROUPS, { stock: 30 }),
+    // The end of the search comes right after one more plan, which has to wait.
+    ...between((data, send) => {
+      if (data.type === 'plan') window.last = data.plan;
+      if (data.type === 'done' && !window.ended) {
+        window.ended = true;
+        send({ type: 'plan', id: data.id, plan: structuredClone(window.last) });
+      }
+      send(data);
+    }),
+  });
+  await page.evaluate(() => {
+    window.asked = 0;
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (m) {
+      if (m.kind === 'alternatives') window.asked++;
+      send.call(this, m);
+    };
+  });
+  await arrange(page).click();
+  await page.waitForFunction(() => window.ended);
+  await button(region(page), 'Ferma').click({ timeout: 400 });
+  await page.waitForTimeout(1500);
+  assert.match(await region(page).innerText(), /Ricerca fermata/);
+  assert.equal(await page.evaluate(() => window.asked), 0);
+  await context.close();
+});
