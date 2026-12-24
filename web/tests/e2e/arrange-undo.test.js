@@ -8,6 +8,7 @@ import {
   PHONE,
   TABLET,
   ZONE,
+  answered,
   arranged,
   arrow,
   bare,
@@ -15,8 +16,11 @@ import {
   button,
   choose,
   cutShort,
+  empty,
   frame,
   options,
+  question,
+  replace,
   rules,
   screenOf,
   state,
@@ -51,6 +55,72 @@ test('clearing the plan asks first and can be undone', async () => {
   assert.equal(await tables(page), before);
   assert.deepEqual(errors, []);
   await context.close();
+});
+
+test('Festa and Capienza massima ask before the plan is replaced, as clearing it does', async () => {
+  const look = (dialog) =>
+    dialog.evaluate((e) =>
+      [e, ...e.querySelectorAll('h2, button')].map((part) => {
+        const { width, height, color, backgroundColor, fontSize, fontWeight } = getComputedStyle(part);
+        return [part === e ? '' : height, width, color, backgroundColor, fontSize, fontWeight];
+      }),
+    );
+  const gap = (dialog, above) =>
+    dialog.evaluate(
+      (e, above) =>
+        e.querySelector('form').getBoundingClientRect().top - e.querySelector(above).getBoundingClientRect().bottom,
+      above,
+    );
+  for (const o of [PHONE, TABLET]) {
+    const tablet = o === TABLET;
+    const { page, context, errors } = await openApp(browser, { ...o, ...(await arranged()) });
+    const before = await state(page);
+    if (!tablet) await arrow(page).click();
+    await button(options(page, tablet), 'Svuota la pianta').click();
+    const clearing = page.getByRole('dialog', { name: 'Svuotare la pianta?' });
+    const [brother, space] = [await look(clearing), await gap(clearing, 'p')];
+    await button(clearing, 'Annulla').click();
+    for (const name of [FESTA, 'Capienza massima']) {
+      const opener = button(options(page, tablet), name);
+      const kept = async (how) => {
+        await answered(page);
+        assert.deepEqual(await state(page), before, `${name}, ${how}`);
+        assert.equal(await button(page, 'Annulla').isDisabled(), true, `${name}, ${how}: nothing to undo`);
+        assert.equal(await options(page, tablet).count(), 1, `${name}, ${how}: the options stay`);
+        assert.ok(await opener.evaluate((e) => e === document.activeElement), `${name}, ${how}: the focus is back`);
+      };
+      await opener.click();
+      assert.deepEqual(await look(question(page)), brother, name);
+      assert.equal(await gap(question(page), 'h2'), space, name);
+      await button(question(page), 'Annulla').click();
+      await kept('"Annulla"');
+      await opener.press('Enter');
+      await question(page).waitFor();
+      await page.keyboard.press('Escape');
+      await kept('Escape');
+      await opener.click();
+      assert.equal(await page.evaluate(() => window.appBack()), true);
+      await kept('back');
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('Festa and Capienza massima ask nothing on an empty plan', async () => {
+  for (const name of [FESTA, 'Capienza massima']) {
+    const { page, context, errors } = await openApp(browser, { ...PHONE, ...empty });
+    await arrow(page).click();
+    await button(options(page), name).click();
+    await page.locator('[data-table]').first().waitFor();
+    await idle(page);
+    assert.equal(await question(page).count(), 0, name);
+    assert.equal(await options(page).count(), 0, name);
+    await button(page, 'Annulla').click();
+    assert.equal(await tables(page), 0, name);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
 });
 
 test('Festa and Capienza massima can be undone', async () => {
@@ -248,6 +318,7 @@ test('the arrangement of a first opening is not a step that "Annulla" takes back
     // One asked for is.
     if (o === PHONE) await arrow(page).click();
     await button(options(page, o === TABLET), FESTA).click();
+    await replace(page);
     await idle(page);
     await button(page, 'Annulla').click();
     assert.equal(await tables(page), first);

@@ -20,6 +20,7 @@ import {
   options,
   pressed,
   saved,
+  replace,
   screenOf,
   state,
   tables,
@@ -152,11 +153,13 @@ test('Festa and Capienza massima fill the rooms', async () => {
         : page.locator('.rooms .quadrata b').textContent();
     await open();
     await button(options(page, tablet), 'Festa 4 file da 20').click();
+    await replace(page);
     assert.equal(await quadrata(), '80');
     assert.equal((await state(page)).p.party, true);
     assert.equal(await options(page, tablet).count(), tablet ? 1 : 0);
     await open();
     await button(options(page, tablet), 'Capienza massima').click();
+    await replace(page);
     assert.equal(await main(page).textContent(), 'Calcolo…');
     assert.equal(await options(page, tablet).count(), tablet ? 1 : 0);
     if (tablet) assert.ok(await button(options(page, tablet), 'Capienza massima').isDisabled());

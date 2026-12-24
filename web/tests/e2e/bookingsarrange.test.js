@@ -99,6 +99,7 @@ test('every button that calculates goes to Pianta, from the button and from the 
         await button(options(page), name).click();
       } else await button(section(page), 'Disponi i tavoli').click();
       if (name === 'Svuota la pianta') await button(page.locator('dialog.confirm'), 'Svuota').click();
+      if (/^(Capienza|Festa)/.test(name)) await button(page.locator('dialog.confirm'), 'Sostituisci').click();
       await page.getByRole('tab', { name: 'Pianta', selected: true }).waitFor({ timeout: 120000 });
       await idle(page);
       const { length } = (await state(page)).tables;
@@ -111,14 +112,16 @@ test('every button that calculates goes to Pianta, from the button and from the 
   }
 });
 
-test('"Svuota" answered no leaves the person where they were', async () => {
+test('"Svuota", "Capienza massima" and "Festa" answered no leave the person where they were', async () => {
   const app = await open(PHONE);
   const { page } = app;
   await arrow(page).click();
-  await button(options(page), 'Svuota la pianta').click();
-  await button(page.locator('dialog.confirm'), 'Annulla').click();
-  assert.equal(await current(page), 'Prenotazioni');
-  assert.equal(await options(page).count(), 1);
+  for (const name of ['Svuota la pianta', 'Capienza massima', 'Festa 4 file da 20']) {
+    await button(options(page), name).click();
+    await button(page.locator('dialog.confirm'), 'Annulla').click();
+    assert.equal(await current(page), 'Prenotazioni', name);
+    assert.equal(await options(page).count(), 1, name);
+  }
   await finish(app);
 });
 

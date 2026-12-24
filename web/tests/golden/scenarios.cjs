@@ -70,6 +70,14 @@ async function press(p, name) {
   await idle(p);
 }
 
+/** One of the buttons that replace the plan, with yes to its question. */
+async function replacePlan(p, name) {
+  await section(p, 'Pianta').getByRole('button', { name }).click();
+  await p.locator('dialog.confirm').getByRole('button', { name: 'Sostituisci' }).click();
+  await p.locator('dialog.confirm').waitFor({ state: 'detached' });
+  await idle(p);
+}
+
 /** A table for each group, by the engine, which needs the number of tables. */
 async function pack(p) {
   await giveStock(p);
@@ -334,14 +342,14 @@ module.exports = [
   {
     name: 'party-preset-4-rows',
     run: async (p) => {
-      await press(p, /^Festa/);
+      await replacePlan(p, /^Festa/);
       return snapshot(p);
     },
   },
   {
     name: 'capacity-fill',
     run: async (p) => {
-      await press(p, /^Capienza/);
+      await replacePlan(p, /^Capienza/);
       return snapshot(p);
     },
   },

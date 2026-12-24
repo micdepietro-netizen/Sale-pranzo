@@ -68,6 +68,13 @@ export function partyInQuadrata() {
   });
 }
 
+const REPLACE = { title: 'Sostituire la pianta?', action: 'Sostituisci' };
+
+/** Asks before "Capienza massima" and "Festa", if they take some table away. */
+const mayReplace = async (gone) => !gone.length || ((await ask(REPLACE)) && !busy.peek());
+export const mayFill = () => mayReplace(ctx.S.tables);
+export const mayParty = () => mayReplace(ctx.S.tables.filter((t) => roomOf(t) === QUADRATA));
+
 export async function clearPlan() {
   const yes = await ask({
     title: 'Svuotare la pianta?',

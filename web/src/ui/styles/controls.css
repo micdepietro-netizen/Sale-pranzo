@@ -448,6 +448,10 @@ button[aria-disabled='true'] {
   flex-wrap: wrap;
   gap: 8px;
 }
+/* A question without a text: as far as below one. */
+.confirm h2 + form {
+  margin-top: 1rem;
+}
 .confirm button {
   flex: 1;
   min-height: 48px;

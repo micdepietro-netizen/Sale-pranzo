@@ -141,6 +141,8 @@ test('"Capienza massima" and "Festa" leave no time without its table', async () 
     });
     await button(page, 'Opzioni per disporre').click();
     await button(page, name).click();
+    await button(page.locator('dialog.confirm'), 'Sostituisci').click();
+    await page.locator('dialog.confirm').waitFor({ state: 'detached' });
     await idle(page);
     const timed = (await state(page)).tables.filter((t) => t.s !== undefined || t.e !== undefined);
     assert.deepEqual(

@@ -52,14 +52,26 @@ export async function unseated() {
   return saved({ ...JSON.parse(state), tables: [] });
 }
 
-/** Presses one of the options of the phone sheet and waits for it. */
+export const FESTA = 'Festa 4 file da 20';
+
+/** The question before the tables on the plan are replaced. */
+export const question = (page) => page.getByRole('dialog', { name: 'Sostituire la pianta?' });
+
+/** Waits until the answer to a question has been acted on: closed, it is still in the page for a moment. */
+export const answered = (page) => page.locator('dialog.confirm').waitFor({ state: 'detached' });
+
+export async function replace(page) {
+  await button(question(page), 'Sostituisci').click();
+  await answered(page);
+}
+
+/** Presses one of the options of the phone sheet, with yes to its question, and waits for it. */
 export async function choose(page, name) {
   await arrow(page).click();
   await button(options(page), name).click();
+  if ([FESTA, 'Capienza massima'].includes(name)) await replace(page);
   await idle(page);
 }
-
-export const FESTA = 'Festa 4 file da 20';
 
 export const rules = ({ party, frow, fside }) => ({ party, frow, fside });
 
