@@ -381,6 +381,9 @@ export class Session {
     } catch (e) {
       this.opening.delete(was);
       if (e && e.status === 404) {
+        // Said at once: looking at the records takes a moment, and what is done
+        // meanwhile is not for this evening.
+        this.onStatus('missing', name);
         const kept = await this.store?.take(name, this.server);
         this.store?.write(null, this.server, name);
         // Deleted while its changes were waiting: they stay on this device.

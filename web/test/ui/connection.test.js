@@ -31,7 +31,12 @@ globalThis.localStorage = {
   setItem: (k, v) => items.set(k, String(v)),
   removeItem: (k) => items.delete(k),
 };
-globalThis.window = { localStorage };
+// Other tabs that never answer: looking at their records takes PING_MS.
+globalThis.BroadcastChannel = class {
+  postMessage() {}
+  close() {}
+};
+globalThis.window = { localStorage, BroadcastChannel };
 globalThis.location = { protocol: 'http:' };
 
 let server;
@@ -202,6 +207,33 @@ test('deleted while the page was closed, nothing waiting: nothing is recorded an
   await startServer(later);
   await wait(300);
   assert.equal(xOf('31/12', 'a'), 1900);
+});
+
+test('found deleted at opening: nothing done from then on is recorded, however soon the page dies', async () => {
+  closePage();
+  // Another tab, closed too, had left its base behind.
+  const record = { v: 3, server: 'http://s', name: '31/12', base: toDoc(ctx.S, () => 'n'), ops: [], at: 0 };
+  items.set('simSaleServer:pending:gone http://s 31/12', JSON.stringify(record));
+  server.delete('31/12');
+  const read = api.get;
+  const answered = new Promise((done) => {
+    api.get = (name) => read(name).finally(done);
+  });
+  const starting = startServer(later);
+  await answered;
+  api.get = read;
+  await wait();
+  move('a', 1525);
+  const left = [...items];
+  disconnect();
+  live.offline = null;
+  await starting;
+  items.clear();
+  left.forEach(([k, v]) => items.set(k, v));
+  await api.put({ name: '31/12', doc: record.base });
+  await startServer(later);
+  await wait(300);
+  assert.equal(xOf('31/12', 'a'), 1500);
 });
 
 test('started without the server, another evening opened: the screen is left alone', async () => {

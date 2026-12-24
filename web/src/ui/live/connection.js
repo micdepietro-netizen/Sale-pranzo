@@ -190,8 +190,13 @@ function gone(name, onScreen = ctx.S.name === name) {
   live.render();
 }
 
+/** The evening this tab records or would open again, if any. */
+const toReopen = () => live.offline?.name ?? lastOpen.get(live.session.server);
+
 function onStatus(status, detail) {
-  if (status === 'open') {
+  if (status === 'missing') {
+    if (toReopen() === detail) leftShared();
+  } else if (status === 'open') {
     lastOpen.set(detail, live.session.server);
     live.message = '';
     live.offline = null;
@@ -216,17 +221,15 @@ export function leftShared() {
 
 /** Opens again the evening shared last, if it is still the one on screen. */
 async function reopen() {
-  const { server } = live.session;
   // What this tab was recording, also when another tab has moved on since.
-  const last = live.offline?.name ?? lastOpen.get(server);
+  const last = toReopen();
   if (!last || sharing() || opening) return;
   if (ctx.S.name !== last) return leftShared();
-  const wanted = () => ctx.S.name === last && (live.offline?.name ?? lastOpen.get(server)) === last;
+  const wanted = () => ctx.S.name === last && toReopen() === last;
   try {
     await openEvening(last, wanted);
-  } catch (e) {
-    // Deleted meanwhile: nothing is recorded for it any more.
-    if (e?.status === 404) leftShared();
+  } catch {
+    // Not there now: tried again, unless it was found deleted (see onStatus).
   }
   sendPresence();
 }

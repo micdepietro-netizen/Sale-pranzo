@@ -356,7 +356,7 @@ test('the evening was deleted meanwhile: told once, nothing kept', async () => {
   server.delete('31/12');
   const again = keeping(server, 'A', store);
   await assert.rejects(again.session.openSerata('31/12'), { status: 404 });
-  assert.deepEqual(again.status, ['gone']);
+  assert.deepEqual(again.status, ['missing', 'gone']);
   assert.equal(store.kept, null);
 });
 
@@ -364,7 +364,7 @@ test('deleted with nothing to send: no message', async () => {
   const server = new FakeServer();
   const a = keeping(server, 'A', memory());
   await assert.rejects(a.session.openSerata('31/12'), { status: 404 });
-  assert.deepEqual(a.status, []);
+  assert.deepEqual(a.status, ['missing']);
 });
 
 test('closing a session never opened leaves what is kept', async () => {
