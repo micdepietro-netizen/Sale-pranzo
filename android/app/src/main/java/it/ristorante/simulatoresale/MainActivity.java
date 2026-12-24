@@ -15,6 +15,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
+import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.view.Display;
 import android.view.View;
@@ -54,6 +55,7 @@ public class MainActivity extends ComponentActivity {
   static final long SERVER_TIMEOUT_MS = 12000;
   /** After this time without an answer, the press counts as one that would leave the app. */
   static final long BACK_TIMEOUT_MS = 500;
+  private static final long CONFIRM_ANSWER_MS = 3000;
   private static final String SETTINGS_OPEN = "settingsOpen";
   /** Whether the copy holds changes not sent yet, as its page last said. */
   private static final String WAITING = "waiting";
@@ -71,6 +73,13 @@ public class MainActivity extends ComponentActivity {
   private final PageDeaths deaths = new PageDeaths();
   private View deadPage;
   private final SendFirst sendFirst = new SendFirst();
+  /** Android's settings were opened to allow installing from this app. */
+  private boolean askingPermission;
+  private final Runnable notConfirmed = () -> {
+    if (Updater.status.state() == UpdateStatus.State.CONFIRM) {
+      Updater.status.fail("Installazione non confermata: l’app non è stata aggiornata.");
+    }
+  };
 
   @Override
   protected void onCreate(Bundle state) {
@@ -78,6 +87,12 @@ public class MainActivity extends ComponentActivity {
     lockOrientation();
     prefs = getSharedPreferences("collegamento", MODE_PRIVATE);
     config = load();
+    Updater.clean(this);
+    // Android may have restarted the app when the permission was given.
+    if (Updater.prefs(this).getBoolean("resume", false)) {
+      Updater.prefs(this).edit().remove("resume").apply();
+      if (mayInstall()) startUpdate();
+    }
     web = newWebView();
     frame = insideSystemBars(web);
     setContentView(frame);
@@ -97,6 +112,55 @@ public class MainActivity extends ComponentActivity {
     }
     if (simulatorReady()) startSimulator();
     else openSettings();
+  }
+
+  /** The test app never downloads nor installs: it keeps showing its own copy. */
+  private boolean canSelfUpdate() {
+    return UpdateRules.maySelfUpdate(testCopy(), config.server);
+  }
+
+  private boolean mayInstall() {
+    return Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls();
+  }
+
+  private void startUpdate() {
+    if (!canSelfUpdate() || !Updater.status.start()) return;
+    if (mayInstall()) Updater.run(this, config.apkUrl());
+    else Updater.status.to(UpdateStatus.State.PERMISSION);
+  }
+
+  private void openInstallPermission() {
+    if (Build.VERSION.SDK_INT < 26 || Updater.status.state() != UpdateStatus.State.PERMISSION) return;
+    askingPermission = true;
+    Updater.prefs(this).edit().putBoolean("resume", true).apply();
+    try {
+      startActivity(new Intent(
+          Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+    } catch (android.content.ActivityNotFoundException e) {
+      askingPermission = false;
+      Updater.status.fail("Non riesco ad aprire le impostazioni di Android.");
+    }
+  }
+
+  /** Back from Android's settings, or from its confirmation of the installation. */
+  @Override
+  protected void onResume() {
+    super.onResume();
+    if (askingPermission) {
+      askingPermission = false;
+      Updater.prefs(this).edit().remove("resume").apply();
+      if (Updater.status.state() != UpdateStatus.State.PERMISSION) return;
+      if (mayInstall()) {
+        Updater.status.cancel();
+        startUpdate();
+      } else {
+        Updater.status.fail("Permesso non dato: l’app non è stata aggiornata.");
+      }
+    } else if (Updater.status.state() == UpdateStatus.State.CONFIRM) {
+      // The answer to the confirmation arrives just after: none means it was left.
+      main.removeCallbacks(notConfirmed);
+      main.postDelayed(notConfirmed, CONFIRM_ANSWER_MS);
+    }
   }
 
   /** The test app works without a server: it needs no settings to start. */
@@ -251,6 +315,7 @@ public class MainActivity extends ComponentActivity {
   protected void onDestroy() {
     main.removeCallbacks(serverTooSlow);
     main.removeCallbacks(noBackAnswer);
+    main.removeCallbacks(notConfirmed);
     backButton.forget();
     web.destroy();
     super.onDestroy();
@@ -463,6 +528,33 @@ public class MainActivity extends ComponentActivity {
     @JavascriptInterface
     public String appVersion() {
       return "Versione " + versionName();
+    }
+
+    @JavascriptInterface
+    public boolean canUpdate() {
+      return canSelfUpdate();
+    }
+
+    /** The page chooses neither the file nor the address. */
+    @JavascriptInterface
+    public void updateApp() {
+      // Said before returning: the page reads the state right after.
+      startUpdate();
+    }
+
+    @JavascriptInterface
+    public String updateState() {
+      return Updater.status.toJson();
+    }
+
+    @JavascriptInterface
+    public void allowInstall() {
+      main.post(MainActivity.this::openInstallPermission);
+    }
+
+    @JavascriptInterface
+    public void cancelUpdate() {
+      if (Updater.status.state() == UpdateStatus.State.PERMISSION) Updater.status.cancel();
     }
 
     @JavascriptInterface
