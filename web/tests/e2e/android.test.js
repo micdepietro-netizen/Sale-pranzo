@@ -303,6 +303,83 @@ test('a change that cannot be sent: going on waits until its notice is closed', 
   await context.close();
 });
 
+/** A change of Anna's on the server to the table that waits here: it cannot be sent. */
+async function changedByAnother(spare, name, id) {
+  const there = (await onServer(spare, name)).t[id];
+  await fetch(spare.url + '/api/ops', {
+    method: 'POST',
+    headers: { 'x-pin': PIN, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      name,
+      client: 'other',
+      by: 'Anna',
+      ops: [{ k: 't', id, v: { ...there, x: there.x - 25 } }],
+    }),
+  });
+}
+
+test('a control touched in the copy while it sends: the app stays there', async () => {
+  const left = await leftWaiting('usata', 'phone9');
+  const { page, context, errors, start, atStart } = left;
+  const spare = await startServer(build, left.spare.addr);
+  await page.route('**/api/ops', (r) => setTimeout(() => r.continue(), 1000));
+  await atStart();
+  await page.getByText(SENDING).waitFor();
+  await tab(page, 'Altro');
+  await page.getByText(SENDING).waitFor({ state: 'detached', timeout: 20000 });
+  await page.waitForFunction(() => window.__calls.some((c) => c[1] === false));
+  await page.waitForTimeout(1000);
+  await stayed(page);
+  assert.equal((await onServer(spare, 'usata')).t[start.id].x, start.x + 25);
+  await spare.stop();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a change made in the copy: closing the notice does not take the app away', async () => {
+  const left = await leftWaiting('lavorata', 'phone10');
+  const { page, context, errors, start, atStart } = left;
+  const spare = await startServer(build, left.spare.addr);
+  await changedByAnother(spare, 'lavorata', start.id);
+  await atStart();
+  await says(page, /la tua modifica non è stata inviata/);
+  // With the keys alone, as with a keyboard at a tablet.
+  await page.locator(`[data-table="Q2"]`).focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Shift+ArrowRight');
+  await button(page, 'Chiudi l’avviso').click();
+  await page.waitForTimeout(1500);
+  await stayed(page);
+  await spare.stop();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a touch on the empty floor is not work: closing the notice goes on', async () => {
+  const left = await leftWaiting('sfiorata', 'phone11');
+  const { page, context, errors, start, atStart } = left;
+  const spare = await startServer(build, left.spare.addr);
+  await changedByAnother(spare, 'sfiorata', start.id);
+  await atStart();
+  await says(page, /la tua modifica non è stata inviata/);
+  const floor = await page.evaluate(() => {
+    const plan = document.querySelector('svg.plan') ?? document.querySelector('.plan svg');
+    for (let y = innerHeight / 2; y < innerHeight; y += 23) {
+      for (let x = 40; x < innerWidth - 40; x += 23) {
+        const hit = document.elementFromPoint(x, y);
+        if (plan.contains(hit) && !hit.closest('[data-table], [data-zone], .zone, [role="button"]')) return { x, y };
+      }
+    }
+    return null;
+  });
+  await page.mouse.click(floor.x, floor.y);
+  await button(page, 'Chiudi l’avviso').click();
+  await wentOn(page);
+  await spare.stop();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('changes left and no server: the copy stays, usable, and does not go on later', async () => {
   const left = await leftWaiting('senza', 'phone6');
   const { page, context, errors, atStart } = left;
