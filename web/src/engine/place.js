@@ -70,9 +70,9 @@ export class Places {
     this.counter.n += cost;
   }
 
-  /** Yields null when enough work has gone by since the last time. */
-  *breathe() {
-    if (this.work - this.breathed < BREATH) return;
+  /** Yields null when enough work has gone by since the last time, at least `least`. */
+  *breathe(least = BREATH) {
+    if (this.work - this.breathed < least) return;
     this.breathed = this.work;
     yield null;
   }

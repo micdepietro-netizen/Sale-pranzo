@@ -1,6 +1,7 @@
 // What the search of an evening works on: the groups of the input, chained on
 // the tables and placed largest first, then taken away a few at a time.
-import { lexLess } from '../layout/specs.js';
+import { interval } from '../evening/timeline.js';
+import { lexLess, tableSpecs } from '../layout/specs.js';
 import { seeded } from '../reservations/generate.js';
 import { roomOfTable } from '../tables/place.js';
 import { heightOf, widthOf } from '../tables/shape.js';
@@ -37,6 +38,7 @@ export class Search {
     this.reservations = reservations;
     this.sim = { ...sim };
     this.limits = { ...limits };
+    this.seed = seed;
     this.rnd = seeded(seed);
     this.fixed = wholeStands(
       tables.filter((t) => t.lock),
@@ -49,6 +51,8 @@ export class Search {
 
     const taken = new Set(this.fixed.map((t) => t.p));
     this.groups = [];
+    /** By reservation id, when each group holds its table. */
+    this.spans = new Map(reservations.map((r) => [r.id, interval(r, sim)]));
     this.refused = new Map();
     this.seatedByHand = 0;
     for (const r of reservations) {
@@ -73,9 +77,20 @@ export class Search {
     return scoreOf(this.units, this.env.p);
   }
 
+  /** Whether some table can be ready for a second group. */
+  reuses() {
+    const last = Math.max(...this.groups.map((g) => g.from));
+    return this.groups.some((g) => g.ready <= last);
+  }
+
+  /** Whether an arrangement with this score seats every group that can be placed. */
+  everyone([people]) {
+    return -people === this.groups.reduce((s, g) => s + g.p, 0);
+  }
+
   /** Whether an arrangement with this score leaves nothing to improve. */
-  complete([people, divided]) {
-    return -people === this.groups.reduce((s, g) => s + g.p, 0) && !divided;
+  complete(score) {
+    return this.everyone(score) && !score[1];
   }
 
   /**
@@ -140,16 +155,26 @@ export class Search {
     return any;
   }
 
-  /** The plan of the units as they are, records fixed first. */
-  plan() {
-    const seated = new Set(this.units.flatMap((u) => u.chain.groups.map((g) => g.id)));
+  /** The smallest table the group asks for. */
+  specOf({ p, sh, cap }) {
+    return tableSpecs({ p, sh, cap }, this.env.p)[0];
+  }
+
+  /** The plan of these records, where the groups of the units are seated. */
+  report(tables, units, moves) {
+    const seated = new Set(units.flatMap((u) => u.chain.groups.map((g) => g.id)));
     const taken = new Set(this.fixed.map((t) => t.p));
     const missing = this.reservations
       .filter((r) => !seated.has(r.id) && !taken.has(r.id))
       .map((r) => ({ id: r.id, why: this.refused.get(r.id) ?? 'room' }));
     const people = this.groups.reduce((s, g) => s + (seated.has(g.id) ? g.p : 0), this.seatedByHand);
+    return { tables, missing, people, moves, work: this.places.work };
+  }
+
+  /** The plan of the units as they are, records fixed first. */
+  plan() {
     const { fixed, guests } = tile(this.fixed, this.units);
     const tables = [...fixed, ...this.units.flatMap((u) => guests.get(u) ?? records(u))];
-    return { tables, missing, people, moves: [], work: this.places.work };
+    return this.report(tables, this.units, []);
   }
 }

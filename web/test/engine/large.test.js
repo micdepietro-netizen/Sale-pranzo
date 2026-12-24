@@ -4,12 +4,13 @@ import { test } from 'node:test';
 import { groupOf } from '../../src/engine/chains.js';
 import { Places } from '../../src/engine/place.js';
 import { solve } from '../../src/engine/plan.js';
+import { CHECK_COST } from '../../src/engine/prove.js';
 import { checkEvening } from '../../src/evening/check.js';
 import { QUADRATA, RETTANGOLARE } from '../../src/plan/rooms.js';
 import { DEFAULT_ZONES } from '../../src/state/defaults.js';
 import { roomOfTable } from '../../src/tables/place.js';
 import { inputOf } from '../../tests/bench/cases.mjs';
-import { largeEvening } from '../evenings.js';
+import { fullEvening, largeEvening } from '../evenings.js';
 import { makeEnv } from '../helpers.js';
 
 const SIM = { open: '19:30', reset: 20 };
@@ -51,4 +52,19 @@ test('50 people alone in the rows of the Quadrata count as complete', () => {
   const { best } = solve(input);
   assert.equal(best.tables.filter((t) => t.p === 1).length, 3);
   assert.ok(best.work < 100000, `work ${best.work}`);
+});
+
+test('no check is started that the work left cannot pay', (t) => {
+  const { charge } = Places.prototype;
+  let over = 0;
+  t.mock.method(Places.prototype, 'charge', function (cost) {
+    if (cost === CHECK_COST && this.work + cost > this.budget) over++;
+    charge.call(this, cost);
+  });
+  for (const work of [10000, 30000, 70000]) {
+    const { reservations } = fullEvening(1);
+    const env = makeEnv({ zones: DEFAULT_ZONES }, reservations);
+    solve({ reservations, tables: [], env, sim: SIM, limits: { stock: null, maxMoves: 4 }, work, seed: 1 });
+  }
+  assert.equal(over, 0);
 });

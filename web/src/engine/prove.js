@@ -31,8 +31,14 @@ function* addBack(search) {
  */
 export function* proven(search, accepted) {
   const { places, judge } = search;
+  // With a plan already accepted, no check is started that the work cannot pay.
+  const tooDear = () => {
+    if (!accepted || places.work + CHECK_COST <= places.budget) return false;
+    places.restore([...accepted.units]);
+    return true;
+  };
   for (;;) {
-    if (accepted && places.spent) return null;
+    if (tooDear()) return null;
     places.charge(CHECK_COST);
     const found = judge.analyze(search.units);
     let bad = found.bad;
@@ -40,6 +46,7 @@ export function* proven(search, accepted) {
     yield* places.breathe();
     if (!bad.length && !about) {
       const plan = search.plan();
+      if (tooDear()) return null;
       places.charge(CHECK_COST);
       const verdict = judge.accepts(search.units, plan.tables);
       yield* places.breathe();

@@ -2,11 +2,11 @@
 // largest first; then, until the work is used up, a few chains are taken away
 // and placed again, and the result is kept when it is not worse. In the search
 // all tables stand from before opening to the end; only a plan that leaves
-// someone out joins and splits them during service (during.js). The same input
-// gives the same plan.
+// someone out is then built again by arrival, joining and splitting them
+// during service (arrival.js). The same input gives the same plan.
 import { clone } from '../core/clone.js';
 import { lexLess } from '../layout/specs.js';
-import { joinedFor } from './during.js';
+import { ARRIVAL_WORK, builtByArrival } from './arrival.js';
 import { proven } from './prove.js';
 import { Search } from './search.js';
 
@@ -33,10 +33,11 @@ const EMPTY_ROUNDS = 8;
  * like tables set up during service, and many people lose their place. A stock
  * warning caused only by widening is accepted: those tables were in the input.
  * The first plan is always finished; only then does the limit of work apply.
- * A plan that leaves groups out, and would be the best or ties with it, then
- * gets them seated by joining and splitting free tables during service, when
- * that can be done: its moves are listed, and it is better with more people,
- * then fewer moves, fewer divided groups and fewer empty seats.
+ * A second first plan, room by room, follows when something is left to improve.
+ * The search ends after IDLE_WORK without a better arrangement. When it leaves
+ * a group out, and tables can be used again, the evening is also built by
+ * arrival, with at most ARRIVAL_WORK of the same work; a plan is better with
+ * more people, then fewer moves, fewer divided groups and fewer empty seats.
  * @param {{reservations:object[],tables:object[],env:object,sim:{open:string,reset:number|string},
  *   limits:{stock:number|null,maxMoves:number|null},work:number,seed:number}} input
  *   env as for analyze, with the room order; work is the number of positions
@@ -51,7 +52,6 @@ export function* planEvening(input) {
   // may be joined or split during service, the search knows nothing of that.
   let base = null;
   let best = null;
-  const joining = joinedFor(search);
   function* offer(plan, score) {
     if (best && !lexLess(score, best.score)) return;
     best = { plan, score };
@@ -74,16 +74,14 @@ export function* planEvening(input) {
     places.byRoom = false;
     places.restore([...base.units]);
   }
-  function* serve() {
-    const found = yield* joining(base);
-    if (found) yield* offer(found.plan, found.score);
-  }
 
   yield* search.start(0);
   yield* keep();
   places.budget = places.work + search.work;
   if (!places.spent && !search.complete(base.score)) yield* again();
-  yield* serve();
+  // Where tables can be used again, a part of the work is kept for building by arrival.
+  const kept = !search.everyone(base.score) && search.reuses() ? Math.min(ARRIVAL_WORK, search.work / 2) : 0;
+  places.budget -= kept;
   let empty = 0;
   let better = places.work;
   for (let i = 1; !places.spent && !search.complete(base.score) && empty < EMPTY_ROUNDS; i++) {
@@ -93,8 +91,9 @@ export function* planEvening(input) {
     yield* places.breathe();
     yield* keep();
     if (base !== was) better = places.work;
-    yield* serve();
   }
+  places.budget += kept;
+  if (kept && !places.spent && !search.everyone(best.score)) yield* builtByArrival(search, best.score, offer);
   return { ...clone(best.plan), work: places.work };
 }
 
