@@ -67,6 +67,48 @@ test('without the number of tables the options ask for it, then arrange', async 
   }
 });
 
+test('the steppers show the number they set', async () => {
+  const { page, context, errors } = await openApp(browser, { ...PHONE, ...saved([], GROUPS, { stock: 30 }) });
+  await button(page, 'Opzioni per disporre').click();
+  const options = page.getByRole('dialog', { name: 'Come disporli' });
+  const value = (name) => options.getByRole('textbox', { name }).inputValue();
+  await button(options, 'Un tavolo in più').click();
+  assert.equal(await value('Tavoli disponibili'), '31');
+  await button(options, 'Uno spostamento in meno').click();
+  assert.equal(await value('Spostamenti per gruppo'), '3');
+  await options.getByRole('textbox', { name: 'Spostamenti per gruppo' }).fill('');
+  assert.equal((await state(page)).sim.maxMoves, 99);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('"Capienza massima" and "Festa" leave no time without its table', async () => {
+  // In each room a table used by one group and then another.
+  const turns = (x, y, first) => [table(x, 2, first, { y, e: 1310 }), table(x, 2, first + 1, { y, s: 1310 })];
+  const res = [group(1, 'A', 4), group(2, 'B', 4), group(3, 'C', 4), group(4, 'D', 4)];
+  for (const name of ['Festa 4 file da 20', 'Capienza massima']) {
+    const { page, context, errors } = await openApp(browser, {
+      ...PHONE,
+      ...saved([...turns(1600, 800, 1), ...turns(1600, 200, 3)], res, { stock: 30 }),
+    });
+    await button(page, 'Opzioni per disporre').click();
+    await button(page, name).click();
+    await idle(page);
+    const timed = (await state(page)).tables.filter((t) => t.s !== undefined || t.e !== undefined);
+    assert.deepEqual(
+      timed.map((t) => [t.p, t.s, t.e]),
+      name === 'Capienza massima'
+        ? []
+        : [
+            [3, undefined, 1310],
+            [4, 1310, undefined],
+          ],
+    );
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
 test('the proposals are one step of "Annulla", and leaving the section keeps the one shown', async () => {
   const { page, context, errors } = await openApp(browser, { ...PHONE, ...saved([], GROUPS, { stock: 30 }) });
   await arrange(page).click();

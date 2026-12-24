@@ -7,7 +7,7 @@ import { ROOMS } from '../../../plan/rooms.js';
 import { modulesOf } from '../../../tables/shape.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { Panel } from '../../controls/Panel.jsx';
-import { ctx, env, resById } from '../../context.js';
+import { ctx, env, resById, rev } from '../../context.js';
 import { wide } from '../../view.js';
 
 const CLASSES = { S: 'saletta', R: 'rettangolare', Q: 'quadrata' };
@@ -47,6 +47,8 @@ const people = (r) => `${r.p} persone${r.t ? ` alle ${r.t}` : ''}`;
  *   proposal: as updateEvening returns it
  */
 export function WhoMoves({ proposal, onConfirm, onCancel }) {
+  // Redraw when ctx changes.
+  void rev.value;
   const [focus] = useState({});
   const was = namesByGroup(ctx.S.tables);
   const will = namesByGroup(proposal.tables);

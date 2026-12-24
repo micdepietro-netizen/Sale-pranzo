@@ -70,6 +70,8 @@ function Limit({ name, value, placeholder, less, more, onLess, onMore, onType, o
 }
 
 function Limits({ input, onEnter }) {
+  // Redraw when ctx changes.
+  void rev.value;
   const { sim, res, tables } = ctx.S;
   const { stock } = sim;
   const moves = sim.maxMoves ?? NO_LIMIT;

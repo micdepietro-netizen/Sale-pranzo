@@ -271,11 +271,17 @@ effect(() => {
   });
 });
 
+/** The layouts already analysed, for as long as the rooms and the rules are the same. */
+let analysed = { key: '', layouts: new Map() };
+
 /** What checkEvening says of a plan: the move limit apart, in the words of the card. */
 export function said(plan) {
   const { sim, res } = ctx.S;
   const limits = { stock: sim.stock ?? null, maxMoves: sim.maxMoves ?? null };
-  const { warnings } = checkEvening(plan.tables, res, env(), { ...sim, now: presentMinute() }, limits);
+  const key = JSON.stringify([ctx.S.p, ctx.S.zones]);
+  if (analysed.key !== key) analysed = { key, layouts: new Map() };
+  const at = { ...sim, now: presentMinute() };
+  const { warnings } = checkEvening(plan.tables, res, env(), at, limits, analysed.layouts);
   let over = '';
   const others = warnings.filter((w) => {
     const found = /servono (\d+) spostamenti per (.*), il limite è (\d+)$/.exec(w);

@@ -1,11 +1,10 @@
 // The proposals of "Disponi i tavoli": a card at the bottom of a phone, the
 // right panel of a tablet, or the list of who changes table.
-import { useMemo } from 'preact/hooks';
 import { confirmMoves, keep, proposals, said, showProposal, stop } from '../../actions/proposals.js';
 import { useGlass } from '../../controls/glass.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { Panel } from '../../controls/Panel.jsx';
-import { resById } from '../../context.js';
+import { resById, rev } from '../../context.js';
 import { wide } from '../../view.js';
 import { WhoMoves } from './WhoMoves.jsx';
 
@@ -32,10 +31,12 @@ function outOf(plan) {
 }
 
 /** The numbers of a plan and what is wrong with it. */
-function Numbers({ plan }) {
+function Numbers({ plan, searching }) {
+  void rev.value;
   const total = plan.missing.reduce((sum, m) => sum + (+resById(m.id)?.p || 0), plan.people);
   const without = plan.missing.length;
-  const { over, others } = about(plan);
+  // Checked once the search is over: meanwhile the capsule says what is wrong.
+  const { over, others } = searching ? { over: '', others: [] } : about(plan);
   return (
     <>
       <span class="proposal-numbers">
@@ -115,7 +116,7 @@ function Card({ state }) {
         {arrow(1, 'chevron-right', 'Proposta successiva')}
       </div>
       <p class="proposal-body">
-        <Numbers plan={list[shown]} />
+        <Numbers plan={list[shown]} searching={searching} />
       </p>
       <button type="button" class="pri" onClick={keep}>
         Tieni questa
@@ -146,7 +147,7 @@ function Side({ state }) {
               {searching ? 'Prima proposta' : update ? 'Tavoli assegnati' : `Proposta ${i + 1}`}
               {i === shown && <Icon name="check" />}
             </span>
-            <Numbers plan={plan} />
+            <Numbers plan={plan} searching={searching} />
           </button>
         ))}
         <button type="button" class="pri" onClick={keep}>
@@ -158,13 +159,10 @@ function Side({ state }) {
 }
 
 export function Proposals() {
+  // Redraw when ctx changes.
+  void rev.value;
   const state = proposals.value;
-  const proposal = state?.proposal;
-  const asked = useMemo(
-    () => proposal && <WhoMoves proposal={proposal} onConfirm={confirmMoves} onCancel={keep} />,
-    [proposal, wide.value],
-  );
   if (!state) return null;
-  if (proposal) return asked;
+  if (state.proposal) return <WhoMoves proposal={state.proposal} onConfirm={confirmMoves} onCancel={keep} />;
   return wide.value ? <Side state={state} /> : <Card state={state} />;
 }
