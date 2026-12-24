@@ -4,6 +4,7 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { workerDefine } from './planner-worker.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 // COVERAGE=1: codice leggibile con le mappe ai sorgenti, per misurare la copertura nel browser.
@@ -12,6 +13,7 @@ const src = join(here, 'src');
 const dist = join(here, 'dist');
 // The page is a single file: the font goes inside as a data URL, icons as text.
 const loader = { '.woff2': 'dataurl', '.svg': 'text' };
+const define = await workerDefine({ minify: !coverage });
 
 /** Costruisce una pagina: modello HTML con stile e codice inseriti dentro. */
 async function buildPage(dir, entry, out) {
@@ -29,6 +31,7 @@ async function buildPage(dir, entry, out) {
       jsx: 'automatic',
       jsxImportSource: 'preact',
       loader,
+      define,
       write: false,
     }),
   ]);
