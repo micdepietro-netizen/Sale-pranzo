@@ -162,7 +162,10 @@
 }
 .wide .move-card {
   right: auto;
-  width: 416px;
+  width: var(--bar-width);
+}
+.small .move-card {
+  bottom: calc(var(--bottom) + var(--bar-height) + 8px);
 }
 .move-card header {
   display: flex;

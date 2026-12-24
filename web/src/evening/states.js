@@ -1,10 +1,12 @@
 // What the plan shows at a minute of the evening: what each table is doing, and
 // how many people sit in each room.
+import { eveningMinutes, toMinutes } from '../core/format.js';
 import { ROOMS } from '../plan/rooms.js';
 import { geometry } from '../tables/geom.js';
 import { roomOfTable } from '../tables/place.js';
 import { eveningOf } from './evening.js';
 import { minuteOf, peopleAt, recordsOf } from './groups.js';
+import { interval } from './timeline.js';
 
 /**
  * @typedef {object} TableState
@@ -81,6 +83,26 @@ export function seatedByRoom(tables, reservations, env, sim, { at, now, evening 
     if (g.r >= 0) rooms[g.r].seats += g.n;
   }
   return rooms;
+}
+
+/**
+ * The last minute of the chart: when the last group at a table goes away. With
+ * everybody gone it follows the present minute until the closing time, which is
+ * also its end while nobody has a table. It is at least an hour long.
+ * @param {object} evening of eveningOf
+ * @param {{open:string,last:string,close:string,reset:number|string}} sim
+ * @param {number|null} now the present minute, or null on another day
+ */
+export function chartEnd({ reservations, own, env }, sim, now) {
+  const open = toMinutes(sim.open) || 0;
+  const close = toMinutes(sim.close) < open ? toMinutes(sim.close) + 1440 : toMinutes(sim.close) || open;
+  const gone = reservations
+    .filter((r) => own(r.id).some((t) => roomOfTable(t, env.p.merge) >= 0))
+    .flatMap((r) => interval(r, { ...sim, now })?.to ?? []);
+  const end = gone.length
+    ? Math.max(...gone, Math.min(now ?? 0, close))
+    : Math.max(close, (eveningMinutes(sim.last, open) || 0) + 30);
+  return Math.max(open + 60, end);
 }
 
 /**

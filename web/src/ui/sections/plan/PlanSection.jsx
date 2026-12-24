@@ -465,9 +465,7 @@ export function PlanSection() {
           <ArrangeButton docked={tablet && options} />
         </Tools>
       )}
-      {charted && (
-        <PlanTime version={chartVersion.current} strip={tablet && compact.value ? space?.strip : undefined} />
-      )}
+      {charted && <PlanTime version={chartVersion.current} />}
       {tablet && charted ? null : tablet ? (
         <Legend
           seats={seats}

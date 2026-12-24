@@ -11,6 +11,11 @@ const { launch, openApp } = browserHelpers;
 
 const PHONE = { viewport: { width: 412, height: 892 }, device: { hasTouch: true, isMobile: true } };
 const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: true, isMobile: true } };
+/** The screen has the system bars too. */
+const SMALL_TABLET = {
+  viewport: { width: 940, height: 560 },
+  device: { ...TABLET.device, screen: { width: 940, height: 600 } },
+};
 
 let browser;
 let example;
@@ -238,6 +243,59 @@ test('on a tablet the list is in the panel and the move on the plan beside it', 
   assert.ok(await section.getByRole('slider').isVisible());
   assert.deepEqual(errors, []);
   await context.close();
+});
+
+/** Where a card stands on the bar, and its corners. */
+const stand = (card) =>
+  card.evaluate((e) => {
+    const [a, bar] = [e, document.querySelector('[role="tablist"]')].map((x) => x.getBoundingClientRect());
+    return {
+      left: a.left - bar.left,
+      right: a.right - bar.right,
+      gap: Math.round(bar.top - a.bottom),
+      radius: getComputedStyle(e).borderRadius,
+    };
+  });
+
+test('on a tablet the cards over the bar are as wide as the bar, and both charts end together', async () => {
+  const state = moving(example);
+  state.sim.close = '23:30';
+  for (const [options, gap] of [
+    [TABLET, 10],
+    [SMALL_TABLET, 8],
+  ]) {
+    const { page, context, errors, section } = await open(state, options);
+    const same = { left: 0, right: 0, gap, radius: '32px' };
+    assert.deepEqual(await stand(section.locator('.evening-chart')), same);
+    // Marchetti goes away at midnight.
+    assert.equal(await section.getByRole('slider').getAttribute('aria-valuemax'), '1440');
+    await view(section, 'Spostamenti');
+    await section.getByRole('button', { name: /21:40/ }).first().click();
+    assert.deepEqual(await stand(section.locator('.move-card')), same);
+    await page.getByRole('tab', { name: 'Pianta' }).click();
+    const plan = page.getByRole('tabpanel', { name: 'Pianta' });
+    await plan.locator('.time-pill').click();
+    assert.deepEqual(await stand(plan.locator('.plan-time')), same);
+    assert.equal(await plan.getByRole('slider').getAttribute('aria-valuemax'), '1440');
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('the hours under the chart keep apart and inside the card, also on a long day', async () => {
+  const state = moving(example);
+  state.sim.open = '11:00';
+  for (const options of [TABLET, SMALL_TABLET, PHONE]) {
+    const { context, section } = await open(state, options);
+    const hours = await section
+      .locator('.time-slider text')
+      .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().toJSON()));
+    assert.ok(hours.length >= 4, `${hours.length}`);
+    hours.slice(1).forEach((b, i) => assert.ok(b.left - hours[i].right >= 4, JSON.stringify([hours[i], b])));
+    const card = await section.locator('.evening-chart').boundingBox();
+    assert.ok(hours.at(-1).right <= card.x + card.width - 8, JSON.stringify([hours.at(-1), card]));
+    await context.close();
+  }
 });
 
 test('bug 49: a chosen time says so, and one touch goes back to now', async () => {

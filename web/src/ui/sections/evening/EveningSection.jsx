@@ -115,17 +115,11 @@ function Views({ value }) {
   );
 }
 
-function ChartCard({ data, now, strip }) {
+function ChartCard({ data, now }) {
   const glass = useGlass();
   const [playing, toggle, hold] = usePlay(data.from, data.to, () => eveningMinute(data), choose);
   return (
-    <div
-      class="glass sheet evening-chart"
-      role="group"
-      aria-label="Persone sedute"
-      style={strip ? { width: strip + 'px' } : undefined}
-      ref={glass}
-    >
+    <div class="glass sheet evening-chart" role="group" aria-label="Persone sedute" ref={glass}>
       <button type="button" class="play" aria-label={playing ? 'Pausa' : 'Avvia animazione'} onClick={toggle}>
         <Icon name={playing ? 'pause' : 'play'} />
       </button>
@@ -406,9 +400,7 @@ function Evening({ size }) {
       ) : (
         <Views value={shown} />
       )}
-      {!move && shown !== 'moves' && (tablet || shown !== 'summary') && (
-        <ChartCard data={data} now={tNow} strip={tablet && compact.value && size ? space.strip : undefined} />
-      )}
+      {!move && shown !== 'moves' && (tablet || shown !== 'summary') && <ChartCard data={data} now={tNow} />}
     </>
   );
 }
