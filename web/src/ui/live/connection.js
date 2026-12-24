@@ -447,6 +447,14 @@ function watchPage() {
     });
   }
   window.addEventListener?.('online', listenAgain);
+  // Another tab has opened again the evening that the plan here has the name
+  // of: what is done here from now on is for it.
+  window.addEventListener?.('storage', (e) => {
+    if (e.key !== OPEN_KEY || sharing() || live.offline || toReopen() !== ctx.S.name) return;
+    // At once: it cannot be reopened while another evening is being opened.
+    record(live.config, ctx.S.name);
+    reopen();
+  });
 }
 
 function everyPresence() {

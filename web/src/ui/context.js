@@ -4,6 +4,7 @@ import { signal } from '@preact/signals';
 import { analyze } from '../checks/analyze.js';
 import { buildFloor } from '../plan/floor.js';
 import { simulate } from '../sim/evening.js';
+import { ENTRY_KEYS, readEntries, writeEntries } from '../state/entries.js';
 import { History } from '../state/history.js';
 import { roomOfTable } from '../tables/place.js';
 import { live } from './live/state.js';
@@ -108,7 +109,8 @@ export function rememberEvening() {
   const notes = [ctx.unplaced, ctx.autoSplit];
   // Of the settings, only those that an evening keeps.
   const rules = { doors: p.doors, party: p.party, merge: p.merge };
-  return listStep({ tables, res, zones, rules, name, opened: opened ?? null, notes });
+  const kept = readEntries(ctx.S);
+  return listStep({ tables, res, zones, rules, kept, name, opened: opened ?? null, notes });
 }
 
 /**
@@ -167,7 +169,7 @@ function sayBlocked(list) {
 
 /** Puts back everything the step kept, for a step made on this device alone. */
 function goBack(step) {
-  const { tables, res, rules, zones, name, opened, notes } = Array.isArray(step) ? { tables: step } : step;
+  const { tables, res, rules, kept, zones, name, opened, notes } = Array.isArray(step) ? { tables: step } : step;
   if (tables) ctx.S.tables = tables;
   if (res) ctx.S.res = res;
   if (zones) ctx.S.zones = zones;
@@ -177,10 +179,10 @@ function goBack(step) {
     if (opened === null) delete ctx.S.opened;
     else ctx.S.opened = opened;
   }
-  if (rules) {
-    Object.assign(ctx.S.p, rules);
-    rebuildFloor();
-  }
+  if (rules) Object.assign(ctx.S.p, rules);
+  // Also what the evening of before did not have, as its date.
+  if (kept) writeEntries(ctx.S, kept, ENTRY_KEYS);
+  if (rules) rebuildFloor();
 }
 
 /** Takes back what a step changed in a shared evening; false when nothing is left of it. */

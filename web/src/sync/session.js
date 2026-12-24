@@ -13,6 +13,7 @@
 // the message of someone else arrives.
 import { normalizeBase } from './api.js';
 import { applyOps, canonical, diff, normalizeDoc, touched } from './doc.js';
+import { bySetting, outgoing } from './settings.js';
 import { changedGroups, overwritten, reconcile, replacing, takenBack, thing } from './merge.js';
 
 /** Attesa massima tra due tentativi di invio, in millisecondi. */
@@ -32,7 +33,7 @@ const bare = ({ k, id, v }) => ({ k, ...(id !== undefined && { id }), v });
 
 /** The value an op replaces. */
 function replaced(view, { k, id }) {
-  if (k === 't' || k === 'r') return view[k][id] ?? null;
+  if (id !== undefined) return view[k][id] ?? null;
   return view[k];
 }
 
@@ -107,6 +108,8 @@ export class Session {
     this.confirmed = null;
     this.seq = 0;
     this.pending = [];
+    /** The settings the screen held at the last change. */
+    this.seen = null;
     /** Requests with no answer: the server may still take them. */
     this.lost = [];
     /** Requests accepted a moment ago, for a server that loses them. */
@@ -150,8 +153,22 @@ export class Session {
     this.confirmed = normalizeDoc(serata.doc);
     this.seq = serata.seq;
     this.pending = [];
+    this.seen = null;
     this.stale = false;
     this.onStatus('open', name);
+  }
+
+  /**
+   * The view with what the screen held, so that only the settings that others
+   * changed are written on it (see apply.js).
+   */
+  #toShow() {
+    return { ...this.view(), was: this.seen };
+  }
+
+  /** Shows what others did. */
+  #show(what) {
+    this.onChange(this.#toShow(), what);
   }
 
   /** What happens while an evening is being opened is only noted. */
@@ -215,7 +232,9 @@ export class Session {
     this.name = name;
     this.confirmed = normalizeDoc(base);
     this.seq = 0;
-    this.pending = held(ops, n, true);
+    this.pending = held(bySetting(ops), n, true);
+    // Recorded from the screen as it is: what it holds now is what it held.
+    this.seen = this.view().m;
     this.hold();
   }
 
@@ -228,11 +247,11 @@ export class Session {
     const left = await this.store?.left?.(name, this.server);
     if (!left?.ops.length || this.name !== name) return false;
     this.hold();
-    this.#queue(held(left.ops, left.n, true));
+    this.#queue(held(bySetting(left.ops), left.n, true));
     this.#keep();
     left.drop();
     // Shown at once, or the next change made here would take it back.
-    this.onChange(this.view(), null);
+    this.#show(null);
     this.#flush();
     return true;
   }
@@ -372,7 +391,7 @@ export class Session {
     if (!this.unsent) return;
     this.hold();
     this.#keep();
-    if (still.length) this.onChange(this.view(), touched(still));
+    if (still.length) this.#show(touched(still));
   }
 
   /** Someone else's change has arrived: what waits is compared before it goes. */
@@ -472,7 +491,7 @@ export class Session {
     const gone = this.name === name ? this.#gone(serata, top) : [];
     if (kept?.ops.length || gone.length) {
       this.#bind(name, { doc: kept?.base ?? serata.doc, seq: serata.seq }, was);
-      this.pending = [...gone, ...held(kept?.ops ?? [], kept?.n, true)];
+      this.pending = [...gone, ...held(bySetting(kept?.ops ?? []), kept?.n, true)];
       // Something happened since this read, or a change was recorded after it
       // was asked: the one that follows compares.
       if (kept?.at > asked) was.missed = true;
@@ -482,7 +501,7 @@ export class Session {
       this.#keep();
     }
     this.#catchUp(was);
-    return this.view();
+    return this.#toShow();
   }
 
   /**
@@ -506,7 +525,7 @@ export class Session {
     // The open evening is saved as it changes. Replacing it whole would take back
     // what others did meanwhile, and lose what is done here while it goes.
     if (this.name === name) {
-      this.change(doc);
+      this.change(doc, true);
       return this.view();
     }
     const was = this.#expect(name);
@@ -539,16 +558,23 @@ export class Session {
    * Il dispositivo ha cambiato la pianta: manda al server le differenze.
    * Restituisce le modifiche trovate.
    */
-  change(doc) {
+  change(doc, saved = false) {
     if (!this.open) return [];
     const view = this.view();
-    const ops = diff(view, doc);
+    // Settings the evening does not have yet go only with what a person does.
+    const acting = saved || diff(view, { ...doc, m: view.m }).length > 0;
+    const settings = outgoing(view.m, doc.m, this.seen, acting);
+    this.seen = doc.m;
+    const fill = settings.fill ? [{ k: 'mf', v: settings.fill, w: null, f: true, fill: true }] : [];
+    const base = applyOps(view, fill);
+    const ops = [...fill, ...diff(base, { ...doc, m: settings.m })];
     if (ops.length) {
       this.#checkTaken();
       const after = applyOps(view, ops);
       this.#add(
         ops.map((o) => {
-          const w = replaced(view, o);
+          if (o.k === 'mf') return o;
+          const w = replaced(base, o);
           const group = o.k === 't' && o.v?.p !== w?.p ? after.r[o.v?.p]?.n : undefined;
           return { ...o, w, ...(group && { g: group }) };
         }),
@@ -583,7 +609,9 @@ export class Session {
       // Changed and changed back is still a change of that thing.
       if (changed.length) one.c = changed;
       delete one.f;
+      delete one.fill;
       delete one.mend;
+      if (op.fill && last.ops[i].fill) Object.assign(one, { f: true, fill: true });
       // The group's name goes with the seat.
       if (op.v?.p !== last.ops[i].v?.p) {
         delete one.g;
@@ -651,7 +679,7 @@ export class Session {
       }
       this.#queue(this.#gone(serata, top));
       this.#rebase(serata);
-      this.onChange(this.view(), null);
+      this.#show(null);
       // Silent again since the read was asked: it may be old already.
       if (this.holds !== holds) this.stale = true;
       if (this.holds !== holds || this.name !== name || !this.unsent) {
@@ -755,7 +783,7 @@ export class Session {
       this.#keep();
     }
     if (this.holds !== holds) this.stale = true;
-    this.onChange(this.view(), null);
+    this.#show(null);
     this.#flush();
     this.mend();
     // Something arrived while reading that this read may not have.
@@ -780,7 +808,7 @@ export class Session {
     if (!ops.length) return;
     this.pending.push(...held(ops, 0));
     this.#keep();
-    this.onChange(this.view(), touched(ops));
+    this.#show(touched(ops));
     this.#flush();
   }
 
@@ -816,7 +844,7 @@ export class Session {
       if (own) {
         const batch = this.#ownBatch(msg);
         this.#dropBehind(batch);
-        if (!batch?.sent && this.#landed(msg, followed, null, view).length) this.onChange(this.view(), null);
+        if (!batch?.sent && this.#landed(msg, followed, null, view).length) this.#show(null);
       } else {
         // A server that lost changes gives their numbers again.
         if (this.stale) {
@@ -843,7 +871,7 @@ export class Session {
       if (!batch?.sent) shown = [...msg.ops, ...this.#landed(msg, followed, confirmed, view)];
     } else shown = this.#theirs(msg, view);
     this.#keep();
-    if (shown) this.onChange(this.view(), touched(shown));
+    if (shown) this.#show(touched(shown));
     this.mend();
     this.#flush();
   }
@@ -864,7 +892,7 @@ export class Session {
   #dropBehind(batch) {
     if (!this.pending.includes(batch)) return;
     this.#drop(batch);
-    this.onChange(this.view(), touched(batch.ops));
+    this.#show(touched(batch.ops));
   }
 
   #drop(batch) {
