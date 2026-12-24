@@ -153,3 +153,7 @@
 .link.action .mini {
   z-index: 1;
 }
+.more .evening-current {
+  font-size: 0.875rem;
+  font-weight: 700;
+}

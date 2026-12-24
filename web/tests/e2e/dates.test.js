@@ -144,6 +144,10 @@ test('the date of the open evening changes; two evenings may share one', async (
   await button(card, 'Salva').click();
   await rowOf(page, 'Pranzo').getByText('sab 26/12 · 2 gruppi').waitFor();
   await rowOf(page, 'Vigilia').getByText('sab 26/12 · 2 gruppi').waitFor();
+
+  await tab(page, 'Pianta').click();
+  await button(page, 'Annulla').click();
+  assert.equal((await state(page)).sim.date, '2026-12-24', '"Annulla" takes back the date');
   assert.deepEqual(errors, []);
   await context.close();
 });
