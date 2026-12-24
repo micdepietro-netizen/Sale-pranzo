@@ -3,7 +3,6 @@
 import { signal } from '@preact/signals';
 import { eveningMinutes, toMinutes } from '../../core/format.js';
 import { checkEvening } from '../../evening/check.js';
-import { presence } from '../../evening/now.js';
 import { tableNames } from '../../evening/names.js';
 import { readTime } from '../../reservations/model.js';
 import { placeKey } from '../../tables/shape.js';
@@ -11,6 +10,7 @@ import { ctx, env, rememberList, resById } from '../context.js';
 import { presentMinute } from '../moment.js';
 import { question, stockGiven, thePlanner } from '../planning.js';
 import { busy } from '../view.js';
+import { satDown, seatedSince } from './proposals.js';
 import { recordsOf } from './records.js';
 
 /** The bookings whose people, time or wishes were written since their last save. */
@@ -28,11 +28,11 @@ export const signature = (id) => asText([id, question()]);
 /** As signature, but the time that passes is no change. */
 export const evening = (id) => asText([id, question({ now: null })]);
 
-/** Whether a change waiting to be confirmed can still be made. */
-export function stillHolds({ id, sig, proposal }) {
-  const now = presentMinute();
-  const sitting = (other) => now !== null && other !== id && presence(resById(other), ctx.S.sim, now) === 'here';
-  return evening(id) === sig && !proposal.changes.some((c) => sitting(c.id));
+/** Why a change waiting to be confirmed cannot be made any more, in a sentence; '' when it can. */
+export function refusal({ id, sig, now, proposal }) {
+  const sat = seatedSince(proposal.tables, now);
+  if (sat.length) return satDown(sat);
+  return evening(id) === sig ? '' : 'La serata è cambiata: guarda di nuovo chi cambia tavolo';
 }
 
 /** Whether a question about this booking makes sense. */
@@ -165,5 +165,5 @@ export async function proposeMoves(id, signal) {
   if (losers(tables, proposal.tables).length) return null;
   const places = (list) => [...new Map(list.filter((t) => t.p === id).map((t) => [placeKey(t), t])).values()];
   const own = { id, from: places(tables), to: places(proposal.tables) };
-  return { id, sig, proposal: { ...proposal, changes: [...proposal.changes, own] } };
+  return { id, sig, now: input.now, proposal: { ...proposal, changes: [...proposal.changes, own] } };
 }

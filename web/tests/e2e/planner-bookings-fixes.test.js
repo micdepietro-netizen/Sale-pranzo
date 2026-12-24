@@ -237,3 +237,20 @@ test('bug 48: a slow save does not end in another evening', async () => {
   assert.deepEqual([now.res[0].n, now.tables.length], ['Altri', 0]);
   await finish(app);
 });
+
+test('bug 35: who has sat down meanwhile is not moved, and it is said', async () => {
+  const app = await open(pair('22:00', { date: '2026-12-24' }), { now: '2026-12-24T18:00:00+01:00' });
+  const { page } = app;
+  await page.evaluate(() => dispatchEvent(new Event('focus')));
+  await row(page, 'Bassi').click();
+  await more(page, 4);
+  await button(panel(page), 'Vedi chi cambia tavolo').click();
+  // Verdi are at their table by the clock now.
+  await page.clock.fastForward('04:05:00');
+  await page.evaluate(() => dispatchEvent(new Event('focus')));
+  await page.waitForTimeout(500);
+  await button(panel(page), 'Cambia tavolo').click();
+  await seen(page.getByText('Nel frattempo si sono seduti Verdi, Bassi: ricalcolo.'));
+  assert.equal((await state(page)).tables.find((t) => t.p === 1).x, 150);
+  await finish(app);
+});
