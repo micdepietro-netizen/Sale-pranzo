@@ -4,6 +4,7 @@
   "description": "Simulatore delle sale da pranzo: app web, test e strumenti di controllo",
   "scripts": {
     "build": "node web/build.mjs",
+    "bench": "node web/tests/bench/bench.mjs",
     "test": "npm run test:unit && npm run test:ui",
     "test:unit": "node --test --experimental-test-coverage --test-coverage-include='web/src/**' --test-coverage-exclude='web/src/ui/**' --test-coverage-lines=95 --test-coverage-branches=90 --test-coverage-functions=90 'web/test/**/*.test.js'",
     "test:ui": "npm run build && node --test --test-concurrency=1 web/tests/e2e/",
