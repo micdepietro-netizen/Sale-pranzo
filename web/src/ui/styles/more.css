@@ -383,25 +383,9 @@
 .room-size .row > .row-text {
   color: var(--text);
 }
-.room-dot {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-right: 8px;
-  border-radius: 50%;
-}
-.room-size.saletta .room-dot {
-  background: var(--saletta);
-}
-.room-size.rettangolare .room-dot {
-  background: var(--rettangolare);
-}
-.room-size.quadrata .room-dot {
-  background: var(--quadrata);
-}
-/* Under the name, not under the dot: its width and its space. */
+/* Under the name, not under the sign: its width and its space. */
 .room-size small {
-  padding-left: 18px;
+  padding-left: 20px;
 }
 .room-size .each {
   display: block;

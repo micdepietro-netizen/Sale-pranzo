@@ -361,7 +361,9 @@
 .legend li {
   padding: 7px 0;
 }
-.legend li span::before {
+/* The sign of a room beside its name, here and in Spazi minimi. */
+.legend li span::before,
+.room-dot {
   content: '';
   display: inline-block;
   width: 11px;

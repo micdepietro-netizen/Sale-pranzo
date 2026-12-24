@@ -782,14 +782,41 @@ test('a swiped row keeps the name of the evening where it can be read', async ()
   await context.close();
 });
 
-test('each room has a dot of its color', async () => {
-  const { page, context } = await openMore(browser, PHONE, /^Spazi minimi/);
-  const colors = await page
-    .locator('.room-size .room-dot')
-    .evaluateAll((dots) => dots.map((d) => getComputedStyle(d).backgroundColor));
-  assert.equal(new Set(colors).size, 3, colors.join());
-  assert.ok(!colors.includes('rgba(0, 0, 0, 0)'));
-  await context.close();
+test('each room has the square sign of the plan, and the words start under its name', async () => {
+  for (const colorScheme of ['light', 'dark']) {
+    const options = { ...TABLET, device: { ...TABLET.device, colorScheme } };
+    const { page, context, errors } = await openApp(browser, options);
+    const signs = (selector, pseudo) =>
+      page.locator(selector).evaluateAll((all, pseudo) => {
+        const props = ['display', 'width', 'height', 'marginRight', 'borderRadius', 'backgroundColor'];
+        return all.map((e) => props.map((p) => getComputedStyle(e, pseudo)[p]));
+      }, pseudo);
+    const plan = await signs('.legend li span', '::before');
+    assert.equal(new Set(plan.map((s) => s.at(-1))).size, 3, String(plan));
+    await tab(page, 'Altro').click();
+    await more(page)
+      .getByRole('button', { name: /^Spazi minimi/ })
+      .click();
+    await page.locator('.room-dot').first().waitFor();
+    assert.deepEqual(await signs('.room-dot'), plan, colorScheme);
+    const starts = await page.locator('.room-size').evaluateAll((rooms) =>
+      rooms.map((room) => {
+        const left = (node) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return range.getClientRects()[0].left;
+        };
+        const small = room.querySelector('small');
+        return [room.querySelector('.room-dot').nextSibling, small.firstChild, ...small.children].map(left);
+      }),
+    );
+    for (const [name, ...words] of starts) {
+      assert.equal(words.length, 3);
+      for (const x of words) assert.ok(Math.abs(x - name) < 0.5, `${x} under ${name}`);
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
 });
 
 test('the line of the open evening says when it has changes to save', async () => {
