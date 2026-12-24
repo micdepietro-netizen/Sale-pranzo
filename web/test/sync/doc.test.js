@@ -19,7 +19,7 @@ const state = () => ({
     { id: 2, n: 'Bianchi' },
   ],
   zones: [[75, 75, 210, 440]],
-  p: { doors: 1, party: false, merge: undefined, seat: 45 },
+  p: { doors: 1, party: false, merge: undefined, seat: 45, dims: true },
 });
 
 test('canonical ignores key order and undefined values', () => {
@@ -35,7 +35,7 @@ test('toDoc gives ids to new tables and copies everything', () => {
   assert.equal(s.tables[1].id, 'new1');
   assert.deepEqual(Object.keys(d.t), ['a', 'new1']);
   assert.deepEqual(d.ro, ['5', '2']);
-  assert.deepEqual(d.m, { doors: true, party: false, merge: false });
+  assert.deepEqual(d.m, { doors: true, party: false, merge: false, seat: 45 });
   assert.deepEqual(d.z, [[75, 75, 210, 440]]);
   d.t.a.x = 99;
   assert.equal(s.tables[0].x, 1, 'a copy');

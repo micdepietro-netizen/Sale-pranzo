@@ -3,6 +3,7 @@
 //
 // The checks excuse only what a page cannot know without the server's help.
 // Every excuse is one of EXEMPT, and the runs that used it are counted.
+import { ENTRY_KEYS, complete } from '../../../src/state/entries.js';
 import { loadTab } from './load.js';
 import { NONE, Server, fields, sameOrder, valueOf, written } from './server.js';
 
@@ -328,6 +329,18 @@ export class World {
         for (const c of list) world.note(`${world.label(tab)} refuses ${c.k} ${c.id ?? ''}`);
       },
     };
+  }
+
+  /** Leaves on the server the evenings as they were saved before the entries. */
+  forgetEntries() {
+    for (const { doc } of this.server.serate.values()) for (const key of ENTRY_KEYS) delete doc.m[key];
+    for (const at of [...this.history.keys()]) {
+      if (ENTRY_KEYS.some((k) => at.endsWith(` m ${k}|on`))) this.history.delete(at);
+    }
+    for (const at of [...this.writer.keys()]) {
+      if (ENTRY_KEYS.some((k) => at.endsWith(` m ${k}|on`))) this.writer.delete(at);
+    }
+    this.note('the evenings have no entries');
   }
 
   // ---- update channel
@@ -1018,8 +1031,12 @@ export class World {
       }
       const screen = fields(tab.app.toDoc(tab.app.ctx.S, tab.app.newTableId));
       const theirs = fields(serata.doc);
+      // A setting that an evening saved before them does not say yet stays as
+      // each device has it.
+      const unsaid = (k) =>
+        !complete(serata.doc.m) && ENTRY_KEYS.some((e) => k === `m ${e}|on` && serata.doc.m[e] === undefined);
       const keys = [...new Set([...screen.keys(), ...theirs.keys()])].filter(
-        (k) => valueOf(screen, k) !== valueOf(theirs, k),
+        (k) => valueOf(screen, k) !== valueOf(theirs, k) && !unsaid(k),
       );
       if (keys.length) {
         out.push(
@@ -1082,6 +1099,11 @@ export class World {
       this.signal(tab, 'visibilitychange');
     }
     await this.settle(20, 500);
+    // With nobody doing anything, nothing more may be written.
+    const written = () => JSON.stringify([...this.server.serate.values()].map((s) => [s.name, s.seq]));
+    const quiet = written();
+    await this.settle(20, 5000);
+    if (written() !== quiet) this.problems.push(`restless: ${quiet} became ${written()}`);
     const problems = [
       ...this.problems,
       ...this.#differences(),

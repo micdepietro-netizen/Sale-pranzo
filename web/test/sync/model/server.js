@@ -1,5 +1,6 @@
 // The server of the model: the rules of server/ (serate.Doc, the live hub), and
 // the history of every field, so that overwritten and lost work can be told.
+import { ENTRY_KEYS } from '../../../src/state/entries.js';
 import { applyOps, canonical, emptyDoc } from '../../../src/sync/doc.js';
 
 export const NONE = 'none';
@@ -13,6 +14,7 @@ export function fields(doc) {
   for (const [id, t] of Object.entries(doc.t)) {
     out.set(`t ${id}|has`, 'true');
     out.set(`t ${id}|place`, canonical([t.x, t.y]));
+    out.set(`t ${id}|times`, canonical([t.s ?? null, t.e ?? null, t.done ?? null]));
     out.set(`t ${id}|rot`, canonical(t.rot));
     out.set(`t ${id}|group`, canonical([t.p ?? null, t.pp ?? null]));
   }
@@ -20,9 +22,12 @@ export function fields(doc) {
     out.set(`r ${id}|has`, 'true');
     out.set(`r ${id}|name`, canonical(r.n));
     out.set(`r ${id}|size`, canonical(r.p));
+    out.set(`r ${id}|arr`, canonical(r.arr ?? null));
+    out.set(`r ${id}|left`, canonical(r.left ?? null));
   }
   for (const zone of doc.z) out.set(`z ${canonical(zone)}|has`, 'true');
   for (const key of ['doors', 'party', 'merge']) out.set(`m ${key}|on`, canonical(!!doc.m[key]));
+  for (const key of ENTRY_KEYS) out.set(`m ${key}|on`, canonical(doc.m[key] ?? null));
   out.set('ro|order', canonical(doc.ro));
   return out;
 }

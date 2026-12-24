@@ -2,8 +2,9 @@
 // per identificativo, ordine delle prenotazioni, zone libere e impostazioni
 // della pianta. Stesso formato e stesse regole del server (serate.Doc).
 import { clone } from '../core/clone.js';
+import { readEntries } from '../state/entries.js';
 
-/** Impostazioni della pianta che fanno parte della serata. */
+/** Impostazioni di sì o no. The others, with values, are in state/entries.js. */
 export const META_KEYS = ['doors', 'party', 'merge'];
 
 /** Documento vuoto. */
@@ -50,6 +51,7 @@ export function toDoc(state, newId) {
   }
   d.z = state.zones || [];
   for (const k of META_KEYS) d.m[k] = !!state.p[k];
+  Object.assign(d.m, readEntries(state));
   return clone(d);
 }
 
