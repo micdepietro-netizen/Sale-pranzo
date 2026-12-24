@@ -207,3 +207,21 @@ test('after a doubt nothing is sent before the ping has said the server is curre
   await api.list();
   assert.deepEqual(sent, ['/api/ping', '/api/ops', '/api/list']);
 });
+
+test('an older server can be asked to update, and reading it does not clear that it is older', async () => {
+  const sent = [];
+  const fn = async (url) => {
+    sent.push(new URL(url).pathname);
+    return json(200, { app: 'sale-pranzo' });
+  };
+  const api = serverApi('100.64.0.5', '123456', fn);
+  const heard = [];
+  api.doubt();
+  await assert.rejects(api.ops({ name: 'a', ops: [] }), { message: SERVER_OLD });
+  const stop = onServerAge((older) => heard.push(older));
+  await api.list();
+  await api.askUpdate('install');
+  assert.deepEqual(sent, ['/api/ping', '/api/list', '/api/update']);
+  assert.deepEqual(heard, [true]);
+  stop();
+});

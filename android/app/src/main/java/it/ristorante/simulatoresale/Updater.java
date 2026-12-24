@@ -11,6 +11,8 @@ import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -152,6 +154,7 @@ final class Updater {
       if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
       PendingIntent pending = PendingIntent.getBroadcast(context, id, result, flags);
       flow.committed(id);
+      new Handler(Looper.getMainLooper()).postDelayed(flow.silentLateness(), UpdateFlow.ANSWER_MS);
       // Written at once: the process is killed while the app is replaced.
       prefs(context).edit().putBoolean("reopen", true).commit();
       session.commit(pending.getIntentSender());
