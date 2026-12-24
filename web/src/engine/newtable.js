@@ -9,8 +9,8 @@ import { Space } from './space.js';
 import { tableRange } from './unit.js';
 
 // Lists checked before giving up: with the aisles free (enough for one scan of
-// every choice of rooms), then without the reserved one. Their sum, 20, is the
-// ceiling of the checks that new tables cost a question.
+// every choice of rooms), then without the reserved one. New tables cost a question
+// 20 checks at most, or 28 with a side passage wider than the gap: the first are tried twice.
 const CLEAR_TRIES = 8;
 const TRIES = 12;
 
