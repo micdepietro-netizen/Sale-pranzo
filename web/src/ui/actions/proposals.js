@@ -233,10 +233,13 @@ function choose(at, first, others) {
 async function search(at, done) {
   const { input, kind } = at;
   const planner = thePlanner();
+  // Only the first time: later the page may be busy with something else.
+  let told = false;
   const first = (ok) => {
-    if (busy.peek()) busy.value = null;
+    if (told) return;
+    told = true;
+    busy.value = null;
     done(ok);
-    done = () => {};
   };
   // When the last plan went on the page, and the one waiting to.
   let shownAt = -Infinity;
@@ -265,7 +268,8 @@ async function search(at, done) {
     // The last one takes the place of any still waiting, at its time.
     clearTimeout(timer);
     if (proposals.peek() && wait() > 0) await new Promise((done) => setTimeout(done, wait()));
-    if (at.replaced) return;
+    // "Ferma" may have come during that wait.
+    if (at.replaced || proposals.peek()?.stopped) return;
     onPlan(last);
     if (at !== run) return first(false);
     if (!proposals.peek()) {

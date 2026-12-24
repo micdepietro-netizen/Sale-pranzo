@@ -644,3 +644,34 @@ test('79: after a failed search a later change does not arrange by itself', asyn
   assert.equal(await region(page).count(), 0);
   await context.close();
 });
+
+test('80: "Ferma" in the last half second stops all the same', async () => {
+  const { page, context } = await openApp(browser, {
+    ...PHONE,
+    ...saved([], GROUPS, { stock: 30 }),
+    // The end of the search comes right after one more plan, which has to wait.
+    ...between((data, send) => {
+      if (data.type === 'plan') window.last = data.plan;
+      if (data.type === 'done' && !window.ended) {
+        window.ended = true;
+        send({ type: 'plan', id: data.id, plan: structuredClone(window.last) });
+      }
+      send(data);
+    }),
+  });
+  await page.evaluate(() => {
+    window.asked = 0;
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (m) {
+      if (m.kind === 'alternatives') window.asked++;
+      send.call(this, m);
+    };
+  });
+  await arrange(page).click();
+  await page.waitForFunction(() => window.ended);
+  await button(region(page), 'Ferma').click({ timeout: 400 });
+  await page.waitForTimeout(1500);
+  assert.match(await region(page).innerText(), /Ricerca fermata/);
+  assert.equal(await page.evaluate(() => window.asked), 0);
+  await context.close();
+});
