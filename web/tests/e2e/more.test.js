@@ -433,6 +433,7 @@ test('the layout page closes with the back button, and on a tablet leaves the li
     if (options === TABLET) {
       assert.ok((await layoutText(page).boundingBox()).x > 440);
       assert.ok(await heading(page, 'Altro').isVisible());
+      assert.equal(await button(page, 'Indietro').count(), 0, 'the list is the way back');
     }
     assert.equal(await page.evaluate(() => window.appBack()), true);
     await layoutText(page).waitFor({ state: 'hidden' });
@@ -443,6 +444,88 @@ test('the layout page closes with the back button, and on a tablet leaves the li
 });
 
 const isFocused = (locator) => locator.evaluate((e) => e === document.activeElement);
+
+test('on a tablet Escape closes the layout page, and the focus goes back to its row', async () => {
+  const { page, context, errors } = await openMore(browser, TABLET, /^Copia o carica/);
+  assert.ok(await isFocused(heading(page, 'Copia o carica la disposizione')));
+  await page.keyboard.press('Escape');
+  await layoutText(page).waitFor({ state: 'hidden' });
+  assert.ok(await isFocused(more(page).getByRole('button', { name: /^Copia o carica/ })));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+/** The arrow of the page shown: where it is, and how it looks with the focus of the keyboard. */
+async function arrow(page) {
+  const back = button(page, 'Indietro');
+  assert.equal(await back.count(), 1);
+  await page.keyboard.press('Shift');
+  await back.focus();
+  return back.evaluate((e) => {
+    const { x, y, width, height } = e.getBoundingClientRect();
+    const glass = getComputedStyle(e.parentElement);
+    const own = getComputedStyle(e);
+    return {
+      box: [x, y, width, height],
+      glass: [glass.backgroundColor, glass.boxShadow, glass.borderRadius, glass.backdropFilter.replace(/#[^)"]+/, '')],
+      own: [own.backgroundColor, own.color, own.outline, own.outlineOffset, own.borderRadius],
+      icon: e.innerHTML,
+    };
+  });
+}
+const INNER = {
+  'Spazi minimi': (page) => openPage(page, /^Spazi minimi/),
+  'Serate salvate': (page) => openPage(page, /^Serate salvate/),
+  'Impostazioni collegamento': (page) => openPage(page, /^Impostazioni collegamento/),
+  'Copia o carica la disposizione': (page) => openPage(page, /^Copia o carica/),
+  'Incolla prenotazioni': (page) => openItem(page, 'Incolla prenotazioni'),
+  'Copia come testo': (page) => openItem(page, 'Copia come testo'),
+  'Genera un esempio': (page) => openItem(page, 'Genera un esempio'),
+  'Tabella ogni 30 minuti': async (page) => {
+    await tab(page, 'Serata').click();
+    await page.getByRole('radio', { name: 'Riepilogo' }).click();
+    await button(page, 'Tabella ogni 30 minuti').click();
+  },
+};
+async function openPage(page, name) {
+  await tab(page, 'Altro').click();
+  await more(page).getByRole('button', { name }).click();
+}
+async function openItem(page, name) {
+  await tab(page, 'Prenotazioni').click();
+  await button(page, 'Altre azioni').click();
+  await page.getByRole('menuitem', { name }).click();
+}
+
+test('the back arrow is the same on every inner page', async () => {
+  // Without a clipboard the copied text has a page of its own.
+  const init = () => Object.defineProperty(navigator, 'clipboard', { value: undefined });
+  for (const options of [PHONE, TABLET])
+    for (const colorScheme of ['light', 'dark']) {
+      const device = { ...options.device, colorScheme };
+      const { page, context, errors } = await openApp(browser, { ...options, device, init });
+      let first;
+      for (const [title, go] of Object.entries(INNER)) {
+        await go(page);
+        await heading(page, title).waitFor();
+        const beside = options === TABLET && (await heading(page, 'Altro').isVisible());
+        if (beside) {
+          assert.equal(await button(page, 'Indietro').count(), 0, title);
+          continue;
+        }
+        const shown = await arrow(page);
+        first ??= shown;
+        assert.deepEqual(shown, first, `${title}, ${colorScheme}`);
+        await button(page, 'Indietro').click();
+        await heading(page, title).waitFor({ state: 'hidden' });
+      }
+      // Clear of the edges as the floating controls are.
+      const bar = await page.getByRole('tablist').boundingBox();
+      assert.deepEqual(first.box, [bar.x, bar.x, 48, 48]);
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+});
 
 test('an evening of the old app with the same name is not the open one', async () => {
   const state0 = { tables: [at(1600, 800)], res: [], scen: { '31/12': evening(1e12, [at(700, 700), at(1600, 800)]) } };

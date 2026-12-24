@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 import { layoutToText } from '../../../state/layouttext.js';
 import { isChanged, isOpen } from '../../../state/evenings.js';
 import { loadLayout } from '../../actions/layout.js';
-import { useGlass } from '../../controls/glass.js';
+import { Back } from '../../controls/Back.jsx';
 import { Icon } from '../../controls/Icon.jsx';
 import { Row } from '../../controls/Rows.jsx';
 import { TextPage } from '../../controls/TextPage.jsx';
@@ -39,6 +39,7 @@ function LayoutText({ title }) {
       onLoad={load}
       onClose={() => (page.value = null)}
       busy={!!busy.value}
+      beside={wide.value}
     />
   );
 }
@@ -118,17 +119,6 @@ function List({ current }) {
   );
 }
 
-function Back() {
-  const glass = useGlass();
-  return (
-    <div class="glass back" ref={glass}>
-      <button type="button" aria-label="Indietro" onClick={() => (page.value = null)}>
-        <Icon name="chevron-left" />
-      </button>
-    </div>
-  );
-}
-
 export function MoreSection() {
   const tablet = wide.value;
   const open = page.value;
@@ -161,7 +151,7 @@ export function MoreSection() {
       {current?.Body && (
         <div class="more-page" key={shown}>
           <header>
-            {!tablet && <Back />}
+            {!tablet && <Back onClick={() => (page.value = null)} />}
             <h2>{current.title}</h2>
           </header>
           <current.Body />

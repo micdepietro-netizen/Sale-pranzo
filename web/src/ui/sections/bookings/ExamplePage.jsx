@@ -1,5 +1,6 @@
 // The random example: today's fields, on a page of their own.
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { Back } from '../../controls/Back.jsx';
 import { Icon } from '../../controls/Icon.jsx';
 
 const SHARES = ['% coppie', '% gruppi da 3 o 4', '% gruppi da 5 a 8', '% gruppi da 9 a 16'];
@@ -39,9 +40,7 @@ export function ExamplePage({ initial, onGenerate, onClose }) {
   return (
     <div class="text-page example-page" role="dialog" aria-label={title} onKeyDown={onKeyDown}>
       <header>
-        <button type="button" class="round" aria-label="Indietro" onClick={onClose} ref={back}>
-          <Icon name="chevron-left" />
-        </button>
+        <Back onClick={onClose} button={back} />
         <h2>{title}</h2>
       </header>
       <div class="card">

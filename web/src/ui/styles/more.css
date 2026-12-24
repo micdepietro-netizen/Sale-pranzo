@@ -57,18 +57,6 @@
   margin-left: 6px;
   font-size: 1.5rem;
 }
-.back {
-  position: relative;
-  flex: none;
-  border-radius: 24px;
-}
-.back button {
-  width: 48px;
-  height: 48px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-}
 /* Lists fade under the bar. */
 .more-fade {
   position: fixed;

@@ -1,20 +1,21 @@
 // A full page with a text to read, copy, or change and load back.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Icon } from './Icon.jsx';
+import { Back } from './Back.jsx';
 
 /**
  * onLoad(text), if there, may return (or resolve to) the error to show; when
  * the text is good the caller closes the page. onClose is the way back.
+ * beside: the list that opened the page stays in sight, so there is no arrow.
  */
-export function TextPage({ title, text, onLoad, onClose, busy }) {
+export function TextPage({ title, text, onLoad, onClose, busy, beside }) {
   const area = useRef(null);
-  const back = useRef(null);
+  const start = useRef(null);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     const opener = document.activeElement;
-    back.current.focus({ preventScroll: true });
+    start.current.focus({ preventScroll: true });
     return () => opener?.isConnected && opener.focus({ preventScroll: true });
   }, []);
 
@@ -42,10 +43,11 @@ export function TextPage({ title, text, onLoad, onClose, busy }) {
   return (
     <div class="text-page" role="dialog" aria-label={title} onKeyDown={onKeyDown}>
       <header>
-        <button type="button" class="round" aria-label="Indietro" onClick={onClose} ref={back}>
-          <Icon name="chevron-left" />
-        </button>
-        <h2>{title}</h2>
+        {!beside && <Back onClick={onClose} button={start} />}
+        {/* Without the arrow the title takes the focus, which Escape needs in the page. */}
+        <h2 tabIndex={beside ? -1 : undefined} ref={beside ? start : undefined}>
+          {title}
+        </h2>
       </header>
       <textarea aria-label={title} spellcheck={false} defaultValue={text} onInput={changed} ref={area} />
       <p class="text-error" role="alert">

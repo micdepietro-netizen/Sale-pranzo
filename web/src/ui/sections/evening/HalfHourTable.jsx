@@ -1,7 +1,7 @@
 // The share of busy tables of each room, and the people, every 30 minutes.
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { ROOMS } from '../../../plan/rooms.js';
-import { Icon } from '../../controls/Icon.jsx';
+import { Back } from '../../controls/Back.jsx';
 
 const TITLE = 'Tabella ogni 30 minuti';
 
@@ -13,9 +13,7 @@ export function HalfHourTable({ rows, onBack }) {
   return (
     <div class="half-hours" onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), onBack())}>
       <header>
-        <button type="button" class="round" aria-label="Indietro" ref={back} onClick={onBack}>
-          <Icon name="chevron-left" />
-        </button>
+        <Back onClick={onBack} button={back} />
         <h2>{TITLE}</h2>
       </header>
       <table aria-label={TITLE}>
