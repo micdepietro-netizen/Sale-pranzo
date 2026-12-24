@@ -250,3 +250,81 @@ test('the card of a late group has the red of its table, that of the others the 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+/** What tells the state of each table: the look of its top and of its chairs. */
+const looks = (panel) =>
+  panel.locator('.plan').evaluate((plan) => {
+    const all = [...plan.querySelectorAll('[data-table]')].map((t) => {
+      const top = getComputedStyle(t.querySelector('.top'));
+      const chairs = [...t.querySelectorAll('.chair')].map((c) => {
+        const { opacity, fill, stroke } = getComputedStyle(c);
+        return [opacity, fill, stroke].join();
+      });
+      return [t.dataset.table, [top.fill, top.stroke, ...new Set(chairs)]];
+    });
+    return Object.fromEntries(all.sort(([a], [b]) => a.localeCompare(b)));
+  });
+const chairsOf = (locator) => locator.locator('.chair').first();
+const opacity = (locator) => locator.evaluate((e) => getComputedStyle(e).opacity);
+
+for (const colorScheme of ['light', 'dark']) {
+  test(`${colorScheme}: Pianta and Serata draw the same minute in the same way`, async () => {
+    const options = { ...TABLET, device: { ...TABLET.device, colorScheme } };
+    const { page, context, errors } = await openTimed(browser, options);
+    await goTo(page, '21:35');
+    const pianta = await looks(planOf(page));
+    assert.equal(Object.keys(pianta).length, 17);
+    await page.getByRole('tab', { name: 'Serata' }).click();
+    const serata = page.getByRole('tabpanel', { name: 'Serata' });
+    await serata.locator('.evening-capsule').getByText('21:35').waitFor();
+    assert.deepEqual(await looks(serata), pianta);
+    // Pale where nobody sits, full where somebody does, also past its time.
+    const pale = await opacity(chairsOf(serata.locator('[data-table="R1"]')));
+    assert.ok(+pale < 1, pale);
+    await page.getByRole('tab', { name: 'Pianta' }).click();
+    for (const [id, state] of [
+      ['R1', 'free'],
+      ['Q2', 'reset'],
+    ]) {
+      assert.match(await classes(page, id), new RegExp(`\\b${state}\\b`));
+      assert.equal(await opacity(chairsOf(table(page, id))), pale, id);
+      // Touched, its chairs are all there.
+      await table(page, id).focus();
+      await page.keyboard.press('Enter');
+      assert.equal(await table(page, id).getAttribute('aria-pressed'), 'true');
+      assert.equal(await opacity(chairsOf(table(page, id))), '1', `${id} touched`);
+    }
+    for (const id of ['R5', 'Q1']) assert.equal(await opacity(chairsOf(table(page, id))), '1', id);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+test('without a time, and on paper, the chairs of a free table are full', async () => {
+  const state = await timedState(browser);
+  state.tables.find((t) => t.p === 4).p = null;
+  const { page, context, errors } = await openTimed(browser, { ...TABLET, state });
+  assert.ok(+(await opacity(chairsOf(table(page, 'R1')))) < 1);
+  await page.evaluate(() => (window.print = () => {}));
+  await page.getByRole('button', { name: 'Stampa' }).click();
+  const free = page.locator('#printView .table.free .chair');
+  assert.ok((await free.count()) > 0);
+  assert.deepEqual(
+    new Set(await free.evaluateAll((all) => all.map((c) => getComputedStyle(c).opacity))),
+    new Set(['1']),
+  );
+  assert.deepEqual(errors, []);
+  await context.close();
+
+  // The same evening with nothing about the time.
+  delete state.sim.date;
+  state.tables = state.tables.filter((t) => t.s === undefined);
+  state.tables.forEach((t) => delete t.e);
+  state.res.forEach((r) => delete r.arr);
+  const plain = await openTimed(browser, { ...TABLET, state });
+  assert.equal(await planOf(plain.page).locator('.time-pill').count(), 0);
+  assert.match(await classes(plain.page, 'R1'), /\bfree\b/);
+  assert.equal(await opacity(chairsOf(table(plain.page, 'R1'))), '1');
+  assert.deepEqual(plain.errors, []);
+  await plain.context.close();
+});

@@ -77,11 +77,6 @@
 :root:not([data-keys]) .plan-time .time-slider:focus-visible {
   outline: none;
 }
-/* Being tidied, a table of Pianta keeps the colour of its room around it. */
-.plan:not(.still) .table.reset .top {
-  stroke: var(--room-line);
-  stroke-width: calc(var(--u) * 2px);
-}
 /* The button of the pill is inside the capsule, which has the mark of a narrow sheet. */
 .name-capsule.compact .evening-name {
   flex-direction: row;

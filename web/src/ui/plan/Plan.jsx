@@ -441,7 +441,7 @@ export function Plan({
   const marks = paper ? paperAlarms(views, [...chairs, ...words], PAPER.unit) : [];
   return (
     <svg
-      class={`plan${far ? ' far' : ''}${moment ? ' still' : ''}${road ? ' road' : ''}`}
+      class={`plan${far ? ' far' : ''}${moment ? ' still' : ''}${moment || live ? ' timed' : ''}${road ? ' road' : ''}`}
       role="group"
       aria-label="Pianta delle tre sale con i tavoli"
       tabindex={moment || paper ? undefined : '0'}

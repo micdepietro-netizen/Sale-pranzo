@@ -15,8 +15,10 @@
 .plan .table.reset text {
   fill: var(--on-room);
 }
-.plan.still .table.free .chair,
-.plan.still .table.reset .chair {
+/* At a minute, here and in Pianta: the chairs nobody uses then, but those of the
+   touched table. */
+.plan.timed .table.free:not(.on) .chair,
+.plan.timed .table.reset:not(.on) .chair {
   opacity: 0.55;
 }
 
