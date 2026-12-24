@@ -154,6 +154,35 @@ test('a change that moves another group is confirmed first', async () => {
   await finish(app);
 });
 
+test('on a tablet who changes table has the X of the booking, which leaves everything as it is', async () => {
+  const app = await open(
+    small([table(150, 2, 1), table(600, 1, 2)], [booking(1, 'Verdi', '20:00', 2), booking(2, 'Bassi', '20:00', 2)], {
+      sim: { stock: 3 },
+    }),
+    { size: TABLET },
+  );
+  const { page } = app;
+  const cross = () =>
+    button(panel(page), 'Chiudi').evaluate((x) => {
+      const { left, width, height } = x.getBoundingClientRect();
+      const { backgroundColor, borderRadius } = getComputedStyle(x);
+      const title = x.parentElement.querySelector('.panel-title').getBoundingClientRect();
+      return { look: { left, width, height, backgroundColor, borderRadius }, clear: title.right <= left };
+    });
+  await row(page, 'Bassi').click();
+  for (let i = 0; i < 4; i++) await button(panel(page), 'Una persona in più').click();
+  await button(panel(page), 'Vedi chi cambia tavolo').waitFor();
+  const { tables } = await state(page);
+  const brother = await cross();
+  await button(panel(page), 'Vedi chi cambia tavolo').click();
+  await panel(page).getByText('Cambiano tavolo 2 gruppi').waitFor();
+  assert.deepEqual(await cross(), { ...brother, clear: true });
+  await close(page);
+  await button(panel(page), 'Vedi chi cambia tavolo').waitFor();
+  assert.deepEqual((await state(page)).tables, tables);
+  await finish(app);
+});
+
 for (const size of [PHONE, TABLET]) {
   test(`arrival and departure with one touch, ${size.viewport.width} px`, async () => {
     const app = await open(() => undefined, { size, now: NOW });

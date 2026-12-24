@@ -240,20 +240,26 @@ test('who has a table keeps it, and a change is applied only once confirmed', as
     [group(1, 'Rossi', 2), group(2, 'Villa', 4, { cap: 'no' })],
     { stock: 3, maxMoves: 0 },
   );
-  for (const [o, role] of [
-    [PHONE, 'dialog'],
-    [TABLET, 'region'],
-  ]) {
+  for (const o of [PHONE, TABLET]) {
     const { page, context, errors } = await openApp(browser, { ...o, ...evening });
     const before = await places(page);
-    const list = page.getByRole(role, { name: 'Cambia tavolo 1 gruppo' });
+    const list = page.getByRole('dialog', { name: 'Cambia tavolo 1 gruppo' });
     await arrange(page).click();
     await list.waitFor();
     assert.match(await list.innerText(), /Rossi[\s\S]*Q1[\s\S]*Q2[\s\S]*Villa/);
     assert.deepEqual(await places(page), before);
-    await button(list, 'Annulla, lascia tutto com’è').click();
-    assert.equal(await list.count(), 0);
-    assert.deepEqual(await places(page), before);
+    for (const leave of [
+      () => button(list, 'Annulla, lascia tutto com’è').click(),
+      () => button(list, 'Chiudi').click(),
+      () => page.keyboard.press('Escape'),
+    ]) {
+      if (!(await list.count())) await arrange(page).click();
+      await list.waitFor();
+      assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Chiudi');
+      await leave();
+      assert.equal(await list.count(), 0);
+      assert.deepEqual(await places(page), before);
+    }
 
     await arrange(page).click();
     await button(list, 'Cambia e aggiungi Villa').click();

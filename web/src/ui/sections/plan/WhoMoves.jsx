@@ -11,7 +11,6 @@ import { Panel } from '../../controls/Panel.jsx';
 import { ctx, env, resById, rev } from '../../context.js';
 import { presentMinute } from '../../moment.js';
 import { groupName, peopleText } from '../../plan/labels.js';
-import { wide } from '../../view.js';
 
 const CLASSES = { S: 'saletta', R: 'rettangolare', Q: 'quadrata' };
 const roomClass = (name) => CLASSES[ROOMS.find((r) => name.startsWith(r.k))?.k];
@@ -138,7 +137,7 @@ export function WhoMoves({ proposal, given = [], onConfirm, onCancel }) {
       ? `Per far posto a ${first.n}, ${people(first)}`
       : `Per far posto a ${entering.map((r) => r.n).join(', ')}`;
   return (
-    <Panel title={title} subtitle={reason} docked={wide.value} onClose={onCancel} focus={focus}>
+    <Panel title={title} subtitle={reason} onClose={onCancel} focus={focus}>
       <div class="panel-content who-moves">
         <Movers rows={rows} />
         <p class="who-note">
