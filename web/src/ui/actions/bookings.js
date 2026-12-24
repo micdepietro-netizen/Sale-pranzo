@@ -5,7 +5,7 @@ import { reservationsFromPlan } from '../../reservations/fromplan.js';
 import { generateReservations } from '../../reservations/generate.js';
 import { newReservation, sortReservations } from '../../reservations/model.js';
 import { DEFAULT_SIM } from '../../state/defaults.js';
-import { ctx, forgetArrangement, remember, resById, rev } from '../context.js';
+import { ctx, forgetArrangement, rememberList, resById, rev } from '../context.js';
 import { newReservationId } from '../live/connection.js';
 import { save } from '../storage.js';
 import { busy, panel, room, section, wide } from '../view.js';
@@ -160,6 +160,7 @@ export function remove(id) {
 /** Puts a new list in place of the old one, whose tables become free. */
 export function replace(list) {
   if (busy.peek()) return;
+  rememberList();
   ctx.S.res = list;
   ctx.S.tables.forEach((t) => (t.p = null));
   forgetArrangement();
@@ -168,7 +169,7 @@ export function replace(list) {
 
 export function listFromPlan() {
   if (!ctx.S.tables.length || busy.peek()) return;
-  remember();
+  rememberList();
   ctx.S.res = reservationsFromPlan(ctx.S.tables, ctx.A.g, ctx.S.res, newReservationId);
   forgetArrangement();
   ctx.refresh();

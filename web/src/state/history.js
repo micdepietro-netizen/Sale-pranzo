@@ -17,6 +17,10 @@ export class History {
     if (this.#stack.length > this.limit) this.#stack.shift();
   }
 
+  clear() {
+    this.#stack = [];
+  }
+
   /** Tavoli dell'ultima versione ricordata, o null. */
   pop() {
     const s = this.#stack.pop();
