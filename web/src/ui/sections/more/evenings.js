@@ -54,7 +54,10 @@ function sameAs(name, names) {
 
 /** Names on the server are kept as they are. */
 async function saveOnServer(name) {
-  if (name !== openName() && live.list.some((e) => e.name === name)) {
+  // Asked of the server: the list on screen may be old, and saving replaces.
+  let there = [];
+  if (name !== openName() && !(await attempt(async () => (there = await live.api.list())))) return;
+  if (there.some((e) => e.name === name)) {
     const yes = await ask({
       title: `Esiste già la serata «${name}» sul server.`,
       text: 'Sostituirla per tutti con questa pianta?',

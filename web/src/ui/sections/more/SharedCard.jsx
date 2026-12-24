@@ -6,8 +6,7 @@ import { Icon } from '../../controls/Icon.jsx';
 import { Row } from '../../controls/Rows.jsx';
 import { ctx, rev } from '../../context.js';
 import { page } from '../../view.js';
-import { tell } from '../../live/words.js';
-import { mayDrop, STILL_SENDING, stillSending } from './waiting.js';
+import { mayDrop, stillSending } from './waiting.js';
 
 /** "su 31/12, sta spostando Q4": the table only if it is one of this evening. */
 function doing({ serata, sel }) {
@@ -28,8 +27,11 @@ export function SharedCard({ current }) {
   };
   // The server's page has a storage of its own: what waits here would stay here.
   const useServer = async () => {
-    if (await stillSending()) tell(STILL_SENDING);
-    else window.AndroidApp?.reloadFromServer?.();
+    if (await stillSending()) {
+      if (!(await mayDrop('Usa il server'))) return;
+      await leaveEvening();
+    }
+    window.AndroidApp?.reloadFromServer?.();
   };
   return (
     <>

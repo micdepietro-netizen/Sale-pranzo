@@ -238,10 +238,23 @@ test('inside the app the reload is the app’s, after the changes have been sent
   await button(page, 'Ricarica').click();
   await says(page, 'Modifiche ancora in invio: riprova tra un momento.');
   assert.equal(await page.evaluate(() => window.__reloads), 0);
+  // The server's page is asked for too: it says how much stays behind, and goes on if told.
+  await button(page, 'Usa la versione del server').click();
+  const question = page.getByRole('dialog', { name: 'Hai una modifica non ancora inviata' });
+  await question.getByRole('button', { name: 'Annulla' }).click();
+  assert.equal(await page.evaluate(() => window.__reloads), 0);
   await page.unroute('**/api/ops');
   await connected(page);
   await button(page, 'Ricarica').click();
   assert.equal(await page.evaluate(() => window.__reloads), 1);
+
+  await page.route('**/api/ops', (r) => r.abort());
+  await choose(page, 'Q2');
+  await page.keyboard.press('Shift+ArrowRight');
+  await tab(page, 'Altro');
+  await button(page, 'Usa la versione del server').click();
+  await question.getByRole('button', { name: 'Usa il server' }).click();
+  await page.waitForFunction(() => window.__reloads === 2);
   assert.deepEqual(errors, []);
   await context.close();
 });

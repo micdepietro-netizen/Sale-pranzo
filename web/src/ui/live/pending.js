@@ -124,6 +124,18 @@ export function pendingStore({ storage, channel, tab, later = setTimeout, now = 
         return null;
       }
     },
+    /**
+     * What closed tabs left waiting for the evening: {ops, n, drop()}. They stay
+     * until drop(), which is to be called once they are kept elsewhere.
+     */
+    async left(name, server) {
+      const found = (await waits(server)).filter((r) => r.name === name && !own(r.key));
+      return {
+        ops: found.flatMap((r) => r.ops),
+        n: found.reduce((total, r) => total + (r.n ?? 1), 0),
+        drop: () => found.forEach((r) => storage.removeItem(r.key)),
+      };
+    },
     /** The evenings of the server with changes waiting, and how many: [{name, count}]. */
     async waiting(server) {
       const counts = new Map();

@@ -21,6 +21,12 @@ export const PRESENCE_MS = 30000;
 export const RECONNECT_MS = 5000;
 /** Dopo quanto riprovare a collegarsi se all'avvio il server non risponde. */
 export const RETRY_START_MS = 15000;
+/**
+ * After this long without a message the channel is taken for dead. The server's
+ * keepalive is a comment, which the page cannot see; but the others' presence
+ * and the echo of its own arrive at least every PRESENCE_MS.
+ */
+export const SILENT_MS = PRESENCE_MS + 10000;
 
 const OPEN_KEY = CONFIG_KEY + ':open';
 let presenceTimer = null;
@@ -34,6 +40,10 @@ let opening = null;
 let delivering = null;
 let sweeping = false;
 let sweepAgain = false;
+/** When the channel last brought something; 0 while it is not open. */
+let heardAt = 0;
+const listening = () => Date.now() - heardAt < SILENT_MS;
+let watching = false;
 /**
  * Under this goes what this tab sends: another tab of the same browser is the
  * same device to the others, but what one changes the other must show.
@@ -192,11 +202,13 @@ export function leftShared() {
 /** Opens again the evening shared last, if it is still the one on screen. */
 async function reopen() {
   const { server } = live.session;
-  const last = lastOpen.get(server);
+  // What this tab was recording, also when another tab has moved on since.
+  const last = live.offline?.name ?? lastOpen.get(server);
   if (!last || sharing() || opening) return;
   if (ctx.S.name !== last) return leftShared();
+  const wanted = () => ctx.S.name === last && (live.offline?.name ?? lastOpen.get(server)) === last;
   try {
-    await openEvening(last, () => ctx.S.name === last && lastOpen.get(server) === last);
+    await openEvening(last, wanted);
   } catch (e) {
     // Deleted meanwhile: nothing is recorded for it any more.
     if (e?.status === 404) leftShared();
@@ -223,6 +235,7 @@ async function sendWaiting() {
       sweepAgain = false;
       for (const { name } of await store().waiting(server)) {
         if (live.api !== api) return;
+        if (name === session.name && session.open) await session.adopt();
         if (busyWith(name)) continue;
         const kept = await store().take(name, server);
         // Opened while it was being taken: whoever opens it sends it.
@@ -234,6 +247,7 @@ async function sendWaiting() {
           by: config.name,
           server,
           store: store(),
+          listening: () => false,
           onChange: () => {},
           onStatus: (status) => status === 'gone' && gone(name, false),
           onConflicts,
@@ -251,6 +265,7 @@ async function sendWaiting() {
 }
 
 function onMessage(msg) {
+  heardAt = Date.now();
   if (msg.type === 'hello') {
     live.list = msg.list || [];
     live.connected = true;
@@ -261,7 +276,11 @@ function onMessage(msg) {
     if (sharing()) {
       live.session.reconnected();
       sendWaiting();
-    } else reopen().then(sendWaiting);
+    } else {
+      // An evening being read right now may have been read before this channel.
+      live.session?.hold();
+      reopen().then(sendWaiting);
+    }
     // While an evening is being opened it is told at the end: an earlier word
     // without it could reach the server last.
     if (!opening) sendPresence();
@@ -292,6 +311,9 @@ function noteEditor(msg) {
 
 function openEvents() {
   live.events?.close();
+  heardAt = 0;
+  // A read asked before this may be older than what the channel missed.
+  live.session?.hold();
   const es = new EventSource(live.api.eventsUrl(live.config.client));
   live.events = es;
   es.onmessage = (e) => {
@@ -303,6 +325,7 @@ function openEvents() {
   };
   es.onerror = () => {
     if (live.events !== es) return;
+    heardAt = 0;
     live.connected = false;
     live.lost = true;
     // Others may change things before the channel is back.
@@ -314,6 +337,34 @@ function openEvents() {
       reconnectTimer = setTimeout(() => live.api && openEvents(), RECONNECT_MS);
     }
   };
+}
+
+/**
+ * A page shown again, or a network back, may have a channel that is dead
+ * without saying so: a new one is opened, and until it speaks the server is
+ * read before anything is sent.
+ */
+function listenAgain() {
+  if (live.api) openEvents();
+}
+
+function watchPage() {
+  if (watching) return;
+  watching = true;
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') listenAgain();
+    });
+  }
+  window.addEventListener?.('online', listenAgain);
+}
+
+function everyPresence() {
+  if (heardAt && !listening()) listenAgain();
+  sendPresence();
+  // An evening that could not be opened again is tried again.
+  if (sharing()) sendWaiting();
+  else reopen().then(sendWaiting);
 }
 
 /** Dice agli altri chi siamo, quale serata e quale tavolo abbiamo aperti. */
@@ -352,13 +403,12 @@ export async function connect(config) {
     onStatus,
     onConflicts,
     store: store(),
+    listening,
   });
   live.updates = new Updates({ api, onChange: () => live.render() });
+  watchPage();
   openEvents();
-  presenceTimer = setInterval(() => {
-    sendPresence();
-    sendWaiting();
-  }, PRESENCE_MS);
+  presenceTimer = setInterval(everyPresence, PRESENCE_MS);
   await reopen();
   sendWaiting();
   live.render();
@@ -455,6 +505,7 @@ export async function openEvening(name, wanted) {
     if (!view) return;
     nameShared(name);
     showRemote(view, null);
+    live.session.mend();
   } finally {
     opening = null;
   }
@@ -511,12 +562,25 @@ async function takeUp(c) {
   const server = serverKey(c.server);
   const last = lastOpen.get(server);
   if (!last || ctx.S.name !== last) return;
-  const kept = await store().take(last, server);
-  if (!kept) return;
-  const offline = new Session({ client: c.client, by: c.name, server, onChange: () => {}, store: store() });
-  offline.restore(kept);
+  // Recorded from this moment on the plan as it is shown, also when another open
+  // tab holds what waits: nothing done here goes unnoticed.
+  const offline = new Session({
+    client: c.client,
+    by: c.name,
+    server,
+    onChange: () => {},
+    store: store(),
+    listening: () => false,
+  });
+  offline.restore({ name: last, base: toDoc(ctx.S, newTableId), ops: [], n: 0 });
   forgetSteps(last);
   live.offline = offline;
+  // What closed tabs left is shown, so that changes are compared with it.
+  if (await offline.adopt()) {
+    applyView(ctx.S, offline.view(), null);
+    rebuildFloor();
+    ctx.refresh();
+  }
 }
 
 /** All'avvio: se c'è tutto, si collega da solo. */

@@ -6,11 +6,12 @@
 // lo stato confermato con sopra quelle in attesa. Se manca una modifica nella
 // numerazione, o il canale si è interrotto, rilegge la serata dal server.
 //
-// Connected, the last change to reach the server wins. After a silence (stale)
-// nothing is sent before the server has been read again: what someone else
-// changed meanwhile is not overwritten (see merge.js).
+// Connected, the last change to reach the server wins. After a silence (stale),
+// and for as long as the update channel is not listening, nothing is sent
+// before the server has been read again: what someone else changed meanwhile is
+// not overwritten (see merge.js).
 import { normalizeBase } from './api.js';
-import { applyOps, diff, normalizeDoc, touched } from './doc.js';
+import { applyOps, canonical, diff, normalizeDoc, touched } from './doc.js';
 import { reconcile } from './merge.js';
 
 /** Attesa massima tra due tentativi di invio, in millisecondi. */
@@ -46,6 +47,8 @@ export class Session {
    * @param {(fn: () => void, ms: number) => unknown} [o.later] per i nuovi tentativi
    * @param {{write: Function, take: Function, holds?: Function}} [o.store] keeps
    *        on the device the changes not yet accepted. No function may fail.
+   * @param {() => boolean} [o.listening] whether the update channel is bringing
+   *        what the others do
    * @param {string} [o.server] whose changes are kept, when there is no api
    */
   constructor({
@@ -59,8 +62,9 @@ export class Session {
     later = (fn, ms) => setTimeout(fn, ms),
     store,
     server,
+    listening = () => true,
   }) {
-    Object.assign(this, { api, client, sender, by, onChange, onStatus, onConflicts, later, store });
+    Object.assign(this, { api, client, sender, by, onChange, onStatus, onConflicts, later, store, listening });
     this.server = serverKey(server || api?.base);
     this.name = null;
     this.confirmed = null;
@@ -68,6 +72,10 @@ export class Session {
     this.pending = [];
     this.sending = false;
     this.stale = false;
+    /** Grows at every hold: a read asked before it does not clear stale. */
+    this.holds = 0;
+    /** The evenings being opened, one entry for each request: {name, holds, missed}. */
+    this.opening = new Set();
     this.retrying = false;
     this.retryMs = 500;
   }
@@ -81,7 +89,9 @@ export class Session {
     return this.pending.reduce((d, b) => applyOps(d, b.ops), this.confirmed);
   }
 
-  #bind(name, serata) {
+  #bind(name, serata, was) {
+    // Read before something that has arrived meanwhile.
+    if (this.name === name && serata.seq < this.seq) was.missed = true;
     // Of the evening left behind, only what waits is worth keeping.
     if (this.open && this.name !== name && !this.unsent) this.store?.write(null, this.server, this.name);
     this.name = name;
@@ -90,6 +100,25 @@ export class Session {
     this.pending = [];
     this.stale = false;
     this.onStatus('open', name);
+  }
+
+  /** What happens while an evening is being opened is only noted. */
+  #expect(name) {
+    const was = { name, holds: this.holds, missed: false };
+    this.opening.add(was);
+    return was;
+  }
+
+  /**
+   * Sends what waits for the evening just opened; reads it again if something
+   * of it, or of the channel, changed while it was being opened.
+   */
+  #catchUp(was) {
+    this.opening.delete(was);
+    const old = was.missed || this.holds !== was.holds;
+    if (old) this.hold();
+    this.#flush();
+    if (old) this.resync();
   }
 
   /** Records the base and the changes not yet accepted. */
@@ -117,6 +146,12 @@ export class Session {
   /** The server may have moved on: read it before sending anything. */
   hold() {
     this.stale = true;
+    this.holds++;
+  }
+
+  /** Whether the server must be read before anything is sent to it. */
+  get #behind() {
+    return this.stale || !this.listening();
   }
 
   /**
@@ -128,7 +163,26 @@ export class Session {
     this.confirmed = normalizeDoc(base);
     this.seq = 0;
     this.pending = held(ops, n);
-    this.stale = true;
+    this.hold();
+  }
+
+  /**
+   * Takes over what closed tabs left waiting for this evening, before what has
+   * not left yet. False when there was nothing.
+   */
+  async adopt() {
+    const { name } = this;
+    const left = await this.store?.left?.(name, this.server);
+    if (!left?.ops.length || this.name !== name) return false;
+    this.hold();
+    const i = this.pending.findIndex((b) => !b.sent && b.ack === null);
+    this.pending.splice(i < 0 ? this.pending.length : i, 0, ...held(left.ops, left.n));
+    this.#keep();
+    left.drop();
+    // Shown at once, or the next change made here would take it back.
+    this.onChange(this.view(), null);
+    this.#flush();
+    return true;
   }
 
   /**
@@ -160,10 +214,12 @@ export class Session {
    * things as they are, when wanted() is false once the server has answered.
    */
   async openSerata(name, wanted = () => true) {
+    const was = this.#expect(name);
     let serata;
     try {
       serata = await this.api.get(name);
     } catch (e) {
+      this.opening.delete(was);
       if (e && e.status === 404) {
         const kept = await this.store?.take(name, this.server);
         this.store?.write(null, this.server, name);
@@ -173,16 +229,19 @@ export class Session {
       throw e;
     }
     const kept = await this.store?.take(name, this.server);
-    if (!wanted()) return null;
+    if (!wanted()) {
+      this.opening.delete(was);
+      return null;
+    }
     if (kept?.ops.length) {
-      this.#bind(name, { doc: kept.base, seq: serata.seq });
+      this.#bind(name, { doc: kept.base, seq: serata.seq }, was);
       this.pending = held(kept.ops, kept.n);
       this.#rebase(serata);
     } else {
-      this.#bind(name, serata);
+      this.#bind(name, serata, was);
       this.#keep();
     }
-    this.#flush();
+    this.#catchUp(was);
     return this.view();
   }
 
@@ -205,12 +264,20 @@ export class Session {
    * esistente è quello del server.
    */
   async saveAs(name, doc, keep = false) {
+    // The open evening is saved as it changes. Replacing it whole would take back
+    // what others did meanwhile, and lose what is done here while it goes.
+    if (this.name === name && !keep) {
+      this.change(doc);
+      return this.view();
+    }
+    const was = this.#expect(name);
     const r = await this.api.put({ name, by: this.by, client: this.sender, doc, keep });
     if (r.kept) return this.openSerata(name);
     // Replaced for everyone: what waited for it has no meaning any more.
     this.store?.write(null, this.server, name);
-    this.#bind(name, { doc, seq: r.seq });
+    this.#bind(name, { doc, seq: r.seq }, was);
     this.#keep();
+    this.#catchUp(was);
     return this.view();
   }
 
@@ -270,7 +337,8 @@ export class Session {
     // Nuovo tentativo solo dopo l'attesa, che cresce a ogni errore.
     this.later(() => {
       this.retrying = false;
-      return this.#flush();
+      if (this.unsent) return this.#flush();
+      return this.stale ? this.resync() : undefined;
     }, this.retryMs);
     this.retryMs = Math.min(MAX_RETRY_MS, this.retryMs * 2);
   }
@@ -281,7 +349,8 @@ export class Session {
     if (!this.pending.some((b) => !b.sent)) return;
     const name = this.name;
     this.sending = true;
-    if (this.stale) {
+    if (this.#behind) {
+      const { holds, seq } = this;
       let serata;
       try {
         serata = await this.api.get(name);
@@ -289,14 +358,22 @@ export class Session {
         this.sending = false;
         return this.name === name ? this.#failed(e, name) : this.#flush();
       }
-      this.sending = false;
-      if (this.name !== name) return this.#flush();
+      // Older than what has arrived meanwhile: read again.
+      if (this.name !== name || (this.seq !== seq && serata.seq < this.seq)) {
+        this.sending = false;
+        return this.#flush();
+      }
       this.#rebase(serata);
       this.onChange(this.view(), null);
-      if (this.unsent) return this.#flush();
-      this.retryMs = 500;
-      this.onStatus('saved');
-      return;
+      // Silent again since the read was asked: it may be old already.
+      if (this.holds !== holds) this.stale = true;
+      if (this.holds !== holds || this.name !== name || !this.unsent) {
+        this.sending = false;
+        if (this.unsent) return this.#flush();
+        this.retryMs = 500;
+        this.onStatus('saved');
+        return;
+      }
     }
     // Le modifiche accumulate partono insieme: il server le applica in ordine.
     const queued = this.pending.filter((b) => !b.sent);
@@ -318,13 +395,17 @@ export class Session {
     this.sending = false;
     batch.ack = r.seq;
     if (this.name === name) {
+      // The evening was opened again meanwhile: a copy of this request waits,
+      // and must be compared before it goes.
+      if (!this.pending.includes(batch)) this.hold();
       this.#checkTaken();
       // Già compresa nello stato confermato (riletto dal server nel frattempo).
-      if (r.seq <= this.seq) this.#drop(batch);
+      if (r.seq <= this.seq) this.#dropBehind(batch);
       this.#keep();
     }
     this.retryMs = 500;
     this.onStatus('saved');
+    this.mend();
     return this.#flush();
   }
 
@@ -345,29 +426,30 @@ export class Session {
   async resync() {
     if (!this.open) return;
     const name = this.name;
+    const { holds, seq } = this;
     let s;
     try {
       s = await this.api.get(name);
     } catch (e) {
-      if (e && e.status === 404 && this.name === name) {
-        this.onStatus('gone', name);
-        this.discard();
-      }
+      if (this.name === name) this.#failed(e, name);
       return;
     }
-    if (this.name !== name) return;
+    // Older than what has arrived meanwhile.
+    if (this.name !== name || (this.seq !== seq && s.seq < this.seq)) return;
     this.pending = this.pending.filter((b) => !(b.ack !== null && b.ack <= s.seq));
     // What is being sent is checked, if need be, once its answer is known.
-    if (this.stale && this.unsent && !this.sending) {
+    if (this.#behind && this.unsent && !this.sending) {
       this.#rebase(s);
     } else {
       this.confirmed = normalizeDoc(s.doc);
       this.seq = s.seq;
-      if (!this.unsent) this.stale = false;
+      if (!this.unsent && this.holds === holds) this.stale = false;
       this.#keep();
     }
+    if (this.holds !== holds) this.stale = true;
     this.onChange(this.view(), null);
     this.#flush();
+    this.mend();
   }
 
   /** Il canale degli aggiornamenti si è (ri)aperto: qualcosa può essere andato perso. */
@@ -376,8 +458,32 @@ export class Session {
     return this.unsent && !this.sending ? this.#flush() : this.resync();
   }
 
+  /**
+   * Two connected devices, one seating a group while the other deletes it, can
+   * leave a table on the server with a group that is not there: whoever sees it
+   * with nothing of its own waiting gives it back. Only once the whole evening
+   * is shown: what the screen still has of another plan would be sent too.
+   */
+  mend() {
+    if (!this.api || !this.open || this.unsent) return;
+    const view = this.view();
+    const ops = Object.entries(view.t)
+      .filter(([, t]) => t.p != null && !view.r[t.p])
+      .map(([id, t]) => {
+        const v = { ...t, p: null };
+        delete v.pp;
+        return { k: 't', id, v, w: t };
+      });
+    if (!ops.length) return;
+    this.pending.push({ ops, n: 1, sent: false, ack: null });
+    this.#keep();
+    this.onChange(this.view(), touched(ops));
+    this.#flush();
+  }
+
   /** Un messaggio dal canale degli aggiornamenti. */
   receive(msg) {
+    if (msg.from !== this.sender) for (const o of this.opening) if (o.name === msg.name) o.missed = true;
     if (!this.open || msg.name !== this.name) return;
     if (msg.type === 'deleted') {
       this.onStatus('gone', this.name);
@@ -385,20 +491,27 @@ export class Session {
       return;
     }
     if (msg.type === 'replace') {
-      if (msg.from !== this.sender) this.resync();
+      if (msg.from !== this.sender) {
+        this.hold();
+        this.resync();
+      }
       return;
     }
     if (msg.type !== 'ops') return;
     const own = msg.from === this.sender;
     if (msg.seq <= this.seq) {
       // Già compresa nello stato confermato: se è nostra, non è più in attesa.
+      // Only by its number: a later change still on its way looks no different.
       if (own) {
-        this.#drop(this.#ownBatch(msg));
+        this.#dropBehind(this.pending.find((b) => b.ack === msg.seq));
         this.#keep();
+        this.mend();
       }
       return;
     }
     if (msg.seq !== this.seq + 1) {
+      // Something was lost on the way.
+      this.hold();
       this.resync();
       return;
     }
@@ -406,18 +519,27 @@ export class Session {
     this.confirmed = applyOps(this.confirmed, msg.ops);
     if (own) this.#drop(this.#ownBatch(msg));
     this.#keep();
-    if (own) return;
-    this.onChange(this.view(), touched(msg.ops));
+    if (!own) this.onChange(this.view(), touched(msg.ops));
+    this.mend();
   }
 
   /** La modifica inviata che il server ha numerato seq, even if its answer was lost. */
   #ownBatch({ seq, ops }) {
-    const text = JSON.stringify(ops.map(bare));
+    const text = canonical(ops.map(bare));
     return (
       this.pending.find((b) => b.ack === seq) ||
-      this.pending.find((b) => b.sent && b.ack === null) ||
-      this.pending.find((b) => b.ack === null && JSON.stringify(b.ops.map(bare)) === text)
+      this.pending.find((b) => b.ack === null && b.ops.some((o) => o.s) && canonical(b.ops.map(bare)) === text)
     );
+  }
+
+  /**
+   * Drops an accepted batch that the confirmed state holds already. What others
+   * did after it was hidden under it, and is shown now.
+   */
+  #dropBehind(batch) {
+    if (!this.pending.includes(batch)) return;
+    this.#drop(batch);
+    this.onChange(this.view(), touched(batch.ops));
   }
 
   #drop(batch) {
