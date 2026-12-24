@@ -378,6 +378,11 @@
   background: var(--card);
   list-style: none;
 }
+/* Inside the panel of a tablet the boxes are gray, as in the other panels. */
+.evening-side .summary-card {
+  border-radius: 20px;
+  background: var(--fill);
+}
 .summary-card li {
   min-height: 52px;
   display: flex;

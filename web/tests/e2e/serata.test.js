@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
 import { table } from '../../test/helpers.js';
+import { faint } from './a11y.kit.mjs';
 import { moving } from './serata.kit.mjs';
 
 const { launch, openApp } = browserHelpers;
@@ -194,6 +195,54 @@ test('bug 51: on a tablet the move shown has one "Fatto"', async () => {
   await section.getByRole('button', { name: /21:40/ }).first().click();
   assert.equal(await section.getByRole('button', { name: /^Fatto: .* per Rossi/ }).count(), 1);
   assert.equal(await section.getByRole('button', { name: /^Fatto: .* per Marchetti/ }).count(), 1);
+  await context.close();
+});
+
+const box = (locator) =>
+  locator.evaluate((e) => {
+    const { backgroundColor, borderTopLeftRadius } = getComputedStyle(e);
+    return [backgroundColor, borderTopLeftRadius];
+  });
+
+for (const colorScheme of ['light', 'dark']) {
+  test(`the boxes in the panel of a tablet are as in the other panels, ${colorScheme}`, async () => {
+    const { page, context, errors, section } = await open(moving(example), {
+      ...TABLET,
+      device: { ...TABLET.device, colorScheme },
+    });
+    await page.getByRole('tab', { name: 'Prenotazioni', exact: true }).click();
+    await booked(page, 'Rossi');
+    const brother = await box(page.locator('.panel .card').first());
+    await page.getByRole('tab', { name: 'Serata', exact: true }).click();
+    await view(section, 'Riepilogo');
+    const cards = section.locator('.summary-card');
+    assert.equal(await cards.count(), 3);
+    for (const card of await cards.all()) assert.deepEqual(await box(card), brother);
+    assert.deepEqual(await faint(page), []);
+    await view(section, 'Spostamenti');
+    // One done, the next one and a later one: three looks.
+    const [done, next, later] = await list(section).all();
+    assert.deepEqual(await box(next), brother);
+    assert.deepEqual(await box(later), brother);
+    assert.notEqual((await box(done))[0], brother[0]);
+    const edge = (move) => move.evaluate((e) => getComputedStyle(e).borderTopColor);
+    assert.equal(await edge(done), brother[0]);
+    assert.notEqual(await edge(next), await edge(later));
+    assert.deepEqual(await faint(page), []);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+test('on a phone the boxes of Riepilogo and Spostamenti are as those of Altro', async () => {
+  const { page, context, section } = await open();
+  await view(section, 'Riepilogo');
+  const card = await box(section.locator('.summary-card').first());
+  await view(section, 'Spostamenti');
+  const move = await box(list(section).nth(2));
+  await page.getByRole('tab', { name: 'Altro', exact: true }).click();
+  const brother = await box(page.locator('.more .card').first());
+  assert.deepEqual([card, move], [brother, brother]);
   await context.close();
 });
 
