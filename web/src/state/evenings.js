@@ -1,5 +1,6 @@
 // Serate salvate: pianta, elenco, zone e porte di una serata.
 import { clone } from '../core/clone.js';
+import { CLEARABLE, ENTRY_KEYS, complete, entryOf, readEntries, writeEntries } from './entries.js';
 import { normalizeReservation, normalizeTable } from './restore.js';
 
 /** Salva la serata corrente con quel nome. */
@@ -13,6 +14,7 @@ export function saveEvening(s, name, now = Date.now()) {
     doors: s.p.doors,
     party: s.p.party,
     merge: !!s.p.merge,
+    ...readEntries(s),
     savedAt: now,
   });
   delete s.scenDel[name];
@@ -29,6 +31,9 @@ export function loadEvening(s, name) {
   s.p.doors = !!c.doors;
   s.p.party = !!c.party;
   s.p.merge = !!c.merge;
+  // What the evening does not say stays as it is; a date is of one evening only.
+  writeEntries(s, c, complete(c) ? CLEARABLE : ['date']);
+  delete s.sim?.sharedAs;
   s.nid = Math.max(s.nid, ...s.res.map((r) => r.id + 1));
   return true;
 }
@@ -60,28 +65,45 @@ const stable = (value) =>
       : v,
   );
 
-/** What an evening keeps: of the state on screen, or of a saved one. */
-const contents = ({ tables, res, zones }, { doors, party, merge }) =>
-  stable([
-    clone(tables).map(normalizeTable),
-    clone(res).map(normalizeReservation),
-    zones || [],
-    !!doors,
-    !!party,
-    !!merge,
-  ]);
+/** Plan, list, zones and rooms: of the state on screen, or of a saved evening. */
+const plan = ({ tables, res, zones }, { doors, party, merge }) => [
+  clone(tables).map(normalizeTable),
+  clone(res).map(normalizeReservation),
+  zones || [],
+  !!doors,
+  !!party,
+  !!merge,
+];
 
-/** The plan and the list on screen, to compare them later. */
-export const fingerprint = (s) => contents(s, s.p);
+/** The plan, the list and the entries on screen, to compare them later. */
+export const fingerprint = (s) => stable([...plan(s, s.p), readEntries(s)]);
+
+/** A fingerprint taken before evenings had entries, with those of s. */
+export const withEntries = (print, s) => stable([...JSON.parse(print).slice(0, 6), readEntries(s)]);
+
+/**
+ * Whether the screen is as the saved evening. A setting that the evening does
+ * not say counts as equal to the one on screen; so does a missing stock in one
+ * saved before evenings had them.
+ */
+function matches(s, d) {
+  if (stable(plan(s, s.p)) !== stable(plan(d, d))) return false;
+  const mine = readEntries(s);
+  const whole = complete(d);
+  return ENTRY_KEYS.every((key) => {
+    const saved = entryOf(d, key);
+    if (saved === undefined && key !== 'date' && !(whole && key === 'stock')) return true;
+    return saved === mine[key];
+  });
+}
 
 /** True when the evening with the current name was saved or opened in this app. */
 export const isOpen = (s) => s.opened === s.name && !!s.scen[s.name];
 
 /** True when the open evening is no longer as it was saved. */
-export const isChanged = (s) => isOpen(s) && fingerprint(s) !== contents(s.scen[s.name], s.scen[s.name]);
+export const isChanged = (s) => isOpen(s) && !matches(s, s.scen[s.name]);
 
 /** True when leaving the plan and the list on screen would lose them. */
 export function isUnsaved(s) {
-  const now = fingerprint(s);
-  return now !== s.fresh && !Object.values(s.scen).some((d) => contents(d, d) === now);
+  return fingerprint(s) !== s.fresh && !Object.values(s.scen).some((d) => matches(s, d));
 }

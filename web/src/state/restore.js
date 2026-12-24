@@ -1,6 +1,8 @@
 // Ripristino di uno stato salvato, anche nei formati delle versioni precedenti.
 import { clone } from '../core/clone.js';
 import { readTime } from '../reservations/model.js';
+import { cleanReservation, cleanTable, entryOf } from './entries.js';
+import { withEntries } from './evenings.js';
 import { DEFAULT_GEN, DEFAULT_SIM, DEFAULT_SPACING, DEFAULT_ZONES, VERSION, initialState } from './defaults.js';
 
 /** Completa un tavolo salvato con i campi aggiunti nel tempo. */
@@ -15,7 +17,7 @@ export function normalizeTable(t) {
   t.a = t.a || 0;
   t.mir = t.mir || 0;
   if (t.in === undefined) t.in = 1;
-  return t;
+  return cleanTable(t);
 }
 
 /**
@@ -24,7 +26,7 @@ export function normalizeTable(t) {
  */
 export function normalizeReservation(r) {
   r.t = readTime(r.t) ?? r.t;
-  return r;
+  return cleanReservation(r);
 }
 
 /** Aggiorna uno stato salvato da una versione precedente. Modifica s. */
@@ -47,6 +49,10 @@ export function migrate(s) {
     if (s.p.fwallc == null) s.p.fwallc = 0;
   }
   if (ver < 6) (s.zones || []).forEach((z) => z[0] === 75 && z[1] === 75 && z[2] === 245 && (z[2] = 210));
+  if (ver < 7) {
+    // What was noted to tell an untouched plan now holds the entries too.
+    for (const key of ['fresh', 'unarranged']) if (s[key]) s[key] = withEntries(s[key], s);
+  }
   s.ver = VERSION;
   return s;
 }
@@ -79,6 +85,8 @@ export function restore(saved) {
     s.res.forEach(normalizeReservation);
   }
   migrate(s);
+  for (const key of ['date', 'stock']) if (entryOf(s.sim, key) === undefined) delete s.sim[key];
+  if (entryOf(s.sim, 'maxMoves') === undefined) s.sim.maxMoves = DEFAULT_SIM.maxMoves;
   if (!Array.isArray(s.zones)) s.zones = clone(DEFAULT_ZONES);
   s.scen = s.scen || {};
   s.scenDel = s.scenDel || {};

@@ -45,14 +45,14 @@ test('undo, undo, undo: B before the change, A as it was left, A before the chan
   await open('B');
   const b = onScreen();
   assert.equal(b.name, 'B');
-  ctx.S.p.main = 100;
+  ctx.S.p.dims = false;
   assert.ok(addAt(2000, 1200));
 
   undo();
-  assert.deepEqual(onScreen(), { ...b, p: { ...b.p, main: 100 } });
+  assert.deepEqual(onScreen(), { ...b, p: { ...b.p, dims: false } });
   undo();
-  // The space changed after the opening stays: an evening does not keep it.
-  assert.deepEqual(onScreen(), { ...left, p: { ...left.p, main: 100 } });
+  // What only changes the drawing stays: an evening does not keep it.
+  assert.deepEqual(onScreen(), { ...left, p: { ...left.p, dims: false } });
   assert.deepEqual(ctx.unplaced, [2]);
   // The floor of A again: its doors are closed.
   assert.equal(ctx.S.p.doors, false);
@@ -62,12 +62,28 @@ test('undo, undo, undo: B before the change, A as it was left, A before the chan
 });
 
 test('"Annulla" of an opening takes back only what an evening keeps', async () => {
-  const { doors, party, merge } = ctx.S.p;
+  const before = structuredClone(ctx.S.p);
   await open('B');
-  const changed = { main: 100, side: 50, comfort: 'comodo', rows: false, dims: false };
-  Object.assign(ctx.S.p, changed, { doors: !doors, merge: !merge });
+  Object.assign(ctx.S.p, { chair: 60, side: 50, comfort: 'comodo', rows: false, dims: false, wall: false });
   undo();
-  assert.deepEqual(ctx.S.p, { ...ctx.S.p, ...changed, doors, party, merge });
+  assert.deepEqual(ctx.S.p, { ...before, dims: false, wall: false });
+});
+
+test('"Annulla" of an opening brings back date, limits and times, also the missing ones', async () => {
+  Object.assign(ctx.S.sim, { date: '2026-12-31', stock: 12, reset: 15 });
+  await open('B');
+  assert.deepEqual(['date' in ctx.S.sim, 'stock' in ctx.S.sim, ctx.S.sim.reset], [false, false, 10]);
+  undo();
+  assert.deepEqual([ctx.S.sim.date, ctx.S.sim.stock, ctx.S.sim.reset], ['2026-12-31', 12, 15]);
+  delete ctx.S.sim.date;
+  delete ctx.S.sim.stock;
+  Object.assign(ctx.S.sim, { date: '2027-01-01', stock: 3 });
+  saveEvening(ctx.S, 'C');
+  delete ctx.S.sim.date;
+  delete ctx.S.sim.stock;
+  await open('C');
+  undo();
+  assert.deepEqual(['date' in ctx.S.sim, 'stock' in ctx.S.sim], [false, false]);
 });
 
 test('an evening that was never saved comes back as it was', async () => {
@@ -88,11 +104,11 @@ test('a new list, pasted, made up or taken from the plan, is one step too', () =
     const before = onScreen();
     act();
     assert.notDeepEqual(ctx.S.res, before.list);
-    // Spacing is not part of the step.
-    ctx.S.p.main = 100;
+    // What only changes the drawing is not part of the step.
+    ctx.S.p.dims = false;
     undo();
-    assert.deepEqual(onScreen(), { ...before, p: { ...before.p, main: 100 }, changed: before.changed });
-    ctx.S.p.main = before.p.main;
+    assert.deepEqual(onScreen(), { ...before, p: { ...before.p, dims: false } });
+    ctx.S.p.dims = before.p.dims;
     assert.equal(canUndo.value, false);
   }
 });

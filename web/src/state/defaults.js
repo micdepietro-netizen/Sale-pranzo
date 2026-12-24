@@ -6,7 +6,7 @@ import { durationFor } from '../reservations/model.js';
 export const SAMPLE_PARTIES = [4, 10, 9, 8, 6, 5, 3, 4, 10, 3, 10, 10, 10, 16, 7, 6, 6];
 
 /** Versione del formato salvato. */
-export const VERSION = 6;
+export const VERSION = 7;
 
 /** Impostazioni di spazio, in centimetri. */
 export const DEFAULT_SPACING = {
@@ -27,7 +27,15 @@ export const DEFAULT_SPACING = {
   fside: 30,
 };
 
-export const DEFAULT_SIM = { open: '19:30', last: '22:30', close: '23:30', reset: 10, wait: 20, order: 'QRS' };
+export const DEFAULT_SIM = {
+  open: '19:30',
+  last: '22:30',
+  close: '23:30',
+  reset: 10,
+  wait: 20,
+  order: 'QRS',
+  maxMoves: 4,
+};
 export const DEFAULT_GEN = { n: 30, mode: 'turni', m: [35, 40, 18, 7], seed: 7 };
 /** Zona libera della Saletta. */
 export const DEFAULT_ZONES = [[75, 75, 210, 440]];
