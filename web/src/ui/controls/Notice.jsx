@@ -1,0 +1,42 @@
+// Short messages above the tools. One goes by itself; what must not be missed
+// stays until it is closed.
+import { useEffect } from 'preact/hooks';
+import { dismiss, lastingText } from '../live/words.js';
+import { busy, lasting, notice, progress, sending, sheet } from '../view.js';
+import { Icon } from './Icon.jsx';
+
+/** Long sentences take longer to read. */
+const shownFor = (text) => (text.length > 40 ? 8000 : 4000);
+
+export function Notice() {
+  const text = notice.value;
+  const stays = lastingText(lasting.value);
+  const shown = text || progress.value || (sending.value ? 'Invio le modifiche rimaste…' : '');
+  useEffect(() => {
+    if (!text) return undefined;
+    const timer = setTimeout(() => (notice.value = ''), shownFor(text));
+    return () => clearTimeout(timer);
+  }, [text]);
+  // The regions are always there, so that screen readers hear the change.
+  return (
+    <div class={sheet.value ? 'notice over-sheet' : 'notice'}>
+      {busy.value?.giveUp && (
+        <div class="notice-wait">
+          <p role="status">
+            <span>{busy.value.text}</span>
+          </p>
+          <button type="button" onClick={busy.value.giveUp}>
+            {busy.value.action ?? 'Annulla'}
+          </button>
+        </div>
+      )}
+      <div class="notice-stays" hidden={!stays}>
+        <p role="status">{stays && <span>{stays}</span>}</p>
+        <button type="button" aria-label="Chiudi l’avviso" onClick={dismiss}>
+          <Icon name="x" />
+        </button>
+      </div>
+      <p role="status">{shown && <span>{shown}</span>}</p>
+    </div>
+  );
+}

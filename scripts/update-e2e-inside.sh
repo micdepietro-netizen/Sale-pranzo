@@ -17,8 +17,8 @@ die() {
 }
 # same <label> <expected> <found>
 same() { [[ "$2" == "$3" ]] || die "$1: expected «$2», found «$3»"; }
-get() { curl -fsS --max-time 5 -H "X-Pin: $pin" "$1"; }
-post() { curl -fsS --max-time 5 -H "X-Pin: $pin" -H 'Content-Type: application/json' -d "$2" "$1" >/dev/null; }
+get() { curl -fsS --max-time 5 -H "X-Pin: $pin" -H "X-Format: 2" "$1"; }
+post() { curl -fsS --max-time 5 -H "X-Pin: $pin" -H "X-Format: 2" -H 'Content-Type: application/json' -d "$2" "$1" >/dev/null; }
 # field <python expression on d>: reads the JSON of the input.
 field() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
 version() { get "$api/api/ping" | field 'd["version"]'; }

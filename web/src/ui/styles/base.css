@@ -1,0 +1,105 @@
+@font-face {
+  font-family: Inter;
+  src: url('@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: block;
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+[hidden] {
+  display: none !important;
+}
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+body {
+  background: var(--ground);
+  color: var(--text);
+  font-family: Inter, system-ui, sans-serif;
+  font-optical-sizing: auto;
+  font-feature-settings: 'tnum';
+  letter-spacing: -0.012em;
+  /* A long press on a title or a label must not open Android's Copy and Share. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+/* A modal dialog would otherwise start over with selectable text. */
+dialog:modal {
+  -webkit-user-select: none;
+  user-select: none;
+}
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+button {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.shell {
+  --margin: 12px;
+  position: fixed;
+  inset: 0;
+}
+.shell.wide {
+  --margin: 16px;
+}
+/* Small tablets: see plan/tablet.js. */
+.shell.small {
+  --bar-width: 344px;
+}
+.shell.narrow {
+  --panel-width: 280px;
+  --panel-padding: 14px;
+}
+/* A browser reports the safe areas; the Android app pads the page itself. */
+.shell {
+  --top: max(var(--margin), env(safe-area-inset-top, 0px));
+  --right: max(var(--margin), env(safe-area-inset-right, 0px));
+  --bottom: max(var(--margin), env(safe-area-inset-bottom, 0px));
+  --left: max(var(--margin), env(safe-area-inset-left, 0px));
+}
+.section {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+.turn {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 24px;
+  text-align: center;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

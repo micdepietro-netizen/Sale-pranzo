@@ -5,12 +5,17 @@ def ksFile = rootProject.file('keystore.properties')
 def ks = new Properties()
 if (ksFile.exists()) ksFile.withInputStream { ks.load(it) }
 
+// The data format of the page inside the APK, taken from the page's own constant.
+def dataFormat = (rootProject.file('../web/src/sync/api.js').text =~ /export const DATA_FORMAT = (\d+);/)[0][1]
+
 android {
+  buildFeatures { resValues = true }
   namespace 'it.ristorante.simulatoresale'
   compileSdk {
     version = release(37) { minorApiLevel = 2 }
   }
   defaultConfig {
+    resValue 'integer', 'data_format', dataFormat
     applicationId 'it.ristorante.simulatoresale'
     minSdk 24
     targetSdk 37
@@ -28,7 +33,11 @@ android {
       }
     }
   }
-  buildTypes { release { minifyEnabled false; if (ksFile.exists()) signingConfig signingConfigs.release } }
+  buildTypes {
+    release { minifyEnabled false; if (ksFile.exists()) signingConfig signingConfigs.release }
+    // A test app that installs beside the real one, see src/debug.
+    debug { applicationIdSuffix '.prova' }
+  }
   compileOptions { sourceCompatibility JavaVersion.VERSION_21; targetCompatibility JavaVersion.VERSION_21 }
 
   testOptions { unitTests.all { useJUnitPlatform() } }

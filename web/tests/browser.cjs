@@ -14,14 +14,15 @@ function launch() {
  * Apre l'app (il file, o url se viene da un server) in un contesto nuovo,
  * senza altra rete, e aspetta che la prima
  * disposizione sia finita. init è uno script da eseguire prima della pagina,
- * anche come [funzione, argomento]. routes adds page routes before the page loads.
+ * anche come [funzione, argomento]. routes adds page routes before the page loads,
+ * device adds browser context options such as hasTouch or colorScheme.
  * Restituisce la pagina e gli errori raccolti.
  */
 async function openApp(
   browser,
-  { file = APP, url, allow, viewport = { width: 1300, height: 1000 }, init, routes } = {},
+  { file = APP, url, allow, viewport = { width: 1300, height: 1000 }, init, routes, device } = {},
 ) {
-  const context = await browser.newContext({ viewport, timezoneId: 'Europe/Rome', locale: 'it-IT' });
+  const context = await browser.newContext({ viewport, timezoneId: 'Europe/Rome', locale: 'it-IT', ...device });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -44,10 +45,59 @@ async function openApp(
 /** Aspetta la fine dei calcoli in corso. */
 function idle(page) {
   return page.waitForFunction(
-    () => document.getElementById('busy').textContent === '' && document.querySelectorAll('#plan g[data-i]').length > 0,
+    () => !document.documentElement.hasAttribute('data-busy') && document.getElementById('app').childElementCount > 0,
     null,
     { timeout: 600000 },
   );
 }
 
-module.exports = { APP, launch, openApp, idle };
+/** Real touches: points are {x, y, id}. */
+async function fingers(page) {
+  const cdp = await page.context().newCDPSession(page);
+  const send = async (type, points = []) => {
+    const touchPoints = points.map((p) => ({ id: 1, ...p }));
+    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  };
+  return {
+    start: (...points) => send('touchStart', points),
+    move: (...points) => send('touchMove', points),
+    end: (...points) => send('touchEnd', points),
+    cancel: () => send('touchCancel'),
+    async tap(p) {
+      await send('touchStart', [p]);
+      await send('touchEnd');
+    },
+    async drag(from, to, steps = 6) {
+      await send('touchStart', [from]);
+      for (let i = 1; i <= steps; i++) {
+        await send('touchMove', [
+          { x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps },
+        ]);
+      }
+      await send('touchEnd');
+    },
+  };
+}
+
+/**
+ * "Disponi i tavoli" needs the number of tables and does nothing without it:
+ * writes it in the saved evening and loads the page again.
+ */
+async function giveStock(page, stock = 70) {
+  await page.evaluate((n) => {
+    const state = JSON.parse(localStorage.getItem('simSale2'));
+    state.sim.stock = n;
+    localStorage.setItem('simSale2', JSON.stringify(state));
+  }, stock);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await idle(page);
+}
+
+/** Waits for the search of "Disponi i tavoli" to end and keeps the plan shown. */
+async function keepPlan(page) {
+  await page.getByText('Cerco altre proposte').waitFor({ state: 'detached', timeout: 120000 });
+  const keep = page.getByRole('button', { name: /^Tieni/ });
+  if (await keep.count()) await keep.click();
+}
+
+module.exports = { APP, launch, openApp, idle, fingers, giveStock, keepPlan };

@@ -1,0 +1,51 @@
+/* The place that holds the button and the menu under it. */
+.menu-anchor {
+  position: relative;
+}
+.menu-outside {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+}
+.menu {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 6px);
+  right: 0;
+  width: max-content;
+  min-width: 220px;
+  /* Large text takes a second line, so the menu stays on screen. */
+  max-width: min(340px, calc(100vw - 24px));
+  padding: 6px 0;
+  border-radius: 28px;
+  /* Solid: the lines of the list behind would read through the words. */
+  background: var(--card);
+  box-shadow:
+    0 0 0 0.75px var(--glass-edge),
+    0 10px 28px var(--glass-shadow);
+}
+.menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 18px;
+  text-align: left;
+  font-size: 1rem;
+  font-weight: 550;
+}
+.menu button + button {
+  border-top: 1px solid var(--fill);
+}
+.menu button > span:first-child {
+  flex: 1;
+}
+.menu button:disabled {
+  opacity: 0.4;
+}
+.menu .icon svg {
+  width: 20px;
+  height: 20px;
+}

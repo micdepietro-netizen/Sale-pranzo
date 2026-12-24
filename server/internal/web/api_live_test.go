@@ -97,7 +97,7 @@ func TestKeepAliveIsSent(t *testing.T) {
 	KeepAlive = 20 * time.Millisecond
 	t.Cleanup(func() { KeepAlive = old })
 	_, srv := newTestApp(t)
-	res, err := http.Get(srv.URL + "/api/events?client=k&pin=" + testPin)
+	res, err := http.Get(srv.URL + "/api/events?client=k&pin=" + testPin + "&format=2")
 	if err != nil {
 		t.Fatal(err)
 	}

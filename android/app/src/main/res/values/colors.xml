@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- The ground color of the page: see web/src/ui/styles/tokens.css. -->
+  <color name="ground">#DFE5E6</color>
+  <!-- The message of a page that keeps dying, and its button. -->
+  <color name="ink">#1D1A1A</color>
+  <color name="wine">#7A1F2B</color>
+  <!-- Whether the system bars are dark. Night only from Android 10: before it
+       the page cannot be told to be dark. -->
+  <bool name="night">false</bool>
+</resources>

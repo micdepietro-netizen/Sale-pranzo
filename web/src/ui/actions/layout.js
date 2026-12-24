@@ -1,101 +1,95 @@
-// Pulsanti della disposizione: automatica, capienza, festa, annulla, svuota, copia e incolla.
-import { fillRooms } from '../../layout/fill.js';
-import { packParties } from '../../layout/pack.js';
+// Arranging the tables.
+import { MAX_SLIDE } from '../../evening/moves.js';
 import { partyRows } from '../../layout/rows.js';
 import { QUADRATA } from '../../plan/rooms.js';
-import { layoutFromText, layoutToText } from '../../state/layouttext.js';
-import { $, pause } from '../dom.js';
-import { ctx, env, remember, roomOf } from '../context.js';
+import { layoutFromText } from '../../state/layouttext.js';
+import { modulesOf } from '../../tables/shape.js';
+import { ask } from '../controls/Confirm.jsx';
+import { ctx, forgetArrangement, remember, roomOf } from '../context.js';
+import { busy, notice } from '../view.js';
+import { checkpoint, fail, place } from './arrange.js';
+import { select } from './tables.js';
 
-/** Esegue un calcolo lungo con il pulsante disattivato e il messaggio di attesa. */
-async function busy(buttonId, work) {
-  const status = $('busy');
-  status.textContent = 'Calcolo in corso…';
-  $(buttonId).disabled = true;
-  await pause();
-  const progress = (f) => (status.textContent = `Calcolo in corso… ${Math.round(100 * f)}%`);
+export { fillCapacity, firstArrange } from './arrange.js';
+export { autoArrange, redoFromZero } from './proposals.js';
+
+const NOT_CLEARED = 'Non sono riuscito a svuotare la pianta. Riprova.';
+
+/** Makes a change to the plan and redraws; false if that failed, leaving everything as it was. */
+function redraw(change, message) {
+  notice.value = '';
+  const restore = checkpoint();
   try {
-    await work(progress);
-  } finally {
-    status.textContent = '';
-    $(buttonId).disabled = false;
+    change();
+    ctx.refresh();
+    return true;
+  } catch (error) {
+    return fail(error, restore, message);
   }
 }
 
-export function autoArrange() {
-  return busy('pack', async (progress) => {
-    const best = await packParties(ctx.S.res, ctx.S.tables, env(), { pause, progress });
-    remember();
-    ctx.S.tables = best.tables;
-    ctx.unplaced = best.missing;
-    ctx.autoSplit = best.split;
-    ctx.sel = -1;
-  }).then(() => ctx.refresh());
+const within = (a, b, far) =>
+  modulesOf(a).some(([x, y]) => modulesOf(b).some(([u, v]) => far(Math.abs(x - u), Math.abs(y - v))));
+const overlaps = (a, b) => within(a, b, (dx, dy) => dx < 80 && dy < 80);
+const reaches = (a, b) => within(a, b, (dx, dy) => Math.hypot(dx, dy) <= MAX_SLIDE);
+
+/**
+ * With the doors open a table of another room may be made of modules that come
+ * from Quadrata, or go there: when those records go, so does that time, unless
+ * another record that stays uses the place then.
+ */
+function untied(kept, gone) {
+  return kept.map((t) => {
+    const alone = (other) => !kept.some((v) => v !== t && overlaps(v, t) && other(v));
+    const from = gone.some((u) => u.e !== undefined && u.e === t.s && reaches(t, u));
+    const to = gone.some((u) => u.s !== undefined && u.s === t.e && reaches(t, u));
+    const start = from && alone((v) => (v.s ?? -Infinity) < t.s);
+    const end = to && alone((v) => (v.e ?? Infinity) > t.e);
+    if (!start && !end) return t;
+    const out = { ...t };
+    if (start) {
+      delete out.s;
+      delete out.done;
+    }
+    if (end) delete out.e;
+    return out;
+  });
 }
 
-export function fillCapacity() {
-  ctx.S.p.party = false;
-  $('p-party').checked = false;
-  return busy('fill', async () => {
-    const best = await fillRooms(env(), { pause });
-    remember();
-    ctx.S.tables = best;
-    ctx.unplaced = [];
-    ctx.sel = -1;
-  }).then(() => ctx.refresh());
-}
-
+/** The long rows of a party in Quadrata; the other rooms stay. */
 export function partyInQuadrata() {
-  remember();
-  ctx.S.p.party = true;
-  $('p-party').checked = true;
-  ctx.S.tables = ctx.S.tables.filter((t) => roomOf(t) !== QUADRATA).concat(partyRows(ctx.S.p));
-  ctx.unplaced = [];
-  ctx.sel = -1;
-  ctx.refresh();
+  if (busy.peek()) return false;
+  const others = ctx.S.tables.filter((t) => roomOf(t) !== QUADRATA);
+  const gone = ctx.S.tables.filter((t) => roomOf(t) === QUADRATA);
+  const kept = ctx.S.p.doors ? untied(others, gone) : others;
+  return redraw(() => {
+    place(kept.concat(partyRows(ctx.S.p)), [], { party: !!ctx.S.p.party });
+    ctx.S.p.party = true;
+  });
 }
 
-export function bindLayoutActions() {
-  $('pack').onclick = autoArrange;
-  $('fill').onclick = fillCapacity;
-  $('festa').onclick = partyInQuadrata;
-  $('undo').onclick = () => {
-    const tables = ctx.history.pop();
-    if (!tables) return;
-    ctx.S.tables = tables;
-    ctx.sel = -1;
-    $('undo').disabled = ctx.history.empty;
-    ctx.refresh();
-  };
-  $('clear').onclick = () => {
-    remember();
-    ctx.S.tables = [];
-    ctx.unplaced = [];
-    ctx.sel = -1;
-    ctx.refresh();
-  };
-  $('copyL').onclick = async () => {
-    const txt = layoutToText(ctx.S.tables);
-    $('ltext').value = txt;
-    try {
-      await navigator.clipboard.writeText(txt);
-      $('copyL').textContent = 'Copiato';
-    } catch {
-      $('copyL').textContent = 'Testo qui sotto';
-    }
-  };
-  $('pasteL').onclick = () => {
-    let tables;
-    try {
-      tables = layoutFromText($('ltext').value);
-    } catch {
-      $('ltext').value = 'Testo non valido: incolla quello ottenuto con «Copia».';
-      return;
-    }
-    remember();
-    ctx.S.tables = tables;
-    ctx.sel = -1;
-    ctx.unplaced = [];
-    ctx.refresh();
-  };
+export async function clearPlan() {
+  const yes = await ask({
+    title: 'Svuotare la pianta?',
+    text: 'Tutti i tavoli vengono tolti. Puoi riaverli con «Annulla».',
+    action: 'Svuota',
+  });
+  if (!yes || busy.peek()) return false;
+  return redraw(() => place([]), NOT_CLEARED);
+}
+
+/** Puts the tables of the text on the plan. Returns the error to show, if any ('' while busy). */
+export function loadLayout(text) {
+  if (busy.peek()) return '';
+  let tables;
+  try {
+    tables = layoutFromText(text);
+  } catch {
+    return 'Testo non valido: incolla quello ottenuto con «Copia».';
+  }
+  select(-1);
+  remember();
+  ctx.S.tables = tables;
+  forgetArrangement();
+  ctx.refresh();
 }

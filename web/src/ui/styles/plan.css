@@ -1,0 +1,574 @@
+/* The plan and what floats on it. */
+.plan-section {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  /* Read by PlanSection. */
+  padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+}
+.plan {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* The view glides when the app moves it, never under a finger. */
+.plan .ease {
+  transition: transform 200ms ease-out;
+}
+/* Marked in main.jsx while the keys are in use. */
+.plan:focus {
+  outline: none;
+}
+:root[data-keys] .plan:focus {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+.plan.far .table text {
+  word-spacing: 0.2em;
+}
+
+.saletta {
+  --room: var(--saletta);
+  --room-floor: var(--saletta-floor);
+  --room-line: var(--saletta-line);
+}
+.rettangolare {
+  --room: var(--rettangolare);
+  --room-floor: var(--rettangolare-floor);
+  --room-line: var(--rettangolare-line);
+}
+.quadrata {
+  --room: var(--quadrata);
+  --room-floor: var(--quadrata-floor);
+  --room-line: var(--quadrata-line);
+}
+
+.plan .walls {
+  fill: var(--wall);
+}
+.plan .walls:first-child {
+  filter: drop-shadow(0 10px 18px var(--building-shadow));
+}
+/* Covers the light seam where a pillar or an inner wall meets another wall. */
+.plan .pillars {
+  stroke: var(--wall);
+  stroke-width: 4;
+}
+.plan .floor {
+  fill: var(--room-floor);
+}
+.plan .door {
+  fill: var(--text-2);
+}
+.plan .door-open {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 4;
+  stroke-dasharray: 10 8;
+}
+.plan .entrances {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: calc(var(--u) * 2.4px);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.plan text {
+  text-anchor: middle;
+}
+.plan .zone rect {
+  /* Transparent, not none: the inside takes touches. */
+  fill: transparent;
+  stroke: var(--text-2);
+  stroke-width: 4;
+  stroke-dasharray: 3 13;
+  stroke-linecap: round;
+}
+.plan .zone .casing {
+  fill: none;
+  stroke: var(--zone-casing);
+  stroke-width: 9;
+}
+.plan .zone text {
+  fill: var(--text-2);
+  font-weight: 500;
+}
+
+.plan .table .top {
+  fill: var(--room);
+}
+.plan .table .chair {
+  fill: var(--chair);
+  stroke: var(--chair-line);
+  stroke-width: 2.2;
+}
+.plan .table .joints {
+  fill: none;
+  stroke: var(--module-mark);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+.plan .table text {
+  fill: var(--on-room);
+  font-weight: 500;
+}
+.plan .table .id {
+  font-weight: 700;
+}
+.plan .lock {
+  fill: var(--on-room);
+}
+.plan .lock path {
+  fill: none;
+  stroke: var(--on-room);
+  stroke-width: 2.5;
+}
+/* A table nobody has: the card color inside, the room color around. */
+.plan .table.free .top {
+  fill: var(--card);
+  stroke: var(--room-line);
+  stroke-width: calc(var(--u) * 2px);
+}
+.plan .table.free .joints {
+  stroke: var(--room-line);
+}
+.plan .table.free text,
+.plan .table.free .lock {
+  fill: var(--text);
+}
+.plan .table.free .lock path {
+  fill: none;
+  stroke: var(--text);
+}
+/* A table outside every room. */
+.plan .table.outside {
+  --room: var(--text-2);
+  --room-line: var(--text-2);
+  --on-room: var(--ground);
+}
+
+/* The touched table is lifted above the others. */
+.plan .table {
+  cursor: grab;
+  outline: none;
+}
+.plan .table.on {
+  filter: drop-shadow(0 9px 10px var(--lift-shadow));
+}
+/* Half of each stroke is under the table: 3 px of white show at any zoom. */
+.plan .table .halo {
+  fill: none;
+  stroke: var(--touched);
+  stroke-width: calc(var(--u) * 6px);
+}
+/* A free table keeps the room color, inside the white. */
+.plan .table.free .halo {
+  stroke-width: calc(var(--u) * 10px);
+}
+.plan .table.free.on .top {
+  stroke-width: calc(var(--u) * 4px);
+}
+.plan .table.on .chair {
+  stroke: var(--room);
+  stroke-width: 4;
+}
+.plan .table:focus-visible:not(.on) .top {
+  stroke: var(--text);
+  stroke-width: calc(var(--u) * 3px);
+}
+
+.plan .other {
+  pointer-events: none;
+}
+.plan .other rect {
+  fill: none;
+  stroke: var(--other);
+  stroke-width: 5;
+  stroke-dasharray: 14 8;
+}
+.plan .other text {
+  text-anchor: start;
+  fill: var(--other);
+  stroke: var(--ground);
+  stroke-width: calc(var(--u) * 3px);
+  paint-order: stroke;
+  font-size: calc(var(--u) * 12px);
+  font-weight: 700;
+}
+
+/* The capsules at the top: apart on a phone, side by side on a tablet. */
+.top-row {
+  position: absolute;
+  top: var(--top);
+  left: var(--left);
+  right: var(--right);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  pointer-events: none;
+}
+.wide .top-row {
+  justify-content: flex-start;
+}
+.top-row > .glass {
+  position: relative;
+  pointer-events: auto;
+}
+
+.tools {
+  flex-direction: row;
+  align-items: center;
+  flex: none;
+  padding: 4px;
+}
+.tools button {
+  width: 48px;
+  height: 44px;
+  border-radius: 22px;
+  display: grid;
+  place-items: center;
+}
+.tools button[aria-pressed='true'] {
+  background: var(--text);
+  color: var(--ground);
+}
+.tools button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* The tools and what the pressed one waits for: above them on a phone, beside
+   them on a tablet. */
+.dock {
+  position: absolute;
+  left: var(--left);
+  bottom: calc(var(--bottom) + var(--bar-height) + 10px);
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+.wide .dock {
+  top: var(--top);
+  right: calc(var(--right) + var(--panel-width) + 12px);
+  bottom: auto;
+  left: auto;
+  flex-direction: row-reverse;
+  align-items: center;
+}
+.dock > .glass {
+  position: relative;
+  pointer-events: auto;
+}
+.hint {
+  margin: 0;
+}
+.hint span {
+  display: block;
+  padding: 8px 14px;
+  border-radius: var(--radius-capsule);
+  background: var(--text);
+  color: var(--ground);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.rooms {
+  top: calc(var(--top) + 60px);
+  left: var(--left);
+  right: var(--right);
+  min-height: 52px;
+  border-radius: var(--radius-capsule);
+  display: flex;
+  padding: 4px;
+  overflow-x: auto;
+}
+.rooms {
+  transition:
+    opacity 150ms,
+    visibility 150ms;
+}
+/* The sheet of a tall table needs their place. */
+.rooms.away {
+  opacity: 0;
+  visibility: hidden;
+}
+.rooms button {
+  flex: 1 0 auto;
+  min-height: 44px;
+  border-radius: 22px;
+  padding: 0 min(1.5vw, 10px);
+  font-size: 0.84375rem;
+  font-weight: 550;
+  white-space: pre;
+}
+.rooms b {
+  font-weight: 750;
+}
+.rooms [aria-pressed='true'] {
+  background: var(--room);
+  color: var(--on-room);
+}
+.rooms .all[aria-pressed='true'] {
+  background: var(--text);
+  color: var(--ground);
+}
+
+.legend {
+  position: absolute;
+  left: var(--left);
+  bottom: calc(var(--bottom) + var(--bar-height) + 38px);
+  width: 290px;
+  padding: 10px 12px;
+  border-radius: var(--radius-card);
+  /* Readable with the plan panned under it. */
+  background: color-mix(in srgb, var(--ground) 88%, transparent);
+  font-size: 0.9375rem;
+  pointer-events: none;
+}
+.legend p,
+.legend li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.legend p {
+  margin: 0;
+  padding-bottom: 10px;
+}
+.legend p b {
+  font-size: 1.375rem;
+  letter-spacing: -0.03em;
+}
+.legend p span {
+  color: var(--text-2);
+}
+.legend ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.legend li {
+  padding: 7px 0;
+}
+.legend li span::before {
+  content: '';
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 9px;
+  border-radius: 4px;
+  background: var(--room);
+}
+.legend li b {
+  font-size: 1.1875rem;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .legend {
+    background: var(--ground);
+  }
+}
+
+/* The panel of the touched table. */
+.badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 50px;
+  height: 50px;
+  border-radius: 17px;
+  background: var(--room);
+  color: var(--on-room);
+  font-size: 1.125rem;
+  font-weight: 750;
+}
+.outside {
+  --room: var(--text-2);
+}
+.art-box {
+  flex: 1;
+}
+.art {
+  position: relative;
+  margin: 0 auto;
+}
+.art svg {
+  display: block;
+}
+.art .top,
+.art .chair.on {
+  fill: var(--room);
+}
+.art .chair {
+  fill: var(--chair);
+  stroke: var(--room);
+  stroke-width: 1.7;
+  vector-effect: non-scaling-stroke;
+}
+.art .chair.head.off {
+  fill: none;
+  stroke-dasharray: 3 3;
+}
+/* A head that is on but has a wall or a table where the chair would be. */
+.art .chair.head.blocked {
+  opacity: 0.35;
+}
+.art .joints {
+  fill: none;
+  stroke: var(--module-mark);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.art text {
+  fill: var(--on-room);
+  font-weight: 650;
+  text-anchor: middle;
+}
+.art.free .top {
+  fill: var(--card);
+  stroke: var(--room);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.art.free .joints {
+  stroke: var(--room);
+}
+.art.free text {
+  fill: var(--text);
+}
+.art button {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 12px;
+}
+.art-measure {
+  margin: 0;
+  text-align: center;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+/* A zone reached with the keys. */
+.plan .zone:focus {
+  outline: none;
+}
+.plan .zone:focus-visible rect:not(.casing) {
+  stroke: var(--text);
+  stroke-width: calc(var(--u) * 3px);
+}
+
+/* A small tablet: the seats on one line, over the bar. */
+.small .legend {
+  bottom: calc(var(--bottom) + var(--bar-height) + 8px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  /* With large text the figures take a second line. */
+  flex-wrap: wrap;
+  gap: 0 10px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 20px;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+/* The figures take what the dots leave, so that the modules know their room. */
+.small .legend p {
+  flex: 1 1 0;
+  /* Never under its words: with large text the dots take the second line. */
+  min-width: min-content;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0;
+}
+.small .legend p b {
+  flex: none;
+}
+/* Modules without room go to a second line, which is cut away. */
+.small .legend p span {
+  display: flex;
+  flex-wrap: wrap;
+  height: 1.5em;
+  line-height: 1.5em;
+  overflow: hidden;
+}
+.small .legend p b,
+.small .legend li b {
+  font-size: 0.9375rem;
+}
+.small .legend ul {
+  display: flex;
+  gap: 10px;
+}
+.small .legend li {
+  padding: 0;
+  align-items: center;
+}
+.small .legend li span {
+  position: absolute;
+  width: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.small .legend li::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border-radius: 4px;
+  background: var(--room);
+}
+.legend i {
+  font-style: normal;
+}
+/* On a small tablet the capsule stops short of the tools, and the main action
+   gives up its icon. */
+.small .top-row {
+  gap: 8px;
+  right: calc(var(--right) + var(--panel-width) + 12px + var(--dock-width));
+}
+.small .dock .split-main {
+  padding: 0 14px;
+}
+.small .dock .split-main .icon {
+  display: none;
+}
+.small.wide .split {
+  min-width: 0;
+}
+.small.wide .evening-name {
+  max-width: none;
+}
+.small {
+  --dock-width: 306px;
+}
+/* A narrow tablet: the top row takes less. */
+.narrow {
+  --dock-width: 292px;
+}
+/* The arrow of the options takes its place too. */
+.small .plan-section:has(.split-arrow) {
+  --dock-width: 356px;
+}
+.narrow .plan-section:has(.split-arrow) {
+  --dock-width: 340px;
+}
+.narrow .tools button {
+  width: 44px;
+}
+.narrow .dock {
+  right: calc(var(--right) + var(--panel-width) + 10px);
+}
+.narrow .top-row .capsule:not(.tools) {
+  padding: 0 14px;
+}

@@ -1,0 +1,258 @@
+// Serata of a timed evening: the moves, "Fatto", one move on the plan, and the
+// views that show the real plan.
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import browserHelpers from '../browser.cjs';
+import { table } from '../../test/helpers.js';
+import { moving } from './serata.kit.mjs';
+
+const { launch, openApp } = browserHelpers;
+
+const PHONE = { viewport: { width: 412, height: 892 }, device: { hasTouch: true, isMobile: true } };
+const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: true, isMobile: true } };
+
+let browser;
+let example;
+before(async () => {
+  browser = await launch();
+  const { page, context } = await openApp(browser);
+  example = JSON.parse(await page.evaluate(() => localStorage.getItem('simSale2')));
+  await context.close();
+});
+after(async () => {
+  await browser.close();
+});
+
+async function open(state = moving(example), options = PHONE) {
+  const opened = await openApp(browser, {
+    ...options,
+    init: [(saved) => localStorage.setItem('simSale2', saved), JSON.stringify(state)],
+    routes: (page) => page.clock.setFixedTime(new Date('2026-12-24T21:10:00+01:00')),
+  });
+  return { ...opened, section: opened.page.getByRole('tabpanel', { name: 'Serata' }) };
+}
+
+const view = (section, name) => section.getByRole('radio', { name, exact: true }).click();
+const list = (section) => section.getByRole('list', { name: 'Spostamenti' }).getByRole('listitem');
+const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('simSale2')));
+const capsule = (section) => section.locator('.evening-capsule').innerText();
+
+test('the list has the preparation and the moves in order, the next one in evidence', async () => {
+  const { context, errors, section } = await open();
+  await view(section, 'Spostamenti');
+  const lines = await list(section).allInnerTexts();
+  assert.equal(lines.length, 3);
+  assert.match(lines[0], /fatto\s+Sala preparata\s+Prima dell'apertura, 19:30/);
+  assert.match(lines[1], /21:40\s+tra 30 min\s+Unisci .* per Rossi\s+8 persone alle 21:45 · 1 tavolo da spostare/);
+  assert.match(lines[1], /c'è ancora Colombo\. Con «Fatto» risulta andato via\./);
+  assert.match(lines[2], /22:05\s+Unisci .* per Marchetti/);
+  assert.match(await list(section).nth(1).getAttribute('class'), /next/);
+  assert.match(await capsule(section), /21:10\s+2 spostamenti da fare/);
+  assert.equal(await section.getByRole('slider').count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('Fatto writes the move and the departure, in one step, and is taken back', async () => {
+  const { page, context, errors, section } = await open();
+  await view(section, 'Spostamenti');
+  await section.getByRole('button', { name: /^Fatto: .* per Rossi/ }).click();
+  let state = await saved(page);
+  assert.equal(state.tables[2].done, true);
+  assert.equal(state.res[2].left, 1270);
+  assert.match(await list(section).nth(1).innerText(), /fatto/);
+  assert.match(await capsule(section), /1 spostamento da fare/);
+  await section.getByRole('button', { name: /^Non fatto: .* per Rossi/ }).click();
+  state = await saved(page);
+  assert.equal(state.tables[2].done, undefined);
+  assert.equal(state.res[2].left, undefined);
+  await section.getByRole('button', { name: /^Fatto: .* per Rossi/ }).click();
+  // One step of "Annulla" takes back both.
+  await page.getByRole('tab', { name: 'Pianta', exact: true }).click();
+  await page.getByRole('button', { name: 'Annulla' }).click();
+  state = await saved(page);
+  assert.equal(state.tables[2].done, undefined);
+  assert.equal(state.res[2].left, undefined);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a line shows its move on the plan, and back returns to the list', async () => {
+  const { page, context, errors, section } = await open();
+  await view(section, 'Spostamenti');
+  await section.getByRole('button', { name: /21:40/ }).first().click();
+  const card = section.getByRole('group', { name: 'Spostamento' });
+  assert.match(await card.innerText(), /21:40\s+Il primo di 2 da fare\s+Unisci .* per Rossi\s+1\s*Porta il tavolo/);
+  assert.match(await capsule(section), /21:40\s+spostamento da fare/);
+  assert.equal(await section.locator('.move-carried').count(), 1);
+  assert.equal(await section.locator('.move-arrow').count(), 1);
+  assert.ok(await section.locator('.move-made').getByText('Rossi').isVisible());
+  // The table and its arrow stay clear of the card and of the view switch.
+  const [drawn, top, bottom] = await Promise.all(
+    ['.move-made', '.evening-views', '.move-card'].map((s) => section.locator(s).boundingBox()),
+  );
+  assert.ok(drawn.y >= top.y + top.height && drawn.y + drawn.height <= bottom.y, JSON.stringify(drawn));
+  await card.getByRole('button', { name: 'Spostamento successivo' }).click();
+  assert.match(await card.innerText(), /22:05\s+2 di 2 da fare/);
+  assert.equal(await page.evaluate(() => window.appBack()), true);
+  await list(section).first().waitFor();
+  assert.equal(await card.count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('Pianta, Tavoli and Riepilogo show the plan as it is at each minute', async () => {
+  const { page, context, errors, section } = await open();
+  // Before the move: the tables as they stand, Colombo late.
+  assert.equal(await section.locator('.plan [data-table]').count(), 4);
+  assert.equal(await section.locator('[data-table][aria-label*="Colombo"][aria-label*="in ritardo"]').count(), 1);
+  assert.match(await capsule(section), /21:10\s+4 seduti$/);
+  const slider = section.getByRole('slider', { name: 'Ora della serata' });
+  // At the end the tables joined are there, once Colombo is gone.
+  await view(section, 'Spostamenti');
+  const fatto = section.getByRole('button', { name: /^Fatto/ });
+  await fatto.first().click();
+  await fatto.first().click();
+  await view(section, 'Pianta');
+  await slider.focus();
+  await page.keyboard.press('End');
+  await page.waitForFunction(
+    () => document.querySelectorAll('[role="tabpanel"]:not([hidden]) [data-table]').length === 2,
+  );
+  await view(section, 'Tavoli');
+  assert.ok(await section.getByTitle(/^Rossi · 8 persone, dalle 21:45 alle 23:15$/).isVisible());
+  await view(section, 'Riepilogo');
+  assert.ok(await section.getByText('3 su 3').isVisible());
+  assert.equal(await section.getByText('Attesa media').count(), 0);
+  assert.equal(await section.getByLabel('Attesa massima').count(), 0);
+  await section.getByRole('button', { name: 'Tabella ogni 30 minuti' }).click();
+  assert.equal(await section.getByRole('columnheader', { name: 'In attesa' }).count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('without a date there is no "adesso", and "Fatto" marks nobody gone', async () => {
+  const state = moving(example);
+  delete state.sim.date;
+  const { page, context, section } = await open(state);
+  await view(section, 'Spostamenti');
+  assert.match(await capsule(section), /Spostamenti\s+2 spostamenti da fare/);
+  assert.doesNotMatch(await section.innerText(), /tra \d+ min|c'è ancora/);
+  await section
+    .getByRole('button', { name: /^Fatto/ })
+    .first()
+    .click();
+  const after = await saved(page);
+  assert.equal(after.tables[2].done, true);
+  assert.equal(after.res[2].left, undefined);
+  await context.close();
+});
+
+test('with no moves a plain sentence says so', async () => {
+  const state = moving(example);
+  state.tables = state.tables.slice(0, 2).map((t) => ({ ...t, e: undefined }));
+  const { context, section } = await open(state);
+  await view(section, 'Spostamenti');
+  assert.ok(await section.getByText('Durante il servizio non ci sono tavoli da spostare.').isVisible());
+  await context.close();
+});
+
+test('on a tablet the list is in the panel and the move on the plan beside it', async () => {
+  const { context, errors, section } = await open(moving(example), TABLET);
+  await view(section, 'Spostamenti');
+  assert.equal(await section.getByRole('slider').count(), 0);
+  await section.getByRole('button', { name: /21:40/ }).first().click();
+  const card = section.getByRole('group', { name: 'Spostamento' });
+  const [drawn, box, panel] = await Promise.all(
+    ['.move-made', '.move-card', '.evening-side'].map((s) => section.locator(s).boundingBox()),
+  );
+  assert.ok(drawn.x + drawn.width <= panel.x && drawn.y + drawn.height <= box.y, JSON.stringify(drawn));
+  await view(section, 'Tavoli');
+  assert.equal(await card.count(), 0);
+  assert.ok(await section.getByRole('slider').isVisible());
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('bug 49: a chosen time says so, and one touch goes back to now', async () => {
+  const { page, context, errors, section } = await open();
+  const back = section.getByRole('button', { name: 'Torna ad adesso, 21:10' });
+  assert.equal(await back.count(), 0);
+  await section.getByRole('slider', { name: 'Ora della serata' }).focus();
+  await page.keyboard.press('ArrowRight');
+  assert.match(await capsule(section), /21:15\s+scelta/);
+  await back.click();
+  assert.match(await capsule(section), /21:10\s+4 seduti/);
+  assert.equal(await back.count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('bug 51: on a tablet the move shown has one "Fatto"', async () => {
+  const { context, section } = await open(moving(example), TABLET);
+  await view(section, 'Spostamenti');
+  await section.getByRole('button', { name: /21:40/ }).first().click();
+  assert.equal(await section.getByRole('button', { name: /^Fatto: .* per Rossi/ }).count(), 1);
+  assert.equal(await section.getByRole('button', { name: /^Fatto: .* per Marchetti/ }).count(), 1);
+  await context.close();
+});
+
+/** Colombo sits on time until 22:15 where Neri sits at 21:45. */
+const sameTable = () => ({
+  ...moving(example),
+  section: 'bookings',
+  res: [
+    { id: 1, n: 'Neri', t: '21:45', d: 90, p: 4, r: '', sh: 'A' },
+    { id: 3, n: 'Colombo', t: '20:45', d: 90, p: 4, r: '', sh: 'A', arr: 1245 },
+  ],
+  tables: [table({ id: 'a', x: 1400, y: 200, p: 3, e: 1300 }), table({ id: 'b', x: 1400, y: 200, p: 1, s: 1300 })],
+});
+
+const booked = (page, name) =>
+  page
+    .getByRole('tabpanel', { name: 'Prenotazioni', exact: true })
+    .getByRole('listitem')
+    .getByRole('button')
+    .filter({ has: page.getByText(name, { exact: true }) })
+    .click();
+
+test('bug 43: "Arrivato" on a table where another group sits marks it gone, and says so', async () => {
+  const { page, context, errors } = await open(sameTable());
+  await booked(page, 'Neri');
+  const panel = page.getByRole('dialog');
+  assert.ok(await panel.getByText('Colombo risulta andato via', { exact: true }).isVisible());
+  await panel.getByRole('button', { name: 'Arrivato', exact: true }).click();
+  const state = await saved(page);
+  assert.equal(state.res[0].arr, 1270);
+  assert.equal(state.res[1].left, 1270);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('bug 44: "È ancora qui" takes "Andato via" back, also after a reload', async () => {
+  const state = sameTable();
+  state.res[1].left = 1260;
+  const { page, context, errors } = await open(state);
+  await booked(page, 'Colombo');
+  await page.getByRole('dialog').getByRole('button', { name: 'È ancora qui' }).click();
+  const after = await saved(page);
+  assert.equal(after.res[1].left, undefined);
+  assert.equal(after.res[1].arr, 1245);
+  assert.equal(await page.getByRole('dialog').getByRole('button', { name: 'Andato via' }).count(), 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('bug 65: "È ancora qui" says who sits there now instead of seating two groups', async () => {
+  const state = sameTable();
+  state.res[0].arr = 1262;
+  state.res[1].left = 1260;
+  const { page, context, errors } = await open(state);
+  await booked(page, 'Colombo');
+  const panel = page.getByRole('dialog');
+  assert.ok(await panel.getByText('Al suo tavolo ora c’è Neri', { exact: true }).isVisible());
+  assert.equal(await panel.getByRole('button', { name: 'È ancora qui' }).count(), 0);
+  assert.equal((await saved(page)).res[1].left, 1260);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

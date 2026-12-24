@@ -42,7 +42,7 @@ test('verify: right server and code', async () => {
   const seen = [];
   const fetchFn = async (url, init) => {
     seen.push([init.method, url]);
-    return url.endsWith('/api/ping') ? json(200, { ok: true, app: 'sale-pranzo' }) : json(200, { ok: true });
+    return url.endsWith('/api/ping') ? json(200, { ok: true, app: 'sale-pranzo', format: 2 }) : json(200, { ok: true });
   };
   assert.equal(await verify(cleanFields(ok), fetchFn), '');
   assert.deepEqual(seen, [
@@ -55,10 +55,21 @@ test('verify: another program, wrong code, nobody answering', async () => {
   const other = async () => json(200, { hello: 'world' });
   assert.match(await verify(cleanFields(ok), other), /un altro programma/);
   const wrong = async (url) =>
-    url.endsWith('/api/ping') ? json(200, { app: 'sale-pranzo' }) : json(401, { error: 'no' });
+    url.endsWith('/api/ping') ? json(200, { app: 'sale-pranzo', format: 2 }) : json(401, { error: 'no' });
   assert.match(await verify(cleanFields(ok), wrong), /Codice sbagliato/);
   const down = async () => {
     throw new TypeError('fetch failed');
   };
   assert.match(await verify(cleanFields(ok), down), /non risponde/);
+});
+
+test('verify: a server not updated yet is said, and the code is not sent to it', async () => {
+  const urls = [];
+  const fn = async (url) => {
+    urls.push(url);
+    return json(200, { ok: true, app: 'sale-pranzo', version: '3.0.1' });
+  };
+  const fields = { device: 'T', name: 'A', server: '100.64.0.5', pin: '123456' };
+  assert.match(await verify(fields, fn), /^Il server è da aggiornare/);
+  assert.equal(urls.length, 1);
 });

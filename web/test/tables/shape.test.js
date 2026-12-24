@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chairZones, heightOf, modulesOf, newTable, rectOf, shape, widthOf } from '../../src/tables/shape.js';
+import { chairZones, heightOf, modulesOf, newTable, placeKey, rectOf, shape, widthOf } from '../../src/tables/shape.js';
 import { table } from '../helpers.js';
 
 const seats = (t, chair = 45) => chairZones(t, chair).length;
@@ -78,4 +78,33 @@ test('chair zones lie outside the table, chair deep', () => {
     [100, 180, 80, 45, 2],
     [55, 100, 45, 80, 3],
   ]);
+});
+
+test('no chair lies on a module or on another chair, however deep', () => {
+  const overlap = ([ax, ay, aw, ah], [bx, by, bw, bh]) => ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah;
+  for (const fields of [
+    { sh: 'L', k: 2, a: 1 },
+    { sh: 'U', k: 3, a: 3 },
+    { sh: 'U', k: 4, a: 2, rot: 1 },
+  ]) {
+    for (const chair of [40, 45, 80, 100, 170]) {
+      const t = table({ x: 400, y: 400, ...fields });
+      const zones = chairZones(t, chair);
+      for (const [i, z] of zones.entries()) {
+        for (const other of [...modulesOf(t), ...zones.slice(i + 1)]) {
+          assert.ok(!overlap(z, other), `${JSON.stringify(fields)} chair ${chair}`);
+        }
+      }
+    }
+  }
+});
+
+test('the key of a table says where it is and how it is made, not who sits at it or when', () => {
+  const t = table({ x: 1600, y: 800, k: 2 });
+  assert.equal(placeKey({ ...t, p: 3, s: 1200, e: 1300, lock: true }), placeKey(t));
+  assert.equal(placeKey({ ...t, rot: undefined, mir: undefined }), placeKey(t));
+  for (const fields of [{ x: 1605 }, { y: 805 }, { sh: 'L' }, { k: 3 }, { a: 1 }, { rot: 1 }, { mir: 1 }, { in: 0 }]) {
+    assert.notEqual(placeKey({ ...t, ...fields }), placeKey(t), JSON.stringify(fields));
+  }
+  assert.notEqual(placeKey({ ...t, h: [1, 0] }), placeKey(t));
 });

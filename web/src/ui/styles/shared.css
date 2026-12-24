@@ -1,0 +1,238 @@
+/* Altro: shared editing, the server form and the updates. */
+.shared-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 12px;
+}
+.shared-head > span,
+.shared-state {
+  margin: 0;
+  padding: 0 6px 7px;
+  font-size: 0.875rem;
+  color: var(--text-2);
+}
+.shared-state.ok {
+  font-weight: 650;
+  color: var(--good-text);
+}
+.more .people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.more .people[hidden] {
+  display: none;
+}
+.more .card > .people[hidden] + * {
+  border-top: 0;
+}
+.people > * + * {
+  border-top: 1px solid var(--fill);
+}
+.more .link .row-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.link.you .row > .icon {
+  background: var(--quadrata);
+}
+.link.them .row > .icon {
+  background: var(--other);
+}
+.more-problem {
+  margin: 0;
+  padding: 8px 8px 0;
+  font-size: 0.875rem;
+  color: var(--problem-text);
+}
+.more-problem:empty {
+  display: none;
+}
+/* To be copied when asking for help, as the errors of the text pages. */
+.more-problem,
+.notice-stays p {
+  -webkit-user-select: text;
+  user-select: text;
+}
+.shared-copy {
+  margin-top: 8px !important;
+}
+
+.more .server-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+.more .server-form > * {
+  margin: 0;
+  border: 0;
+}
+.server-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.875rem;
+  font-weight: 550;
+  color: var(--text-2);
+}
+.server-form input {
+  height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--fill);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.0625rem;
+}
+.server-form .more-problem {
+  padding: 0;
+}
+.server-form button {
+  min-height: 48px;
+  border-radius: 24px;
+  background: var(--fill);
+  font-weight: 650;
+}
+.server-form button.primary {
+  background: var(--action);
+  color: var(--on-room);
+}
+
+.more .updates {
+  padding: 12px 16px;
+}
+.more .updates > * {
+  margin: 0;
+  border: 0;
+}
+.updates p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.updates .updates-version {
+  margin: 0;
+  font-weight: 650;
+}
+.updates-warning {
+  font-size: 0.875rem;
+  color: var(--text-2);
+}
+.updates-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 12px;
+}
+.mini.primary {
+  background: var(--action);
+  color: var(--on-room);
+}
+.updates button:disabled {
+  opacity: 0.5;
+}
+
+/* The short message of the whole app (controls/Notice.jsx). */
+.notice {
+  position: absolute;
+  z-index: 2;
+  left: var(--left);
+  right: var(--right);
+  bottom: calc(var(--bottom) + var(--bar-height) + 72px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.notice p {
+  display: flex;
+  margin: 0;
+}
+/*
+ * A phone sheet has its buttons down there: the notice goes under the evening,
+ * the tools and the rooms bar. The one that stays takes at most six lines and
+ * the sheet stops short of it, so that its heading stays clear.
+ */
+.shell:not(.wide) .notice.over-sheet {
+  top: calc(var(--top) + 7.5rem);
+  bottom: auto;
+}
+/* In rem, as large text makes the controls above taller. */
+.shell:not(.wide) .notice .notice-stays p {
+  max-height: 7.5rem;
+  overflow-y: auto;
+}
+.shell:not(.wide):has(.notice-stays:not([hidden])) .panel {
+  max-height: calc(100% - var(--top) - 16rem);
+}
+.wide .notice {
+  top: calc(var(--top) + 62px);
+  right: calc(var(--right) + var(--panel-width) + 12px);
+  bottom: auto;
+  left: auto;
+  align-items: flex-end;
+}
+/* Beside the title of the page of Altro, above its fields. */
+.wide:has(#section-more:not([hidden])) .notice {
+  top: var(--top);
+  right: var(--right);
+  max-width: 600px;
+}
+/* What is under the notice that stays can be brought out from under it. */
+.shell.wide:has(.notice-stays:not([hidden])) .more-page {
+  padding-top: calc(var(--top) + 64px);
+}
+.shell:not(.wide):has(.notice-stays:not([hidden])) .more {
+  padding-bottom: calc(var(--under-bar) + 8.75rem);
+}
+.notice-stays,
+.notice-wait {
+  display: flex;
+  align-items: center;
+  border-radius: 22px;
+  background: var(--text);
+  color: var(--ground);
+  pointer-events: auto;
+}
+.notice-stays[hidden] {
+  display: none;
+}
+.notice-stays p span,
+.notice-wait p span {
+  padding: 8px 0 8px 16px;
+}
+.notice-stays button,
+.notice-wait button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  background: none;
+  color: inherit;
+}
+.notice .notice-wait button {
+  width: auto;
+  padding: 0 16px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-decoration: underline;
+}
+.notice p span {
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: center;
+}
+.notice > p span {
+  padding: 10px 16px;
+  border-radius: var(--radius-capsule);
+  background: var(--text);
+  color: var(--ground);
+}

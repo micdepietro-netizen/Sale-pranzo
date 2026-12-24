@@ -1,0 +1,85 @@
+/* The only place where colors are written. */
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#dfe5e6, #14191b);
+  --text: light-dark(#15181a, #f3f6f6);
+  --text-2: light-dark(#4d565a, #aeb8bb);
+  --card: light-dark(#ffffff, #20292c);
+  --glass: light-dark(rgb(255 255 255 / 62%), rgb(58 70 75 / 52%));
+  --glass-sheet: light-dark(rgb(250 252 252 / 97%), rgb(40 50 54 / 92%));
+  /* The top edge of a sheet, where the plan is still faintly seen. */
+  --glass-sheet-top: light-dark(rgb(250 252 252 / 88%), rgb(40 50 54 / 92%));
+  --glass-solid: light-dark(rgb(250 252 252 / 97%), rgb(40 50 54 / 97%));
+  --glass-shine: light-dark(rgb(255 255 255 / 95%), rgb(255 255 255 / 34%));
+  --glass-edge: light-dark(rgb(20 30 35 / 16%), rgb(0 0 0 / 50%));
+  --glass-shadow: rgb(15 30 35 / 16%);
+  --glass-shadow-near: rgb(15 30 35 / 8%);
+  --fill: light-dark(rgb(30 45 50 / 7.5%), rgb(255 255 255 / 10%));
+  --lane: light-dark(#fbe0a3, #5d4a1f);
+  --lane-marked: light-dark(#fac95c, #8a6a22);
+  --marked: light-dark(#f1c6cc, #6d2a38);
+  --marked-row: light-dark(rgb(138 28 48 / 9%), rgb(194 58 82 / 18%));
+  --good-text: light-dark(#00714f, #7fe0c6);
+  --wall: light-dark(#3b4145, #59646a);
+  --action: light-dark(#8a1c30, #c23a52);
+  --action-text: light-dark(#8a1c30, #ff9aaa);
+  --problem: #c4263a;
+  --problem-text: light-dark(#b3202f, #ff9aa2);
+  --saletta: light-dark(#1c69c4, #2f76cc);
+  --saletta-floor: light-dark(#cfe2f8, #1b3048);
+  --rettangolare: light-dark(#bd4a12, #bf5018);
+  --rettangolare-floor: light-dark(#fbdcc6, #432a1d);
+  --quadrata: light-dark(#007a5c, #00875f);
+  --quadrata-floor: light-dark(#c6eadd, #16382f);
+  /* The outline of a free table: on the dark floors the room color is too dim. */
+  --saletta-line: light-dark(var(--saletta), #4a8fe0);
+  --rettangolare-line: light-dark(var(--rettangolare), #d8672d);
+  --quadrata-line: light-dark(var(--quadrata), #0d9e73);
+  /* Under the dashes of a free zone, to part them from a yellow passage. */
+  --zone-casing: light-dark(transparent, #14191b);
+  --on-room: #ffffff;
+  --on-problem: #ffffff;
+  --action-shine: rgb(255 255 255 / 30%);
+  --action-shadow: rgb(110 15 35 / 32%);
+  --on: var(--quadrata);
+  --on-text: light-dark(#007a5c, #b8f3e4);
+  --segment-on: light-dark(#ffffff, #5a686e);
+  --switch-off: light-dark(#b4bdc0, #5d696e);
+  /* The edge of a switch that is off, which alone stands out from its card. */
+  --switch-edge: light-dark(#727c80, #95a1a6);
+  /* A switch that is on: a lighter green on the dark sheets, under a white knob. */
+  --switch-on: light-dark(var(--on), #00a878);
+  --knob: #ffffff;
+  --backdrop: rgb(10 20 25 / 45%);
+  --surface: light-dark(#f8fafa, #262f33);
+  --resetting: light-dark(#646e73, #59656a);
+  --module-mark: rgb(255 255 255 / 45%);
+  --chair: light-dark(#ffffff, #38434a);
+  --chair-line: light-dark(#9aa4a8, #76838a);
+  --other: light-dark(#6a3fd1, #a58bf0);
+  --touched: #ffffff;
+  --lift-shadow: rgb(10 30 25 / 40%);
+  --building-shadow: rgb(20 35 40 / 22%);
+  /* The road view: one floor for all rooms, the passages over it. */
+  --road-floor: light-dark(#f7f9f9, #20282b);
+  --road-lane: light-dark(#fac95c, rgb(214 158 46 / 92%));
+  --road-side: light-dark(rgb(176 188 192 / 59%), rgb(92 104 110 / 59%));
+  --pill-text: light-dark(#ffffff, #14191b);
+  --problem-line: light-dark(#c4263a, #ff5c6c);
+
+  --radius-capsule: 26px;
+  --radius-bar: 33px;
+  --radius-sheet: 38px;
+  --radius-panel: 34px;
+  --radius-card: 24px;
+  --bar-height: 66px;
+  --panel-width: 308px;
+  --panel-padding: 18px;
+  --bar-width: 440px;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}

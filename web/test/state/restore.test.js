@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DEFAULT_SPACING, SAMPLE_PARTIES, VERSION, initialState } from '../../src/state/defaults.js';
-import { migrate, normalizeTable, restore, snapshot } from '../../src/state/restore.js';
+import { migrate, normalizeTable, restore, savedSection, sectionOf, snapshot } from '../../src/state/restore.js';
 
 test('initial state: 17 sample groups, 127 people, real spacing', () => {
   const s = initialState();
@@ -67,15 +67,59 @@ test('snapshot has what is saved, nothing else', () => {
   const s = { ...initialState(), extra: 1 };
   assert.deepEqual(Object.keys(snapshot(s, 'layout')).sort(), [
     'gen',
+    'name',
     'nid',
     'p',
     'res',
     'scen',
     'scenDel',
+    'section',
     'sim',
     'tab',
     'tables',
     'ver',
     'zones',
   ]);
+});
+
+test('old section names are read as the new ones', () => {
+  assert.deepEqual(['layout', 'sim', 'plan', 'more', undefined, 'x'].map(sectionOf), [
+    'plan',
+    'evening',
+    'plan',
+    'more',
+    'plan',
+    'plan',
+  ]);
+});
+
+test('the section is saved also with a name that v3.0.1 knows', () => {
+  const saved = ['plan', 'bookings', 'evening', 'more'].map((name) => snapshot(initialState(), name));
+  // v3.0.1 has "layout" and "sim" only: any other name shows nothing there.
+  assert.deepEqual(
+    saved.map((s) => s.tab),
+    ['layout', 'layout', 'sim', 'layout'],
+  );
+  assert.deepEqual(saved.map(savedSection), ['plan', 'bookings', 'evening', 'more']);
+  assert.deepEqual([{ tab: 'sim' }, { tab: 'more' }, {}, undefined].map(savedSection), [
+    'evening',
+    'more',
+    'plan',
+    'plan',
+  ]);
+});
+
+test('the evening name is saved, and defaults to 31/12', () => {
+  assert.equal(restore({ tables: [], res: [] }).name, '31/12');
+  assert.equal(restore(snapshot({ ...initialState(), name: 'Capodanno' }, 'plan')).name, 'Capodanno');
+});
+
+test('the evening opened in this app is kept, and old states have none', () => {
+  const old = initialState();
+  assert.equal('opened' in restore(old), false);
+  assert.equal('opened' in snapshot(restore(old), 'plan'), false);
+  assert.equal('fresh' in snapshot(restore(old), 'plan'), false);
+  const s = restore({ ...old, opened: 'prova', fresh: 'x' });
+  const kept = snapshot(s, 'plan');
+  assert.deepEqual([kept.opened, kept.fresh], ['prova', 'x']);
 });

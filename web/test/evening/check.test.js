@@ -1,0 +1,403 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { analyze, countWarnings } from '../../src/checks/analyze.js';
+import { checkEvening } from '../../src/evening/check.js';
+import { interval, moments } from '../../src/evening/timeline.js';
+import { seeded } from '../../src/reservations/generate.js';
+import { layoutFromText } from '../../src/state/layouttext.js';
+import { makeEnv, table } from '../helpers.js';
+
+const SIM = { open: '19:30', reset: 20 };
+// G1 is at the table from 19:30 (1170) and ready again at 20:50 (1250); G2 arrives at 21:00 (1260).
+const RES = [
+  { id: 1, n: 'G1', t: '19:30', d: 60, p: 4 },
+  { id: 2, n: 'G2', t: '21:00', d: 60, p: 4 },
+];
+const NONE = { stock: null, maxMoves: null };
+const LATE = 'Alle 20:50: un tavolo non può arrivare al suo posto';
+
+const at = (x, y, fields) => table({ x, y, ...fields });
+const check = (tables, limits = NONE, reservations = RES) =>
+  checkEvening(tables, reservations, makeEnv({}, reservations), SIM, limits);
+// Two free tables that become the table of G2 at 20:50.
+const joined = () => [at(1600, 860, { e: 1250 }), at(1760, 1140, { e: 1250 }), at(1600, 1000, { k: 2, p: 2, s: 1250 })];
+
+test('the same place reused by a second group needs nothing', () => {
+  const tables = [at(1600, 800, { p: 1, e: 1250 }), at(1600, 800, { p: 2, s: 1250 })];
+  assert.deepEqual(check(tables), {
+    warnings: [],
+    general: [],
+    byTable: [[], []],
+    moves: [],
+    moments: moments(tables),
+  });
+});
+
+test('two records on the same place at the same time overlap', () => {
+  const { warnings } = check([at(1600, 800, { p: 1, e: 1250 }), at(1600, 800, { p: 2, s: 1240 })]);
+  assert.ok(warnings.includes('Q1: Sovrapposto a Q2'));
+});
+
+test('a text that holds at several moments is given once', () => {
+  const tables = [at(1600, 800), at(1600, 800), at(2000, 800, { e: 1250 })];
+  const { warnings } = check(tables);
+  assert.deepEqual(warnings.filter((w) => w === 'Q1: Sovrapposto a Q2').length, 1);
+});
+
+test('a table taken apart too early or set up too late is not ready', () => {
+  assert.deepEqual(check([at(1600, 800, { p: 1, e: 1240 })]).warnings, [
+    'G1: il suo tavolo non è pronto alle 19:30',
+    'Alle 20:40: un tavolo non può arrivare al suo posto',
+  ]);
+  assert.deepEqual(check([at(1600, 800, { p: 2 }), at(2000, 800, { p: 1, s: 1171 })]).warnings, [
+    'G1: il suo tavolo non è pronto alle 19:30',
+    'Alle 19:31: un tavolo non può arrivare al suo posto',
+  ]);
+});
+
+test('a group without a readable time gets no time warning', () => {
+  const res = [{ ...RES[0], t: '' }, RES[1]];
+  const tables = [at(1600, 800, { p: 1, e: 1240 }), at(1600, 800, { p: 1, s: 1240 })];
+  assert.deepEqual(check(tables, NONE, res).warnings, []);
+});
+
+test('a group without a readable time never counts as seated', () => {
+  // The table of G1 stands across the way of a table sliding to G2 at 20:00.
+  const tables = [at(1700, 560, { p: 1, k: 8, rot: 1 }), at(1600, 800, { e: 1200 }), at(1800, 800, { p: 2, s: 1200 })];
+  const text = 'Alle 20:00: un tavolo non può arrivare al suo posto';
+  assert.ok(check(tables).warnings.includes(text));
+  const out = check(tables, NONE, [{ ...RES[0], t: '' }, RES[1]]);
+  assert.ok(!out.warnings.includes(text));
+  assert.equal(out.moves.length, 1);
+});
+
+test('a setup time that is not a number is not ready', () => {
+  for (const fields of [{ s: NaN }, { e: NaN }]) {
+    const { warnings } = check([at(1600, 800, { p: 1, ...fields })]);
+    assert.ok(warnings.includes('G1: il suo tavolo non è pronto alle 19:30'));
+  }
+});
+
+test('more modules than the restaurant owns give one line, with the highest count', () => {
+  const growing = [at(1600, 800), at(1900, 800), at(1600, 1100, { s: 1250 })];
+  const owned = (stock) => check(growing, { stock, maxMoves: null }).warnings.filter((w) => w.startsWith('Servono'));
+  assert.deepEqual(owned(1), ['Servono 3 tavoli da 80 × 80, ne avete 1']);
+  assert.deepEqual(owned(3), []);
+});
+
+/** The same answer with the layouts of an earlier evening as with none. */
+function assertShares(earlier, tables) {
+  const env = makeEnv({}, RES);
+  const layouts = new Map();
+  checkEvening(earlier, RES, env, SIM, NONE, layouts);
+  const out = checkEvening(tables, RES, env, SIM, NONE, layouts);
+  assert.deepEqual(out, checkEvening(tables, RES, env, SIM, NONE));
+  return out;
+}
+
+test('a shared layout is not taken for one that differs only in the heads', () => {
+  // Nine tables in three rows: with head chairs some of them are shut in.
+  const block = (h) => [1600, 1735, 1870].flatMap((x) => [700, 825, 950].map((y) => at(x, y, { h: [h, h] })));
+  const unreached = (out) => out.byTable.flat().filter((m) => m.startsWith('Non raggiungibile')).length;
+  assert.equal(unreached(assertShares(block(1), block(0))), 0);
+  assert.equal(unreached(assertShares(block(0), block(1))), 2);
+});
+
+test('a shared layout is not taken for the same tables in another order', () => {
+  // Eight tables around the ninth: only the full run says that nobody reaches it.
+  const ring = [1600, 1725, 1850].flatMap((x) =>
+    [800, 935, 1070].map((y) => at(x, y, { h: x === 1725 ? [0, 0] : [1, 1] })),
+  );
+  const middle = ring.splice(4, 1)[0];
+  const { byTable } = assertShares([...ring, middle], [middle, ...ring]);
+  assert.ok(byTable[0].includes('Non raggiungibile con un passaggio da 35 cm'));
+});
+
+test('moves of a group are limited', () => {
+  assert.deepEqual(check(joined(), { stock: null, maxMoves: 1 }).warnings, [
+    'Alle 20:50: servono 2 spostamenti per G2, il limite è 1',
+  ]);
+  assert.deepEqual(check(joined(), { stock: null, maxMoves: 2 }).warnings, []);
+  const free = check(joined());
+  assert.deepEqual(free.warnings, []);
+  assert.deepEqual(free.moves, [
+    { at: 1250, from: [1600, 860], to: [1600, 1000] },
+    { at: 1250, from: [1760, 1140], to: [1680, 1000] },
+  ]);
+});
+
+test('the limit is for each group, not for the minute', () => {
+  const tables = [
+    at(1600, 900, { e: 1250 }),
+    at(1900, 900, { e: 1250 }),
+    at(1600, 1000, { p: 1, s: 1250 }),
+    at(1900, 1000, { p: 2, s: 1250 }),
+  ];
+  const { warnings, moves } = check(tables, { stock: null, maxMoves: 1 });
+  assert.equal(moves.length, 2);
+  assert.equal(warnings.filter((w) => w.includes('spostamenti')).length, 0);
+});
+
+test('the moves of a divided group add up over the evening', () => {
+  const part = (x, minute) => [at(x, 900, { e: minute }), at(x, 1000, { p: 2, s: minute })];
+  const limit = { stock: null, maxMoves: 1 };
+  const two = [...part(1600, 1250), ...part(1900, 1255)];
+  assert.deepEqual(check(two, limit).warnings, ['Alle 20:55: servono 2 spostamenti per G2, il limite è 1']);
+  assert.deepEqual(check([...two, ...part(2150, 1258)], limit).warnings, [
+    'Alle 20:55: servono 3 spostamenti per G2, il limite è 1',
+  ]);
+});
+
+test('a free table moved counts for the first group, by id, whose table starts then', () => {
+  const tables = [
+    at(1600, 900, { e: 1250 }),
+    at(1600, 1000, { s: 1250 }),
+    at(1900, 900, { p: 2, s: 1250 }),
+    at(2100, 900, { p: 1, s: 1250 }),
+  ];
+  const limit = { stock: null, maxMoves: 0 };
+  const text = 'Alle 20:50: servono 1 spostamenti per G1, il limite è 0';
+  assert.ok(check(tables, limit).warnings.includes(text));
+  assert.ok(check(tables, limit, RES.toReversed()).warnings.includes(text));
+});
+
+test('during service a table moves only when the table of a group starts', () => {
+  const chain = (last) => [
+    at(1600, 700, { e: 1240 }),
+    at(1600, 900, { s: 1240, e: 1241 }),
+    at(1600, 1100, { s: 1241, ...last }),
+  ];
+  const carried = (out) => out.warnings.filter((w) => w.startsWith('Alle'));
+  const first = 'Alle 20:40: un tavolo non può arrivare al suo posto';
+  assert.deepEqual(carried(check(chain({ p: 2 }))), [first]);
+  const free = check(chain({}), { stock: null, maxMoves: 0 });
+  assert.deepEqual(carried(free), [first, 'Alle 20:41: un tavolo non può arrivare al suo posto']);
+  assert.equal(free.moves.length, 2);
+});
+
+test('a table that cannot get there', () => {
+  assert.deepEqual(check([at(1600, 800, { e: 1250 }), at(1900, 800, { s: 1250 })]).warnings, [LATE]);
+});
+
+test('a group still at the table is in the way, one that has left is not', () => {
+  // The table of G1 stands across the whole square the free table can slide in.
+  const changeAt = (minute) => [
+    at(1700, 560, { p: 1, k: 8, rot: 1 }),
+    at(1600, 800, { e: minute }),
+    at(1800, 800, { p: 2, s: minute }),
+  ];
+  assert.ok(check(changeAt(1249)).warnings.includes('Alle 20:49: un tavolo non può arrivare al suo posto'));
+  assert.ok(!check(changeAt(1250)).warnings.includes(LATE));
+});
+
+test('a table set up exactly as its own group arrives is not in its own way', () => {
+  const tables = [at(1600, 900, { e: 1260 }), at(1600, 1000, { p: 2, s: 1260 })];
+  const out = check(tables);
+  assert.deepEqual([out.warnings, out.moves.length], [[], 1]);
+});
+
+test('without setup times the warnings are those of analyze', () => {
+  const env = makeEnv({}, RES);
+  const tables = [
+    at(1600, 800, { p: 1 }),
+    at(1600, 800),
+    at(0, 0),
+    at(1800, 800, { p: 2 }),
+    at(1460, 900, { k: 8, rot: 1 }),
+  ];
+  const a = analyze(tables, env);
+  const expected = [...a.msgs, ...a.V.flatMap((v, i) => v.map((m) => `${a.g[i].id}: ${m}`))];
+  assert.ok(a.msgs.length > 0 && expected.length > a.msgs.length);
+  assert.deepEqual(checkEvening(tables, RES, env, SIM, NONE).warnings, expected);
+});
+
+test('the default layout has no warnings', () => {
+  const url = new URL('../../tests/golden/results/default-17-groups-127-people.json', import.meta.url);
+  const tables = layoutFromText(JSON.stringify(JSON.parse(readFileSync(url, 'utf8')).layout));
+  assert.equal(tables.length, 17);
+  const env = makeEnv();
+  const { warnings } = checkEvening(tables, [], env, SIM, NONE);
+  assert.equal(warnings.length, countWarnings(analyze(tables, env)));
+  assert.equal(warnings.length, 0);
+});
+
+test('before opening tables move freely, from the opening minute they do not', () => {
+  // 19:30 is minute 1170. One table goes three metres, another one metre to G2.
+  const changeAt = (minute) => [
+    at(1600, 800, { e: minute }),
+    at(1900, 800, { s: minute }),
+    at(1600, 1100, { e: minute }),
+    at(1600, 1200, { p: 2, s: minute }),
+  ];
+  const limit = { stock: null, maxMoves: 0 };
+  const before = check(changeAt(1169), limit);
+  assert.deepEqual(before.warnings, []);
+  assert.deepEqual(before.moves, [{ at: 1169, from: [1600, 1100], to: [1600, 1200] }]);
+  assert.deepEqual(check(changeAt(1170), limit).warnings, [
+    'Alle 19:30: un tavolo non può arrivare al suo posto',
+    'Alle 19:30: servono 1 spostamenti per G2, il limite è 0',
+  ]);
+});
+
+test('a group arriving that minute at a table already standing is in the way', () => {
+  // The table of G2, who arrives at 21:00, stands across the way of a table sliding to G3.
+  const res = [...RES, { id: 3, n: 'G3', t: '23:00', d: 60, p: 4 }];
+  const changeAt = (minute) => [
+    at(1700, 560, { p: 2, k: 8, rot: 1 }),
+    at(1600, 800, { e: minute }),
+    at(1800, 800, { p: 3, s: minute }),
+  ];
+  const warnings = (minute) => check(changeAt(minute), NONE, res).warnings;
+  assert.ok(warnings(1260).includes('Alle 21:00: un tavolo non può arrivare al suo posto'));
+  assert.ok(!warnings(1259).includes('Alle 20:59: un tavolo non può arrivare al suo posto'));
+});
+
+test('the room is free to set up only until the first group with a table arrives', () => {
+  // Both groups come before the opening at 19:30; G1 is seated at 12:30.
+  const res = [
+    { ...RES[0], t: '12:30' },
+    { ...RES[1], t: '13:30' },
+  ];
+  const changeAt = (minute) => [
+    at(2100, 1300, { p: 1 }),
+    at(1600, 800, { e: minute }),
+    at(1900, 800, { s: minute }),
+    at(1600, 1100, { e: minute }),
+    at(1600, 1200, { p: 2, s: minute }),
+  ];
+  const limit = { stock: null, maxMoves: 0 };
+  assert.deepEqual(check(changeAt(749), limit, res).warnings, []);
+  assert.deepEqual(check(changeAt(750), limit, res).warnings, [
+    'Alle 12:30: un tavolo non può arrivare al suo posto',
+    'Alle 12:30: servono 1 spostamenti per G2, il limite è 0',
+  ]);
+});
+
+test('a divided group is checked for seats only while it holds its tables', () => {
+  const res = [{ ...RES[0], p: 8 }];
+  const seats = (fields) =>
+    check([at(1600, 800, { p: 1 }), at(1900, 800, { p: 1, ...fields })], NONE, res).warnings.filter((w) =>
+      w.includes('posti'),
+    );
+  // G1 holds its tables from 19:30 to 20:50.
+  assert.deepEqual(seats({ e: 1260 }), []);
+  assert.deepEqual(seats({ s: 1160 }), []);
+  assert.deepEqual(seats({ e: 1200 }), ['Q1: G1: servono 8 posti, ce ne sono 4']);
+  assert.deepEqual(seats({ s: 1200 }), ['Q1: G1: servono 8 posti, ce ne sono 4']);
+});
+
+test('the texts of each record are given by its index, without the table name', () => {
+  const tables = [at(2100, 800), at(1600, 800), at(1600, 800), at(2100, 1300, { s: 1100 })];
+  const { byTable, warnings } = check(tables);
+  assert.deepEqual(byTable, [[], ['Sovrapposto a Q2'], ['Sovrapposto a Q1'], []]);
+  assert.deepEqual(warnings, ['Q1: Sovrapposto a Q2', 'Q2: Sovrapposto a Q1']);
+});
+
+/** A random evening, faulty on purpose: overlaps, walls, narrow passages, divided groups, blocked aisles. */
+function randomEvening(seed) {
+  const rnd = seeded(seed);
+  const int = (n) => Math.floor(rnd() * n);
+  const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const res = Array.from({ length: 6 }, (_, i) => ({
+    id: i + 1,
+    n: `G${i + 1}`,
+    t: rnd() < 0.1 ? '' : hm(1170 + 5 * int(36)),
+    d: 60,
+    p: 2 + int(14),
+  }));
+  const tables = Array.from({ length: 9 }, () => {
+    const spot = rnd() < 0.5 ? [1460 + 5 * int(150), 660 + 5 * int(160)] : [5 * int(470), 5 * int(130)];
+    const s = rnd() < 0.3 ? 1170 + 5 * int(24) : undefined;
+    const e = rnd() < 0.3 ? (s ?? 1170) + 5 * int(30) : undefined;
+    return at(...spot, { k: 1 + int(5), rot: int(2), p: rnd() < 0.3 ? null : 1 + int(6), s, e });
+  });
+  return { res, tables };
+}
+
+/** The texts of analyze when it runs in full at every moment. */
+function everyMoment(tables, res, env) {
+  const warnings = new Set();
+  const byTable = tables.map(() => new Set());
+  for (const span of moments(tables)) {
+    const list = span.idx.map((i) => {
+      const t = tables[i];
+      const group = res.find((r) => r.id === t.p);
+      const time = group && interval(group, SIM);
+      return !time || (span.from < time.ready && time.from < span.to) ? t : { ...t, p: null };
+    });
+    const { g, V, msgs } = analyze(list, env);
+    msgs.forEach((m) => warnings.add(m));
+    V.forEach((v, i) =>
+      v.forEach((m) => {
+        warnings.add(`${g[i].id}: ${m}`);
+        byTable[span.idx[i]].add(m);
+      }),
+    );
+  }
+  return { warnings: [...warnings], byTable: byTable.map((texts) => [...texts]) };
+}
+
+test('one full check per layout of the room gives the texts of a full check at every moment', () => {
+  const seen = new Set();
+  for (let seed = 1; seed <= 30; seed++) {
+    const { res, tables } = randomEvening(seed);
+    const env = makeEnv({ zones: [[75, 75, 210, 440]] }, res);
+    const expected = everyMoment(tables, res, env);
+    const out = checkEvening(tables, res, env, SIM, NONE);
+    assert.deepEqual(out.warnings.slice(0, expected.warnings.length), expected.warnings, `seed ${seed}`);
+    for (const w of out.warnings.slice(expected.warnings.length)) assert.match(w, /^Alle |non è pronto/);
+    assert.deepEqual(out.byTable, expected.byTable, `seed ${seed}`);
+    for (const w of expected.warnings) seen.add(w.replace(/^\w+\d*: |\d+/g, ''));
+  }
+  // The evenings must reach the texts that depend on the groups and those of the slow part.
+  for (const part of ['servono', 'sale diverse', 'Non raggiungibile', 'Ingresso', 'Sovrapposto', 'Fuori sala']) {
+    assert.ok(
+      [...seen].some((w) => w.includes(part)),
+      part,
+    );
+  }
+});
+
+test('the texts that name no table are also given on their own', () => {
+  // Two tables on the same place, one too few modules, a table set up late.
+  const tables = [at(1600, 800, { p: 1, s: 1180 }), at(1600, 800)];
+  const out = check(tables, { stock: 1, maxMoves: null });
+  assert.deepEqual(
+    out.general,
+    [
+      'Servono 2 tavoli da 80 × 80, ne avete 1',
+      'G1: il suo tavolo non è pronto alle 19:30',
+      'Alle 19:40: un tavolo non può arrivare al suo posto',
+    ].filter((w) => out.warnings.includes(w)),
+  );
+  assert.ok(out.general.length >= 2);
+  assert.deepEqual(
+    out.warnings.filter((w) => !out.general.includes(w)),
+    ['Q1: Sovrapposto a Q2', 'Q2: Sovrapposto a Q1'],
+  );
+});
+
+test('the layouts analysed for one evening serve another and change no result', () => {
+  const env = makeEnv({}, RES);
+  const layouts = new Map();
+  const evenings = [
+    joined(),
+    [at(1600, 800, { p: 1, e: 1250 }), at(1600, 800, { p: 2, s: 1250 })],
+    [at(1600, 800, { p: 1 }), at(1600, 800, { p: 2 })],
+    [at(1600, 800, { p: 1 }), at(1780, 800)],
+  ];
+  for (const tables of [...evenings, ...evenings]) {
+    const alone = checkEvening(tables, RES, env, SIM, NONE);
+    assert.deepEqual(checkEvening(tables, RES, env, SIM, NONE, layouts), alone);
+  }
+  const { size } = layouts;
+  assert.ok(size > 1);
+  // Another reservation on the same tables: nothing more to analyse.
+  const larger = [{ ...RES[0], p: 12 }, RES[1]];
+  const other = makeEnv({}, larger);
+  const shared = checkEvening(evenings[1], larger, other, SIM, NONE, layouts);
+  assert.deepEqual(shared, checkEvening(evenings[1], larger, other, SIM, NONE));
+  assert.ok(shared.warnings.length);
+  assert.equal(layouts.size, size);
+});

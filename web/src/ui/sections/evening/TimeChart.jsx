@@ -1,0 +1,125 @@
+// People seated through the evening, stacked by room. It is also the control of
+// the time. It draws only what it is given.
+import { useEffect, useRef } from 'preact/hooks';
+import { hhmm } from '../../../core/format.js';
+import { ROOMS } from '../../../plan/rooms.js';
+import { useBox } from './useBox.js';
+
+const STEP = 5;
+/** Room for the handle at both ends, and for the hours under the baseline. */
+const SIDE = 10;
+const FOOT = 18;
+/** An hour closer than this to the handle is not written. */
+const CLEAR = 20;
+const KEYS = { ArrowLeft: -STEP, ArrowDown: -STEP, ArrowRight: STEP, ArrowUp: STEP, PageDown: -30, PageUp: 30 };
+const CLASSES = ['saletta', 'rettangolare', 'quadrata'];
+
+/**
+ * series has, for each room, the people at every minute from `from` to `to`.
+ * onChange gets a time on a step of 5 minutes, or one of the two ends.
+ * onHold says when a finger or a mouse takes the handle, and lets it go.
+ */
+export function TimeChart({ series, from, to, now, onChange, onHold }) {
+  const [ref, { w, h }] = useBox();
+  const frame = useRef(0);
+  const wanted = useRef(null);
+  const change = useRef(onChange);
+  change.current = onChange;
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+
+  const span = Math.max(1, to - from);
+  const x = (t) => SIDE + ((t - from) / span) * (w - 2 * SIDE);
+  const base = h - FOOT;
+  // The stack, from the floor up.
+  const stacked = [];
+  series.reduce((under, { room, people }) => {
+    const top = people.map((n, i) => n + (under[i] || 0));
+    stacked.push({ room, top });
+    return top;
+  }, []);
+  const most = Math.max(1, ...(stacked.at(-1)?.top ?? []));
+  const y = (n) => base - (n / most) * (base - 4);
+  const area = (top) => {
+    let d = '';
+    for (let t = from; t < to; t += STEP) d += `${d ? 'L' : 'M'}${x(t).toFixed(1)} ${y(top[t - from]).toFixed(1)}`;
+    return `${d}L${x(to)} ${y(top[to - from])}V${base}H${x(from)}Z`;
+  };
+  const hours = [];
+  for (let t = Math.ceil(from / 60) * 60; t <= to; t += 60) if (Math.abs(x(t) - x(now)) >= CLEAR) hours.push(t);
+
+  const timeAt = (e) => {
+    const box = ref.current.getBoundingClientRect();
+    const t = from + ((e.clientX - box.left - SIDE) / (box.width - 2 * SIDE)) * span;
+    if (t >= to) return to;
+    return Math.max(from, Math.round(t / STEP) * STEP);
+  };
+  const down = (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    ref.current.setPointerCapture(e.pointerId);
+    onHold?.(true);
+    ref.current.focus({ preventScroll: true, focusVisible: false });
+    change.current(timeAt(e));
+  };
+  // At most one change for each frame, so a moving finger stays smooth.
+  const move = (e) => {
+    if (!ref.current.hasPointerCapture(e.pointerId)) return;
+    wanted.current = timeAt(e);
+    frame.current ||= requestAnimationFrame(() => {
+      frame.current = 0;
+      change.current(wanted.current);
+    });
+  };
+  const key = (e) => {
+    const to_ = { Home: from, End: to }[e.key];
+    const by = KEYS[e.key];
+    if (to_ === undefined && by === undefined) return;
+    e.preventDefault();
+    onChange(to_ ?? Math.min(to, Math.max(from, now + by)));
+  };
+
+  return (
+    <div class="time-chart">
+      <ul class="time-legend" aria-label="Persone sedute per sala">
+        {series.map(({ room, people }) => (
+          <li key={room} class={CLASSES[room]}>
+            {ROOMS[room].name} <b>{people[now - from] || 0}</b>
+          </li>
+        ))}
+      </ul>
+      <div
+        class="time-slider"
+        role="slider"
+        tabindex="0"
+        aria-label="Ora della serata"
+        aria-valuemin={from}
+        aria-valuemax={to}
+        aria-valuenow={now}
+        aria-valuetext={hhmm(now)}
+        ref={ref}
+        onPointerDown={down}
+        onPointerMove={move}
+        onLostPointerCapture={() => onHold?.(false)}
+        onKeyDown={key}
+        // A quick drag would be taken for a fling, which swallows the next tap.
+        onTouchMove={(e) => e.preventDefault()}
+      >
+        {w > 0 && (
+          <svg width={w} height={h} aria-hidden="true">
+            <path class="time-base" d={`M${SIDE} ${base}H${w - SIDE}`} />
+            {stacked.toReversed().map(({ room, top }) => (
+              <path key={room} class={'time-area ' + CLASSES[room]} d={area(top)} />
+            ))}
+            {hours.map((t) => (
+              <text key={t} x={x(t)} y={h - 3}>
+                {hhmm(t)}
+              </text>
+            ))}
+            <path class="time-line" d={`M${x(now)} 0V${base}`} />
+            <circle class="time-handle" cx={x(now)} cy={base} r="9" />
+          </svg>
+        )}
+      </div>
+    </div>
+  );
+}

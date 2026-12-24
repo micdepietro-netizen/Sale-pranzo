@@ -65,9 +65,11 @@ export function analyze(tables, env, light = false) {
     }
   }
 
+  // Taken once: the pairs would ask for each rectangle over and over.
+  const rects = tables.map(rectOf);
   for (let i = 0; i < tables.length; i++) {
     for (let j = i + 1; j < tables.length; j++) {
-      if (inter(rectOf(tables[i]), rectOf(tables[j])) > 0 && modulesOverlap(g[i].m, g[j].m)) {
+      if (inter(rects[i], rects[j]) > 0 && modulesOverlap(g[i].m, g[j].m)) {
         V[i].push('Sovrapposto a ' + g[j].id);
         V[j].push('Sovrapposto a ' + g[i].id);
         continue;

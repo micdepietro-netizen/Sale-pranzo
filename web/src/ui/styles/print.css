@@ -1,0 +1,126 @@
+/* The print view: hidden on screen, the only thing on paper. */
+
+/* Light whatever the theme. Outside the media query, so that the file saved
+   inside Claude can copy these looks from the page. */
+#printView {
+  display: none;
+  color-scheme: light;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.4;
+  print-color-adjust: exact;
+}
+#printView h1 {
+  font-size: 20pt;
+  margin: 0 0 4mm;
+}
+#printView p {
+  font-size: 10pt;
+  margin: 0 0 3mm;
+}
+/* The sheet of the plan, a little less than the height of A4 landscape inside
+   its margins: the plan takes what the heading leaves. */
+#printView .first {
+  display: flex;
+  flex-direction: column;
+  height: 185mm;
+  break-after: page;
+}
+#printView h1 {
+  overflow-wrap: anywhere;
+}
+#printView table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 9.5pt;
+}
+/* Chromium repeats the headings on each page only if they cannot break. */
+#printView thead,
+#printView tr {
+  break-inside: avoid;
+}
+#printView td,
+#printView th {
+  text-align: left;
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--chair-line);
+}
+#printView .plan {
+  position: static;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: 0;
+}
+/* A shadow would turn the walls into a picture. */
+#printView .walls {
+  filter: none;
+}
+#printView .room {
+  font-weight: 700;
+  fill: var(--room);
+}
+#printView .mark {
+  font-weight: 500;
+  fill: var(--text-2);
+}
+#printView .production {
+  fill: none;
+  stroke: var(--chair-line);
+  stroke-width: 4;
+  stroke-dasharray: 14 10;
+}
+#printView .scale {
+  fill: var(--text-2);
+}
+#printView .print-distances line {
+  stroke: var(--text);
+  stroke-width: 3;
+}
+#printView .print-distances line.wall {
+  stroke-dasharray: 8 6;
+}
+#printView .print-distances line.lead {
+  stroke-width: 1.5;
+}
+#printView .print-distances line.short {
+  stroke: var(--problem);
+}
+#printView .print-distances rect {
+  fill: var(--card);
+  stroke: var(--chair-line);
+  stroke-width: 1.5;
+}
+#printView .print-distances text {
+  fill: var(--text);
+  font-size: 27px;
+  font-weight: 700;
+}
+#printView .print-distances .short rect {
+  stroke: var(--problem);
+}
+#printView .print-distances .short text {
+  fill: var(--problem);
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+  :root:root {
+    color-scheme: light;
+  }
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+    background: var(--card);
+  }
+  body > *:not(#printView) {
+    display: none !important;
+  }
+  #printView {
+    display: block;
+  }
+}

@@ -63,12 +63,42 @@ func TestOrderReplacedAndBadOrderIgnored(t *testing.T) {
 func TestZonesMetaAndUnknownOps(t *testing.T) {
 	d := newDoc()
 	d.Apply(Op{K: "z", V: raw(`[[1,2,3,4]]`)})
-	d.Apply(Op{K: "m", V: raw(`{"merge":true}`)})
+	d.Apply(Op{K: "m", ID: "merge", V: raw("true")})
 	d.Apply(Op{K: "zzz", ID: "x", V: raw(`1`)})
-	if string(d.Zones) != `[[1,2,3,4]]` || string(d.Meta) != `{"merge":true}` {
+	if string(d.Zones) != `[[1,2,3,4]]` || string(d.Meta["merge"]) != "true" {
 		t.Fatalf("zones/meta: %s %s", d.Zones, d.Meta)
 	}
 	if len(d.Tables)+len(d.Res) != 0 {
 		t.Fatal("an unknown op must not change tables or reservations")
+	}
+}
+
+func TestEachSettingTravelsByItself(t *testing.T) {
+	var d Doc
+	d.Normalize()
+	raw := func(s string) json.RawMessage { return json.RawMessage(s) }
+	d.Apply(Op{K: "m", ID: "doors", V: raw("true")})
+	d.Apply(Op{K: "m", ID: "stock", V: raw("30")})
+	d.Apply(Op{K: "m", ID: "date", V: raw(`"2026-12-31"`)})
+	d.Apply(Op{K: "m", ID: "date", V: raw("null")})
+	// The whole settings of an earlier page are ignored.
+	d.Apply(Op{K: "m", V: raw(`{"doors":false}`)})
+	got, _ := json.Marshal(d.Meta)
+	if string(got) != `{"doors":true,"stock":30}` {
+		t.Fatalf("m = %s", got)
+	}
+}
+
+func TestSettingsAreFilledOnlyWhereNoneOfThemIs(t *testing.T) {
+	var d Doc
+	d.Normalize()
+	fill := func(s string) { d.Apply(Op{K: "mf", V: json.RawMessage(s)}) }
+	fill(`{"chair":45,"seat":45}`)
+	fill(`{"chair":50,"stock":30}`)
+	fill(`{"stock":20}`)
+	fill(`not json`)
+	got, _ := json.Marshal(d.Meta)
+	if string(got) != `{"chair":45,"seat":45,"stock":20}` {
+		t.Fatalf("m = %s", got)
 	}
 }

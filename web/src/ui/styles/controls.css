@@ -1,0 +1,401 @@
+.icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.icon svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 2.1;
+}
+
+.capsule {
+  min-height: 52px;
+  border-radius: var(--radius-capsule);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 18px;
+}
+.evening-name {
+  flex: 0 1 auto;
+}
+.evening-name b {
+  font-size: 1.125rem;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tabbar {
+  left: var(--left);
+  right: var(--right);
+  bottom: var(--bottom);
+  min-height: var(--bar-height);
+  border-radius: var(--radius-bar);
+  display: flex;
+  padding: 4px;
+}
+.wide .tabbar {
+  right: auto;
+  width: var(--bar-width);
+}
+.tabbar button {
+  flex: 1;
+  min-height: 58px;
+  border-radius: 29px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  /* Large text stops where the longest name fills its place. */
+  font-size: min(0.71875rem, 3.5vw);
+  font-weight: 600;
+}
+.wide .tabbar button {
+  font-size: min(0.71875rem, 16px);
+}
+.tabbar button > span:last-child {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tabbar .icon svg {
+  width: 23px;
+  height: 23px;
+}
+.tabbar [aria-selected='true'] {
+  background: var(--fill);
+  color: var(--action-text);
+}
+
+/* Bottom sheet on a phone, over the bar; side panel on a tablet. */
+.panel {
+  z-index: 1;
+  left: 8px;
+  right: 8px;
+  bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  max-height: 80%;
+  border-radius: var(--radius-sheet);
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--panel-padding) var(--panel-padding);
+  transition: transform 200ms ease-out;
+}
+.panel.lowered {
+  transform: translateY(var(--drop));
+}
+.wide .panel {
+  left: auto;
+  top: var(--top);
+  right: var(--right);
+  bottom: auto;
+  width: var(--panel-width);
+  max-height: calc(100% - var(--top) - var(--bottom));
+  border-radius: var(--radius-panel);
+}
+/* The top of the sheet, which a finger drags: the handle and the heading. */
+.panel-grip {
+  flex: none;
+  margin: 0 calc(-1 * var(--panel-padding));
+  padding: 10px var(--panel-padding) 0;
+  user-select: none;
+}
+.panel-grip,
+.panel-grip input:not(:focus) {
+  touch-action: none;
+}
+.panel-grip input {
+  user-select: text;
+}
+.wide .panel-grip {
+  padding-top: var(--panel-padding);
+  touch-action: auto;
+}
+.panel-handle {
+  width: 38px;
+  height: 5px;
+  flex: none;
+  margin: 0 auto 12px;
+  border-radius: 3px;
+  background: var(--text-2);
+  opacity: 0.45;
+}
+.wide .panel-handle {
+  display: none;
+}
+.panel-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.panel-head .round {
+  width: 44px;
+  height: 44px;
+}
+.panel-title {
+  flex: 1;
+}
+.panel-title h2 {
+  margin: 0;
+  font-size: 1.3125rem;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+.panel-title p {
+  margin: 2px 0 0;
+  font-size: 0.875rem;
+  color: var(--text-2);
+}
+.panel-title .whole {
+  white-space: nowrap;
+}
+/* The margin and padding leave room for focus outlines, which scrolling cuts. */
+.panel-body {
+  /* Keeps the hidden texts inside the scrolled box. */
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  margin: 10px -4px -4px;
+  padding: 4px;
+}
+.panel-body > fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.panel-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.round {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--fill);
+}
+button:disabled,
+button[aria-disabled='true'] {
+  cursor: default;
+}
+.panel button:disabled,
+.panel button[aria-disabled='true'] {
+  opacity: 0.4;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.segmented {
+  display: flex;
+  min-height: 64px;
+  padding: 4px;
+  border-radius: 20px;
+  background: var(--fill);
+}
+.segmented button {
+  flex: 1;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.segmented [aria-checked='true'] {
+  background: var(--segment-on);
+  color: var(--on-text);
+  box-shadow: 0 1px 4px var(--glass-shadow);
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.stepper b {
+  font-size: 1rem;
+  text-align: center;
+}
+
+/* Rows stacked on one ground, with a line between them. */
+.card {
+  padding: 0 14px;
+  border-radius: 20px;
+  background: var(--fill);
+}
+.card .row .stepper {
+  gap: 4px;
+}
+.card > * + * {
+  border-top: 1px solid var(--fill);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 7px 0;
+  font-size: 0.9375rem;
+  font-weight: 550;
+  line-height: 1.2;
+  text-align: left;
+}
+.row > .icon {
+  width: 22px;
+}
+.row-text {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.row-text small {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.row-value {
+  font-weight: 700;
+}
+/* A stepper inside a row has smaller buttons, with free space around them. */
+.card .stepper {
+  min-height: 52px;
+  font-size: 0.9375rem;
+  font-weight: 550;
+}
+.card .stepper .round {
+  width: 40px;
+  height: 34px;
+  border-radius: 17px;
+}
+.card .stepper b {
+  min-width: 4.5em;
+  font-size: 0.9375rem;
+}
+.stepper-name {
+  flex: 1;
+}
+
+.knob {
+  position: relative;
+  flex: none;
+  width: 52px;
+  height: 32px;
+  border-radius: 16px;
+  background: var(--switch-off);
+  outline: 1.5px solid var(--switch-edge);
+  outline-offset: -1.5px;
+}
+.knob::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--knob);
+  transition: transform 150ms ease-out;
+}
+[aria-checked='true'] > .knob {
+  background: var(--switch-on);
+  outline-color: var(--switch-on);
+}
+[aria-checked='true'] > .knob::after {
+  transform: translateX(20px);
+}
+
+.narrow .panel .card {
+  padding: 0 10px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.actions button {
+  flex: 1;
+  /* With large text they take a second line rather than cut a word. */
+  min-width: max-content;
+  min-height: 58px;
+  border-radius: 20px;
+  background: var(--fill);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.actions .icon svg {
+  width: 20px;
+  height: 20px;
+}
+.actions [aria-pressed='true'] {
+  background: var(--text);
+  color: var(--ground);
+}
+.actions .delete {
+  color: var(--problem-text);
+}
+
+.confirm {
+  width: min(340px, calc(100% - 32px));
+  padding: 22px 18px 18px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--card);
+  color: var(--text);
+  box-shadow: 0 10px 28px var(--glass-shadow);
+}
+.confirm::backdrop {
+  background: var(--backdrop);
+}
+.confirm h2 {
+  margin: 0;
+  font-size: 1.3125rem;
+}
+.confirm p {
+  color: var(--text-2);
+}
+.confirm form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.confirm button {
+  flex: 1;
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 24px;
+  background: var(--fill);
+  font-weight: 650;
+}
+.confirm .act {
+  background: var(--problem);
+  color: var(--on-room);
+}
