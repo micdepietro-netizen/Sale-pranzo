@@ -80,7 +80,7 @@ test('without the number of tables the options ask for it, then arrange', async 
     const { page, context, errors } = await openApp(browser, { ...o, ...saved([], GROUPS) });
     await arrange(page).click();
     const options = page.getByRole(role, { name: 'Come disporli' });
-    await options.getByRole('alert').waitFor();
+    await options.locator('input[aria-invalid]').waitFor();
     const field = options.getByRole('textbox', { name: 'Tavoli disponibili' });
     await page.waitForFunction(() => document.activeElement.getAttribute('aria-label') === 'Tavoli disponibili');
     assert.equal(await button(options, 'Conferma').isDisabled(), true);
