@@ -18,11 +18,11 @@
 }
 .more.two .more-list {
   left: 0;
-  width: 448px;
+  width: calc(var(--bar-width) + 8px);
   padding: var(--top) 8px var(--under-bar) 24px;
 }
 .more.two .more-page {
-  left: 448px;
+  left: calc(var(--bar-width) + 8px);
   right: 0;
   padding: var(--top) 24px var(--top) 28px;
 }
@@ -81,7 +81,7 @@
   pointer-events: none;
 }
 .more.two .more-fade {
-  width: 448px;
+  width: calc(var(--bar-width) + 8px);
 }
 /* Over the fade, under a text page. Only here: elsewhere a sheet covers the bar. */
 .shell:has(.more) .tabbar {
@@ -89,8 +89,8 @@
 }
 /* Beside the list, not over it. */
 .more.two .text-page {
-  /* Clear of the bar, which is 440 px from 16. */
-  left: 464px;
+  /* Clear of the bar, which starts at 16. */
+  left: calc(var(--bar-width) + 24px);
   padding-left: 12px;
   padding-right: 24px;
 }
@@ -455,7 +455,8 @@
 
 .more.two .spaces {
   display: grid;
-  grid-template-columns: 1.15fr 1fr;
+  /* One column when two would break the words. */
+  grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
   gap: 14px;
   align-items: start;
 }

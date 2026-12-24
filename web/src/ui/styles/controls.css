@@ -40,7 +40,7 @@
 }
 .wide .tabbar {
   right: auto;
-  width: 440px;
+  width: var(--bar-width);
 }
 .tabbar button {
   flex: 1;

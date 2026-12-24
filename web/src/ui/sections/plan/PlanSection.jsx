@@ -22,7 +22,8 @@ import {
 import { passageImage, theme } from '../../plan/passages.js';
 import { Plan } from '../../plan/Plan.jsx';
 import { bindPlan, draft, press } from '../../plan/pointer.js';
-import { camera, panel, road, room, section, upright, wide } from '../../view.js';
+import { tabletSpace } from '../../plan/tablet.js';
+import { camera, compact, narrow, panel, road, room, section, upright, wide } from '../../view.js';
 import { ArrangePanel } from './ArrangePanel.jsx';
 import { ChecksPanel } from './ChecksPanel.jsx';
 import { EveningCapsule } from './EveningCapsule.jsx';
@@ -35,7 +36,6 @@ import { Tools, Undo } from './Tools.jsx';
  */
 const MARGIN = 12;
 const PHONE = { top: 124, right: 0, bottom: 140, left: 0 };
-const TABLET = { top: 86, right: 340, bottom: 16, left: 16 };
 /** What a touched table must not lie under on a phone, besides the sheet. */
 const CONTROLS = '.top-row > *, .rooms:not(.away), .dock .tools, .dock .split, .hint span';
 
@@ -63,8 +63,7 @@ export function useSize() {
 }
 
 /** The screen and the space the controls take on it. */
-function areaOf({ w, h, safeTop, safeBottom }, tablet) {
-  if (tablet) return { w, h, ...TABLET };
+function areaOf({ w, h, safeTop, safeBottom }) {
   const clear = (controls, safe) => controls + Math.max(MARGIN, safe);
   return { w, h, ...PHONE, top: clear(PHONE.top, safeTop), bottom: clear(PHONE.bottom, safeBottom) };
 }
@@ -109,6 +108,8 @@ function controlsOn(section, svg) {
 
 /** The legend and its margins, at the bottom left of a tablet. */
 const LEGEND = 318;
+/** The bar, the strip of the legend and their margins, on a small tablet. */
+const STRIP = 140;
 
 /**
  * checked is the analysis to check: a light one has no grid, and what only the
@@ -187,14 +188,15 @@ function Rooms({ seats, away }) {
   );
 }
 
-function Legend({ seats, tables, modules }) {
+function Legend({ seats, tables, modules, strip }) {
   const total = seats.reduce((a, b) => a + b, 0);
   return (
-    <div class="legend">
+    <div class="legend" style={strip ? { width: strip + 'px' } : undefined}>
       <p>
         <b>{count(total, 'coperto', 'coperti')}</b>
         <span>
-          {count(tables, 'tavolo', 'tavoli')}, {count(modules, 'modulo', 'moduli')}
+          {count(tables, 'tavolo', 'tavoli')}
+          <i>, {count(modules, 'modulo', 'moduli')}</i>
         </span>
       </p>
       <ul aria-label="Posti per sala">
@@ -238,10 +240,11 @@ export function PlanSection() {
   // On a tablet the options are there whenever no table is touched.
   const kind = panel.value?.kind;
   const options = section.value === 'plan' && (kind === 'arrange' || (tablet && !kind));
-  const base = size && areaOf(size, tablet);
+  const space = size && tablet ? tabletSpace(size.w, size.h, { small: compact.value, narrow: narrow.value }) : null;
+  const base = space ? space.area : size && areaOf(size);
   // On a tablet every room is on screen at once. The sheet does not change the
   // scale of the view.
-  const roomView = () => roomCamera(tablet ? 'all' : room.peek(), base);
+  const roomView = () => (space ? space.view : roomCamera(room.peek(), base));
   const homeView = (state) => state.home ?? roomView();
   const bb = touched && A.g[ctx.sel].bb;
   // While a sheet is up on a phone: the touched table, what the person had done
@@ -285,7 +288,7 @@ export function PlanSection() {
   // A change of the size of the window starts again from home, and on a turned
   // tablet from the whole plan. On a tablet the keyboard only takes height, and
   // leaves the view where it was moved.
-  const shape = base && `${tablet} ${base.w} ${tablet ? '' : base.h}`;
+  const shape = base && `${tablet} ${compact.value} ${base.w} ${tablet ? '' : base.h}`;
   const seen = useRef(shape);
   useLayoutEffect(() => {
     const before = seen.current;
@@ -399,7 +402,9 @@ export function PlanSection() {
   );
   // Where the person asks to look, so it is kept as the view they have chosen.
   const showTables = (indexes) => {
-    const clear = tablet ? { ...base, left: LEGEND } : base;
+    // Clear of the legend too: beside it, or above the strip of a small tablet.
+    const legend = compact.peek() ? { bottom: STRIP } : { left: LEGEND };
+    const clear = tablet ? { ...base, ...legend } : base;
     const bb = bbox(indexes.map((i) => A.g[i].bb));
     // From the view that comes back, if the sheet of a table is closing.
     const from = visit.current ? homeView(camera.peek()) : current.current().camera;
@@ -444,7 +449,12 @@ export function PlanSection() {
         <ArrangeButton docked={tablet && options} />
       </Tools>
       {tablet ? (
-        <Legend seats={seats} tables={S.tables.length} modules={S.tables.reduce((sum, t) => sum + shapeOf(t).n, 0)} />
+        <Legend
+          seats={seats}
+          tables={S.tables.length}
+          modules={S.tables.reduce((sum, t) => sum + shapeOf(t).n, 0)}
+          strip={compact.value ? space?.strip : undefined}
+        />
       ) : (
         <Rooms seats={seats} away={!!area?.crowded} />
       )}

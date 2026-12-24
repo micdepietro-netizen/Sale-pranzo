@@ -73,6 +73,7 @@
   --bar-height: 66px;
   --panel-width: 308px;
   --panel-padding: 18px;
+  --bar-width: 440px;
 }
 :root[data-theme='light'] {
   color-scheme: light;

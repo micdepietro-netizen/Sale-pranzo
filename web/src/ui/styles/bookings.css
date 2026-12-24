@@ -41,6 +41,26 @@
     min-width: 0;
   }
 }
+/* Under 1000 px the title and the buttons still share one line. */
+.narrow .bookings-head {
+  gap: 8px;
+}
+.narrow .bookings-title {
+  padding-left: 0;
+}
+.narrow .bookings-title h1 {
+  font-size: 1.375rem;
+}
+.narrow .bookings-add,
+.narrow .bookings-actions .split-main {
+  padding: 0 12px;
+}
+.narrow .bookings-caps button {
+  width: 44px;
+}
+.narrow .bookings-actions .split-main .icon {
+  display: none;
+}
 /* On a line of its own, with large text, its menu still opens on screen. */
 .bookings-head .menu-anchor {
   margin-left: auto;

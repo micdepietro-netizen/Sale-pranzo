@@ -14,6 +14,10 @@ section.subscribe(() => {
 });
 /** Tablet view. */
 export const wide = signal(false);
+/** A tablet too short or too narrow for the legend and the chart in full. */
+export const compact = signal(false);
+/** A tablet with a narrower panel on the right. */
+export const narrow = signal(false);
 /** A phone sheet covers the bottom of the screen. */
 export const sheet = computed(() => !wide.value && panel.value !== null);
 /** A tablet held upright: the app only asks to turn it. */
