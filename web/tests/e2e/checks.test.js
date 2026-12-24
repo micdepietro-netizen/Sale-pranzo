@@ -263,9 +263,21 @@ test('with one problem and a note the capsule opens the list: problems, notes, t
   await settled(page);
   const list = checks(page);
   assert.match(await list.textContent(), /^Controlli.*Problemi.*Verdi.*Da sapere.*diviso in.*Coperti/s);
-  const color = (e) => e.evaluate((x) => getComputedStyle(x).color);
-  const red = await color(page.locator('.evening-state.bad'));
-  assert.equal(await color(list.locator('.row', { hasText: 'Verdi' }).locator('.icon')), red);
+  // The sign of the problem is the full one of the capsule, in the place of the sign of a note.
+  const look = (e) =>
+    e.evaluate((x) => {
+      const { backgroundColor, color, borderRadius } = getComputedStyle(x);
+      return [x.textContent, backgroundColor, color, borderRadius];
+    });
+  const sign = list.locator('.row', { hasText: 'Verdi' }).locator('.icon');
+  const note = list.locator('.row', { hasText: 'diviso in' }).locator('.icon');
+  assert.deepEqual(await look(sign.locator('.alert-mark')), await look(page.locator('.evening-state .mark')));
+  const place = (e) =>
+    e.evaluate((x) => {
+      const [box, row] = [x, x.parentElement].map((y) => y.getBoundingClientRect());
+      return [box.width, box.height, box.left - row.left, box.top - row.top];
+    });
+  assert.deepEqual(await place(sign), await place(note));
   assert.deepEqual(errors, []);
   await context.close();
 });

@@ -23,6 +23,12 @@ function Totals({ floor }) {
   );
 }
 
+const ALERT = (
+  <span class="alert-mark" aria-hidden="true">
+    !
+  </span>
+);
+
 /** onShow(tables) moves the view to them. */
 export function ChecksPanel({ list, floor, onShow }) {
   // Redraw when ctx changes.
@@ -38,7 +44,7 @@ export function ChecksPanel({ list, floor, onShow }) {
     items.length > 0 && (
       <>
         <h3>{title}</h3>
-        <div class={`card ${icon}`}>
+        <div class="card">
           {items.map((p, i) => (
             <Row key={i} icon={icon} text={p.text} onClick={p.tables.length ? show(p.tables) : undefined} />
           ))}
@@ -49,7 +55,7 @@ export function ChecksPanel({ list, floor, onShow }) {
   return (
     <Panel title="Controlli" onClose={close} focus={panel.value?.focus}>
       <div class="panel-content checks">
-        {group('Problemi', 'circle-alert', wrong)}
+        {group('Problemi', ALERT, wrong)}
         {!wrong.length && <p>Passaggi rispettati</p>}
         {group(
           'Da sapere',

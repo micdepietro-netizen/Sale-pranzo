@@ -1,7 +1,8 @@
 // A line of a list: it is a button when it does something.
 import { Icon } from './Icon.jsx';
 
-/** pressed: true or false for the lines of a list where one is the chosen one, with the check mark. */
+/** icon: a name, or a drawn sign. pressed: true or false for the lines of a list where
+    one is the chosen one, with the check mark. */
 export function Row({ icon, text, note, value, current, pressed, onClick }) {
   const Tag = onClick ? 'button' : 'div';
   return (
@@ -12,7 +13,7 @@ export function Row({ icon, text, note, value, current, pressed, onClick }) {
       aria-pressed={pressed}
       onClick={onClick}
     >
-      {icon && <Icon name={icon} />}
+      {icon && (typeof icon === 'string' ? <Icon name={icon} /> : <span class="icon">{icon}</span>)}
       <span class="row-text">
         {text}
         {note && <small>{note}</small>}

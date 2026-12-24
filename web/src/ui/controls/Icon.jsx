@@ -1,5 +1,4 @@
 // Lucide icons; only the ones imported here end up in the page.
-import alert from 'lucide-static/icons/circle-alert.svg';
 import info from 'lucide-static/icons/info.svg';
 import clock from 'lucide-static/icons/clock-3.svg';
 import ellipsis from 'lucide-static/icons/ellipsis.svg';
@@ -50,7 +49,6 @@ const ICONS = {
   ruler,
   'file-text': fileText,
   'arrow-up-down': sort,
-  'circle-alert': alert,
   info,
   road,
   'chevron-down': chevronDown,

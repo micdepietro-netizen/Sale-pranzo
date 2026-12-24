@@ -115,7 +115,9 @@ async function messages(p) {
   const out = await list.evaluate((panel) =>
     [...panel.querySelectorAll('h3')].flatMap((h) =>
       [...h.nextElementSibling.children].map(
-        (row) => (h.textContent === 'Problemi' ? '! ' : '✓ ') + row.innerText.replace(/\s+/g, ' ').trim(),
+        (row) =>
+          (h.textContent === 'Problemi' ? '! ' : '✓ ') +
+          row.querySelector('.row-text').innerText.replace(/\s+/g, ' ').trim(),
       ),
     ),
   );

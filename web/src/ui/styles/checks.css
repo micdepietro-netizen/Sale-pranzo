@@ -220,10 +220,8 @@ button.evening-name.compact {
 .checks .row > .icon {
   color: var(--text-2);
 }
-.checks .circle-alert .row > .icon {
-  color: var(--problem-text);
-}
 .checks .row > .icon:first-child {
   align-self: flex-start;
+  height: 22px;
   margin-top: 2px;
 }
