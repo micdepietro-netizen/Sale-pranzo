@@ -65,6 +65,9 @@ function assertSeats(plan, input) {
 
 const people = (reservations) => reservations.reduce((s, r) => s + r.p, 0);
 
+/** The tables of the search: those of the groups seated against the wall apart. */
+const searched = (plan) => plan.tables.filter((t) => !plan.wall?.includes(t.p));
+
 test('the measured evenings are reproduced', () => {
   const seen = [1, 3, 5].map((seed) => fullEvening(seed).reservations);
   assert.deepEqual(seen.map(people), [146, 147, 149]);
@@ -584,7 +587,7 @@ test('a warning that names no table goes back to the last accepted arrangement',
   const { first, best } = solve(input);
   assert.ok(calls > 1, 'a better arrangement was found');
   assert.equal(taken, 0);
-  assert.deepEqual(best.tables, first.tables);
+  assert.deepEqual(searched(best), first.tables);
 });
 
 test('after going back the search goes on from the accepted arrangement', (t) => {
@@ -634,7 +637,7 @@ test('cleaning stops as soon as the arrangement cannot win', (t) => {
   const input = inputFor(fullEvening(1).reservations);
   const { first: plan, best } = solve(input);
   assert.ok(calls > 0);
-  assert.deepEqual(best.tables, plan.tables);
+  assert.deepEqual(searched(best), plan.tables);
 });
 
 test('in the first plan the unit nearest to what is wrong is given up', (t) => {
@@ -674,8 +677,10 @@ test('a plan the judge refuses gives up the tables it names', (t) => {
   });
   const input = inputFor([group(1, 4), group(2, 4), group(3, 30)], { tables: changing, work: 100000 });
   const { best } = solve(input);
-  assert.deepEqual(best.missing, [{ id: 1, why: 'room' }]);
-  assert.equal(best.people, 34);
+  // The search gave the group up: only the wall, after it, has a table for it.
+  assert.deepEqual(best.missing, []);
+  assert.deepEqual(best.wall, [1]);
+  assert.equal(best.people, 38);
 });
 
 // Evenings with fixed tables that leave at 20:30 (e) or come then (s), on which

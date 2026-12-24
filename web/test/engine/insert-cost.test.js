@@ -1,7 +1,7 @@
 // What one more reservation may cost: the customer is waiting on the phone.
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
-import { fitGroup } from '../../src/engine/insert.js';
+import { fit, fitGroup } from '../../src/engine/insert.js';
 import { Space } from '../../src/engine/space.js';
 import { DEFAULT_ZONES } from '../../src/state/defaults.js';
 import { makeEnv, table } from '../helpers.js';
@@ -42,6 +42,12 @@ function twoRanks(first) {
   const reservations = spots.map((_, i) => group(i + 1, 1, i ? '20:30' : first, { d: 60 }));
   const tables = spots.map(([x, y], i) => table({ x, y, k: 2, h: [0, 0], p: i + 1 }));
   return { reservations, tables };
+}
+
+/** fitGroup without the wall, which has its own cost (wall.test.js): what these tests are about. */
+function plain(tables, reservation, input) {
+  const { tables: found, times } = fit(tables, reservation, input, { ways: 'plain' });
+  return { tables: found, times };
 }
 
 test('a question costs two Spaces at most: with the reserved aisle and without it', () => {
@@ -105,7 +111,7 @@ test('a time is not skipped for one that had more tables ready', () => {
   ];
   const input = inputFor(reservations, { limits: { stock: 12, maxMoves: 4 } });
   const asked = group(1000, 4, '22:40', { d: 90, cap: 'no' });
-  assert.deepEqual(fitGroup(tables, asked, input), { tables: null, times: ['22:35', '22:30'] });
+  assert.deepEqual(plain(tables, asked, input), { tables: null, times: ['22:35', '22:30'] });
 });
 
 test('joined tables that the checks refuse are not taken for a call that found nothing', () => {
@@ -128,7 +134,7 @@ test('new tables are not refused for an aisle warning the evening already has', 
 test('new tables that cut an aisle are refused before the evening is checked in full', () => {
   const { reservations, tables } = twoRanks('20:30');
   const { count, limits } = counted(() => null);
-  const out = fitGroup(tables, group(11, 6, '20:30', { r: 'R' }), inputFor(reservations, { limits }));
+  const out = plain(tables, group(11, 6, '20:30', { r: 'R' }), inputFor(reservations, { limits }));
   assert.equal(out.tables, null);
   // The stock is read for the new tables only: no full check at all.
   assert.equal(count.reads, 1);
@@ -159,7 +165,7 @@ test('a time that sees other changes of the tables is not taken for a call that 
 test('the checks a question costs have a ceiling, also for new tables', () => {
   const readsFor = (tables, r, stock) => {
     const { count, limits } = counted(stock);
-    assert.equal(fitGroup(tables, r, inputFor([], { limits })).tables, null);
+    assert.equal(plain(tables, r, inputFor([], { limits })).tables, null);
     return count.reads;
   };
   // Forty free tables and a stock that changes at every read: every list is refused.

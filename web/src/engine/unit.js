@@ -67,7 +67,10 @@ function fewest({ chain, tables }, p) {
   return Math.ceil(chain.people / most) <= row ? Math.max(least, Math.ceil(chain.people / row)) : least;
 }
 
-/** Smaller is better: people left out, groups divided beyond need, empty seats. No table moves. */
+/**
+ * Smaller is better: people left out, groups divided beyond need, empty seats. No
+ * table moves. A group with `w` counts for that many people (search.js).
+ */
 export function scoreOf(units, p) {
   let people = 0;
   let divided = 0;
@@ -75,7 +78,7 @@ export function scoreOf(units, p) {
   for (const u of units) {
     const seats = seatsOf(u.tables, p).reduce((s, n) => s + n, 0);
     for (const g of u.chain.groups) {
-      people += g.p;
+      people += g.w ?? g.p;
       empty += seats - g.p;
     }
     if (u.tables.length > fewest(u, p)) divided++;

@@ -4,6 +4,7 @@ import { analyze } from '../checks/analyze.js';
 import { hhmm, toMinutes } from '../core/format.js';
 import { modulesOf, placeKey } from '../tables/shape.js';
 import { movesBetween, seatedAt } from './moves.js';
+import { overruns } from './now.js';
 import { interval, moments } from './timeline.js';
 
 /**
@@ -99,15 +100,17 @@ export function checkEvening(tables, reservations, env, sim, limits, layouts = n
     say(`Servono ${used} tavoli da 80 × 80, ne avete ${limits.stock}`);
   }
 
+  // A group that stays past its estimate keeps the table: the one not ready is the next.
+  const late = overruns(tables, reservations, env, sim);
+  const notReady = ({ name, time }) => say(`${name}: il suo tavolo non è pronto alle ${hhmm(time.from)}`);
   for (const t of tables) {
     const group = groups.get(t.p);
     if (!group?.time) continue;
     const { from, ready } = group.time;
     // Stated as what must hold, so that a time that is not a number fails it.
-    if (!((t.s ?? -Infinity) <= from && (t.e ?? Infinity) >= ready)) {
-      say(`${group.name}: il suo tavolo non è pronto alle ${hhmm(from)}`);
-    }
+    if (!((t.s ?? -Infinity) <= from && (late.handed.has(t) || (t.e ?? Infinity) >= ready))) notReady(group);
   }
+  for (const { next } of late.cases) notReady(groups.get(next));
 
   // The room is being set up until it opens or the first group sits down: nothing
   // limits what is carried where.
