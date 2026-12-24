@@ -50,13 +50,14 @@ test('date, limits, settings and times are saved and come back', () => {
   }
 });
 
-test('an evening saved without a date or a limit has none', () => {
+test('an evening saved without a date has none; a number of tables it does not say stays', () => {
   const s = fresh();
   saveEvening(s, 'a', 1);
   Object.assign(s.sim, { date: '2026-12-31', stock: 30 });
   opened(s, 'a');
-  assert.deepEqual(['date' in s.sim, 'stock' in s.sim], [false, false]);
-  s.sim.stock = 10;
+  assert.deepEqual(['date' in s.sim, s.sim.stock], [false, 30]);
+  assert.equal(isChanged(s), false);
+  s.sim.date = '2027-01-01';
   assert.equal(isChanged(s), true);
 });
 

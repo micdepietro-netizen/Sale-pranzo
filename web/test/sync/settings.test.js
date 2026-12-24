@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { initialState } from '../../src/state/defaults.js';
 import { applyView } from '../../src/sync/apply.js';
-import { emptyDoc, toDoc } from '../../src/sync/doc.js';
+import { applyOps, emptyDoc, toDoc } from '../../src/sync/doc.js';
 import { overwritten, reconcile } from '../../src/sync/merge.js';
 import { Session } from '../../src/sync/session.js';
-import { outgoing } from '../../src/sync/settings.js';
+import { bySetting, outgoing } from '../../src/sync/settings.js';
 
 const screen = (sim = {}, p = {}) => {
   const s = { ...initialState(), tables: [], res: [] };
@@ -15,6 +15,8 @@ const screen = (sim = {}, p = {}) => {
   return s;
 };
 const mOf = (s) => toDoc(s, () => 'x').m;
+/** The settings without doors, party and merge. */
+const entriesOf = (m) => Object.fromEntries(Object.entries(m).filter(([k]) => !(k in OLD)));
 /** The settings of an evening saved before it had the entries. */
 const OLD = { doors: false, party: false, merge: false };
 const view = (m, more = {}) => ({ ...emptyDoc(), m, ...more });
@@ -43,13 +45,14 @@ test('another evening opened: its settings, the ones here where it says nothing,
   applyView(s, view(OLD), null);
   assert.deepEqual([s.sim.stock, s.p.chair, 'date' in s.sim], [30, 50, false]);
   applyView(s, view(mOf(screen({}, { chair: 55 }))), null);
-  assert.deepEqual([s.p.chair, 'stock' in s.sim], [55, false], 'an evening with no limit');
+  assert.deepEqual([s.p.chair, s.sim.stock], [55, 30], 'no number of tables given there');
 });
 
-test('a limit that another device removed, or never set, is removed here', () => {
+test('a number of tables that the evening does not say is not given yet: the one here stays', () => {
   const s = screen({ stock: 30 });
   applyView(s, view(mOf(screen()), { was: mOf(s) }), touching());
-  assert.equal('stock' in s.sim, false);
+  applyView(s, view(mOf(screen())), null);
+  assert.equal(s.sim.stock, 30);
 });
 
 test('what was changed here and not yet told is not written over by others', () => {
@@ -72,49 +75,67 @@ test('bad values of the server are not written', () => {
 
 test('missing settings are written with what a person does, not by opening', () => {
   const mine = mOf(screen({ stock: 30 }));
-  const quiet = outgoing(OLD, mine, mine, false);
-  assert.deepEqual([quiet.m, quiet.fill], [OLD, true]);
-  const acting = outgoing(OLD, mine, mine, true);
-  assert.deepEqual([acting.m, acting.fill], [mine, true]);
+  const entries = entriesOf(mine);
+  assert.deepEqual(outgoing(OLD, mine, mine, false), { m: OLD, fill: null });
+  assert.deepEqual(outgoing(OLD, mine, mine, true), { m: mine, fill: entries });
   const changed = outgoing(OLD, { ...mine, chair: 50 }, mine, false);
-  assert.deepEqual([changed.m.chair, changed.m.stock, changed.was.chair, changed.fill], [50, 30, 45, false]);
+  assert.deepEqual([changed.m.chair, changed.fill], [50, entries], 'filled with what was held');
+  // An evening with its settings but no number of tables yet.
+  const given = mOf(screen());
+  assert.deepEqual(outgoing(given, mine, mine, false), { m: given, fill: null });
+  assert.deepEqual(outgoing(given, mine, mine, true), { m: mine, fill: { stock: 30 } });
 });
 
-const change = (w, v, more = {}) => ({ k: 'm', w, v, ...more });
+test('a bad setting of the server is not written over by opening nor by another change', () => {
+  const mine = mOf(screen({ stock: 30 }));
+  const there = { ...mine, chair: 'x', stock: -1 };
+  assert.deepEqual(outgoing(there, mine, mine, false).m, there);
+  assert.deepEqual(outgoing(there, mine, mine, true), { m: there, fill: null });
+  assert.equal(outgoing(there, { ...mine, chair: 50 }, mine, false).m.chair, 50, 'a choice stands');
+});
+
+const change = (id, w, v, more = {}) => ({ k: 'm', id, w, v, ...more });
 const at = (m) => ({ ...emptyDoc(), m });
-/** Written with a change of something else: no setting was chosen. */
-const fillOf = (m) => change(m, m, { f: true, fill: true });
+const fill = (v) => ({ k: 'mf', v, w: null, f: true, fill: true });
 
-test('a change made on an evening saved before them goes on it', () => {
-  const was = mOf(screen({ stock: 30 }));
-  const { ops, conflicts } = reconcile(at(OLD), [change(was, { ...was, chair: 50 })]);
-  assert.deepEqual([conflicts, ops[0].v], [[], { ...was, chair: 50 }]);
+test('settings filled in go only on an evening that has none of them', () => {
+  assert.deepEqual(applyOps(at(OLD), [fill({ chair: 50, seat: 45 })]).m, { ...OLD, chair: 50, seat: 45 });
+  assert.deepEqual(applyOps(at({ chair: 40 }), [fill({ chair: 50, seat: 45 })]).m, { chair: 40 });
+  assert.deepEqual(reconcile(at({ chair: 40 }), [fill({ chair: 50 })]).ops, []);
+  assert.deepEqual(reconcile(at(OLD), [fill({ chair: 50 })]).ops, [fill({ chair: 50 })]);
+  assert.deepEqual(overwritten(at({ chair: 40 }), [fill({ chair: 50 })]).back, []);
 });
 
-test('two devices writing the settings of an old evening: the first stay, with no notice', () => {
-  const first = mOf(screen({ stock: 30 }, { chair: 50 }));
-  const second = mOf(screen({}, { seat: 60 }));
-  // The second had not sent yet: what the first wrote stays.
-  assert.deepEqual(reconcile(at(first), [fillOf(second)]).ops, []);
-  // It had, and its values landed on the first ones: they are put back.
-  const { back } = overwritten(at(first), [fillOf(second)]);
-  assert.deepEqual([back.length, back[0].v, back[0].f], [1, first, true]);
+test('two different settings changed on two devices both stand', () => {
+  const was = mOf(screen({ stock: 30 }));
+  const { ops, conflicts } = reconcile(at({ ...was, seat: 60 }), [change('chair', 45, 50)]);
+  assert.deepEqual([ops.map((o) => [o.id, o.v]), conflicts], [[['chair', 50]], []]);
 });
 
 test('the same setting changed on two devices: the one there stays, and is said', () => {
-  const was = mOf(screen({ stock: 30 }));
-  const { ops, conflicts } = reconcile(at({ ...was, chair: 60 }), [change(was, { ...was, chair: 50 })]);
-  assert.deepEqual([ops, conflicts.map((c) => c.k)], [[], ['m']]);
-  const gone = reconcile(at(mOf(screen())), [change(was, { ...was, stock: 20 })]);
-  assert.equal(gone.conflicts.length, 1, 'the limit was removed meanwhile');
+  const was = mOf(screen({ date: '2026-12-31' }));
+  const { ops, conflicts } = reconcile(at({ ...was, chair: 60 }), [change('chair', 45, 50)]);
+  assert.deepEqual([ops, conflicts.map((c) => [c.k, c.id, c.gone])], [[], [['m', 'chair', false]]]);
+  const gone = reconcile(at(mOf(screen())), [change('date', '2026-12-31', '2027-01-01')]);
+  assert.deepEqual(
+    gone.conflicts.map((c) => c.gone),
+    [false],
+    'the date was removed meanwhile',
+  );
 });
 
-test('a limit removed here is removed there, and settings changed elsewhere stay', () => {
-  const was = mOf(screen({ stock: 30 }));
-  const mine = { ...was };
-  delete mine.stock;
-  const { ops } = reconcile(at({ ...was, seat: 60 }), [change(was, mine)]);
-  assert.deepEqual([ops[0].v.seat, 'stock' in ops[0].v], [60, false]);
+test('a date removed here is removed there', () => {
+  const was = mOf(screen({ date: '2026-12-31' }));
+  const { ops } = reconcile(at({ ...was, seat: 60 }), [change('date', '2026-12-31', null)]);
+  assert.deepEqual(
+    ops.map((o) => [o.id, o.v]),
+    [['date', null]],
+  );
+});
+
+test('two tabs that chose two values without knowing: one stays, the other is said', () => {
+  const { ops, conflicts } = reconcile(at(mOf(screen())), [change('maxMoves', 4, 10), change('maxMoves', 4, 11)]);
+  assert.deepEqual([ops[0].v, conflicts.length], [10, 1]);
 });
 
 test('the two times of a table go together, apart from its place', () => {
@@ -135,15 +156,6 @@ test('a move carried out for a time that another changed is not sent', () => {
   assert.deepEqual([moved.ops[0].v, moved.conflicts], [{ ...t, x: 50, done: true }, []]);
 });
 
-test('two tabs that chose two values without knowing: one stays, the other is said', () => {
-  const was = mOf(screen());
-  const { ops, conflicts } = reconcile(at(was), [
-    change(was, { ...was, maxMoves: 10 }),
-    change(was, { ...was, maxMoves: 11 }),
-  ]);
-  assert.deepEqual([ops[0].v.maxMoves, conflicts.length], [10, 1]);
-});
-
 test('a limit set while the server does not answer, on an evening without settings, is recorded', () => {
   const doc = view(OLD);
   const session = new Session({ client: 'a', by: 'a', server: 'http://s', onChange: () => {} });
@@ -151,4 +163,20 @@ test('a limit set while the server does not answer, on an evening without settin
   session.restore({ name: 'a', base: { ...doc, m: mOf(screen()) }, ops: [], n: 0 });
   session.change({ ...doc, m: mOf(screen({ stock: 30 })) });
   assert.equal(session.view().m.stock, 30);
+});
+
+test('changes kept with all the settings together are read as one for each', () => {
+  const was = mOf(screen({ stock: 30 }));
+  const three = { doors: false, party: false, merge: false };
+  // As 3.0.1 kept them, and with the entries.
+  assert.deepEqual(bySetting([{ k: 'm', w: three, v: { ...three, doors: true }, s: true }]), [
+    { k: 'm', id: 'doors', w: false, v: true, s: true },
+  ]);
+  const ops = bySetting([{ k: 'm', w: was, v: { ...was, chair: 50 }, h: [{ ...was, chair: 47 }] }]);
+  const entries = entriesOf(was);
+  assert.deepEqual(ops, [fill(entries), { k: 'm', id: 'chair', w: 45, v: 50, h: [47] }]);
+  assert.deepEqual(bySetting([{ k: 'm', w: was, v: was, f: true, fill: true }]), [fill(entries)]);
+  const session = new Session({ client: 'a', by: 'a', server: 'http://s', onChange: () => {} });
+  session.restore({ name: 'a', base: view(OLD), ops: [{ k: 'm', w: was, v: { ...was, chair: 50 } }], n: 1 });
+  assert.deepEqual([session.view().m.chair, session.view().m.stock], [50, 30]);
 });

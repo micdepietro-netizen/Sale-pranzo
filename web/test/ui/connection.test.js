@@ -484,7 +484,7 @@ test('Annulla brings back the party rules with the tables, and nothing of the ot
   ctx.S.p.party = true;
   ctx.refresh();
   await wait();
-  await others([{ k: 'm', v: { ...there().m, doors: true } }]);
+  await others([{ k: 'm', id: 'doors', v: true }]);
   undo();
   await wait();
   assert.equal(ctx.S.p.party, false);

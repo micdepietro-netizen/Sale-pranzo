@@ -12,7 +12,21 @@ type Doc struct {
 	Res    map[string]json.RawMessage `json:"r"`  // prenotazioni per id
 	Order  []string                   `json:"ro"` // ordine delle prenotazioni
 	Zones  json.RawMessage            `json:"z"`  // zone da lasciare libere
-	Meta   json.RawMessage            `json:"m"`  // impostazioni della pianta
+	Meta   Settings                   `json:"m"`  // impostazioni della pianta, per nome
+}
+
+// Settings are the settings of an evening, by name.
+type Settings map[string]json.RawMessage
+
+// UnmarshalJSON reads anything that is not an object as no settings: an
+// evening is not lost for the sake of them.
+func (s *Settings) UnmarshalJSON(b []byte) error {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(b, &m) != nil {
+		m = nil
+	}
+	*s = m
+	return nil
 }
 
 // Op è una singola modifica a un documento.
@@ -21,7 +35,8 @@ type Doc struct {
 //	k="r"  id=prenotazione v=prenotazione, o null per eliminarla
 //	k="ro" v=nuovo ordine delle prenotazioni
 //	k="z"  v=zone libere
-//	k="m"  v=impostazioni della pianta
+//	k="m"  id=setting        v=its value, or null to remove it
+//	k="mf" v=settings by name, applied only where the evening has none of them
 type Op struct {
 	K  string          `json:"k"`
 	ID string          `json:"id,omitempty"`
@@ -35,6 +50,9 @@ func (d *Doc) Normalize() {
 	}
 	if d.Res == nil {
 		d.Res = map[string]json.RawMessage{}
+	}
+	if d.Meta == nil {
+		d.Meta = Settings{}
 	}
 	if d.Order == nil {
 		d.Order = []string{}
@@ -62,7 +80,9 @@ func (d *Doc) Apply(o Op) {
 	case "z":
 		d.Zones = o.V
 	case "m":
-		d.Meta = o.V
+		d.applySetting(o)
+	case "mf":
+		d.fillSettings(o.V)
 	}
 }
 
@@ -82,4 +102,34 @@ func (d *Doc) applyRes(o Op) {
 		d.Order = append(d.Order, o.ID)
 	}
 	d.Res[o.ID] = o.V
+}
+
+// applySetting changes one setting. Without an id it is all of them together,
+// as an earlier page sent them: ignored.
+func (d *Doc) applySetting(o Op) {
+	if o.ID == "" {
+		return
+	}
+	if isNull(o.V) {
+		delete(d.Meta, o.ID)
+	} else {
+		d.Meta[o.ID] = o.V
+	}
+}
+
+// fillSettings writes the settings of v only where none of them is there, so
+// that what a page fills in never writes over what somebody chose.
+func (d *Doc) fillSettings(v json.RawMessage) {
+	var fill map[string]json.RawMessage
+	if json.Unmarshal(v, &fill) != nil {
+		return
+	}
+	for k := range fill {
+		if _, ok := d.Meta[k]; ok {
+			return
+		}
+	}
+	for k, value := range fill {
+		d.Meta[k] = value
+	}
 }

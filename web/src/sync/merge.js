@@ -6,7 +6,7 @@
 // stays theirs.
 import { clone } from '../core/clone.js';
 import { applyOps, canonical, diff } from './doc.js';
-import { fill, unsaid } from './settings.js';
+import { unsaid } from './settings.js';
 
 /** Fields that only make sense together. */
 export const TOGETHER = [
@@ -20,7 +20,8 @@ export const TOGETHER = [
 const same = (a, b) => canonical(a) === canonical(b);
 
 /** The thing an op writes. */
-export const thing = ({ k, id }) => (k === 't' || k === 'r' ? `${k}:${id}` : k);
+export const thing = ({ k, id, v }) =>
+  k === 'mf' ? `mf:${Object.keys(v).join()}` : id === undefined ? k : `${k}:${id}`;
 
 /** The values the server may hold although no answer said so. */
 const possible = ({ v, s, h }) => [...(h ?? []), ...(s ? [v] : [])];
@@ -52,9 +53,10 @@ const marks = ({ c = [] }) => Object.fromEntries(c.flatMap((key) => key.split(',
  * although they ended where they started.
  */
 export function changedGroups({ k, w, v, c = [] }) {
+  if (k === 'm') return same(w, v) ? c : ['v'];
   if (!w || !v) return c;
   if (k === 'ro') return same(w, v) ? c : ['ro'];
-  if (k === 'z') return c;
+  if (k === 'z' || k === 'mf') return c;
   const groups = fieldGroups(w, v).filter((group) => !same(pick(w, group), pick(v, group)));
   return [...new Set([...c, ...groups.map((group) => group.join())])];
 }
@@ -291,7 +293,7 @@ function meantByThing(ops, fills = false) {
  */
 export function replacing(ops) {
   return meantByThing(ops)
-    .filter(([first, ...rest]) => first.k !== 'ro' && first.w && (rest.at(-1) ?? first).v)
+    .filter(([first, ...rest]) => first.k !== 'ro' && first.k !== 'm' && first.w && (rest.at(-1) ?? first).v)
     .map((list) => ({ k: list[0].k, id: list[0].id, value: list.at(-1).v }));
 }
 
@@ -311,8 +313,9 @@ export function overwritten(before, ops) {
       if (!same(meant, value)) back.push({ k, v: meant, w: value, f: true });
       continue;
     }
-    if (k === 'ro' || !list[0].w || !value) continue;
-    const there = k === 'm' ? before.m : before[k][id];
+    // A setting is written by itself: nothing else was written over with it.
+    if (k === 'ro' || k === 'm' || !list[0].w || !value) continue;
+    const there = before[k][id];
     if (!there) {
       unsure.push({ k, id, value });
       continue;
@@ -321,8 +324,6 @@ export function overwritten(before, ops) {
     const out = clone(value);
     for (const group of fieldGroups(there, value)) {
       if (changed.has(group.join()) || same(pick(there, group), pick(value, group))) continue;
-      // What was not said there is not put back as missing.
-      if (k === 'm' && unsaid(there, group[0])) continue;
       for (const key of group) {
         if (key in there) out[key] = clone(there[key]);
         else delete out[key];
@@ -372,7 +373,7 @@ export function reconcile(doc, ops) {
   const send = (k, id, w, v) => {
     const list = steps.get(thing({ k, id }));
     // Not "gone": kept, it would let a later comparison add back what others deleted.
-    const held = list?.flatMap(possible).filter((value) => value !== null) ?? [];
+    const held = list?.flatMap(possible).filter((value) => k === 'm' || value !== null) ?? [];
     const group = groupName(list, v?.p);
     const op = {
       k,
@@ -390,7 +391,7 @@ export function reconcile(doc, ops) {
   };
   const refuse = (k, id, mine, theirs) => {
     const known = conflicts.find((c) => c.k === k && c.id === id);
-    if (!known) conflicts.push({ k, id, gone: theirs === null, mine, theirs });
+    if (!known) conflicts.push({ k, id, gone: k !== 'm' && theirs === null, mine, theirs });
     // A later table may bring the name the first one had not.
     else known.mine ??= mine;
   };
@@ -477,27 +478,31 @@ export function reconcile(doc, ops) {
     if (!same(next, doc.z)) send('z', undefined, doc.z, next);
   }
 
-  if (of('m').length) {
-    // Each setting is a thing of its own.
-    const next = { ...doc.m };
-    const settings = of('m')[0];
+  // Only what was filled in gives way: it goes where none of it is there.
+  for (const list of of('mf')) {
+    const op = list.at(-1);
+    if (Object.keys(op.v).some((key) => key in result.m)) continue;
+    out.push(op);
+    result = applyOps(result, [op]);
+  }
+
+  // Each setting is a thing of its own.
+  const box = (value) => ({ v: value ?? null });
+  for (const list of of('m')) {
+    const { id } = list[0];
+    const theirs = doc.m[id] ?? null;
+    const mine = list.at(-1).v;
     // As of a table: two tabs may have chosen two values without knowing.
-    const { kept: chosen, apart } = chain(settings);
-    if (apart) refuse('m', undefined, settings.at(-1).v, doc.m);
+    const { kept: chosen, apart } = chain(
+      list.map((o) => ({ ...o, w: box(o.w), v: box(o.v), ...(o.h && { h: o.h.map(box) }) })),
+    );
+    if (apart) refuse('m', id, mine, theirs);
     for (const field of touchedFields(chosen)) {
-      const [key] = field.group;
-      const held = unsaid(doc.m, key) ? [...field.held, [null]] : field.held;
-      const merged = onTop(doc.m, [{ ...field, held }]);
-      if (!merged) refuse('m', key, field.target[0], doc.m[key]);
-      else if (key in merged) next[key] = merged[key];
-      else delete next[key];
+      const held = unsaid(doc.m, id) ? [...field.held, [null]] : field.held;
+      const merged = onTop(box(theirs), [{ ...field, held }]);
+      if (!merged) refuse('m', id, mine, theirs);
+      else if (!same(merged.v ?? null, theirs)) send('m', id, theirs, merged.v ?? null);
     }
-    // What is only filled in is no change: it is said to have been there.
-    const base = { ...doc.m };
-    const touched = new Set(Object.keys(next));
-    fill(next, doc.m, settings.at(-1).v);
-    for (const key of Object.keys(next)) if (!touched.has(key)) base[key] = next[key];
-    if (!same(next, doc.m)) send('m', undefined, base, next);
   }
   return { ops: out, conflicts };
 }

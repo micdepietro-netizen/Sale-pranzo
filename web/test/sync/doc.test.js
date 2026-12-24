@@ -84,7 +84,7 @@ test('diff finds only what changed, and applying it gives the target', () => {
       ['r', '2'],
       ['r', '7'],
       ['z', ''],
-      ['m', ''],
+      ['m', 'doors'],
     ],
   );
   assert.equal(ops[1].v, null, 'deleted table');
@@ -122,12 +122,16 @@ test('applyOps works like the server', () => {
     { k: 'ro', v: 'not a list' },
     { k: 't', id: 'a', v: { id: 'a' } },
     { k: 'z', v: null },
-    { k: 'm', v: null },
+    { k: 'm', id: 'doors', v: true },
+    { k: 'm', id: 'stock', v: 3 },
+    { k: 'm', id: 'stock', v: null },
+    // As an earlier page sent them: ignored, like the server does.
+    { k: 'm', v: { merge: true } },
     { k: 'unknown', v: 1 },
   ]);
   assert.deepEqual(d.ro, ['1', '2'], 'updating keeps the place');
   assert.deepEqual(d.z, []);
-  assert.deepEqual(d.m, {});
+  assert.deepEqual(d.m, { doors: true });
   const e = applyOps(d, [
     { k: 'r', id: '1', v: null },
     { k: 't', id: 'a' },
@@ -137,7 +141,7 @@ test('applyOps works like the server', () => {
 });
 
 test('touched lists what the changes affect', () => {
-  const w = touched([{ k: 't', id: 'a' }, { k: 'r', id: '1' }, { k: 'z' }, { k: 'm' }, { k: 'x' }]);
+  const w = touched([{ k: 't', id: 'a' }, { k: 'r', id: '1' }, { k: 'z' }, { k: 'mf' }, { k: 'x' }]);
   assert.deepEqual([[...w.t], [...w.r], w.ro, w.z, w.m], [['a'], ['1'], true, true, true]);
   const o = touched([{ k: 'ro' }]);
   assert.deepEqual([o.ro, o.z], [true, false]);

@@ -1033,8 +1033,10 @@ export class World {
       const theirs = fields(serata.doc);
       // A setting that an evening saved before them does not say yet stays as
       // each device has it.
+      // So does a number of tables not given yet, on any evening.
       const unsaid = (k) =>
-        !complete(serata.doc.m) && ENTRY_KEYS.some((e) => k === `m ${e}|on` && serata.doc.m[e] === undefined);
+        ENTRY_KEYS.some((e) => k === `m ${e}|on` && serata.doc.m[e] === undefined) &&
+        (!complete(serata.doc.m) || k === 'm stock|on');
       const keys = [...new Set([...screen.keys(), ...theirs.keys()])].filter(
         (k) => valueOf(screen, k) !== valueOf(theirs, k) && !unsaid(k),
       );

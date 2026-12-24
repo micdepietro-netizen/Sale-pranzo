@@ -44,15 +44,18 @@ const ENTRIES = [
 
 export const ENTRY_KEYS = ENTRIES.map(([k]) => k);
 
-/** Entries whose "none" is the missing value. */
-export const CLEARABLE = ['date', 'stock'];
+/**
+ * Entries whose "none" is the missing value. A missing stock is not one: the
+ * number of tables is always needed, so it has only not been given yet.
+ */
+export const CLEARABLE = ['date'];
 
 /** Entries that are always written by whoever writes any. */
 const ALWAYS = ['chair', 'seat', 'comfort', 'rows'];
 
 /**
  * Whether flat (a saved evening, the settings of a shared one) was written with
- * the entries, not before evenings had them. Only then does a missing date or stock mean none;
+ * the entries, not before evenings had them. Only then does a missing date mean none;
  * otherwise it means "not known".
  */
 export const complete = (flat) =>

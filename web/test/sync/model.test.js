@@ -389,7 +389,9 @@ const CASES = {
     await world.settle(10, 1000);
     for (const tab of tabs) {
       const { p, sim } = tab.app.ctx.S;
-      assert.deepEqual([p.chair, sim.stock], [serata(world).m.chair, serata(world).m.stock]);
+      // Only one that no device filled in yet stays as each has it.
+      assert.equal(p.chair, serata(world).m.chair);
+      assert.equal(sim.stock, serata(world).m.stock ?? (tab.device === bruno ? 30 : undefined));
     }
     assert.deepEqual(world.notices, []);
   },

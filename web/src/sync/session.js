@@ -13,7 +13,7 @@
 // the message of someone else arrives.
 import { normalizeBase } from './api.js';
 import { applyOps, canonical, diff, normalizeDoc, touched } from './doc.js';
-import { outgoing } from './settings.js';
+import { bySetting, outgoing } from './settings.js';
 import { changedGroups, overwritten, reconcile, replacing, takenBack, thing } from './merge.js';
 
 /** Attesa massima tra due tentativi di invio, in millisecondi. */
@@ -33,7 +33,7 @@ const bare = ({ k, id, v }) => ({ k, ...(id !== undefined && { id }), v });
 
 /** The value an op replaces. */
 function replaced(view, { k, id }) {
-  if (k === 't' || k === 'r') return view[k][id] ?? null;
+  if (id !== undefined) return view[k][id] ?? null;
   return view[k];
 }
 
@@ -232,7 +232,7 @@ export class Session {
     this.name = name;
     this.confirmed = normalizeDoc(base);
     this.seq = 0;
-    this.pending = held(ops, n, true);
+    this.pending = held(bySetting(ops), n, true);
     // Recorded from the screen as it is: what it holds now is what it held.
     this.seen = this.view().m;
     this.hold();
@@ -247,7 +247,7 @@ export class Session {
     const left = await this.store?.left?.(name, this.server);
     if (!left?.ops.length || this.name !== name) return false;
     this.hold();
-    this.#queue(held(left.ops, left.n, true));
+    this.#queue(held(bySetting(left.ops), left.n, true));
     this.#keep();
     left.drop();
     // Shown at once, or the next change made here would take it back.
@@ -491,7 +491,7 @@ export class Session {
     const gone = this.name === name ? this.#gone(serata, top) : [];
     if (kept?.ops.length || gone.length) {
       this.#bind(name, { doc: kept?.base ?? serata.doc, seq: serata.seq }, was);
-      this.pending = [...gone, ...held(kept?.ops ?? [], kept?.n, true)];
+      this.pending = [...gone, ...held(bySetting(kept?.ops ?? []), kept?.n, true)];
       // Something happened since this read, or a change was recorded after it
       // was asked: the one that follows compares.
       if (kept?.at > asked) was.missed = true;
@@ -565,14 +565,16 @@ export class Session {
     const acting = saved || diff(view, { ...doc, m: view.m }).length > 0;
     const settings = outgoing(view.m, doc.m, this.seen, acting);
     this.seen = doc.m;
-    const ops = diff(view, { ...doc, m: settings.m });
+    const fill = settings.fill ? [{ k: 'mf', v: settings.fill, w: null, f: true, fill: true }] : [];
+    const base = applyOps(view, fill);
+    const ops = [...fill, ...diff(base, { ...doc, m: settings.m })];
     if (ops.length) {
       this.#checkTaken();
       const after = applyOps(view, ops);
       this.#add(
         ops.map((o) => {
-          if (o.k === 'm') return { ...o, w: settings.was, ...(settings.fill && { f: true, fill: true }) };
-          const w = replaced(view, o);
+          if (o.k === 'mf') return o;
+          const w = replaced(base, o);
           const group = o.k === 't' && o.v?.p !== w?.p ? after.r[o.v?.p]?.n : undefined;
           return { ...o, w, ...(group && { g: group }) };
         }),

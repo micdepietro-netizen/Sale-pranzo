@@ -72,7 +72,7 @@ test('"Annulla" of an opening takes back only what an evening keeps', async () =
 test('"Annulla" of an opening brings back date, limits and times, also the missing ones', async () => {
   Object.assign(ctx.S.sim, { date: '2026-12-31', stock: 12, reset: 15 });
   await open('B');
-  assert.deepEqual(['date' in ctx.S.sim, 'stock' in ctx.S.sim, ctx.S.sim.reset], [false, false, 20]);
+  assert.deepEqual(['date' in ctx.S.sim, ctx.S.sim.stock, ctx.S.sim.reset], [false, 12, 20]);
   undo();
   assert.deepEqual([ctx.S.sim.date, ctx.S.sim.stock, ctx.S.sim.reset], ['2026-12-31', 12, 15]);
   delete ctx.S.sim.date;

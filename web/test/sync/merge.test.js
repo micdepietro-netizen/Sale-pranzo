@@ -109,8 +109,9 @@ test('zones: what was added and removed here, on top of theirs', () => {
 
 test('settings one by one: the others keep theirs', () => {
   const m = (more) => ({ doors: true, party: false, merge: false, ...more });
-  const r = reconcile(doc({ m: m({ merge: true }) }), [{ k: 'm', w: m(), v: m({ party: true }) }]);
-  assert.deepEqual(sent(r), [m({ merge: true, party: true })]);
+  const r = reconcile(doc({ m: m({ merge: true }) }), [{ k: 'm', id: 'party', w: false, v: true }]);
+  assert.deepEqual(sent(r), [true]);
+  assert.equal(applyOps(doc({ m: m({ merge: true }) }), r.ops).m.merge, true);
 });
 
 test('the order of the list', () => {

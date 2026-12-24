@@ -1,6 +1,6 @@
 // Serate salvate: pianta, elenco, zone e porte di una serata.
 import { clone } from '../core/clone.js';
-import { CLEARABLE, ENTRY_KEYS, complete, entryOf, readEntries, writeEntries } from './entries.js';
+import { CLEARABLE, ENTRY_KEYS, entryOf, readEntries, writeEntries } from './entries.js';
 import { normalizeReservation, normalizeTable } from './restore.js';
 
 /** Salva la serata corrente con quel nome. */
@@ -32,7 +32,7 @@ export function loadEvening(s, name) {
   s.p.party = !!c.party;
   s.p.merge = !!c.merge;
   // What the evening does not say stays as it is; a date is of one evening only.
-  writeEntries(s, c, complete(c) ? CLEARABLE : ['date']);
+  writeEntries(s, c, CLEARABLE);
   delete s.sim?.sharedAs;
   s.nid = Math.max(s.nid, ...s.res.map((r) => r.id + 1));
   return true;
@@ -83,16 +83,14 @@ export const withEntries = (print, s) => stable([...JSON.parse(print).slice(0, 6
 
 /**
  * Whether the screen is as the saved evening. A setting that the evening does
- * not say counts as equal to the one on screen; so does a missing stock in one
- * saved before evenings had them.
+ * not say, and a stock not given yet, count as equal to the one on screen.
  */
 function matches(s, d) {
   if (stable(plan(s, s.p)) !== stable(plan(d, d))) return false;
   const mine = readEntries(s);
-  const whole = complete(d);
   return ENTRY_KEYS.every((key) => {
     const saved = entryOf(d, key);
-    if (saved === undefined && key !== 'date' && !(whole && key === 'stock')) return true;
+    if (saved === undefined && !CLEARABLE.includes(key)) return true;
     return saved === mine[key];
   });
 }

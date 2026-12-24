@@ -1,8 +1,10 @@
 package serate
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -52,7 +54,9 @@ type fileFormat struct {
 }
 
 // Open apre (o crea) l'archivio nella cartella indicata. Un file illeggibile
-// viene messo da parte come serate.json.rotto e si riparte da vuoto.
+// viene messo da parte come serate.json.rotto e si riparte da vuoto. When only
+// some evenings cannot be read, the others are kept and the whole file is set
+// aside in the same way.
 func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
@@ -62,19 +66,56 @@ func Open(dir string) (*Store, error) {
 	if err != nil {
 		return s, nil
 	}
-	var f fileFormat
+	var f struct {
+		Serate map[string]json.RawMessage `json:"serate"`
+	}
 	if err := json.Unmarshal(b, &f); err != nil {
 		log.Printf("archivio illeggibile, ne tengo una copia: %v", err)
-		if err := os.WriteFile(s.path+".rotto", b, 0o644); err != nil {
+		if err := s.setAside(b); err != nil {
 			return nil, err
 		}
 		return s, nil
 	}
-	for name, x := range f.Serate {
+	// One evening at a time: a bad one does not take the others with it.
+	var bad []string
+	for name, raw := range f.Serate {
+		var x *Serata
+		if err := json.Unmarshal(raw, &x); err != nil || x == nil {
+			log.Printf("serata %q illeggibile: %v", name, err)
+			bad = append(bad, name)
+			continue
+		}
 		x.Doc.Normalize()
 		s.serate[name] = x
 	}
+	if len(bad) > 0 {
+		log.Printf("serate illeggibili messe da parte: %d, ne tengo una copia dell'archivio", len(bad))
+		if err := s.setAside(b); err != nil {
+			return nil, err
+		}
+	}
 	return s, nil
+}
+
+// setAside keeps a copy of an archive that could not be read whole. A copy
+// kept before is never written over.
+func (s *Store) setAside(b []byte) error {
+	path := s.path + ".rotto"
+	for n := 2; ; n++ {
+		old, err := os.ReadFile(path)
+		if errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		if err == nil && bytes.Equal(old, b) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		path = fmt.Sprintf("%s.rotto.%d", s.path, n)
+	}
+	log.Printf("copia dell'archivio in %s", path)
+	return os.WriteFile(path, b, 0o644)
 }
 
 // List restituisce le serate, dalla modificata più di recente.

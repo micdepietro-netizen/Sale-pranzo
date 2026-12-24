@@ -89,7 +89,9 @@ export function diff(a, b) {
   // Dopo le modifiche alle prenotazioni l'ordine del server può già essere giusto.
   if (canonical(applyOps(a, ops).ro) !== canonical(b.ro)) ops.push({ k: 'ro', v: b.ro });
   if (canonical(a.z) !== canonical(b.z)) ops.push({ k: 'z', v: b.z });
-  if (canonical(a.m) !== canonical(b.m)) ops.push({ k: 'm', v: b.m });
+  for (const id of keys(a.m, b.m)) {
+    if (canonical(a.m[id]) !== canonical(b.m[id])) ops.push({ k: 'm', id, v: b.m[id] ?? null });
+  }
   return ops;
 }
 
@@ -112,7 +114,13 @@ export function applyOps(doc, ops) {
     } else if (o.k === 'ro') {
       if (Array.isArray(v)) d.ro = [...v];
     } else if (o.k === 'z') d.z = v ?? [];
-    else if (o.k === 'm') d.m = v ?? {};
+    else if (o.k === 'mf') {
+      // Filled in only where none of them is there: nothing chosen is written over.
+      if (!Object.keys(v ?? {}).some((key) => key in d.m)) Object.assign(d.m, clone(v));
+    } else if (o.k === 'm' && o.id !== undefined) {
+      if (v === null) delete d.m[o.id];
+      else d.m[o.id] = clone(v);
+    }
   }
   return d;
 }
@@ -125,7 +133,8 @@ export function touched(ops) {
     else if (o.k === 'r') {
       out.r.add(o.id);
       out.ro = true;
-    } else if (o.k in out) out[o.k] = true;
+    } else if (o.k === 'mf') out.m = true;
+    else if (o.k in out) out[o.k] = true;
   }
   return out;
 }
