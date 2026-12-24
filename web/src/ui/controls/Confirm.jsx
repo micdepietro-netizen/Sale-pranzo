@@ -2,7 +2,7 @@
 import { render } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 
-function Confirm({ title, text, action, main, onAnswer }) {
+function Confirm({ title, text, content, action, main, onAnswer }) {
   const dialog = useRef(null);
   useLayoutEffect(() => dialog.current.showModal(), []);
   return (
@@ -15,6 +15,7 @@ function Confirm({ title, text, action, main, onAnswer }) {
     >
       <h2>{title}</h2>
       {text && <p>{text}</p>}
+      {content}
       {/* The main action takes its color from the rule of the server form. */}
       <form method="dialog" class={main ? 'server-form' : undefined}>
         <button autofocus>Annulla</button>
@@ -31,8 +32,9 @@ let shown = null;
 
 /**
  * Resolves to true for the action, false for "Annulla" or Escape. main: the
- * action destroys nothing, and has the color of the main action. A question
- * asked while another is open waits for its answer.
+ * action destroys nothing, and has the color of the main action. content: more
+ * than a text, drawn above the buttons. A question asked while another is open
+ * waits for its answer.
  */
 export function ask(question) {
   if (shown) return shown.then(() => ask(question));

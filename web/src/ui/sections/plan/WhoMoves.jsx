@@ -1,6 +1,6 @@
 // Who changes table to make room, before it is done. Used by "Disponi i tavoli"
 // and by "Prenotazioni": it reads the evening on screen, which the proposal is
-// about, and changes nothing by itself.
+// about, and changes nothing by itself. "Rifai da zero" asks with the same rows.
 import { useState } from 'preact/hooks';
 import { tableNames } from '../../../evening/names.js';
 import { ROOMS } from '../../../plan/rooms.js';
@@ -43,20 +43,61 @@ const chips = (names) => (
 );
 
 /** From where to where; the names may be the same, as they follow the position. */
-function Change({ from, to }) {
+function Change({ from, to, signs }) {
   const names = [...from].join(' e ');
-  if (names === [...to].join(' e ')) return <span class="who-same">resta {names}, in un altro punto</span>;
+  const same = names === [...to].join(' e ');
+  if (same && !signs) return <span class="who-same">resta {names}, in un altro punto</span>;
   return (
     <>
-      {chips(from)}
-      <Icon name="arrow-right" />
-      <span class="sr-only">va a</span>
-      {chips(to)}
+      <span class="who-change" aria-hidden={same ? 'true' : undefined}>
+        {chips(from)}
+        <Icon name="arrow-right" />
+        {!same && <span class="sr-only">va a</span>}
+        {chips(to)}
+      </span>
+      {same && <span class="sr-only">resta a {names}, disposto diversamente</span>}
     </>
   );
 }
 
 const people = (r) => `${r.p} persone${r.t ? ` alle ${r.t}` : ''}`;
+
+/**
+ * One row for each group: from which table to which. Without `from` the group
+ * had none. signs: a table that keeps its name is drawn too, instead of written.
+ * @param {{rows:{r:object,from?:Iterable<string>,to:Iterable<string>}[],signs?:boolean}} props
+ */
+function Movers({ rows, signs }) {
+  return (
+    <ul class="card who-list">
+      {rows.map(({ r, from, to }) => (
+        <li key={r.id}>
+          <span class="who-name">
+            <b>{r.n}</b>
+            <small>{from ? people(r) : 'finora senza tavolo'}</small>
+          </span>
+          {from ? <Change from={from} to={to} signs={signs} /> : chips(to)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** What the confirmation of "Rifai da zero" shows: who moves, then the notes. */
+export function RedoMoves({ rows, notes }) {
+  const n = rows.filter((row) => row.from).length;
+  return (
+    <>
+      <p>{n ? (n === 1 ? 'Cambia tavolo 1 gruppo:' : `Cambiano tavolo ${n} gruppi:`) : 'Nessuno cambia tavolo.'}</p>
+      {rows.length > 0 && <Movers rows={rows} signs />}
+      {notes.map((note) => (
+        <p key={note} class="who-note">
+          {note}
+        </p>
+      ))}
+    </>
+  );
+}
 
 /**
  * @param {{proposal:{tables:object[],changes:{id:number}[]},onConfirm:()=>void,onCancel:()=>void}} props
@@ -74,6 +115,10 @@ export function WhoMoves({ proposal, given = [], onConfirm, onCancel }) {
     .filter((id) => !was.has(id))
     .map(resById)
     .filter(Boolean);
+  const rows = [
+    ...moved.map((r) => ({ r, from: was.get(r.id) ?? [], to: will.get(r.id) ?? [] })),
+    ...entering.map((r) => ({ r, to: will.get(r.id) })),
+  ];
   const title = moved.length === 1 ? 'Cambia tavolo 1 gruppo' : `Cambiano tavolo ${moved.length} gruppi`;
   const got = given.map(resById).filter(Boolean);
   const [first] = entering;
@@ -88,26 +133,7 @@ export function WhoMoves({ proposal, given = [], onConfirm, onCancel }) {
   return (
     <Panel title={title} subtitle={reason} docked={wide.value} onClose={onCancel} focus={focus}>
       <div class="panel-content who-moves">
-        <ul class="card">
-          {moved.map((r) => (
-            <li key={r.id}>
-              <span class="who-name">
-                <b>{r.n}</b>
-                <small>{people(r)}</small>
-              </span>
-              <Change from={was.get(r.id) ?? []} to={will.get(r.id) ?? []} />
-            </li>
-          ))}
-          {entering.map((r) => (
-            <li key={r.id}>
-              <span class="who-name">
-                <b>{r.n}</b>
-                <small>finora senza tavolo</small>
-              </span>
-              {chips(will.get(r.id))}
-            </li>
-          ))}
-        </ul>
+        <Movers rows={rows} />
         <p class="who-note">
           {seated ? '' : 'Nessuno di loro è già seduto. '}
           {standStill(ctx.S.tables, proposal.tables) ? 'I tavoli restano dove sono.' : 'Alcuni tavoli vanno spostati.'}

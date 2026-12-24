@@ -1,19 +1,21 @@
 /* The proposals of "Disponi i tavoli" and the list of who changes table. */
 
-.who-moves ul {
+.who-list {
   list-style: none;
   margin: 0;
   padding: 0 14px;
 }
-.who-moves li {
+.who-list li {
   display: flex;
+  /* Many tables go under the name, rather than leave it no room. */
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-height: 56px;
   padding: 7px 0;
 }
 .who-name {
-  flex: 1;
+  flex: 1 1 5.5rem;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -42,6 +44,12 @@
   font-size: 0.875rem;
   font-style: normal;
   font-weight: 700;
+}
+.who-change {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 .who-same {
   max-width: 55%;
@@ -282,9 +290,38 @@
   flex: none;
 }
 
-/* "Rifai da zero" lists who changes table, one a line. */
-dialog.confirm p {
-  max-height: 46vh;
+/* "Rifai da zero": the rows scroll, what is around them stays. */
+.confirm[open] {
+  display: flex;
+  flex-direction: column;
+}
+.confirm .who-list {
+  /* Keeps the hidden texts inside the scrolled box. */
+  position: relative;
+  /* About two rows, on the lowest screens. */
+  min-height: 116px;
   overflow: auto;
-  white-space: pre-line;
+  overscroll-behavior: contain;
+}
+/* The last row on screen fades while others are below it. */
+@supports (animation-timeline: scroll()) {
+  .confirm .who-list {
+    animation: rows-below linear both;
+    animation-timeline: scroll(self);
+  }
+}
+@keyframes rows-below {
+  0%,
+  99% {
+    mask-image: linear-gradient(black calc(100% - 40px), transparent);
+  }
+  100% {
+    mask-image: none;
+  }
+}
+.confirm .who-note {
+  margin-top: 10px;
+}
+.confirm .who-note + form {
+  margin-top: 16px;
 }

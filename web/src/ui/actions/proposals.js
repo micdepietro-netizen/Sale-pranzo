@@ -1,6 +1,7 @@
 // "Disponi i tavoli" and "Rifai da zero" with the engine: the first plan goes on
 // the plan at once and better ones take its place, all as one step of "Annulla".
 import { effect, signal } from '@preact/signals';
+import { h } from 'preact';
 import { toMinutes } from '../../core/format.js';
 import { checkEvening } from '../../evening/check.js';
 import { tableNames } from '../../evening/names.js';
@@ -12,6 +13,7 @@ import { amend, ctx, env, remember, rememberSaid, resById, rev, undos } from '..
 import { presentMinute } from '../moment.js';
 import { question, stockGiven, thePlanner } from '../planning.js';
 import { press } from '../plan/pointer.js';
+import { RedoMoves } from '../sections/plan/WhoMoves.jsx';
 import { busy, mode, notice, panel, section, timeOpen } from '../view.js';
 import { recordsOf } from './records.js';
 import { select } from './tables.js';
@@ -435,33 +437,26 @@ function sitting(tables) {
   return out;
 }
 
-/** What the confirmation of "Rifai da zero" tells. */
+/** What the confirmation of "Rifai da zero" tells: the groups that move, and the notes. */
 function telling(plan) {
   const was = sitting(ctx.S.tables);
   const will = sitting(recordsOf(plan.tables));
-  const at = (own) => [...own.names].join(' e ');
   const place = (own) => String([...own.places].sort());
   const changed = [];
   const entering = [];
-  for (const [id, own] of will) {
+  for (const [id, { names: to, ...own }] of will) {
+    const r = resById(id);
     const before = was.get(id);
-    if (!before) entering.push(`${resById(id)?.n}: ${at(own)}`);
-    else if (place(before) !== place(own)) {
-      // A table may keep its name and be made or placed differently.
-      const how =
-        at(before) === at(own) ? `resta a ${at(own)}, disposto diversamente` : `da ${at(before)} a ${at(own)}`;
-      changed.push(`${resById(id)?.n}: ${how}`);
-    }
+    if (!r) continue;
+    if (!before) entering.push({ r, to });
+    // A table may keep its name and be made or placed differently.
+    else if (place(before) !== place(own)) changed.push({ r, from: before.names, to });
   }
-  const n = changed.length;
   const { over, others } = said(plan);
-  return [
-    n ? (n === 1 ? 'Cambia tavolo 1 gruppo:' : `Cambiano tavolo ${n} gruppi:`) : 'Nessuno cambia tavolo.',
-    ...changed,
-    ...(entering.length ? ['Trovano posto:', ...entering] : []),
-    ...[over, ...others].filter(Boolean).slice(0, 3),
-    'Chi è già seduto non si muove.',
-  ].join('\n');
+  return {
+    rows: [...changed, ...entering],
+    notes: [...[over, ...others].filter(Boolean).slice(0, 3), 'Chi è già seduto non si muove.'],
+  };
 }
 
 /** "Rifai da zero": the whole plan again, applied only once confirmed. */
@@ -501,7 +496,8 @@ export async function redoFromZero() {
         notice.value = sat.length ? satDown(sat) : 'Niente di meglio';
         return false;
       }
-      const yes = await ask({ title: 'Rifare da zero?', text: telling(plan), action: 'Rifai', main: true });
+      const content = h(RedoMoves, telling(plan));
+      const yes = await ask({ title: 'Rifare da zero?', content, action: 'Rifai', main: true });
       if (!yes) return false;
       if (evening() !== from) continue;
       sat = seatedSince(plan.tables, input.now);
