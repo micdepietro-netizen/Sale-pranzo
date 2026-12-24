@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { bbox } from '../../../core/geometry.js';
 import { ROOMS } from '../../../plan/rooms.js';
-import { modulesOf } from '../../../tables/shape.js';
+import { modulesOf, shape as shapeOf } from '../../../tables/shape.js';
 import { ArrangeButton } from '../../controls/ArrangeButton.jsx';
 import { useGlass } from '../../controls/glass.js';
 import { ctx, resById, rev } from '../../context.js';
@@ -185,13 +185,15 @@ function Rooms({ seats, away }) {
   );
 }
 
-function Legend({ seats, tables }) {
+function Legend({ seats, tables, modules }) {
   const total = seats.reduce((a, b) => a + b, 0);
   return (
     <div class="legend">
       <p>
         <b>{count(total, 'coperto', 'coperti')}</b>
-        <span>{count(tables, 'tavolo', 'tavoli')}</span>
+        <span>
+          {count(tables, 'tavolo', 'tavoli')}, {count(modules, 'modulo', 'moduli')}
+        </span>
       </p>
       <ul aria-label="Posti per sala">
         {ROOMS.map((r, i) => (
@@ -440,7 +442,11 @@ export function PlanSection({ note }) {
       <Tools>
         <ArrangeButton docked={tablet && options} />
       </Tools>
-      {tablet ? <Legend seats={seats} tables={S.tables.length} /> : <Rooms seats={seats} away={!!area?.crowded} />}
+      {tablet ? (
+        <Legend seats={seats} tables={S.tables.length} modules={S.tables.reduce((sum, t) => sum + shapeOf(t).n, 0)} />
+      ) : (
+        <Rooms seats={seats} away={!!area?.crowded} />
+      )}
       {options && <ArrangePanel docked={tablet} />}
       {checking && <ChecksPanel list={list} onShow={showTables} />}
       {touched && <TablePanel lowered={!tablet && press.value === 'drag'} onCover={setCovered} svgRef={svg} />}

@@ -94,6 +94,7 @@ function Zones({ zones, paper, still }) {
       data-zone={paper ? undefined : i}
       {...(!still && { tabindex: '0', role: 'button', 'aria-label': `Zona libera ${i + 1}, Canc per eliminarla` })}
     >
+      <rect class="casing" {...box(z)} rx="14" />
       <rect {...box(z)} rx="14" />
       <text
         x={z[0] + z[2] / 2}

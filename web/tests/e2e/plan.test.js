@@ -98,7 +98,7 @@ test('on a tablet every table is on screen, with the legend', async () => {
   const ids = await page.locator('[data-table]').evaluateAll((all) => all.map((e) => e.dataset.table));
   assert.equal(ids.length, 17);
   for (const id of ids) await assertInside(page, id, 0, 800);
-  for (const text of ['127 coperti', '17 tavoli']) assert.ok(await page.getByText(text).isVisible(), text);
+  for (const text of ['127 coperti', '17 tavoli, 51 moduli']) assert.ok(await page.getByText(text).isVisible(), text);
   const legend = page.getByRole('list', { name: 'Posti per sala' });
   assert.deepEqual(await legend.getByRole('listitem').allTextContents(), ['Saletta6', 'Rettangolare46', 'Quadrata75']);
   assert.equal(await page.getByRole('button', { name: 'Tutte' }).count(), 0);
@@ -995,4 +995,33 @@ test('the tablet legend has a ground colored background, not glass', async () =>
   assert.notEqual(await style(legend, 'backgroundColor'), 'rgba(0, 0, 0, 0)');
   assert.equal(await style(legend, 'backdropFilter'), 'none');
   await context.close();
+});
+
+test('the tablet legend counts tables and modules on one line', async () => {
+  const one = { tables: [{ x: 1600, y: 800, k: 1, h: [1, 1], p: null }], res: [] };
+  for (const [data, text] of [
+    [undefined, '17 tavoli, 51 moduli'],
+    [one, '1 tavolo, 1 modulo'],
+  ]) {
+    const init = data && [(s) => localStorage.setItem('simSale2', s), JSON.stringify(data)];
+    const { page, context, errors } = await openApp(browser, { viewport: { width: 1000, height: 600 }, init });
+    const line = page.locator('.legend p');
+    assert.equal(await line.locator('span').textContent(), text);
+    const lines = await line.locator('span, b').evaluateAll((all) =>
+      all.map((e) => {
+        const range = document.createRange();
+        range.selectNodeContents(e);
+        return (
+          range.getClientRects().length && e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).fontSize)
+        );
+      }),
+    );
+    assert.ok(
+      lines.every((n) => n < 2),
+      `wraps: ${lines}`,
+    );
+    assert.equal(await line.evaluate((e) => e.scrollWidth <= e.clientWidth), true);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
 });

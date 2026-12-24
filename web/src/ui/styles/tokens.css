@@ -29,6 +29,12 @@
   --rettangolare-floor: light-dark(#fbdcc6, #432a1d);
   --quadrata: light-dark(#007a5c, #00875f);
   --quadrata-floor: light-dark(#c6eadd, #16382f);
+  /* The outline of a free table: on the dark floors the room color is too dim. */
+  --saletta-line: light-dark(var(--saletta), #4a8fe0);
+  --rettangolare-line: light-dark(var(--rettangolare), #d8672d);
+  --quadrata-line: light-dark(var(--quadrata), #0d9e73);
+  /* Under the dashes of a free zone, to part them from a yellow passage. */
+  --zone-casing: light-dark(transparent, #14191b);
   --on-room: #ffffff;
   --on-problem: #ffffff;
   --action-shine: rgb(255 255 255 / 30%);
@@ -37,6 +43,8 @@
   --on-text: light-dark(#007a5c, #b8f3e4);
   --segment-on: light-dark(#ffffff, #5a686e);
   --switch-off: light-dark(#b4bdc0, #5d696e);
+  /* The edge of a switch that is off, which alone stands out from its card. */
+  --switch-edge: light-dark(#727c80, #95a1a6);
   --knob: #ffffff;
   --backdrop: rgb(10 20 25 / 45%);
   --surface: light-dark(#f8fafa, #262f33);

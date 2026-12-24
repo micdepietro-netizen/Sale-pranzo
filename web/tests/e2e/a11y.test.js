@@ -319,13 +319,13 @@ function collect() {
     return points;
   };
   const items = [];
-  const add = (element, box, color, least, what, mark = false) => {
+  const add = (element, box, color, least, what, mark = false, casing = 'transparent') => {
     if (box.width < 3 || box.height < 3) return;
     const points = onTop(element, box);
     if (!points.length) return;
     const [r, g, b, a] = rgba(color);
     if (!a) return;
-    items.push({ what, least, mark, color: [r, g, b, a * opacity(element)], points });
+    items.push({ what, least, mark, color: [r, g, b, a * opacity(element)], casing: rgba(casing), points });
   };
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -357,10 +357,11 @@ function collect() {
   const MARKS = [
     ['button:not(:has(span:not(.icon), b)) > .icon svg', 'color', 'icon of a button'],
     ['.row[aria-pressed="true"] > .icon svg, [aria-checked="true"] > .icon svg', 'color', 'tick of a choice'],
-    ['.knob', 'backgroundColor', 'track of a switch'],
+    // The edge of the track, which is its outline when it has one.
+    ['.knob', 'edge', 'track of a switch'],
     ['.plan .distance.bad line', 'stroke', 'line of a distance too short'],
     ['.plan .table.free:not(.bad) .top', 'stroke', 'outline of a free table'],
-    ['.plan .zone rect', 'stroke', 'outline of a free zone'],
+    ['.plan .zone rect:not(.casing)', 'stroke', 'outline of a free zone'],
     ['.art .chair.head.off', 'stroke', 'outline of a head seat'],
     ['.time-line', 'stroke', 'line of the time'],
   ];
@@ -371,7 +372,13 @@ function collect() {
       const box = element.getBoundingClientRect();
       // A line has no width of its own.
       const wide = { left: box.left - 2, top: box.top - 2, width: box.width + 4, height: box.height + 4 };
-      add(element, wide, getComputedStyle(element)[property], 3, what, true);
+      const style = getComputedStyle(element);
+      const edge = style.outlineStyle === 'none' ? style.backgroundColor : style.outlineColor;
+      // A wider line painted under another one, which parts it from the ground.
+      const under = element.parentElement.querySelector(':scope > .casing');
+      under?.setAttribute('data-mark', '');
+      const casing = under ? getComputedStyle(under).stroke : undefined;
+      add(element, wide, property === 'edge' ? edge : style[property], 3, what, true, casing);
     }
   return items;
 }
@@ -392,13 +399,18 @@ async function ratios({ items, text, marks }) {
     const [x, y, z] = [r, g, b].map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
     return 0.2126 * x + 0.7152 * y + 0.0722 * z;
   };
-  return items.flatMap(({ what, least, mark, color: [r, g, b, a], points }) => {
+  const contrast = (one, other) => {
+    const [hi, lo] = [luminance(one), luminance(other)].sort((m, n) => n - m);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  return items.flatMap(({ what, least, mark, color: [r, g, b, a], casing, points }) => {
     const pixel = under[mark ? 'mark' : 'text'];
     const all = points.map(([x, y]) => {
       const back = pixel(x, y);
       const front = [r, g, b].map((v, i) => v * a + back[i] * (1 - a));
-      const [hi, lo] = [luminance(front), luminance(back)].sort((m, n) => n - m);
-      return { ratio: (hi + 0.05) / (lo + 0.05), back: [...back].slice(0, 3) };
+      // A casing that the line stands out from may be what stands out.
+      const cased = casing[3] === 1 && contrast(front, casing) >= least ? contrast(casing, back) : 0;
+      return { ratio: Math.max(contrast(front, back), cased), back: [...back].slice(0, 3) };
     });
     all.sort((m, n) => m.ratio - n.ratio);
     // A tenth of the points under a text may fall on an edge or a hairline; the
@@ -428,15 +440,10 @@ async function faint(page) {
 }
 
 /**
- * Under 3:1 in the approved look: changing them changes it, which the owner
- * decides. The last one is the dashes around a free zone over a yellow passage,
- * whose word is written with a halo.
+ * Under 3:1 in the approved look: changing it changes the look, which the owner
+ * decides. The track of a switch that is on, on a dark sheet.
  */
-const APPROVED = [
-  /track of a switch/,
-  /outline of a free table .* on #(16382f|1b3048|432a1d)/,
-  /outline of a free zone .* on #ca9830/,
-];
+const APPROVED = [/track of a switch .*\(#00875f on/];
 
 for (const size of [PHONE, TABLET]) {
   test(`every control has a name, ${size.name}`, async () => {

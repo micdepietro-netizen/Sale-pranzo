@@ -845,3 +845,22 @@ test('"Annulla" asks before it drops changes made after an opening', async () =>
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('each room of Spazi minimi says its tables and seats', async () => {
+  for (const options of [PHONE, TABLET]) {
+    const { page, context, errors } = await openMore(browser, options, /^Spazi minimi/);
+    const rooms = await page.locator('.room-size').allTextContents();
+    const names = await page.locator('[data-table]').evaluateAll((all) => all.map((e) => e.dataset.table));
+    for (const [i, [letter, seats]] of [
+      ['S', 6],
+      ['R', 46],
+      ['Q', 75],
+    ].entries()) {
+      const n = names.filter((name) => name.startsWith(letter)).length;
+      const text = `${n} ${n === 1 ? 'tavolo' : 'tavoli'}, ${seats} coperti`;
+      assert.ok(rooms[i].includes(text), `${rooms[i]}: ${text}`);
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});

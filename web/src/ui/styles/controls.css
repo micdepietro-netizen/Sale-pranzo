@@ -303,6 +303,8 @@ button[aria-disabled='true'] {
   height: 32px;
   border-radius: 16px;
   background: var(--switch-off);
+  outline: 1.5px solid var(--switch-edge);
+  outline-offset: -1.5px;
 }
 .knob::after {
   content: '';
@@ -317,6 +319,7 @@ button[aria-disabled='true'] {
 }
 [aria-checked='true'] > .knob {
   background: var(--on);
+  outline-color: var(--on);
 }
 [aria-checked='true'] > .knob::after {
   transform: translateX(20px);

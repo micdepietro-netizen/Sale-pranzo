@@ -31,14 +31,17 @@
 .saletta {
   --room: var(--saletta);
   --room-floor: var(--saletta-floor);
+  --room-line: var(--saletta-line);
 }
 .rettangolare {
   --room: var(--rettangolare);
   --room-floor: var(--rettangolare-floor);
+  --room-line: var(--rettangolare-line);
 }
 .quadrata {
   --room: var(--quadrata);
   --room-floor: var(--quadrata-floor);
+  --room-line: var(--quadrata-line);
 }
 
 .plan .walls {
@@ -82,6 +85,11 @@
   stroke-dasharray: 3 13;
   stroke-linecap: round;
 }
+.plan .zone .casing {
+  fill: none;
+  stroke: var(--zone-casing);
+  stroke-width: 9;
+}
 .plan .zone text {
   fill: var(--text-2);
   font-weight: 500;
@@ -119,11 +127,11 @@
 /* A table nobody has: the card color inside, the room color around. */
 .plan .table.free .top {
   fill: var(--card);
-  stroke: var(--room);
+  stroke: var(--room-line);
   stroke-width: calc(var(--u) * 2px);
 }
 .plan .table.free .joints {
-  stroke: var(--room);
+  stroke: var(--room-line);
 }
 .plan .table.free text,
 .plan .table.free .lock {
@@ -136,6 +144,7 @@
 /* A table outside every room. */
 .plan .table.outside {
   --room: var(--text-2);
+  --room-line: var(--text-2);
   --on-room: var(--ground);
 }
 
@@ -448,7 +457,7 @@
 .plan .zone:focus {
   outline: none;
 }
-.plan .zone:focus-visible rect {
+.plan .zone:focus-visible rect:not(.casing) {
   stroke: var(--text);
   stroke-width: calc(var(--u) * 3px);
 }

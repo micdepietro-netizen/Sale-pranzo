@@ -58,7 +58,9 @@ function RoomSizes() {
       <h3 class="more-group">Sale</h3>
       <div class="card">
         {ROOMS.map((r, i) => {
-          const seats = ctx.A.g.reduce((sum, g) => sum + (g.r === i ? g.n : 0), 0);
+          const own = ctx.A.g.filter((g) => g.r === i);
+          const seats = own.reduce((sum, g) => sum + g.n, 0);
+          const holds = `${own.length} ${own.length === 1 ? 'tavolo' : 'tavoli'}, ${seats} ${seats === 1 ? 'coperto' : 'coperti'}`;
           const each = seats ? `${decimal((r.w * r.h) / 1e4 / seats, 1)} m² a coperto` : '';
           return (
             <div key={r.k} class={'room-size ' + CLASSES[i]}>
@@ -73,6 +75,7 @@ function RoomSizes() {
                   <>
                     {`${decimal(r.w / 100, 2)} × ${decimal(r.h / 100, 2)} m, ${r.mq} m²`}
                     {each && <span class="each">{each}</span>}
+                    <span class="each">{holds}</span>
                   </>
                 }
               />
