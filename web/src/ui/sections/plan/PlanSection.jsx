@@ -32,7 +32,7 @@ import { Tools, Undo } from './Tools.jsx';
 const MARGIN = 12;
 const PHONE = { top: 124, right: 0, bottom: 140, left: 0 };
 /** The bottom when the chart of the time stands where the tools are. */
-const PHONE_CHART = 264;
+const PHONE_CHART = 282;
 /** What a touched table must not lie under on a phone, besides the sheet. */
 const CONTROLS = '.top-row > *, .rooms:not(.away), .dock .tools, .dock .split, .hint span';
 
