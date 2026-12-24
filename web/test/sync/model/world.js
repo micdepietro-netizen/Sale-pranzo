@@ -662,6 +662,10 @@ export class World {
             !late && !sent.behind && back?.value === 'true' && back.stamp > (sent.known.get(evening)?.stamp ?? 0);
           if (orphan || unheard) {
             if (unheard) this.exempt.add('unheard');
+            // What is there now, of whoever chose before: writing it again takes
+            // nothing from them.
+            const chosen = this.writer.get(at);
+            if (orphan && chosen) this.writer.set(at, { ...chosen, value: to });
             this.history.get(at)?.push({ step: this.step, value: to, stamp });
             continue;
           }
@@ -935,7 +939,8 @@ export class World {
         const same = l.key === e.key;
         const whole = l.key === `${thing}|has` || (field === 'has' && l.key.startsWith(`${thing}|`));
         if (l.slot === e.slot) return same || whole;
-        return (same && l.from === e.value) || (l.key === `${thing}|has` && l.value === 'false');
+        // Seen: of an order, as far as what the two lists have in common.
+        return (same && l.from !== NONE && equals(l.from)) || (l.key === `${thing}|has` && l.value === 'false');
       });
       if (again) return;
       // An order of groups one of which was deleted since says nothing any more.
