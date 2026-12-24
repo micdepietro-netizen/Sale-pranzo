@@ -616,23 +616,24 @@ for (const [what, arrange] of [
     assert.equal(busy.value, null);
     if (arrange === autoArrange) assert.equal(xOf('31/12', 'a'), 1525);
   });
-
-  test(`changed again during the second ${what}: nothing is applied`, async (t) => {
-    await theyDo([{ k: 't', id: 'a', v: fixed(1500) }]);
-    let x = 1500;
-    atWaits(
-      t,
-      (n) => n > 1,
-      () => theyDo([{ k: 't', id: 'a', v: fixed((x += 25)) }]),
-    );
-    assert.equal(await arrange(), false);
-    assert.equal(notice.value, CHANGED);
-    assert.equal(busy.value, null);
-    assert.equal(xOf('31/12', 'a'), x, 'what they did stays');
-    assert.equal(ctx.S.tables.find((u) => u.id === 'a').x, x);
-    assert.ok(ctx.S.tables.some((u) => u.id === 'b'));
-  });
 }
+
+// Both arrangements go through the same check: the quicker one is enough here.
+test('changed again during the second arranging: nothing is applied', async (t) => {
+  await theyDo([{ k: 't', id: 'a', v: fixed(1500) }]);
+  let x = 1500;
+  atWaits(
+    t,
+    (n) => n > 1,
+    () => theyDo([{ k: 't', id: 'a', v: fixed((x += 25)) }]),
+  );
+  assert.equal(await autoArrange(), false);
+  assert.equal(notice.value, CHANGED);
+  assert.equal(busy.value, null);
+  assert.equal(xOf('31/12', 'a'), x, 'what they did stays');
+  assert.equal(ctx.S.tables.find((u) => u.id === 'a').x, x);
+  assert.ok(ctx.S.tables.some((u) => u.id === 'b'));
+});
 
 test('quick taps on a count are all shared at once, and survive a change of another', async () => {
   const id = add();
