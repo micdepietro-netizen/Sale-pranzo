@@ -97,7 +97,7 @@ test('errors are rejections with a message and the data stay as they are', async
   const planner = createPlanner();
   const input = inputOf(tightEvening(2));
   const before = structuredClone(input);
-  await assert.rejects(planner.plan(input, { kind: 'updateEvening' }), /unknown kind of plan: updateEvening/);
+  await assert.rejects(planner.plan(input, { kind: 'noSuchKind' }), /unknown kind of plan: noSuchKind/);
   await assert.rejects(planner.plan({ ...input, reservations: null }), (e) => e.message.length > 0);
   await assert.rejects(planner.fit({ ...input, reservation: null }), (e) => e.message.length > 0);
   await assert.rejects(planner.plan({ ...input, env: { resById() {} } }), { name: 'DataCloneError' });

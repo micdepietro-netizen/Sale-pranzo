@@ -8,7 +8,6 @@ import { Row } from '../../controls/Rows.jsx';
 import { Segmented } from '../../controls/Segmented.jsx';
 import { Switch } from '../../controls/Switch.jsx';
 import { ctx, rebuildFloor, rev } from '../../context.js';
-import { save } from '../../storage.js';
 import { busy, panel, wide } from '../../view.js';
 
 /** The orders in which the rooms can be filled, by their letters. */
@@ -27,12 +26,11 @@ const marks = (order) => (
   </span>
 );
 
-/** Saves a setting that changes nothing on the plan. */
+/** Saves a setting that changes nothing on the plan; it is shared with the evening. */
 function keep(write) {
   if (busy.peek()) return;
   write(ctx.S);
-  save();
-  rev.value = rev.peek() + 1;
+  ctx.refresh();
 }
 
 /** The order is the one of the evening too, which is simulated again. */

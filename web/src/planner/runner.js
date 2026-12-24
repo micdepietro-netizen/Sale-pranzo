@@ -2,12 +2,20 @@
 // in the page: the same code, so the same results. A plan goes on in slices with
 // a pause between them, where the other messages are read.
 import { fitGroup } from '../engine/insert.js';
+import { redoEvening, updateEvening } from '../engine/keep.js';
+import { alternatives } from '../engine/other.js';
 import { planEvening } from '../engine/plan.js';
 import { buildFloor } from '../plan/floor.js';
 import { warmUp } from './warm.js';
 
 /** The generators a plan can ask for, by name. */
-const KINDS = { planEvening };
+const KINDS = {
+  planEvening,
+  updateEvening,
+  redoEvening,
+  // The plan to differ from travels in the input.
+  alternatives: ({ plan, ...input }) => alternatives(input, plan),
+};
 
 /** Milliseconds of work before a pause. A step of the engine is never cut. */
 export const SLICE = 20;

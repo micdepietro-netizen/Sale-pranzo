@@ -10,6 +10,7 @@ import { goOnWhenSent } from './live/atstart.js';
 import { localChanged, sendPresence, sharedName, startServer } from './live/connection.js';
 import { ctx, forget, rebuildFloor, refresh, rev } from './context.js';
 import { watchClock } from './moment.js';
+import { thePlanner } from './planning.js';
 import { watchScreen } from './screen.js';
 import { currentSnapshot, load, save } from './storage.js';
 import { back, busy, panel, section } from './view.js';
@@ -80,6 +81,7 @@ function start(data) {
   });
   watchScreen();
   watchClock();
+  thePlanner();
   render(<App />, document.getElementById('app'));
   firstArrangement(!saved);
   window.claude?.hot?.snapshot?.(currentSnapshot);

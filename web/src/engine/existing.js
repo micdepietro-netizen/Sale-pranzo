@@ -7,6 +7,13 @@ import { placeKey } from '../tables/shape.js';
 import { heldFor, joined } from './fixed.js';
 import { suits } from './unit.js';
 
+/** The table set up at another minute: a move marked as done was the one of before. */
+function setUpAt(t, s) {
+  const moved = { ...t, s };
+  delete moved.done;
+  return moved;
+}
+
 export function byPlace(tables) {
   const places = new Map();
   for (const t of tables) places.set(placeKey(t), [...(places.get(placeKey(t)) ?? []), t]);
@@ -88,12 +95,12 @@ function seatAt(tables, place, { before, after }, group, fixed) {
     const s = t.s ?? -Infinity;
     const e = t.e ?? Infinity;
     if (t === prev?.record) return [e > prev.ready ? { ...t, e: prev.ready } : t];
-    if (t === next?.record) return [s < group.ready ? { ...t, s: group.ready } : t];
+    if (t === next?.record) return [s < group.ready ? setUpAt(t, group.ready) : t];
     if (t.p != null || e <= start || s >= end) return [t];
     // A free record keeps what lies outside the time the group takes.
-    const kept = [...(s < start ? [{ ...t, e: start }] : []), ...(e > end ? [{ ...t, s: end }] : [])];
+    const kept = [...(s < start ? [{ ...t, e: start }] : []), ...(e > end ? [setUpAt(t, end)] : [])];
     // A fixed one is never lost: with nothing outside it stands for no time.
-    return kept.length || !t.lock || fixed ? kept : [{ ...t, s: e }];
+    return kept.length || !t.lock || fixed ? kept : [setUpAt(t, e)];
   });
   const record = { ...here[0], h: [...here[0].h], p: group.id };
   delete record.s;
@@ -102,6 +109,7 @@ function seatAt(tables, place, { before, after }, group, fixed) {
   else delete record.lock;
   if (Number.isFinite(start)) record.s = start;
   if (Number.isFinite(end)) record.e = end;
+  if (record.s !== here[0].s) delete record.done;
   return [...out, record];
 }
 
