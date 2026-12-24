@@ -355,3 +355,13 @@ test('a Space built after a change of settings or zones follows it, on the same 
     assert.notDeepEqual(all(env, LEAN), before);
   }
 });
+
+test('a Space built on another floor follows it, with the same settings', () => {
+  const env = makeEnv();
+  const sp = { ...table({}), rot: 0, mir: 0 };
+  const inSaletta = (e) => new Space(e, LEAN).find(sp, 0, 0, { n: 0 });
+  assert.ok(inSaletta(env));
+  // A floor where the Saletta has the walls of the Rettangolare: none of its cells is its own.
+  const [, walls, quadrata] = env.floor.notRoomP;
+  assert.equal(inSaletta({ ...env, floor: { ...env.floor, notRoomP: [walls, walls, quadrata] } }), null);
+});

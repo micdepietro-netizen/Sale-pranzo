@@ -96,10 +96,7 @@ export const modulesOf = (t) => shape(t).c.map(([i, j]) => [t.x + MODULE * i, t.
 export function chairZones(t, chair) {
   const s = shape(t);
   const out = [];
-  // A chair no deeper than a module stays in the cell next to its edge: that cell
-  // has no module, and outside the rectangle of the table it has no other chair.
-  const near = typeof chair === 'number' && chair >= 0 && chair <= MODULE;
-  const ms = near ? null : modulesOf(t);
+  const ms = modulesOf(t);
   for (const e of s.edges) {
     if (e.head >= 0 && !t.h[e.head]) continue;
     if (e.inner && t.in === 0) continue;
@@ -113,10 +110,7 @@ export function chairZones(t, chair) {
           : e.d === 2
             ? [x, y + MODULE, MODULE, chair, 2]
             : [x - chair, y, chair, MODULE, 3];
-    if (ms?.some((m) => inter(z, m) > 0)) continue;
-    const i = e.i + DIRS[e.d][0];
-    const j = e.j + DIRS[e.d][1];
-    if ((!near || (i >= 0 && j >= 0 && i < s.w && j < s.h)) && out.some((o) => inter(z, o) > 0)) continue;
+    if (ms.some((m) => inter(z, m) > 0) || out.some((o) => inter(z, o) > 0)) continue;
     out.push(z);
   }
   return out;

@@ -92,6 +92,8 @@ function runStart(bits, row, m) {
 /**
  * The rectangles with those of a row, then those of a column, that touch made one.
  * They cover the same floor, so also the same cells within a distance, in fewer pieces.
+ * The cells are the same for chairs in whole, half or tenth centimetres. With more
+ * decimals a width added up here may take one line of cells more, never one less.
  */
 function joinedRects(rects) {
   let out = rects.map(([x, y, w, h]) => [x, y, w, h]);
@@ -147,7 +149,7 @@ function spans(boxes) {
  * the rest of it, and a plan builds several alike. One entry, taken again only
  * for the same floor object and equal settings, zones and lean; nothing writes it.
  */
-let last = null;
+let lastValid = null;
 
 export class Space {
   /** lean: how far the aisles are kept from the walls; null reserves no aisle. */
@@ -163,14 +165,14 @@ export class Space {
     this.shapes = new Map();
     this.placed = [];
     const key = JSON.stringify([p, env.zones, lean]);
-    if (last?.floor !== floor || last.key !== key) {
+    if (lastValid?.floor !== floor || lastValid.key !== key) {
       // A rectangle is clear when it touches neither the cells outside the room nor these.
       const zones = zoneMask(env.zones);
       if (lean !== null) reserveAisles(env, lean).forEach((v, c) => (zones[c] |= v));
-      last = { floor, key, taken: prefix(zones), ok: [] };
+      lastValid = { floor, key, taken: prefix(zones), ok: [] };
     }
     // What valid positions depend on, kept for the alignments asked for later.
-    this.taken = last.taken;
+    this.taken = lastValid.taken;
     this.clearance = wallClearance(p);
     this.floor = floor;
     this.rooms = ROOMS.map((R, r) => {
@@ -182,7 +184,7 @@ export class Space {
         const bits = [new Int32Array(H * WORDS[0]), new Int32Array(W * WORDS[1])];
         this.grids.set(phase, { ox, oy, count: new Uint16Array(N), bits });
       }
-      const ok = (last.ok[r] ||= this.#valid(r, ox, oy));
+      const ok = (lastValid.ok[r] ||= this.#valid(r, ox, oy));
       // First cell of the room.
       const x0 = Math.floor(R.x / G);
       const y0 = Math.floor(R.y / G);
