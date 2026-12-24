@@ -16,8 +16,8 @@ import { busy, mode, notice, panel, section, timeOpen } from '../view.js';
 import { recordsOf } from './records.js';
 import { select } from './tables.js';
 
-const FAILED = 'Calcolo non riuscito, riprova.';
-const CHANGED = 'Serata cambiata, riprova.';
+const FAILED = 'Calcolo non riuscito, riprova';
+const CHANGED = 'Serata cambiata, riprova';
 /** Milliseconds a plan stays on the page before a better one takes its place. */
 const PACE = 500;
 /** Times a question is asked again because the evening changed meanwhile. */
@@ -90,7 +90,7 @@ function refusal(tables, had) {
   const lost = without(tables, had);
   if (!lost.length) return '';
   const who = lost.map((r) => r.n).join(', ');
-  return `${who} ${lost.length > 1 ? 'restano' : 'resta'} senza tavolo.`;
+  return `${who} ${lost.length > 1 ? 'restano' : 'resta'} senza tavolo`;
 }
 
 const contents = (tables) => canonical(tables.map(({ id: _, ...t }) => canonical(t)).sort());
@@ -145,7 +145,7 @@ export function seatedSince(tables, was) {
 }
 
 export const satDown = (groups) =>
-  `${groups.map((r) => r.n).join(', ')} si ${groups.length > 1 ? 'sono seduti' : 'è seduto'}, ricalcolo.`;
+  `${groups.map((r) => r.n).join(', ')} si ${groups.length > 1 ? 'sono seduti' : 'è seduto'}, ricalcolo`;
 
 /** Asks the engine again, as the plans on screen would move who has sat down. */
 function recompute(groups) {
@@ -498,7 +498,7 @@ export async function redoFromZero() {
       busy.value = null;
       if (evening() !== from) continue;
       if (contents(recordsOf(plan.tables)) === contents(ctx.S.tables) || !keepsEveryone(plan.tables)) {
-        notice.value = sat.length ? satDown(sat) : 'Niente di meglio.';
+        notice.value = sat.length ? satDown(sat) : 'Niente di meglio';
         return false;
       }
       const yes = await ask({ title: 'Rifare da zero?', text: telling(plan), action: 'Rifai', main: true });

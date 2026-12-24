@@ -325,7 +325,7 @@ test('55: a proposal left open never moves who has sat down meanwhile', async ()
     const before = await places(page);
     await page.clock.setFixedTime(at(later));
     await button(dialog, confirm).click();
-    await page.locator('.notice').getByText('Rossi si è seduto, ricalcolo.').waitFor({ timeout: 5000 });
+    await page.locator('.notice').getByText('Rossi si è seduto, ricalcolo').waitFor({ timeout: 5000 });
     await idle(page);
     assert.deepEqual(
       (await places(page)).filter((t) => t[0] === 1),
@@ -505,7 +505,7 @@ test('62: a failed search for others, and a proposal that cannot be applied, say
   });
   await arrange(page).click();
   await button(page, 'Cambia e aggiungi Villa').click();
-  await page.locator('.notice').getByText('Rossi resta senza tavolo.').waitFor({ timeout: 5000 });
+  await page.locator('.notice').getByText('Rossi resta senza tavolo').waitFor({ timeout: 5000 });
   await context.close();
 });
 
@@ -636,7 +636,7 @@ test('79: after a failed search a later change does not arrange by itself', asyn
       }),
   });
   await arrange(page).click();
-  await page.locator('.notice').getByText('Calcolo non riuscito, riprova.').waitFor();
+  await page.locator('.notice').getByText('Calcolo non riuscito, riprova').waitFor();
   await button(page, 'Opzioni per disporre').click();
   await button(page, 'Un tavolo in più').click();
   await page.waitForTimeout(1500);
@@ -657,6 +657,9 @@ test('80: "Ferma" in the last half second stops all the same', async () => {
         send({ type: 'plan', id: data.id, plan: structuredClone(window.last) });
       }
       send(data);
+      // Pressed here: a slow computer would miss the half second from outside.
+      const stop = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Ferma');
+      if (data.type === 'done' && stop) setTimeout(() => stop.click(), 50);
     }),
   });
   await page.evaluate(() => {
@@ -669,7 +672,6 @@ test('80: "Ferma" in the last half second stops all the same', async () => {
   });
   await arrange(page).click();
   await page.waitForFunction(() => window.ended);
-  await button(region(page), 'Ferma').click({ timeout: 400 });
   await page.waitForTimeout(1500);
   assert.match(await region(page).innerText(), /Ricerca fermata/);
   assert.equal(await page.evaluate(() => window.asked), 0);

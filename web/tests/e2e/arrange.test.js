@@ -212,7 +212,7 @@ test('a calculation that fails leaves the plan and says so for a moment', async 
   await page.evaluate(() => (window.live().p.broken = () => {}));
   await main(page).click();
   const notice = page.locator('.notice');
-  await notice.getByText('Calcolo non riuscito, riprova.').waitFor();
+  await notice.getByText('Calcolo non riuscito, riprova').waitFor();
   // What goes by itself has its own region, which screen readers hear.
   const said = notice.getByRole('status');
   assert.deepEqual((await state(page)).tables, before);
@@ -511,8 +511,9 @@ test('a redraw that fails puts the tables and the party rules back', async () =>
     const shown = await tables(page);
     await breakRedraw(page);
     await run(page);
-    const what = name === 'Svuota' ? 'svuotare la pianta' : 'disporre i tavoli';
-    await page.getByText(`Non sono riuscito a ${what}. Riprova.`, { exact: true }).waitFor();
+    const said =
+      name === 'Svuota' ? 'Non sono riuscito a svuotare la pianta. Riprova.' : 'Calcolo non riuscito, riprova';
+    await page.getByText(said, { exact: true }).waitFor();
     assert.deepEqual(await state(page), before, name);
     assert.equal(await tables(page), shown, name);
     assert.equal(await button(page, 'Annulla').isDisabled(), true, `${name}: nothing was done`);
