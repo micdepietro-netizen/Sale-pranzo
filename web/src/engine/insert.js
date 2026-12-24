@@ -38,9 +38,9 @@ const CHECKED = 20000;
  * With `added`, for a list with new tables, one that cuts an aisle is refused
  * after looking at the tables of its first moment, without a full check.
  */
-function judge(base, others, env, sim, limits) {
+function judge(base, others, env, sim, limits, most = CHECKS) {
   let known = null;
-  let left = CHECKS;
+  let left = most;
   // One question has one env: a layout analysed for a list serves the later ones.
   const layouts = new Map();
   const check = (list, reservations) => checkEvening(list, reservations, env, sim, limits, layouts);
@@ -85,7 +85,7 @@ function judge(base, others, env, sim, limits) {
     const { records, general } = newWarnings(now, known.before, (i) => known.places.get(placeKey(tables[i])));
     return !records.length && !general;
   };
-  accepts.checked = () => CHECKS - left;
+  accepts.checked = () => most - left;
   return accepts;
 }
 
@@ -119,7 +119,8 @@ export function fitGroup(tables, reservation, input) {
  * @param {boolean} [how.times] whether to look for other times
  * @param {'all'|'plain'|'wall'|'own'} [how.ways] plain leaves the wall out, wall tries only that,
  *   own only the places of `own`
- * @returns {{tables:object[]|null,times:string[],wall?:boolean,work:number}}
+ * @param {number} [how.checks] the most lists checked in full, CHECKS if not given
+ * @returns {{tables:object[]|null,times:string[],wall?:boolean,work:number,checks:number}}
  */
 export function fit(tables, reservation, input, how = {}) {
   const ready = asDone(input, tables);
@@ -128,7 +129,7 @@ export function fit(tables, reservation, input, how = {}) {
 }
 
 /** fit on records without moves marked as done to read (done.js). */
-function fitted(tables, reservation, input, { own, times: other = true, ways = 'all' }) {
+function fitted(tables, reservation, input, { own, times: other = true, ways = 'all', checks }) {
   const { limits, now = null } = input;
   const sim = now == null ? input.sim : { ...input.sim, now };
   const asked = groupOf(reservation, sim);
@@ -147,7 +148,7 @@ function fitted(tables, reservation, input, { own, times: other = true, ways = '
   // The places where the reservation is the own group of a fixed table.
   const fixedOwn = new Set(tables.filter((t) => t.lock && t.p === reservation.id).map(placeKey));
   const there = { tables: freed, places: byPlace(freed), chairs: chairCounter(freed, env), groups, fixedOwn, p: env.p };
-  const accepts = judge(freed, others, env, sim, limits);
+  const accepts = judge(freed, others, env, sim, limits, checks);
   const before = [...byPlace(tables).values()];
   const mine = own ?? before.filter((place) => place.some((t) => t.p === reservation.id)).map(([t]) => placeKey(t));
   // For new tables, one that only the reservation had goes back to the stock, unless fixed.
@@ -225,6 +226,7 @@ function fitted(tables, reservation, input, { own, times: other = true, ways = '
     times,
     ...(wall && { wall }),
     work: counter.n + CHECKED * accepts.checked(),
+    checks: accepts.checked(),
   });
   if (ways === 'own') {
     byId.set(reservation.id, reservation);
