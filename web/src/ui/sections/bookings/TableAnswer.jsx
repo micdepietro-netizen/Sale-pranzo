@@ -69,19 +69,19 @@ export function TableAnswer({ booking: r, onTime }) {
   // An answer to an older question is dropped.
   const answer = got && got.sig === sig ? got.answer : null;
   const found = !!answer?.tables && !answer.wall;
-  // A booking that only was opened says nothing of a place it was not given.
-  const show = answer && (edited || !found);
-  const warnings = useMemo(() => (show && answer.tables ? newWarnings(answer.tables) : []), [answer, show]);
+  const warnings = useMemo(() => (answer?.tables ? newWarnings(answer.tables) : []), [answer]);
 
   // The list says at once that there is no place.
   useEffect(() => {
     if (!answer) return;
     noteAnswer(id, found);
     markFull(id, !found && !isPast(r));
+    // A place for a booking without a table: it gets it when it is left.
+    if (found) written.add(id);
   }, [answer]);
 
   // The other times come with a second question, dropped when the booking changes.
-  const looking = !!show && !found;
+  const looking = !!answer && !found;
   const [near, setNear] = useState(null);
   useEffect(() => {
     if (!looking) return;
@@ -135,7 +135,7 @@ export function TableAnswer({ booking: r, onTime }) {
     return <p class="table-answer quiet">Per sapere se c'è posto indica i tavoli disponibili in "Disponi i tavoli".</p>;
   }
   if (failed === sig) return <p class="table-answer quiet">Non sono riuscito a controllare se c'è posto.</p>;
-  if (!show) return pending && height.current ? <div class="table-answer" {...room} /> : null;
+  if (!answer) return pending && height.current ? <div class="table-answer" {...room} /> : null;
   if (found) {
     return (
       <div class="table-answer" role="status" {...room}>

@@ -164,3 +164,13 @@ test('bug 39: in the evening a new booking starts from the next half hour, and a
   assert.equal(await panel(page).getByText('tutto pieno').count(), 0);
   await finish(app);
 });
+
+test('bug 52: opening a booking without a table where there is a place gives it one', async () => {
+  const app = await open(small([], [booking(1, 'Rossi', '19:30', 4)], { stock: 4 }));
+  const { page } = app;
+  await row(page, 'Rossi').click();
+  await seen(panel(page).getByText("C'è posto alle 19:30"));
+  await close(page);
+  await waitTables(page, 1);
+  await finish(app);
+});
