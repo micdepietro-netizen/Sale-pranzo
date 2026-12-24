@@ -31,6 +31,9 @@ function bridge(stored) {
   window.AndroidApp = {
     config: () => (stored ? JSON.stringify(stored) : null),
     saveConfig: (...a) => window.__calls.push(['saveConfig', ...a]),
+    canUpdate: () => true,
+    updateApp: () => window.__calls.push(['updateApp']),
+    updateState: () => JSON.stringify({ state: 'idle' }),
     closeSettings: () => window.__calls.push(['closeSettings']),
     openSettings: () => window.__calls.push(['openSettings']),
     reloadFromServer: () => window.__calls.push(['reloadFromServer']),
@@ -156,7 +159,7 @@ test('closed and opened again without the server: the changes are sent when it i
   await until(page, (s, t) => s.tables.find((u) => u.id === t.id).x === t.x + 25, start);
   spare = await startServer(build, spare.addr);
   const x = async () => {
-    const r = await fetch(spare.url + '/api/serata?name=fuori', { headers: { 'x-pin': PIN } });
+    const r = await fetch(spare.url + '/api/serata?name=fuori', { headers: { 'x-pin': PIN, 'x-format': '2' } });
     return (await r.json()).doc.t[start.id].x;
   };
   for (let i = 0; i < 60 && (await x()) !== start.x + 25; i++) await page.waitForTimeout(500);
@@ -198,7 +201,7 @@ test('started without the server, another evening opened: it stays, and the chan
   spare = await startServer(build, spare.addr);
   await connected(page);
   const x = async () => {
-    const r = await fetch(spare.url + '/api/serata?name=condivisa', { headers: { 'x-pin': PIN } });
+    const r = await fetch(spare.url + '/api/serata?name=condivisa', { headers: { 'x-pin': PIN, 'x-format': '2' } });
     return (await r.json()).doc.t[start.id].x;
   };
   for (let i = 0; i < 60 && (await x()) !== start.x + 25; i++) await page.waitForTimeout(500);
@@ -218,6 +221,9 @@ function newBridge(stored) {
     config: () => JSON.stringify(stored),
     waitingChanges: (yes) => window.__calls.push(['waitingChanges', yes]),
     reloadFromServer: () => window.__calls.push(['reloadFromServer']),
+    canUpdate: () => true,
+    updateApp: () => window.__calls.push(['updateApp']),
+    updateState: () => JSON.stringify({ state: 'idle' }),
     openSettings: () => {},
     print: () => {},
   };
@@ -228,7 +234,11 @@ const wentOn = (page) =>
   page.waitForFunction(() => window.__calls.some(([n]) => n === 'reloadFromServer'), null, { timeout: 20000 });
 const stayed = async (page) => assert.ok(!(await calls(page)).some(([n]) => n === 'reloadFromServer'));
 const onServer = async (spare, name, path = '') =>
-  (await (await fetch(`${spare.url}/api/serata?name=${name}${path}`, { headers: { 'x-pin': PIN } })).json()).doc;
+  (
+    await (
+      await fetch(`${spare.url}/api/serata?name=${name}${path}`, { headers: { 'x-pin': PIN, 'x-format': '2' } })
+    ).json()
+  ).doc;
 
 /**
  * The app's copy with one change to Q2 of the shared evening not sent: the
@@ -283,7 +293,7 @@ test('a change that cannot be sent: going on waits until its notice is closed', 
   const there = (await onServer(spare, 'conflitto')).t[start.id];
   await fetch(spare.url + '/api/ops', {
     method: 'POST',
-    headers: { 'x-pin': PIN, 'content-type': 'application/json' },
+    headers: { 'x-pin': PIN, 'x-format': '2', 'content-type': 'application/json' },
     body: JSON.stringify({
       name: 'conflitto',
       client: 'other',
@@ -308,7 +318,7 @@ async function changedByAnother(spare, name, id) {
   const there = (await onServer(spare, name)).t[id];
   await fetch(spare.url + '/api/ops', {
     method: 'POST',
-    headers: { 'x-pin': PIN, 'content-type': 'application/json' },
+    headers: { 'x-pin': PIN, 'x-format': '2', 'content-type': 'application/json' },
     body: JSON.stringify({
       name,
       client: 'other',
@@ -445,4 +455,121 @@ test('nothing left to send goes on at once; the page of the server says nothing 
     assert.deepEqual(errors, []);
     await context.close();
   }
+});
+
+/** A server that has moved on to a newer data format: all but the ping is refused. */
+const refusing = (page) =>
+  page.route(/\/api\/(?!ping)/, (r) =>
+    r.fulfill({
+      status: 426,
+      headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type,x-pin,x-format' },
+      json: { error: 'Questa versione è vecchia e il server non la accetta più.' },
+    }),
+  );
+
+test('a change left in the copy is kept while the server refuses it, and arrives with the new version', async () => {
+  const left = await leftWaiting('vecchia', 'phone9');
+  const { page, context, errors, start, atStart } = left;
+  const spare = await startServer(build, left.spare.addr);
+  await refusing(page);
+  await atStart();
+  const message = page.getByRole('dialog', { name: 'Versione non aggiornata' });
+  await message.getByRole('button', { name: 'Annulla' }).click();
+  // The app stays in its copy, as when the server does not answer.
+  // The line of the start goes at once, and the app does not leave its copy.
+  await page.getByText(SENDING).waitFor({ state: 'hidden' });
+  await page.waitForTimeout(1500);
+  await stayed(page);
+  await tab(page, 'Altro');
+  await says(page, /non accetta più questa versione/);
+  // The way out when the update cannot be done.
+  await button(page, 'Usa la versione del server').waitFor();
+  await button(page, 'Aggiorna l’app').click();
+  await message.getByRole('button', { name: 'Aggiorna', exact: true }).click();
+  // The dialog answers as it closes, after the click.
+  await page.waitForFunction(() => window.__calls.some(([n]) => n === 'updateApp'));
+  assert.equal((await onServer(spare, 'vecchia')).t[start.id].x, start.x);
+  // The new version: the same storage, a server that accepts it.
+  await page.unroute(/\/api\/(?!ping)/);
+  await page.goto('about:blank');
+  await atStart();
+  await wentOn(page);
+  assert.equal((await onServer(spare, 'vecchia')).t[start.id].x, start.x + 25);
+  await spare.stop();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the app of v3.0.1, showing this page from the server, is offered the new one', async () => {
+  const oldBridge = () => {
+    window.AndroidApp = { config: () => null, appVersion: () => 'Versione 3.0.1', print: () => {} };
+  };
+  const { page, context, errors } = await openApp(browser, { url: server.url + '/app', init: oldBridge });
+  const message = page.getByRole('dialog', { name: 'Aggiorna l’app' });
+  await message.getByRole('button', { name: 'Annulla' }).click();
+  await tab(page, 'Altro');
+  await says(page, 'C’è un’app nuova da installare.');
+  // The sentence does not touch the card below it.
+  const hint = await page.getByText('C’è un’app nuova da installare.').boundingBox();
+  const row = await button(page, 'Aggiorna l’app').boundingBox();
+  assert.ok(row.y - (hint.y + hint.height) >= 8);
+  await button(page, 'Aggiorna l’app').click();
+  const wanted = page.waitForRequest((r) => r.url().endsWith('/simulatore-sale.apk'));
+  await message.getByRole('button', { name: 'Scarica' }).click();
+  await wanted;
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('in a browser the message loads the page again', async () => {
+  const { page, context, errors } = await openApp(browser, { url: server.url + '/app' });
+  await refusing(page);
+  await tab(page, 'Altro');
+  await button(page, 'Impostazioni collegamento').click();
+  await page.getByLabel('Il tuo nome').fill('Anna');
+  await page.getByLabel('Dispositivo').fill('Tablet');
+  await page.getByLabel('Codice di accesso').fill(PIN);
+  await button(page, 'Collega').click();
+  const message = page.getByRole('dialog', { name: 'Versione non aggiornata' });
+  await message.getByRole('button', { name: 'Annulla' }).click();
+  await tab(page, 'Pianta');
+  // As when the server does not answer.
+  await says(page, 'Non collegato, invio dopo');
+  await tab(page, 'Altro');
+  await back(page);
+  await button(page, 'Ricarica la pagina').click();
+  const loaded = page.waitForEvent('load');
+  await message.getByRole('button', { name: 'Ricarica' }).click();
+  await loaded;
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a connected page with nothing to send learns that it is refused', async () => {
+  const spare = await startServer(build);
+  const { page, context, errors } = await openApp(browser, { url: spare.url + '/app' });
+  await tab(page, 'Altro');
+  await button(page, 'Impostazioni collegamento').click();
+  await page.getByLabel('Il tuo nome').fill('Anna');
+  await page.getByLabel('Dispositivo').fill('Tablet');
+  await page.getByLabel('Codice di accesso').fill(PIN);
+  await button(page, 'Collega').click();
+  await connected(page);
+  // A question of the page is open while the server is updated.
+  await tab(page, 'Pianta');
+  await button(page, 'Svuota la pianta').click();
+  const question = page.getByRole('dialog', { name: 'Svuotare la pianta?' });
+  await question.waitFor();
+  // The server is updated: it restarts and refuses.
+  await refusing(page);
+  await spare.stop();
+  const again = await startServer(build, spare.addr);
+  const message = page.getByRole('dialog', { name: 'Versione non aggiornata' });
+  await page.waitForTimeout(8000);
+  assert.equal(await message.count(), 0, 'the question is answered first');
+  await question.getByRole('button', { name: 'Annulla' }).click();
+  await message.waitFor({ timeout: 30000 });
+  await again.stop();
+  assert.deepEqual(errors, []);
+  await context.close();
 });

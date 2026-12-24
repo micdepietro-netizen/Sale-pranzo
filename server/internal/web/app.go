@@ -38,14 +38,14 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("GET /api/ping", a.ping)
 	mux.HandleFunc("POST /api/auth", a.auth)
 
-	mux.HandleFunc("GET /api/list", a.requirePin(a.list))
-	mux.HandleFunc("GET /api/serata", a.requirePin(a.getSerata))
-	mux.HandleFunc("POST /api/serata", a.requirePin(a.putSerata))
-	mux.HandleFunc("DELETE /api/serata", a.requirePin(a.deleteSerata))
-	mux.HandleFunc("POST /api/ops", a.requirePin(a.applyOps))
+	mux.HandleFunc("GET /api/list", a.requireCurrent(a.list))
+	mux.HandleFunc("GET /api/serata", a.requireCurrent(a.getSerata))
+	mux.HandleFunc("POST /api/serata", a.requireCurrent(a.putSerata))
+	mux.HandleFunc("DELETE /api/serata", a.requireCurrent(a.deleteSerata))
+	mux.HandleFunc("POST /api/ops", a.requireCurrent(a.applyOps))
 
-	mux.HandleFunc("GET /api/events", a.requirePin(a.events))
-	mux.HandleFunc("POST /api/presence", a.requirePin(a.presence))
+	mux.HandleFunc("GET /api/events", a.requireCurrent(a.events))
+	mux.HandleFunc("POST /api/presence", a.requireCurrent(a.presence))
 
 	mux.HandleFunc("GET /api/update", a.requirePin(a.updateState))
 	mux.HandleFunc("POST /api/update", a.requirePin(a.askUpdate))

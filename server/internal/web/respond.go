@@ -17,7 +17,7 @@ func withCORS(next http.Handler) http.Handler {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			h := w.Header()
 			h.Set("Access-Control-Allow-Origin", "*")
-			h.Set("Access-Control-Allow-Headers", "content-type,x-pin")
+			h.Set("Access-Control-Allow-Headers", "content-type,x-pin,x-format")
 			h.Set("Access-Control-Allow-Methods", "GET,POST,DELETE,OPTIONS")
 		}
 		next.ServeHTTP(w, r)

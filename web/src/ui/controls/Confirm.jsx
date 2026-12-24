@@ -2,7 +2,7 @@
 import { render } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 
-function Confirm({ title, text, action, onAnswer }) {
+function Confirm({ title, text, action, main, onAnswer }) {
   const dialog = useRef(null);
   useLayoutEffect(() => dialog.current.showModal(), []);
   return (
@@ -15,9 +15,10 @@ function Confirm({ title, text, action, onAnswer }) {
     >
       <h2>{title}</h2>
       {text && <p>{text}</p>}
-      <form method="dialog">
+      {/* The main action takes its color from the rule of the server form. */}
+      <form method="dialog" class={main ? 'server-form' : undefined}>
         <button autofocus>Annulla</button>
-        <button value="yes" class="act">
+        <button value="yes" class={main ? 'primary' : 'act'}>
           {action}
         </button>
       </form>
@@ -25,15 +26,25 @@ function Confirm({ title, text, action, onAnswer }) {
   );
 }
 
-/** Resolves to true for the action, false for "Annulla" or Escape. */
+/** The question on screen: there is one at a time. */
+let shown = null;
+
+/**
+ * Resolves to true for the action, false for "Annulla" or Escape. main: the
+ * action destroys nothing, and has the color of the main action. A question
+ * asked while another is open waits for its answer.
+ */
 export function ask(question) {
-  return new Promise((resolve) => {
+  if (shown) return shown.then(() => ask(question));
+  shown = new Promise((resolve) => {
     const host = document.body.appendChild(document.createElement('div'));
     const onAnswer = (yes) => {
       render(null, host);
       host.remove();
+      shown = null;
       resolve(yes);
     };
     render(<Confirm {...question} onAnswer={onAnswer} />, host);
   });
+  return shown;
 }

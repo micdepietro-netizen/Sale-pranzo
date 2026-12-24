@@ -521,7 +521,10 @@ for (const size of [PHONE, TABLET]) {
 async function connected(size, device) {
   const url = server.url + '/app';
   // The one of the test before, or sharing it again would ask.
-  await fetch(server.url + '/api/serata?name=insieme', { method: 'DELETE', headers: { 'x-pin': PIN } });
+  await fetch(server.url + '/api/serata?name=insieme', {
+    method: 'DELETE',
+    headers: { 'x-pin': PIN, 'x-format': '2' },
+  });
   const marco = await openApp(browser, { url });
   await sharing.connect(marco.page, 'Marco', 'Telefono');
   await sharing.connected(marco.page);

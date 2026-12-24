@@ -57,9 +57,14 @@ globalThis.EventSource = class {
 
 /** The HTTP side of the fake server. */
 let api;
+let requests = 0;
+let refusing = false;
 globalThis.fetch = async (url, { method, body }) => {
-  if (down) throw new TypeError('down');
   const { pathname, searchParams } = new URL(url);
+  // A loop with no pause would never end: it is stopped here.
+  if (++requests > 5000) throw new Error('requests in a loop');
+  if (refusing && pathname !== '/api/ping') return { ok: false, status: 426, json: async () => ({ error: 'old' }) };
+  if (down) throw new TypeError('down');
   const data = body && JSON.parse(body);
   const name = searchParams.get('name');
   const answer = (value) => ({ ok: true, status: 200, json: async () => structuredClone(value) });
@@ -450,6 +455,43 @@ test('a channel that never answers is opened again, waiting longer each time', a
   disconnect();
   t.mock.timers.reset();
 });
+
+for (const [how, set] of [
+  ['the server is unreachable', () => (down = true)],
+  ['the server refuses the page', () => (refusing = true)],
+  ['the link keeps dropping', () => {}],
+]) {
+  test(`ten minutes while ${how}: every new try waits`, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+    await startServer(later);
+    const settle = async () => {
+      for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+    };
+    await api.put({ name: '24/12', doc: toDoc(ctx.S, () => 'n') });
+    await openEvening('24/12');
+    await settle();
+    set();
+    move('a', 1525);
+    requests = 0;
+    const channels = new Set();
+    for (let s = 0; s < 600; s++) {
+      channels.add(stream);
+      // The browser drops the channel and tries again every few seconds.
+      if (s % 3 === 0) {
+        if (how === 'the link keeps dropping') stream.onmessage({ data: JSON.stringify({ type: 'hello', list: [] }) });
+        stream.onerror();
+      }
+      t.mock.timers.tick(1000);
+      await settle();
+    }
+    t.diagnostic(`${requests} requests, ${channels.size} channels`);
+    assert.ok(requests < 2000, `${requests} requests`);
+    assert.ok(channels.size < 200, `${channels.size} channels`);
+    down = refusing = false;
+    disconnect();
+    t.mock.timers.reset();
+  });
+}
 
 // Undo while sharing takes back, field by field, all that a step carries.
 const group = (id, n, more = {}) => ({ id, n, t: '20:30', p: 4, d: 120, r: '', sh: 'A', ...more });

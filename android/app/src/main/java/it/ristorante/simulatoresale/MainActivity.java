@@ -15,6 +15,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
+import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.view.Display;
 import android.view.View;
@@ -38,6 +39,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import java.lang.ref.WeakReference;
 import java.security.SecureRandom;
 
 /**
@@ -71,6 +73,10 @@ public class MainActivity extends ComponentActivity {
   private final PageDeaths deaths = new PageDeaths();
   private View deadPage;
   private final SendFirst sendFirst = new SendFirst();
+  /** Android's settings were opened to allow installing from this app. */
+  private boolean askingPermission;
+  /** Says that the installation is late, of the one waited for when posted. */
+  private Runnable lateInstall = () -> {};
 
   @Override
   protected void onCreate(Bundle state) {
@@ -78,6 +84,12 @@ public class MainActivity extends ComponentActivity {
     lockOrientation();
     prefs = getSharedPreferences("collegamento", MODE_PRIVATE);
     config = load();
+    Updater.clean(this);
+    // Android may have restarted the app when the permission was given.
+    if (Updater.prefs(this).getBoolean("resume", false)) {
+      Updater.prefs(this).edit().remove("resume").apply();
+      if (Updater.flow.afterRestart(mayInstall())) startUpdate();
+    }
     web = newWebView();
     frame = insideSystemBars(web);
     setContentView(frame);
@@ -97,6 +109,61 @@ public class MainActivity extends ComponentActivity {
     }
     if (simulatorReady()) startSimulator();
     else openSettings();
+  }
+
+  /** The test app never downloads nor installs: it keeps showing its own copy. */
+  private boolean canSelfUpdate() {
+    return UpdateRules.maySelfUpdate(testCopy(), config.server);
+  }
+
+  private boolean mayInstall() {
+    return Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls();
+  }
+
+  private void startUpdate() {
+    if (!canSelfUpdate() || !Updater.status.start()) return;
+    main.removeCallbacks(lateInstall);
+    if (mayInstall()) Updater.run(this, config.apkUrl());
+    else Updater.status.to(UpdateStatus.State.PERMISSION);
+  }
+
+  private void openInstallPermission() {
+    if (Build.VERSION.SDK_INT < 26 || Updater.status.state() != UpdateStatus.State.PERMISSION) return;
+    askingPermission = true;
+    Updater.prefs(this).edit().putBoolean("resume", true).apply();
+    try {
+      startActivity(new Intent(
+          Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+    } catch (android.content.ActivityNotFoundException e) {
+      askingPermission = false;
+      Updater.status.fail("Non riesco ad aprire le impostazioni di Android.");
+    }
+  }
+
+  /** Back from Android's settings, or from its confirmation of the installation. */
+  @Override
+  protected void onResume() {
+    super.onResume();
+    Updater.screen = new WeakReference<>(this);
+    UpdateFlow.Return next = Updater.flow.resumed();
+    if (askingPermission) {
+      askingPermission = false;
+      Updater.prefs(this).edit().remove("resume").apply();
+      if (Updater.flow.backFromSettings(mayInstall())) startUpdate();
+    } else if (next == UpdateFlow.Return.OPEN_CONFIRM) {
+      UpdateReceiver.openConfirmation(this);
+    } else if (next == UpdateFlow.Return.WAIT) {
+      main.removeCallbacks(lateInstall);
+      lateInstall = Updater.flow.lateness();
+      main.postDelayed(lateInstall, UpdateFlow.ANSWER_MS);
+    }
+  }
+
+  @Override
+  protected void onPause() {
+    Updater.flow.paused();
+    Updater.screen.clear();
+    super.onPause();
   }
 
   /** The test app works without a server: it needs no settings to start. */
@@ -251,6 +318,7 @@ public class MainActivity extends ComponentActivity {
   protected void onDestroy() {
     main.removeCallbacks(serverTooSlow);
     main.removeCallbacks(noBackAnswer);
+    main.removeCallbacks(lateInstall);
     backButton.forget();
     web.destroy();
     super.onDestroy();
@@ -463,6 +531,39 @@ public class MainActivity extends ComponentActivity {
     @JavascriptInterface
     public String appVersion() {
       return "Versione " + versionName();
+    }
+
+    /** The data format of the page this APK carries: the server's page compares it with its own. */
+    @JavascriptInterface
+    public int dataFormat() {
+      return getResources().getInteger(R.integer.data_format);
+    }
+
+    @JavascriptInterface
+    public boolean canUpdate() {
+      return canSelfUpdate();
+    }
+
+    /** The page chooses neither the file nor the address. */
+    @JavascriptInterface
+    public void updateApp() {
+      // Said before returning: the page reads the state right after.
+      startUpdate();
+    }
+
+    @JavascriptInterface
+    public String updateState() {
+      return Updater.status.toJson();
+    }
+
+    @JavascriptInterface
+    public void allowInstall() {
+      main.post(MainActivity.this::openInstallPermission);
+    }
+
+    @JavascriptInterface
+    public void cancelUpdate() {
+      if (Updater.status.state() == UpdateStatus.State.PERMISSION) Updater.status.cancel();
     }
 
     @JavascriptInterface
