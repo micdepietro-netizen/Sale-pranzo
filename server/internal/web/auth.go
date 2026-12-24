@@ -48,7 +48,7 @@ func (a *App) auth(w http.ResponseWriter, r *http.Request) {
 		Pin string `json:"pin"`
 	}
 	_ = readJSON(r, &in)
-	if a.checkPin(w, r, in.Pin) {
+	if a.checkPin(w, r, in.Pin) && checkFormat(w, r) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "version": a.Version})
 	}
 }

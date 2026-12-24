@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -48,28 +49,22 @@ func (r response) json(t *testing.T) map[string]any {
 	return m
 }
 
-func call(t *testing.T, srv *httptest.Server, method, path, pin, body string) response {
-	t.Helper()
-	req, err := http.NewRequest(method, srv.URL+path, strings.NewReader(body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if pin != "" {
-		req.Header.Set("X-Pin", pin)
-	}
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
+func read(res *http.Response) response {
 	defer func() { _ = res.Body.Close() }()
 	b, _ := io.ReadAll(res.Body)
 	return response{res.StatusCode, res.Header, string(b)}
 }
 
+// call sends a request as the current page does.
+func call(t *testing.T, srv *httptest.Server, method, path, pin, body string) response {
+	t.Helper()
+	return ask(t, srv, method, path, pin, strconv.Itoa(DataFormat), body)
+}
+
 // stream opens the live updates for a device and returns the decoded events.
 func stream(t *testing.T, srv *httptest.Server, client string) (<-chan map[string]any, func()) {
 	t.Helper()
-	res, err := http.Get(srv.URL + "/api/events?client=" + client + "&pin=" + testPin)
+	res, err := http.Get(srv.URL + "/api/events?client=" + client + "&pin=" + testPin + "&format=" + strconv.Itoa(DataFormat))
 	if err != nil {
 		t.Fatal(err)
 	}
