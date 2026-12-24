@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import android.content.pm.PackageInstaller;
 import java.io.BufferedReader;
@@ -18,6 +19,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -201,11 +203,16 @@ class UpdateTest {
   }
 
   @Test
-  void aFileThatCannotBeWrittenIsSaid() {
+  void aFullDiskIsSaid() throws IOException {
+    Path full = Path.of("/dev/full");
+    assumeTrue(Files.exists(full));
+    // Through a link: what is removed after the failure is the link.
+    Files.createSymbolicLink(target().toPath(), full);
     answer(200, new byte[10], 10);
-    File nowhere = dir.resolve("missing/update.apk").toFile();
     Exception e = assertThrows(
-        ApkDownload.Failure.class, () -> new ApkDownload(1000).fetch(url(), nowhere, (done, total) -> {}));
+        ApkDownload.Failure.class, () -> new ApkDownload(1000).fetch(url(), target(), (done, total) -> {}));
     assertTrue(e.getMessage().contains("spazio"));
+    assertFalse(Files.exists(target().toPath(), LinkOption.NOFOLLOW_LINKS));
+    assertTrue(Files.exists(full));
   }
 }

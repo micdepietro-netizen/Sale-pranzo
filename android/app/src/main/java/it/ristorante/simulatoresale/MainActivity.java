@@ -55,7 +55,6 @@ public class MainActivity extends ComponentActivity {
   static final long SERVER_TIMEOUT_MS = 12000;
   /** After this time without an answer, the press counts as one that would leave the app. */
   static final long BACK_TIMEOUT_MS = 500;
-  private static final long CONFIRM_ANSWER_MS = 3000;
   private static final String SETTINGS_OPEN = "settingsOpen";
   /** Whether the copy holds changes not sent yet, as its page last said. */
   private static final String WAITING = "waiting";
@@ -75,11 +74,8 @@ public class MainActivity extends ComponentActivity {
   private final SendFirst sendFirst = new SendFirst();
   /** Android's settings were opened to allow installing from this app. */
   private boolean askingPermission;
-  private final Runnable notConfirmed = () -> {
-    if (Updater.status.state() == UpdateStatus.State.CONFIRM) {
-      Updater.status.fail("Installazione non confermata: l’app non è stata aggiornata.");
-    }
-  };
+  /** The installation that was answered for has had its time. */
+  private final Runnable lateInstall = () -> Updater.flow.waited(Updater.flow.session());
 
   @Override
   protected void onCreate(Bundle state) {
@@ -91,7 +87,7 @@ public class MainActivity extends ComponentActivity {
     // Android may have restarted the app when the permission was given.
     if (Updater.prefs(this).getBoolean("resume", false)) {
       Updater.prefs(this).edit().remove("resume").apply();
-      if (mayInstall()) startUpdate();
+      if (Updater.flow.afterRestart(mayInstall())) startUpdate();
     }
     web = newWebView();
     frame = insideSystemBars(web);
@@ -146,21 +142,29 @@ public class MainActivity extends ComponentActivity {
   @Override
   protected void onResume() {
     super.onResume();
+    UpdateFlow.Return next = Updater.flow.resumed();
     if (askingPermission) {
       askingPermission = false;
       Updater.prefs(this).edit().remove("resume").apply();
-      if (Updater.status.state() != UpdateStatus.State.PERMISSION) return;
-      if (mayInstall()) {
-        Updater.status.cancel();
-        startUpdate();
-      } else {
-        Updater.status.fail("Permesso non dato: l’app non è stata aggiornata.");
-      }
-    } else if (Updater.status.state() == UpdateStatus.State.CONFIRM) {
-      // The answer to the confirmation arrives just after: none means it was left.
-      main.removeCallbacks(notConfirmed);
-      main.postDelayed(notConfirmed, CONFIRM_ANSWER_MS);
+      if (Updater.flow.backFromSettings(mayInstall())) startUpdate();
+    } else if (next == UpdateFlow.Return.OPEN_CONFIRM) {
+      UpdateReceiver.openConfirmation(this);
+    } else if (next == UpdateFlow.Return.WAIT) {
+      main.removeCallbacks(lateInstall);
+      main.postDelayed(lateInstall, UpdateFlow.ANSWER_MS);
     }
+  }
+
+  @Override
+  protected void onPause() {
+    Updater.flow.paused();
+    super.onPause();
+  }
+
+  @Override
+  protected void onStop() {
+    Updater.flow.stopped();
+    super.onStop();
   }
 
   /** The test app works without a server: it needs no settings to start. */
@@ -315,7 +319,7 @@ public class MainActivity extends ComponentActivity {
   protected void onDestroy() {
     main.removeCallbacks(serverTooSlow);
     main.removeCallbacks(noBackAnswer);
-    main.removeCallbacks(notConfirmed);
+    main.removeCallbacks(lateInstall);
     backButton.forget();
     web.destroy();
     super.onDestroy();

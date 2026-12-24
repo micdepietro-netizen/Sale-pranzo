@@ -20,23 +20,29 @@ public final class UpdateReceiver extends BroadcastReceiver {
 
   private void installation(Context context, Intent intent) {
     int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+    int id = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1);
     if (status == PackageInstaller.STATUS_SUCCESS) {
-      Updater.status.cancel();
+      Updater.flow.succeeded(id);
     } else if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
       Intent confirm = confirmation(intent);
       if (confirm == null) {
-        Updater.status.fail(UpdateRules.failure(PackageInstaller.STATUS_FAILURE));
+        Updater.flow.failed(id, UpdateRules.failure(PackageInstaller.STATUS_FAILURE));
         return;
       }
-      Updater.status.to(UpdateStatus.State.CONFIRM);
-      try {
-        context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-      } catch (ActivityNotFoundException e) {
-        Updater.status.fail(UpdateRules.failure(PackageInstaller.STATUS_FAILURE));
-      }
-    } else {
+      UpdateFlow.Confirm next = Updater.flow.pending(id);
+      if (next == UpdateFlow.Confirm.IGNORE) return;
+      Updater.confirmation = confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      if (next == UpdateFlow.Confirm.OPEN) openConfirmation(context);
+    } else if (Updater.flow.failed(id, UpdateRules.failure(status))) {
       Updater.prefs(context).edit().remove("reopen").apply();
-      Updater.status.fail(UpdateRules.failure(status));
+    }
+  }
+
+  static void openConfirmation(Context context) {
+    try {
+      context.startActivity(Updater.confirmation);
+    } catch (ActivityNotFoundException e) {
+      Updater.status.fail(UpdateRules.failure(PackageInstaller.STATUS_FAILURE));
     }
   }
 

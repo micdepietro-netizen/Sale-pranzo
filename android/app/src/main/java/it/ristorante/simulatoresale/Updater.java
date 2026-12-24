@@ -26,10 +26,13 @@ final class Updater {
   static final String STATUS_ACTION = "it.ristorante.simulatoresale.UPDATE_STATUS";
   /** Far above the size of this app. */
   private static final long MAX_BYTES = 100L * 1024 * 1024;
-  private static final String FILE = "update.apk";
+  private static final String FILE_START = "update-";
 
   /** One for the process: the activity and the receiver share it. */
   static final UpdateStatus status = new UpdateStatus();
+  static final UpdateFlow flow = new UpdateFlow(status);
+  /** The confirmation Android asked for, to open it again. */
+  static Intent confirmation;
 
   private Updater() {}
 
@@ -39,19 +42,35 @@ final class Updater {
 
   /** What an interrupted update may have left. */
   static void clean(Context context) {
-    if (status.state() == UpdateStatus.State.IDLE) file(context).delete();
+    if (status.state() != UpdateStatus.State.IDLE) return;
+    abandonAll(context);
+    File[] left = context.getCacheDir().listFiles((dir, name) -> name.startsWith(FILE_START));
+    if (left != null) {
+      for (File file : left) file.delete();
+    }
   }
 
-  private static File file(Context context) {
-    return new File(context.getCacheDir(), FILE);
+  /** Gives up every session of this app: only one update at a time has a meaning. */
+  private static void abandonAll(Context context) {
+    flow.abandoned();
+    PackageInstaller installer = context.getPackageManager().getPackageInstaller();
+    for (PackageInstaller.SessionInfo session : installer.getMySessions()) {
+      try {
+        installer.abandonSession(session.getSessionId());
+      } catch (SecurityException e) {
+        // Gone meanwhile.
+      }
+    }
   }
 
   /** Downloads, checks and installs, on a thread of its own. status.start() has been called. */
   static void run(Context context, String url) {
     Context app = context.getApplicationContext();
     new Thread(() -> {
-      File file = file(app);
+      // A name of its own: a run does not remove the file of another.
+      File file = new File(app.getCacheDir(), FILE_START + System.nanoTime() + ".apk");
       try {
+        abandonAll(app);
         new ApkDownload(MAX_BYTES).fetch(url, file, status::progress);
         status.to(UpdateStatus.State.CHECKING);
         String problem = check(app, file);
@@ -128,7 +147,7 @@ final class Updater {
       int flags = PendingIntent.FLAG_UPDATE_CURRENT;
       if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
       PendingIntent pending = PendingIntent.getBroadcast(context, id, result, flags);
-      status.to(UpdateStatus.State.INSTALLING);
+      flow.committed(id);
       // Written at once: the process is killed while the app is replaced.
       prefs(context).edit().putBoolean("reopen", true).commit();
       session.commit(pending.getIntentSender());
