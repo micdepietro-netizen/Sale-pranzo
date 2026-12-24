@@ -9,10 +9,11 @@ export function goToTime(live, indexes) {
   const { tables, sim } = ctx.S;
   const name = (i) => ctx.A.g[i].id;
   // A table with another record of the same place on the floor is in sight.
-  const away = indexes.find((i) => !live[i] && !indexes.some((j) => live[j] && name(j) === name(i)));
-  if (away === undefined) return;
-  const { s, e } = tables[away];
-  // When it is set up, if that is still to come, or else just before it goes.
-  const at = s !== undefined && s > shownMinute() ? s : (e ?? Infinity) - 5;
+  const away = indexes.filter((i) => !live[i] && !indexes.some((j) => live[j] && name(j) === name(i)));
+  if (!away.length) return;
+  // When the last of them is set up, if that is still to come, or else just
+  // before the first one goes.
+  const later = away.map((i) => tables[i].s).filter((s) => s !== undefined && s > shownMinute());
+  const at = later.length ? Math.max(...later) : Math.min(...away.map((i) => tables[i].e ?? Infinity)) - 5;
   if (Number.isFinite(at)) choose(Math.max(at, toMinutes(sim.open) || 0));
 }

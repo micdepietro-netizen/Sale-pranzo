@@ -5,6 +5,7 @@ import { ROOMS } from '../../plan/rooms.js';
 import { addAt, addZone, change, deleteSelected, deleteZone, drop, moveTo, rotate, select } from '../actions/tables.js';
 import { ctx } from '../context.js';
 import { snap5 } from '../dom.js';
+import { holdMinute } from '../moment.js';
 import { busy, camera, mode, panel, wide } from '../view.js';
 import { pan, zoomAt } from './camera.js';
 import { chosen, lifted, panned, stopped, zoomed } from './home.js';
@@ -13,6 +14,20 @@ import { chosen, lifted, panned, stopped, zoomed } from './home.js';
 export const draft = signal(null);
 /** null, 'held' while a table is pressed, 'drag' once it moves. */
 export const press = signal(null);
+// A drag alone holds the minute, from before the table first moves.
+let dragging = false;
+press.subscribe((now) => {
+  if (dragging === (now === 'drag')) return;
+  dragging = !dragging;
+  holdMinute(dragging);
+});
+
+let taken = [];
+/**
+ * The records of the dragged table, as they were when it was taken: none unless
+ * a drag is on. Another device may since have sent new copies, with the same ids.
+ */
+export const dragged = () => (press.peek() === 'drag' ? taken : []);
 
 /** Under this many pixels a press is a tap, not a movement. */
 const SLOP = { mouse: 3, touch: 6 };
@@ -176,6 +191,7 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
     const t = ctx.S.tables[i];
     const [x, y] = onPlan(at);
     const members = standOf(ctx.S.tables, t);
+    taken = members;
     gesture = { ...base, kind: 'drag', table: t, members, from: [t.x, t.y], grab: [x - t.x, y - t.y] };
   }
 

@@ -157,3 +157,21 @@ test('on a narrow phone the name and the problems stay whole beside the time', a
   assert.ok(capsule.x + capsule.width <= undo.x && undo.x + undo.width <= 360);
   await context.close();
 });
+
+test('the open chart follows the changes of the tables', async () => {
+  const { page, context, errors } = await openTimed(browser, TABLET);
+  await pill(page).click();
+  const seated = planOf(page).locator('.plan-time header p span');
+  const before = await seated.textContent();
+  // Santoro are 14.
+  await planOf(page).locator('[data-table="Q1"]').click();
+  await page.getByRole('button', { name: 'Elimina', exact: true }).click();
+  await page.waitForFunction(
+    (text) => document.querySelector('.plan-time header p span').textContent !== text,
+    before,
+    { timeout: 5000 },
+  );
+  assert.equal(parseInt(await seated.textContent(), 10), parseInt(before, 10) - 14);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

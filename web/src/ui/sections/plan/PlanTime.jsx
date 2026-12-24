@@ -34,6 +34,10 @@ function useSeries(from, to, at) {
   return { series, seated: here.reduce((a, b) => a + b, 0), inside };
 }
 
+/**
+ * version changes when the tables or the reservations have: nothing else here
+ * says so, and the chart would not be drawn again.
+ */
 export function PlanTime({ strip }) {
   const glass = useGlass();
   const { sim } = ctx.S;

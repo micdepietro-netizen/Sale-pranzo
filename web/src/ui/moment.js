@@ -9,6 +9,15 @@ import { ctx, env } from './context.js';
 
 /** The chosen minute, with the evening it was chosen for; null follows the present. */
 const picked = signal(null);
+/** The minutes as they were when a table was taken, while it is dragged. */
+let held = null;
+
+/** A drag starts or ends: under a finger the minute shown does not change. */
+export function holdMinute(on) {
+  held = on ? { now: presentMinute(), at: shownMinute() } : null;
+  if (!on) clock.value = clock.peek() + 1;
+}
+
 /** Moves when the present minute may have changed: read it to be drawn again. */
 const clock = signal(0);
 
@@ -31,10 +40,11 @@ export function pickedMinute() {
 /** The present minute on the scale of the evening, or null when it is of another day or has no date. */
 export function presentMinute(time = new Date()) {
   void clock.value;
+  if (held) return held.now;
   return nowOf(ctx.S.sim.date, ctx.S.sim.open, time);
 }
 
-export const shownMinute = () => pickedMinute() ?? presentMinute() ?? (toMinutes(ctx.S.sim.open) || 0);
+export const shownMinute = () => held?.at ?? pickedMinute() ?? presentMinute() ?? (toMinutes(ctx.S.sim.open) || 0);
 
 /** Chooses a minute; the present one is followed again as it moves. */
 export function choose(at) {
@@ -47,7 +57,7 @@ export function followPresent() {
 
 /** Once a minute, and when the page comes back to the front. */
 export function watchClock() {
-  const tick = () => (clock.value = Math.floor(Date.now() / MINUTE));
+  const tick = () => (clock.value = clock.peek() + 1);
   const next = () =>
     setTimeout(
       () => {
