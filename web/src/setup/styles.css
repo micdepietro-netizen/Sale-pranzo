@@ -1,92 +1,114 @@
-:root {
-  color-scheme: light dark;
-  --bg: light-dark(#ffffff, #191919);
-  --ink: light-dark(#1d1a1a, #efebea);
-  --muted: light-dark(#625b5a, #a8a09e);
-  --line: light-dark(#e6e0de, #34302f);
-  --wine: light-dark(#7a1f2b, #57141e);
-  --bad: #dc3c3d;
-}
-* {
-  box-sizing: border-box;
+/* The colors, letters and focus rings of the app. */
+@import '../ui/styles/tokens.css';
+@import '../ui/styles/base.css';
+
+/* A plain page: it scrolls by itself and its text can be copied. */
+html,
+body {
+  height: auto;
+  overflow: visible;
 }
 body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--ink);
-  font:
-    16px/1.45 Inter,
-    system-ui,
-    sans-serif;
+  line-height: 1.45;
+  -webkit-user-select: text;
+  user-select: text;
 }
 main {
-  max-width: 440px;
+  max-width: 464px;
   margin: 0 auto;
-  padding: 32px 20px;
+  padding: 20px 12px;
 }
 h1 {
-  margin: 0 0 4px;
-  font-size: 26px;
+  margin: 0 8px;
+  font-size: 1.875rem;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
 }
 .sub {
-  margin: 0 0 24px;
-  color: var(--muted);
+  margin: 6px 8px 16px;
+  color: var(--text-2);
+}
+form {
+  padding: 16px;
+  border-radius: var(--radius-card);
+  background: var(--card);
 }
 label {
   display: block;
-  margin-top: 14px;
-  font-weight: 600;
+  font-size: 0.875rem;
+  font-weight: 550;
+  color: var(--text-2);
+}
+.err + label {
+  margin-top: 12px;
 }
 input {
   width: 100%;
-  min-height: 48px;
-  margin-top: 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bg);
-  color: var(--ink);
+  height: 44px;
+  margin-top: 4px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--fill);
+  color: var(--text);
   font: inherit;
 }
+input::placeholder {
+  color: var(--text-2);
+}
+/* It keeps its red also when the page takes the person there. */
 input[aria-invalid='true'] {
-  border-color: var(--bad);
+  outline: 2px solid var(--problem-line);
+  outline-offset: 0;
+}
+input[aria-invalid='true']:focus {
+  outline-width: 3px;
+}
+.err,
+.status {
+  margin: 0;
+  font-size: 0.875rem;
 }
 .err {
-  min-height: 1em;
-  margin: 4px 0 0;
-  color: var(--bad);
-  font-size: 14px;
+  padding-top: 6px;
+  color: var(--problem-text);
+}
+.err:empty {
+  display: none;
 }
 button {
   width: 100%;
+  font-weight: 650;
+}
+#save {
   min-height: 52px;
   margin-top: 20px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--wine);
-  color: #fff6f2;
-  font: inherit;
-  font-weight: 700;
+  border-radius: var(--radius-capsule);
+  background: var(--action);
+  color: var(--on-room);
 }
 button:disabled {
-  opacity: 0.6;
+  opacity: 0.4;
 }
-button.ghost {
-  margin-top: 10px;
-  border: 1px solid var(--line);
-  background: transparent;
-  color: var(--ink);
+#cancel {
+  min-height: 48px;
+  margin-top: 8px;
+  border-radius: 24px;
+  background: var(--fill);
 }
-.hide {
-  display: none;
+/* Never hidden: a screen reader must find it before it speaks. */
+.status:not(:empty) {
+  padding-top: 12px;
 }
-.status {
-  min-height: 1.5em;
-  margin: 14px 0 0;
+.status.problem {
+  color: var(--problem-text);
 }
 .version {
-  margin-top: 32px;
-  color: var(--muted);
-  font-size: 13px;
+  margin: 20px 8px 0;
+  color: var(--text-2);
+  font-size: 0.8125rem;
   text-align: center;
+}
+#cancel.hide {
+  display: none;
 }
