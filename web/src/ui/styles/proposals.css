@@ -94,9 +94,6 @@
   justify-content: center;
   min-height: calc(1.25rem + 52px);
 }
-.proposal-head .round:disabled {
-  opacity: 0.35;
-}
 .proposal-head h2 {
   margin: 0;
   font-size: 1.03125rem;

@@ -297,9 +297,6 @@
   flex-basis: 10rem;
   max-width: none;
 }
-.bookings-actions button:disabled {
-  opacity: 0.5;
-}
 
 .bookings-message {
   position: absolute;
@@ -354,9 +351,6 @@
   border-radius: 24px;
   background: var(--fill);
   font-weight: 650;
-}
-.bookings-empty button:disabled {
-  opacity: 0.4;
 }
 
 .bookings-totals {

@@ -199,14 +199,6 @@
   place-items: center;
   border-radius: 50%;
 }
-button:disabled,
-button[aria-disabled='true'] {
-  cursor: default;
-}
-.panel button:disabled,
-.panel button[aria-disabled='true'] {
-  opacity: 0.4;
-}
 .sr-only {
   position: absolute;
   width: 1px;

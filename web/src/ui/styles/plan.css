@@ -239,10 +239,6 @@
   background: var(--text);
   color: var(--ground);
 }
-.tools button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
 /* The tools and what the pressed one waits for: above them on a phone, beside
    them on a tablet. */
 .dock {

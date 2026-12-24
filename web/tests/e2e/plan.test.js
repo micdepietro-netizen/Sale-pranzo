@@ -724,6 +724,11 @@ test('while a calculation runs the tools are off and panning still works', async
   await page.locator('html[data-busy]').waitFor();
   for (const name of ['Aggiungi tavolo', 'Zona libera', 'Annulla'])
     assert.ok(await button(page, name).isDisabled(), name);
+  // The button at work tells how far it is: only its arrow is off.
+  const halves = page.locator('.dock .split button');
+  const opacity = (locator) => locator.evaluate((e) => getComputedStyle(e).opacity);
+  assert.equal(await opacity(halves.first()), '1');
+  assert.equal(await opacity(halves.last()), await opacity(button(page, 'Annulla')));
   const touch = await fingers(page);
   const view = await screenOf(page, 0, 0);
   await touch.drag({ x: 200, y: 600 }, { x: 140, y: 600 });

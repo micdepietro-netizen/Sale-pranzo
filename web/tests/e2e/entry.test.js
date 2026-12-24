@@ -111,6 +111,7 @@ test('the setup page: a problem is red, the wait is not', async () => {
   await page.getByText('Verifica del collegamento').waitFor();
   assert.equal(await colorOf('#status'), await colorOf('body'));
   assert.equal(await edge(), 'none', 'the filled field is as before');
+  assert.equal((await look(page.locator('#save'), ['opacity'])).opacity, '0.4');
   refuse();
   await page.getByText(/non risponde/).waitFor();
   assert.equal(await colorOf('#status'), red);

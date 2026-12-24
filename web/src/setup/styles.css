@@ -80,9 +80,6 @@ input[aria-invalid='true']:focus {
 #save {
   margin-top: 20px;
 }
-button:disabled {
-  opacity: 0.4;
-}
 #cancel {
   margin-top: 8px;
 }

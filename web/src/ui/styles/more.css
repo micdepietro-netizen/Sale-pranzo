@@ -174,10 +174,6 @@
   inset: -5px 0;
 }
 
-.more button:disabled {
-  opacity: 0.4;
-}
-
 .evening {
   position: relative;
 }
@@ -371,9 +367,6 @@
   touch-action: manipulation;
   -webkit-user-select: none;
   user-select: none;
-}
-.space button[aria-disabled='true'] {
-  opacity: 0.4;
 }
 .room-size .row > .row-text {
   color: var(--text);

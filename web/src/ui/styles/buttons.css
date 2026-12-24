@@ -46,6 +46,7 @@ button.pri,
 }
 /* Only what floats on the plan casts a shadow. */
 .dock > .pri,
+.dock > .split > button::before,
 .move-card > .pri,
 .proposal-card > .pri {
   box-shadow:

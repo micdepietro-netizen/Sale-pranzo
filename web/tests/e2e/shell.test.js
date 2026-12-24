@@ -215,6 +215,59 @@ test('every empty screen has one look, in the middle of its free room', async ()
   }
 });
 
+test('a button that is off fades whole, the same way everywhere', async () => {
+  const group = { id: 1, n: 'Rossi', p: 4, t: '20:30', d: 120, r: '' };
+  const evening = (res, section, stock = null) => JSON.stringify({ tables: [], res, section, sim: { stock } });
+  const button = (page, name) => page.getByRole('button', { name, exact: true });
+  const opacity = (locator) => locator.evaluate((e) => getComputedStyle(e).opacity);
+  /** What draws the main button: its box, or its halves when one is off. */
+  const painted = (page) =>
+    page.locator('.split:visible').evaluate((box) =>
+      [box, ...box.children].map((e) => {
+        const drawn = getComputedStyle(e, e === box ? undefined : '::before');
+        if (e !== box && drawn.content === 'none') return null;
+        return [drawn.backgroundColor, drawn.boxShadow];
+      }),
+    );
+  for (const colorScheme of ['light', 'dark']) {
+    for (const viewport of SIZES) {
+      const open = (state) =>
+        openApp(browser, {
+          viewport,
+          device: { colorScheme },
+          init: [(s) => localStorage.setItem('simSale2', s), state],
+        });
+      const where = `${colorScheme}, ${viewport.width}`;
+
+      const some = await open(evening([group], 'bookings'));
+      const whole = await painted(some.page);
+      assert.deepEqual(whole.slice(1), [null, null], where);
+      await some.context.close();
+
+      const none = await open(evening([], 'bookings'));
+      const { page } = none;
+      const off = { main: await opacity(button(page, 'Disponi i tavoli')) };
+      assert.notEqual(off.main, '1');
+      // Only its own half: the arrow beside it is on, as wine as ever.
+      assert.equal(await opacity(button(page, 'Opzioni per disporre')), '1');
+      const [box, ...halves] = await painted(page);
+      assert.deepEqual(box, [await background(page), 'none'], where);
+      assert.deepEqual(halves, [whole[0], whole[0]], where);
+      off.secondary = await opacity(button(page, 'Elenco dai tavoli in pianta'));
+      await button(page, 'Altre azioni').click();
+      off.menu = await opacity(page.getByRole('menuitem', { name: 'Elenco dai tavoli in pianta' }));
+      await page.keyboard.press('Escape');
+      await tab(page, 'Pianta').click();
+      off.tool = await opacity(button(page, 'Annulla'));
+      if (viewport.width < 900) await button(page, 'Opzioni per disporre').click();
+      off.round = await opacity(button(page, 'Un tavolo in meno'));
+      for (const [name, found] of Object.entries(off)) assert.equal(found, off.main, `${name}, ${where}`);
+      assert.deepEqual([...some.errors, ...none.errors], []);
+      await none.context.close();
+    }
+  }
+});
+
 test('the font is inside the page', async () => {
   const { page, context } = await openApp(browser);
   assert.ok(await page.evaluate(() => document.fonts.ready.then(() => document.fonts.check('16px Inter'))));
