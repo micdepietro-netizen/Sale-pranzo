@@ -48,7 +48,7 @@ test('the setup page checks the fields, the server and the code before saving', 
 
   await page.click('#save');
   assert.equal(await page.locator('.err:not(:empty)').count(), 4);
-  assert.equal(await page.evaluate(() => document.activeElement.id), 'device');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'server');
 
   await page.fill('#device', 'Tablet sala');
   await page.fill('#name', 'Anna');

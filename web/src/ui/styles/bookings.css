@@ -235,7 +235,7 @@
   text-align: center;
 }
 .lost,
-.booking-mark.late {
+.late:is(.booking-mark, .badge) {
   --room: var(--problem);
 }
 .booking-mark.lost {

@@ -13,15 +13,7 @@
       <h1>Simulatore sale</h1>
       <p class="sub">Collega questo dispositivo al server del ristorante.</p>
       <form id="form" novalidate>
-        <label for="device">Nome del dispositivo</label>
-        <input type="text" id="device" placeholder="Tablet sala" autocomplete="off" aria-describedby="e-device" />
-        <p class="err" id="e-device"></p>
-
-        <label for="name">Il tuo nome</label>
-        <input type="text" id="name" placeholder="Anna" autocomplete="name" aria-describedby="e-name" />
-        <p class="err" id="e-name"></p>
-
-        <label for="server">IP del server (Tailscale)</label>
+        <label for="server">Indirizzo del server</label>
         <input
           type="text"
           id="server"
@@ -32,7 +24,15 @@
         />
         <p class="err" id="e-server"></p>
 
-        <label for="pin">Codice di accesso (6 cifre)</label>
+        <label for="name">Il tuo nome</label>
+        <input type="text" id="name" placeholder="Anna" autocomplete="name" aria-describedby="e-name" />
+        <p class="err" id="e-name"></p>
+
+        <label for="device">Dispositivo</label>
+        <input type="text" id="device" placeholder="Tablet sala" autocomplete="off" aria-describedby="e-device" />
+        <p class="err" id="e-device"></p>
+
+        <label for="pin">Codice di accesso</label>
         <input
           type="password"
           id="pin"

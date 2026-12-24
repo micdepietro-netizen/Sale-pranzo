@@ -4,17 +4,17 @@ import { DATA_FORMAT, SERVER_OLD, normalizeBase, serverApi } from '../sync/api.j
 import { validPin } from '../sync/config.js';
 
 /** Campi della configurazione, nell'ordine della pagina. */
-export const FIELDS = ['device', 'name', 'server', 'pin'];
+export const FIELDS = ['server', 'name', 'device', 'pin'];
 
 /** Controlla i campi; restituisce gli errori per campo (vuoto se va tutto bene). */
 export function checkFields(f) {
   const errors = {};
-  if (!String(f.device || '').trim())
-    errors.device = 'Scrivi un nome per questo dispositivo, ad esempio «Tablet sala».';
-  if (!String(f.name || '').trim()) errors.name = 'Scrivi il tuo nome: lo vedono gli altri quando modificate insieme.';
   const server = String(f.server || '').trim();
   if (!server) errors.server = "Scrivi l'IP Tailscale del server, ad esempio 100.64.0.5.";
   else if (/\s/.test(server)) errors.server = "L'indirizzo non può contenere spazi.";
+  if (!String(f.name || '').trim()) errors.name = 'Scrivi il tuo nome: lo vedono gli altri quando modificate insieme.';
+  if (!String(f.device || '').trim())
+    errors.device = 'Scrivi un nome per questo dispositivo, ad esempio «Tablet sala».';
   if (!validPin(String(f.pin || '').trim())) errors.pin = 'Il codice è di 6 cifre.';
   return errors;
 }

@@ -46,18 +46,24 @@ const chips = (names) => (
 /** From where to where; the names may be the same, as they follow the position. */
 function Change({ from, to, signs }) {
   const names = [...from].join(' e ');
-  const same = names === [...to].join(' e ');
-  if (same && !signs) return <span class="who-same">resta {names}, in un altro punto</span>;
+  if (names === [...to].join(' e ')) {
+    if (!signs) return <span class="who-same">resta {names}, in un altro punto</span>;
+    return (
+      <>
+        <span class="who-change" aria-hidden="true">
+          {chips(to)}
+        </span>
+        <span class="sr-only">resta a {names}, disposto diversamente</span>
+      </>
+    );
+  }
   return (
-    <>
-      <span class="who-change" aria-hidden={same ? 'true' : undefined}>
-        {chips(from)}
-        <Icon name="arrow-right" />
-        {!same && <span class="sr-only">va a</span>}
-        {chips(to)}
-      </span>
-      {same && <span class="sr-only">resta a {names}, disposto diversamente</span>}
-    </>
+    <span class="who-change">
+      {chips(from)}
+      <Icon name="arrow-right" />
+      <span class="sr-only">va a</span>
+      {chips(to)}
+    </span>
   );
 }
 

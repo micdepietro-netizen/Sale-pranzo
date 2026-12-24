@@ -229,3 +229,24 @@ for (const [device, options] of [
     await context.close();
   });
 }
+
+test('the card of a late group has the red of its table, that of the others the color of the room', async () => {
+  const { page, context, errors } = await openTimed(browser, TABLET);
+  const paint = (locator, property) => locator.evaluate((e, p) => getComputedStyle(e)[p], property);
+  const badge = planOf(page).locator('.badge');
+  const found = {};
+  for (const [id, name] of [
+    ['R5', 'Colombo'],
+    ['R6', 'Ricci'],
+  ]) {
+    await table(page, id).focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('dialog', { name }).or(page.getByRole('region', { name })).first().waitFor();
+    assert.equal(await badge.innerText(), id);
+    found[id] = await paint(badge, 'backgroundColor');
+    assert.equal(found[id], await paint(table(page, id).locator('.top'), 'fill'));
+  }
+  assert.notEqual(found.R5, found.R6);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

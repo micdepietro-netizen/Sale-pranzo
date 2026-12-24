@@ -286,8 +286,9 @@ test('"Rifai da zero" says who changes and asks first', async () => {
   };
   await redo();
   assert.match(await question.innerText(), /Cambia tavolo 1 gruppo:\s+Rossi\s+2 persone alle 20:30/);
-  // The table keeps its name: it is drawn twice, and said in words.
-  assert.deepEqual(await question.locator('li i').allInnerTexts(), ['Q1', 'Q1']);
+  // The table keeps its name: it is drawn once, without an arrow, and said in words.
+  assert.deepEqual(await question.locator('li i').allInnerTexts(), ['Q1']);
+  assert.equal(await question.locator('li .icon').count(), 0);
   assert.equal(await question.locator('li .sr-only').innerText(), 'resta a Q1, disposto diversamente');
   await button(question, 'Annulla').click();
   assert.deepEqual(await places(page), before);

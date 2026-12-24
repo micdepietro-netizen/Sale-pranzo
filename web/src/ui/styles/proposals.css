@@ -204,14 +204,11 @@
   text-align: left;
 }
 .proposal-box[aria-pressed='true'] {
-  /* On the lighter ground of the dark theme the gray and the red are too dim. */
-  --text-2: var(--text);
+  --text-2: var(--segment-text);
   --problem-text: var(--segment-problem);
   background: var(--segment-on);
+  color: var(--segment-text);
   box-shadow: 0 1px 4px var(--glass-shadow);
-}
-.proposal-box[aria-pressed='true'] .bad b {
-  color: var(--segment-problem-large);
 }
 .proposal-box .proposal-numbers {
   text-align: center;

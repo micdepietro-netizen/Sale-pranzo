@@ -9,7 +9,7 @@ import { Segmented } from '../../controls/Segmented.jsx';
 import { Stepper } from '../../controls/Stepper.jsx';
 import { Switch } from '../../controls/Switch.jsx';
 import { ctx, resById, rev } from '../../context.js';
-import { floorGeometry, floorTables, standing } from '../../plan/atMinute.js';
+import { floorGeometry, floorTables, lateTables, standing } from '../../plan/atMinute.js';
 import { tableText, groupName } from '../../plan/labels.js';
 import { busy, panel, wide } from '../../view.js';
 import { headsOf, TableDrawing } from './TableDrawing.jsx';
@@ -233,6 +233,7 @@ export function TablePanel({ lowered, onCover, svgRef }) {
   // A placed group given to another table has no share there.
   const people = res && ((text.part && t.pp) || res.p);
   const room = ROOM_CLASSES[g.r] ?? 'outside';
+  const late = lateTables().some((s) => s.i === sel);
   // A number and its word stay on one line.
   const whole = (n, one, many) => <span class="whole">{count(n, one, many)}</span>;
   const places = whole(g.n, 'posto', 'posti');
@@ -250,7 +251,7 @@ export function TablePanel({ lowered, onCover, svgRef }) {
     <Panel
       title={res ? groupName(res.n) : 'Tavolo libero'}
       subtitle={subtitle}
-      badge={<span class={'badge ' + room}>{g.id}</span>}
+      badge={<span class={'badge ' + (late ? 'late' : room)}>{g.id}</span>}
       onClose={() => select(-1)}
       focus={panel.value?.focus}
       fallback={() => svgRef.current}

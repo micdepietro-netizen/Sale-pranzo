@@ -106,9 +106,11 @@ button.pri,
   font-weight: 500;
   color: var(--text-2);
 }
-/* The lighter ground of the chosen one, on the dark theme, takes the text color. */
+.heads .segmented [aria-checked='true'] {
+  color: var(--segment-text);
+}
 .heads [aria-checked='true'] small {
-  color: var(--text);
+  color: inherit;
 }
 .marks {
   display: flex;

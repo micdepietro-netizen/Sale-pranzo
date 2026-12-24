@@ -18,6 +18,7 @@ const look = (locator, names) =>
   locator.evaluate((el, list) => Object.fromEntries(list.map((n) => [n, getComputedStyle(el)[n]])), names);
 
 const MAIN = ['minHeight', 'borderTopLeftRadius', 'backgroundColor', 'color', 'fontWeight', 'fontFamily'];
+const wordsOf = (labels) => labels.map((l) => l.firstChild.textContent.trim());
 /** The light edge of a main button, there in the dark theme. */
 const edgeOf = async (locator) =>
   (await look(locator, ['boxShadow'])).boxShadow.match(/rgba?\([^)]*\) 0px 0px 0px 1px inset/)?.[0];
@@ -33,9 +34,10 @@ async function appLook(colorScheme) {
   await tab(page, 'Altro');
   await button(page, 'Impostazioni collegamento').click();
   const field = await look(page.getByLabel('Indirizzo del server'), COLORS);
+  const questions = await page.locator('.server-form label').evaluateAll(wordsOf);
   const card = await look(page.locator('.server-form'), ['backgroundColor', 'borderTopLeftRadius']);
   await context.close();
-  return { main, edge, body, field, card };
+  return { questions, main, edge, body, field, card };
 }
 
 async function open(url, options) {
@@ -55,6 +57,8 @@ for (const colorScheme of ['light', 'dark']) {
     assert.deepEqual(await look(setup.page.locator('form'), Object.keys(app.card)), app.card);
     assert.deepEqual(await look(setup.page.locator('#save'), MAIN), app.main);
     assert.equal(await edgeOf(setup.page.locator('#save')), app.edge);
+    // The same questions, by the same names and in the same order.
+    assert.deepEqual(await setup.page.locator('label').evaluateAll(wordsOf), app.questions);
     for (const input of await setup.page.locator('input').all()) {
       assert.deepEqual(await look(input, COLORS), app.field);
       assert.deepEqual(await look(input, ['height', 'borderTopLeftRadius', 'fontSize']), {

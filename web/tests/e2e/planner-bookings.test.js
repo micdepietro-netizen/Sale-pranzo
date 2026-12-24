@@ -216,7 +216,10 @@ for (const colorScheme of ['light', 'dark']) {
     // As the sentence in its card. Once gone, it is like the others.
     await row(page, 'Colombo').click();
     assert.equal(await paint(panel(page).getByText('Doveva liberare alle 20:45'), 'color'), late);
+    const badge = () => paint(panel(page).locator('.badge'), 'backgroundColor');
+    assert.equal(await badge(), red);
     await button(panel(page), 'Andato via').click();
+    assert.equal(await badge(), room);
     await close(page);
     assert.equal(await paint(mark('Colombo'), 'backgroundColor'), room);
     assert.equal(await note('Colombo'), plain);

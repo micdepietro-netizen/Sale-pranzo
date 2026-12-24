@@ -130,8 +130,8 @@ test('the chosen one of every strip has one look, on a phone and on a tablet', a
       await page.keyboard.press('Escape');
       await tab(page, 'Serata').click();
       looks.views = await look(strip('Vista'));
-      const text = await page.evaluate(() => getComputedStyle(document.body).color);
-      assert.equal(heads[2], text);
+      // Black on the dark theme too.
+      assert.equal(heads[2], 'rgb(21, 24, 26)');
       assert.notEqual(heads[0], heads[1]);
       for (const [name, found] of Object.entries(looks))
         assert.deepEqual(found, heads, `${name}, ${colorScheme}, ${viewport.width}`);

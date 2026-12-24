@@ -237,7 +237,7 @@ button[aria-disabled='true'] {
 }
 .segmented [aria-checked='true'] {
   background: var(--segment-on);
-  color: var(--text);
+  color: var(--segment-text);
   box-shadow: 0 1px 4px var(--glass-shadow);
 }
 
