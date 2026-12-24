@@ -314,3 +314,23 @@ test('in a shared evening "Annulla" gives back a deleted booking and its table',
     await server.stop();
   }
 });
+
+test('a copy with another date saves the original first, with what is on screen', async () => {
+  const onScreen = structuredClone(DATA);
+  onScreen.res = [{ ...party(1), arr: 1230 }, party(2)];
+  onScreen.tables = [{ ...table, p: 1, s: 1200, e: 1300, done: true }];
+  const { page, context, errors } = await start(PHONE, onScreen);
+  const card = await cardOf(page);
+  await card.getByLabel('Data', { exact: true }).fill('2026-12-26');
+  await nameOf(card).fill('Pranzo');
+  await button(card, 'Salva').click();
+  await rowOf(page, 'Pranzo').getByText('aperta').waitFor();
+  const { scen, res } = await state(page);
+  assert.deepEqual(
+    [scen.Vigilia.res[0].arr, scen.Vigilia.tables[0].done, scen.Vigilia.date],
+    [1230, true, '2026-12-24'],
+  );
+  assert.equal(res[0].arr, undefined);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
