@@ -59,7 +59,9 @@
   flex: none;
 }
 /* The scrolling panel would cut the shadow into a box. */
-.panel .who-moves > .pri {
+.panel .who-moves > .pri,
+.panel .proposal-list > .pri,
+.panel .arrange > .pri {
   box-shadow: inset 0 1px 0 var(--action-shine);
 }
 .second {

@@ -99,10 +99,18 @@ for (const [device, options] of [
     const was = await records(page, 2);
     assert.deepEqual(was[0], was[1]);
     await table(page, 'Q2').click();
-    const box = await table(page, 'Q2').boundingBox();
+    // On a phone the plan moves to bring the table out from the sheet: its end
+    // is waited for, as a slow computer is still moving it here.
+    let box = null;
+    for (let same = 0, last = ''; same < 3; ) {
+      box = await table(page, 'Q2').boundingBox();
+      const now = JSON.stringify(box);
+      same = now === last ? same + 1 : 0;
+      last = now;
+      await page.waitForTimeout(80);
+    }
     const finger = await fingers(page);
     const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    // On a phone the plan may have moved to bring the table out from the sheet.
     await finger.drag(from, { x: from.x + 40, y: from.y }, 8);
     await page.waitForFunction(
       (x) => JSON.parse(localStorage.getItem('simSale2')).tables.find((t) => t.p === 2).x !== x,
