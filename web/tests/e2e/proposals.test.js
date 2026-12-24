@@ -675,3 +675,24 @@ test('80: "Ferma" in the last half second stops all the same', async () => {
   assert.equal(await page.evaluate(() => window.asked), 0);
   await context.close();
 });
+
+test('81: "Annulla" also takes back what the arrangement said of the groups left out', async () => {
+  const check = async (page) => {
+    const said = () => page.locator('.evening-state').innerText();
+    await arrange(page).click();
+    await searched(page);
+    await button(region(page), 'Tieni questa').click();
+    await page.waitForFunction(() => /Senza posto|problemi/.test(document.querySelector('.evening-state').textContent));
+    await button(page, 'Annulla').click();
+    assert.deepEqual(await places(page), []);
+    await page.waitForTimeout(500);
+    assert.doesNotMatch(await said(), /Senza posto|problemi/);
+  };
+  const { page, context } = await openApp(browser, { ...PHONE, ...saved([], GROUPS, { stock: 3 }) });
+  await check(page);
+  await context.close();
+  const shared = await together();
+  await tab(shared.page, 'Pianta');
+  await check(shared.page);
+  await shared.close();
+});

@@ -8,7 +8,7 @@ import { presence } from '../../evening/now.js';
 import { canonical } from '../../sync/doc.js';
 import { placeKey } from '../../tables/shape.js';
 import { ask } from '../controls/Confirm.jsx';
-import { amend, ctx, env, remember, resById, rev, undos } from '../context.js';
+import { amend, ctx, env, remember, rememberSaid, resById, rev, undos } from '../context.js';
 import { presentMinute } from '../moment.js';
 import { question, stockGiven, thePlanner } from '../planning.js';
 import { press } from '../plan/pointer.js';
@@ -108,7 +108,10 @@ function apply(plan, step) {
   const tables = recordsOf(plan.tables);
   if (contents(tables) !== contents(ctx.S.tables)) {
     if (step.pushed) amend();
-    else remember();
+    else {
+      remember();
+      rememberSaid();
+    }
     step.pushed = true;
     // A table touched meanwhile stays touched, if the plan has it too.
     const held = ctx.S.tables[ctx.sel];

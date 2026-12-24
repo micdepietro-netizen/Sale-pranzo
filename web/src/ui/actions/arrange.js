@@ -2,7 +2,7 @@
 import { fillRooms } from '../../layout/fill.js';
 import { packParties } from '../../layout/pack.js';
 import { canonical } from '../../sync/doc.js';
-import { ctx, env, forget, remember, resById, rev } from '../context.js';
+import { ctx, env, forget, remember, rememberSaid, resById, rev } from '../context.js';
 import { save } from '../storage.js';
 import { busy, notice } from '../view.js';
 
@@ -15,6 +15,7 @@ const pause = () => new Promise((done) => setTimeout(done, 0));
 /** Replaces the tables, remembering them, and rules if given, for undo. */
 export function place(tables, unplaced = [], rules) {
   remember(ctx.S.tables, rules);
+  rememberSaid();
   // A group may have been removed while its table was being placed.
   for (const t of tables) {
     if (t.p != null && !resById(t.p)) {

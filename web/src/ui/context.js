@@ -79,6 +79,14 @@ function push(step, kinds, settings = []) {
   canUndo.value = true;
 }
 
+/**
+ * Keeps on the step just remembered what the last arrangement had said of the
+ * groups left out and divided, before another one says something else.
+ */
+export function rememberSaid() {
+  steps.at(-1).said = [ctx.unplaced, ctx.autoSplit];
+}
+
 /** Grows at every "Annulla". */
 export let undos = 0;
 
@@ -324,16 +332,14 @@ export function undo() {
       break;
     }
     if (!entry.changes && entry.fields) {
-      if (takeBackFields(step, entry.fields)) break;
-      continue;
-    }
-    if (!entry.changes) {
+      if (!takeBackFields(step, entry.fields)) continue;
+    } else if (!entry.changes) {
       goBack(step);
       // Back on the evening that was being recorded without the server.
       if (entry.offline && entry.offline.name === ctx.S.name) live.offline = entry.offline;
-      break;
-    }
-    if (takeBack(step, entry)) break;
+    } else if (!takeBack(step, entry)) continue;
+    if (entry.said) [ctx.unplaced, ctx.autoSplit] = entry.said;
+    break;
   }
   ctx.sel = -1;
   canUndo.value = !ctx.history.empty;
