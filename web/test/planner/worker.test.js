@@ -150,3 +150,24 @@ test('the address of the worker code is given back once it is read, or the worke
   workers[1].onerror({ preventDefault() {} });
   assert.deepEqual(revoked, ['blob:0', 'blob:1']);
 });
+
+test('planning again does not give a silent worker more time', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  // Far apart and closer than the ticks: neither may start the count again.
+  for (const [every, times] of [
+    [15000, 2],
+    [500, 40],
+  ]) {
+    const worker = fakeWorker({ mute: true });
+    const planner = createPlanner({ startWorker: () => worker });
+    await turn();
+    const plans = [];
+    for (let i = 0; i < times; i++) {
+      plans.push(planner.plan(input()).catch((error) => error.name));
+      t.mock.timers.tick(every);
+    }
+    assert.ok(worker.terminated, `a new plan every ${every} ms`);
+    planner.cancel();
+    assert.ok((await Promise.all(plans)).every((out) => out === 'AbortError' || out.work));
+  }
+});

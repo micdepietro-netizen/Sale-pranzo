@@ -8,7 +8,7 @@ import { after, before, test } from 'node:test';
 import { build } from 'esbuild';
 import { workerDefine } from '../../planner-worker.mjs';
 import { direct, directFit, evenings, inputOf, question } from '../../test/planner/inputs.js';
-import { fullEvening, reuseEvening, tightEvening } from '../../test/evenings.js';
+import { fullEvening, tightEvening } from '../../test/evenings.js';
 import browserHelpers from '../browser.cjs';
 
 const { APP, launch, openApp } = browserHelpers;
@@ -172,17 +172,27 @@ test('a worker that fails in the browser: the page takes over', async () => {
   await context.close();
 });
 
-/** Three sittings one after the other: a plan of more than a second. */
-const longDay = () => ({
-  reservations: ['11:00', '15:30', '20:00'].flatMap((t, k) =>
-    reuseEvening(k + 2).reservations.map((r) => ({ ...r, id: r.id + 100 * k, t })),
-  ),
-});
+/**
+ * Run in the worker before its code. Every step of the engine ends a slice and
+ * is followed by a wait, so a plan lasts at least its steps times the wait, on a
+ * fast machine too; the engine yields the same steps on every machine.
+ */
+const SLOW_STEPS = `
+  let clock = 0;
+  performance.now = () => (clock += 1000);
+  const Real = MessageChannel;
+  self.MessageChannel = class {
+    constructor() {
+      const { port1, port2 } = new Real();
+      this.port1 = port1;
+      this.port2 = { postMessage: (data) => setTimeout(() => port2.postMessage(data), 10) };
+    }
+  };
+`;
 
 test('a real worker busy with a long plan is not given up', async (t) => {
-  // The page counts its seconds 40 times as fast, so half a real second of
-  // silence gives the worker up; the worker's clock runs 10 times as fast, so it
-  // has to speak every tenth of a second.
+  // The page counts its seconds 40 times as fast: half a second without a
+  // message gives the worker up.
   const fast = () => {
     const every = window.setInterval.bind(window);
     window.setInterval = (run, ms) => every(run, ms / 40);
@@ -211,10 +221,7 @@ test('a real worker busy with a long plan is not given up', async (t) => {
       await planner.plan(input);
       return { alive, given, took: performance.now() - from };
     },
-    [
-      'const real = performance.now.bind(performance); performance.now = () => real() * 10;' + JSON.parse(code),
-      inputOf(longDay(), { sim: { open: '11:00', reset: 20, order: 'QRS' }, work: 3e7 }),
-    ],
+    [SLOW_STEPS + JSON.parse(code), inputOf(tightEvening(1), { work: 300000 })],
   );
   t.diagnostic(`plan ${Math.round(seen.took)} ms, ${seen.alive} times alive`);
   assert.ok(seen.took > 1000, `the plan is too short to tell: ${seen.took} ms`);

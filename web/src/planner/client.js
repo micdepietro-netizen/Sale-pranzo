@@ -50,24 +50,23 @@ export function createPlanner({ startWorker = blobWorker, startTimeout = START_T
   let runner = null;
   // The questions of the page's own runner, one after the other.
   let turn = Promise.resolve();
-  // Ticks each second while the worker owes an answer.
+  // Ticks each second while the worker owes an answer. Only a message of the
+  // worker starts the count again: a new plan in place of one does not.
   let beat;
   let quiet = 0;
 
   function listen() {
     if (!worker || beat) return;
-    quiet = 0;
-    beat = setInterval(() => ++quiet >= SILENT && giveUp(), 1000);
+    beat = setInterval(() => {
+      // Stopped by the tick, so that a plan replaced leaves the ticks as they are.
+      if (!asked.size) rest();
+      else if (++quiet >= SILENT) giveUp();
+    }, 1000);
   }
 
   function rest() {
     clearInterval(beat);
     beat = undefined;
-  }
-
-  function forget(id) {
-    asked.delete(id);
-    if (!asked.size) rest();
   }
 
   /** Sends to the worker, or to the runner of the page on a later turn. */
@@ -124,7 +123,7 @@ export function createPlanner({ startWorker = blobWorker, startTimeout = START_T
       }
       return;
     }
-    forget(reply.id);
+    asked.delete(reply.id);
     if (reply.type === 'error') reject(new Error(reply.message));
     else resolve({ ...(reply.type === 'fit' ? reply.answer : reply.plan), version });
   }
@@ -134,7 +133,7 @@ export function createPlanner({ startWorker = blobWorker, startTimeout = START_T
     const question = asked.get(id);
     // Cancelled or replaced by onPlan before it threw, and already rejected.
     if (!question) return console.error(error);
-    forget(id);
+    asked.delete(id);
     post({ type: 'cancel', id });
     question.reject(error);
   }
