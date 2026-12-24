@@ -124,6 +124,8 @@ func TestOkOnlyAfterTheArchiveIsWritten(t *testing.T) {
 		{"POST", "/api/serata", `{"name":"s","keep":true,"doc":{}}`},
 		{"POST", "/api/serata", `{"name":"new","doc":{}}`},
 		{"DELETE", "/api/serata?name=new", ""},
+		// Nor is what the file does not hold shown: the page would take it as kept.
+		{"GET", "/api/serata?name=s", ""},
 	} {
 		if r := call(t, srv, c[0], c[1], testPin, c[2]); r.code != http.StatusServiceUnavailable {
 			t.Errorf("%s %s: %d", c[0], c[1], r.code)
