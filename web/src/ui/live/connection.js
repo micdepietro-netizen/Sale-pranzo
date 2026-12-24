@@ -33,6 +33,11 @@ export const RETRY_START_MS = 15000;
 export const SILENT_MS = PRESENCE_MS + 10000;
 
 const OPEN_KEY = CONFIG_KEY + ':open';
+/**
+ * The same under a key that v3.0.1 does not know: a page of it, left open beside
+ * this one, drops what it cannot read under the other.
+ */
+const SHARED_KEY = CONFIG_KEY + ':shared';
 let presenceTimer = null;
 let reconnectTimer = null;
 let reconnectMs = RECONNECT_MS;
@@ -68,6 +73,12 @@ live.render = () => (rev.value = rev.peek() + 1);
 const lastOpen = {
   /** The name, if it was shared on that server, or null. */
   get(server) {
+    try {
+      const at = JSON.parse(localStorage.getItem(SHARED_KEY));
+      if (at?.server === server) return at.name;
+    } catch {
+      // Not there, or storage off: the other key says.
+    }
     let kept;
     try {
       kept = localStorage.getItem(OPEN_KEY);
@@ -84,8 +95,10 @@ const lastOpen = {
   },
   set(name, server) {
     try {
-      if (name) localStorage.setItem(OPEN_KEY, JSON.stringify({ server, name }));
-      else localStorage.removeItem(OPEN_KEY);
+      for (const key of [OPEN_KEY, SHARED_KEY]) {
+        if (name) localStorage.setItem(key, JSON.stringify({ server, name }));
+        else localStorage.removeItem(key);
+      }
     } catch {
       // Storage full or off: the evening is not reopened by itself.
     }
@@ -737,9 +750,18 @@ async function takeUp(c) {
   }
 }
 
+const savedConfig = () =>
+  loadConfig({ android: window.AndroidApp, storage: window.localStorage, location: window.location });
+
+/** The evening shared last on the server this device connects to, or null. */
+export function sharedName() {
+  const { server } = savedConfig();
+  return server ? lastOpen.get(serverKey(server)) : null;
+}
+
 /** All'avvio: se c'è tutto, si collega da solo. */
 export async function startServer(later = (fn, ms) => setTimeout(fn, ms)) {
-  const c = loadConfig({ android: window.AndroidApp, storage: window.localStorage, location: window.location });
+  const c = savedConfig();
   live.config = c;
   live.render();
   recall();
