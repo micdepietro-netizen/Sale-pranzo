@@ -1,0 +1,64 @@
+/* The proposals of "Disponi i tavoli" and the list of who changes table. */
+
+.who-moves ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 14px;
+}
+.who-moves li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 7px 0;
+}
+.who-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.who-name small {
+  font-size: 0.78125rem;
+  color: var(--text-2);
+}
+.who-tables {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+.who-tables i {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 4px;
+  border-radius: 13px;
+  background: var(--room);
+  color: var(--on-room);
+  font-size: 0.875rem;
+  font-style: normal;
+  font-weight: 700;
+}
+.who-note {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--text-2);
+}
+.who-moves > .pri,
+.who-moves > .second {
+  flex: none;
+}
+.second {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 48px;
+  border-radius: var(--radius-capsule);
+  background: var(--fill);
+  font-weight: 600;
+}

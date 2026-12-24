@@ -36,6 +36,7 @@ import copy from 'lucide-static/icons/copy.svg';
 import grid from 'lucide-static/icons/layout-grid.svg';
 import scan from 'lucide-static/icons/scan.svg';
 import shuffle from 'lucide-static/icons/shuffle.svg';
+import arrowRight from 'lucide-static/icons/arrow-right.svg';
 
 /** Not in Lucide: two sides of a road and its dashed middle. */
 const road =
@@ -57,6 +58,7 @@ const ICONS = {
   'layout-grid': grid,
   scan,
   shuffle,
+  'arrow-right': arrowRight,
   check: check,
   'chevron-left': chevronLeft,
   'flip-horizontal-2': flip,
