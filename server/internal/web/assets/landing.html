@@ -24,7 +24,9 @@
         --card: light-dark(#ffffff, #20292c);
         --fill: light-dark(rgb(30 45 50 / 7.5%), rgb(255 255 255 / 10%));
         --wall: light-dark(#3b4145, #59646a);
-        --action: light-dark(#8a1c30, #c23a52);
+        --action: light-dark(#8a1c30, #862040);
+        --action-edge: light-dark(transparent, var(--glass-shine));
+        --glass-shine: light-dark(rgb(255 255 255 / 95%), rgb(255 255 255 / 34%));
         --saletta: light-dark(#1c69c4, #2f76cc);
         --saletta-floor: light-dark(#cfe2f8, #1b3048);
         --rettangolare: light-dark(#bd4a12, #bf5018);
@@ -164,6 +166,7 @@
         min-height: 52px;
         background: var(--action);
         color: var(--on-room);
+        box-shadow: inset 0 0 0 1px var(--action-edge);
       }
 
       .setup {
