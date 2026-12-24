@@ -8,15 +8,20 @@ import { Icon } from '../../controls/Icon.jsx';
 import { Row } from '../../controls/Rows.jsx';
 import { TextPage } from '../../controls/TextPage.jsx';
 import { ctx, rev } from '../../context.js';
+import { live } from '../../live/state.js';
 import { busy, page, section, wide } from '../../view.js';
-import { useEvenings, when } from './evenings.js';
+import { openName, problem, useEvenings, when } from './evenings.js';
 import { EveningsPage } from './EveningsPage.jsx';
 import { SaveButton } from './SaveButton.jsx';
+import { ServerForm } from './ServerForm.jsx';
+import { SharedCard } from './SharedCard.jsx';
 import { SpacesPage } from './SpacesPage.jsx';
+import { UpdatesCard } from './UpdatesCard.jsx';
 
 const PAGES = {
   evenings: { title: 'Serate salvate', Body: EveningsPage },
   spaces: { title: 'Spazi minimi', Body: SpacesPage },
+  shared: { title: 'Impostazioni collegamento', Body: ServerForm },
   // Its own page, with its header and way back.
   layout: { title: 'Copia o carica la disposizione', Text: LayoutText },
 };
@@ -66,9 +71,11 @@ function List({ current }) {
   void rev.value;
   const evenings = useEvenings();
   const { name } = ctx.S;
-  const open = isOpen(ctx.S) && evenings.find((e) => e.name === name);
+  // The server's open evening is always saved; this device's may have changed.
+  const shown = live.api ? openName() === name : isOpen(ctx.S);
+  const open = shown && evenings.find((e) => e.name === name);
   let saved = open?.savedAt ? `salvata ${when(open.savedAt, true)}` : 'non ancora salvata';
-  if (isChanged(ctx.S)) saved = 'modifiche non salvate';
+  if (!live.api && isChanged(ctx.S)) saved = 'modifiche non salvate';
   return (
     <>
       <h3 class="more-group">Serata aperta</h3>
@@ -83,11 +90,18 @@ function List({ current }) {
         </div>
         <Link id="evenings" icon="bookmark" tint="rettangolare" value={String(evenings.length)} current={current} />
       </div>
+      {problem.value && (
+        <p class="more-problem" role="alert">
+          {problem.value}
+        </p>
+      )}
+      <SharedCard current={current} />
       <h3 class="more-group">Regole e dati</h3>
       <div class="card">
         <Link id="spaces" icon="ruler" tint="ink" current={current} />
         <Link id="layout" icon="file-text" tint="gray" current={current} />
       </div>
+      <UpdatesCard />
     </>
   );
 }

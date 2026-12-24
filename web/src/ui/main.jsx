@@ -6,6 +6,7 @@ import { restore, sectionOf } from '../state/restore.js';
 import { autoArrange } from './actions/layout.js';
 import { select } from './actions/tables.js';
 import { App } from './App.jsx';
+import { localChanged, sendPresence, startServer } from './live/connection.js';
 import { ctx, rebuildFloor, refresh, rev } from './context.js';
 import { watchScreen } from './screen.js';
 import { currentSnapshot, load, save } from './storage.js';
@@ -21,6 +22,16 @@ function followSelection() {
   else if (!open && shown) panel.value = null;
 }
 
+/** The others are told which table is touched here. */
+let touched = '';
+function tellOthers() {
+  void rev.value;
+  const id = ctx.S.tables[ctx.sel]?.id || '';
+  if (id === touched) return;
+  touched = id;
+  sendPresence();
+}
+
 function start(data) {
   const saved = data && data.tables ? data : load();
   ctx.S = restore(saved);
@@ -30,6 +41,7 @@ function start(data) {
   // Saves again when the section changes.
   effect(save);
   effect(followSelection);
+  effect(tellOthers);
   effect(() => {
     document.documentElement.toggleAttribute('data-busy', !!busy.value);
   });
@@ -49,6 +61,8 @@ function start(data) {
     });
   }
   window.claude?.hot?.snapshot?.(currentSnapshot);
+  ctx.changed = localChanged;
+  startServer();
 }
 
 window.appBack = back;

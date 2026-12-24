@@ -14,7 +14,7 @@ function Confirm({ title, text, action, onAnswer }) {
       onClose={() => onAnswer(dialog.current.returnValue === 'yes')}
     >
       <h2>{title}</h2>
-      <p>{text}</p>
+      {text && <p>{text}</p>}
       <form method="dialog">
         <button autofocus>Annulla</button>
         <button value="yes" class="act">

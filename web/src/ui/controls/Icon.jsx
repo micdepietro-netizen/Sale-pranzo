@@ -11,6 +11,9 @@ import printer from 'lucide-static/icons/printer.svg';
 import plus from 'lucide-static/icons/plus.svg';
 import square from 'lucide-static/icons/square-dashed.svg';
 import undo from 'lucide-static/icons/undo-2.svg';
+import logOut from 'lucide-static/icons/log-out.svg';
+import refreshCw from 'lucide-static/icons/refresh-cw.svg';
+import server from 'lucide-static/icons/server.svg';
 import x from 'lucide-static/icons/x.svg';
 import bookmark from 'lucide-static/icons/bookmark.svg';
 import calendar from 'lucide-static/icons/calendar-days.svg';
@@ -71,6 +74,9 @@ const ICONS = {
   plus,
   'square-dashed': square,
   'undo-2': undo,
+  'log-out': logOut,
+  'refresh-cw': refreshCw,
+  server,
   x,
 };
 

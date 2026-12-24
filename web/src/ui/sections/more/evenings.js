@@ -1,9 +1,29 @@
 // Saving an evening from the page: what the list and Altro share.
+import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import { shortDateTime } from '../../../core/format.js';
 import { list, remove, save } from '../../actions/evenings.js';
 import { ask } from '../../controls/Confirm.jsx';
 import { ctx, rev } from '../../context.js';
+import { live } from '../../live/state.js';
+
+/** What the server answered to the last request, '' when it went well. */
+export const problem = signal('');
+
+/** Runs a request and shows its error. False when it failed. */
+export async function attempt(work) {
+  problem.value = '';
+  try {
+    await work();
+    return true;
+  } catch (e) {
+    problem.value = e.message;
+    return false;
+  }
+}
+
+/** The name of the evening that is open, '' when none of the list is. */
+export const openName = () => (live.api ? (live.session?.name ?? '') : ctx.S.name);
 
 export function useEvenings() {
   const [evenings, setEvenings] = useState([]);
@@ -32,10 +52,27 @@ function sameAs(name, names) {
   return names.find((other) => collapse(other) === name);
 }
 
+/** Names on the server are kept as they are. */
+async function saveOnServer(name) {
+  // Asked of the server: the list on screen may be old, and saving replaces.
+  let there = [];
+  if (name !== openName() && !(await attempt(async () => (there = await live.api.list())))) return;
+  if (there.some((e) => e.name === name)) {
+    const yes = await ask({
+      title: `Esiste già la serata «${name}» sul server.`,
+      text: 'Sostituirla per tutti con questa pianta?',
+      action: 'Sostituisci',
+    });
+    if (!yes) return;
+  }
+  if (await attempt(() => save(name))) return name;
+}
+
 /** The name saved under; nothing when there is none, or another evening is kept. */
 export async function saveAs(typed) {
   const name = collapse(typed);
   if (!name) return;
+  if (live.api) return saveOnServer(typed.trim());
   const old = sameAs(
     name,
     (await list()).map((e) => e.name),

@@ -92,7 +92,8 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
     if (g?.kind !== 'drag') return;
     const i = locate(g);
     if (i < 0) {
-      press.value = 'held';
+      // Still held only if the finger is on the drawing.
+      press.value = pointers.size ? 'held' : null;
       gesture = { kind: 'none' };
       return;
     }
@@ -133,8 +134,12 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
     pointers.set(e.pointerId, at);
     svg.setPointerCapture(e.pointerId);
     if (pointers.size === 2) {
-      // The drag ends where it is, a zone half drawn is given up.
-      if (gesture?.kind === 'drag') finishDrag();
+      // The drag ends where it is, a zone half drawn is given up. It is no drag
+      // any more when the move is calculated, so that it is sent and recorded.
+      if (gesture?.kind === 'drag') {
+        if (press.peek()) press.value = 'held';
+        finishDrag();
+      }
       draft.value = null;
       lastTap = null;
       if (press.peek()) press.value = 'held';

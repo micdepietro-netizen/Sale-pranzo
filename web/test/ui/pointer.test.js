@@ -36,12 +36,12 @@ function drawing() {
     focus: () => {},
   };
   bindPlan(svg, () => ({ camera: { x: 0, y: 0, k: 1 }, area: {} }));
-  const send = (type, x, y, i) => {
+  const send = (type, x, y, i, pointerId = 1) => {
     const node = i === undefined ? null : { dataset: { index: String(i) }, focus: () => {} };
     const target = { closest: (s) => (s === '[data-table]' ? node : null) };
     listeners[type]({
       type,
-      pointerId: 1,
+      pointerId,
       pointerType: 'mouse',
       button: 0,
       clientX: x,
@@ -51,7 +51,7 @@ function drawing() {
     });
   };
   return {
-    down: (x, y, i) => send('pointerdown', x, y, i),
+    down: (x, y, i, id) => send('pointerdown', x, y, i, id),
     move: (x, y) => {
       send('pointermove', x, y);
       paint();
@@ -141,4 +141,15 @@ test('a calculation that starts during a drag leaves nothing to undo', () => {
   busy.value = null;
   assert.ok(ctx.history.empty);
   assert.deepEqual(refreshes, [true]);
+});
+
+test('a second finger during a drag: the move is sent and can be undone', () => {
+  const plan = drawing();
+  const seen = [];
+  ctx.refresh = (light = false) => seen.push([light, press.value]);
+  plan.down(1820, 820, 1);
+  plan.move(1870, 820);
+  plan.down(2500, 820, undefined, 2);
+  assert.deepEqual(seen.at(-1), [false, 'held'], 'the last calculation is not one of a drag');
+  assert.ok(!ctx.history.empty);
 });

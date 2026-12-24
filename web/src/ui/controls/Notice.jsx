@@ -1,21 +1,31 @@
-// A short message above the tools, gone by itself.
+// Short messages above the tools. One goes by itself; what must not be missed
+// stays until it is closed.
 import { useEffect } from 'preact/hooks';
-import { notice } from '../view.js';
+import { dismiss, lastingText } from '../live/words.js';
+import { lasting, notice, sheet } from '../view.js';
+import { Icon } from './Icon.jsx';
 
 /** Long sentences take longer to read. */
 const shownFor = (text) => (text.length > 40 ? 8000 : 4000);
 
 export function Notice() {
   const text = notice.value;
+  const stays = lastingText(lasting.value);
   useEffect(() => {
     if (!text) return undefined;
     const timer = setTimeout(() => (notice.value = ''), shownFor(text));
     return () => clearTimeout(timer);
   }, [text]);
-  // Always there, so that screen readers hear the change.
+  // The regions are always there, so that screen readers hear the change.
   return (
-    <p class="notice" role="status">
-      {text && <span>{text}</span>}
-    </p>
+    <div class={sheet.value ? 'notice over-sheet' : 'notice'}>
+      <div class="notice-stays" hidden={!stays}>
+        <p role="status">{stays && <span>{stays}</span>}</p>
+        <button type="button" aria-label="Chiudi l’avviso" onClick={dismiss}>
+          <Icon name="x" />
+        </button>
+      </div>
+      <p role="status">{text && <span>{text}</span>}</p>
+    </div>
   );
 }

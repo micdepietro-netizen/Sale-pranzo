@@ -1,0 +1,402 @@
+// The connection, driven with a fake server behind fetch and EventSource.
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, test } from 'node:test';
+import { restore } from '../../src/state/restore.js';
+import { toDoc } from '../../src/sync/doc.js';
+import { analyze } from '../../src/checks/analyze.js';
+import { ctx, env, rebuildFloor, undo } from '../../src/ui/context.js';
+import * as actions from '../../src/ui/actions/evenings.js';
+import {
+  disconnect,
+  forget,
+  leaveEvening,
+  localChanged,
+  openEvening,
+  saveEvening,
+  startServer,
+  waitingCount,
+} from '../../src/ui/live/connection.js';
+import { live, othersOnEvening, sharing } from '../../src/ui/live/state.js';
+import { dismiss, lastingText } from '../../src/ui/live/words.js';
+import { lasting, notice } from '../../src/ui/view.js';
+import { FakeServer } from '../sync/fakeserver.js';
+
+const items = new Map();
+globalThis.localStorage = {
+  get length() {
+    return items.size;
+  },
+  key: (i) => [...items.keys()][i] ?? null,
+  getItem: (k) => items.get(k) ?? null,
+  setItem: (k, v) => items.set(k, String(v)),
+  removeItem: (k) => items.delete(k),
+};
+globalThis.window = { localStorage };
+globalThis.location = { protocol: 'http:' };
+
+let server;
+let down;
+let stream;
+
+globalThis.EventSource = class {
+  static CLOSED = 2;
+  constructor() {
+    stream = this;
+  }
+  close() {}
+};
+
+/** The HTTP side of the fake server. */
+let api;
+globalThis.fetch = async (url, { method, body }) => {
+  if (down) throw new TypeError('down');
+  const { pathname, searchParams } = new URL(url);
+  const data = body && JSON.parse(body);
+  const name = searchParams.get('name');
+  const answer = (value) => ({ ok: true, status: 200, json: async () => structuredClone(value) });
+  try {
+    if (pathname === '/api/serata') {
+      if (method === 'GET') return answer(await api.get(name));
+      if (method === 'POST') return answer(await api.put(data));
+      server.delete(name);
+    }
+    if (pathname === '/api/ops') return answer(await api.ops(data));
+    return answer({});
+  } catch (e) {
+    return { ok: false, status: e.status, json: async () => ({ error: e.message }) };
+  }
+};
+
+const wait = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+const hello = async () => {
+  stream.onmessage({ data: JSON.stringify({ type: 'hello', list: [] }) });
+  await wait();
+};
+const lose = () => {
+  down = true;
+  stream.onerror();
+};
+const back = async () => {
+  down = false;
+  await hello();
+};
+
+const table = (id, x) => ({ id, x, y: 800, k: 1, h: [1, 1], p: null, sh: 'I', a: 0, rot: 0, mir: 0, in: 1 });
+const move = (id, x) => {
+  ctx.S.tables.find((t) => t.id === id).x = x;
+  ctx.refresh();
+};
+const xOf = (name, id) => server.serate.get(name).doc.t[id].x;
+let retry;
+const later = (fn) => (retry = fn);
+
+beforeEach(async () => {
+  items.clear();
+  down = false;
+  server = new FakeServer();
+  api = server.api('page');
+  items.set('simSaleServer', JSON.stringify({ server: 'http://s', name: 'Anna', pin: '123456', client: 'me' }));
+  ctx.S = restore({ tables: [table('a', 1500), table('b', 1800)], res: [], name: 'x' });
+  rebuildFloor();
+  ctx.sel = -1;
+  ctx.changed = localChanged;
+  // The page's refresh draws pictures: here only the checks and the changes.
+  ctx.refresh = (light = false) => {
+    ctx.A = analyze(ctx.S.tables, env(), true);
+    if (!light) ctx.changed();
+  };
+  ctx.refresh();
+  notice.value = '';
+  lasting.value = [];
+  await startServer(later);
+  await hello();
+  await saveEvening('31/12');
+});
+afterEach(() => {
+  disconnect();
+  live.offline = null;
+});
+
+/** What another device does while this one cannot reach the server. */
+const elsewhere = async (name, fn, by = 'Marco') => {
+  const s = server.serate.get(name);
+  fn(s.doc);
+  s.seq++;
+  s.by = by;
+};
+
+/** The page is closed: nothing is told to the connection, only the storage stays. */
+function closePage() {
+  const left = [...items];
+  disconnect();
+  items.clear();
+  left.forEach(([k, v]) => items.set(k, v));
+}
+async function reopenPage() {
+  closePage();
+  live.offline = null;
+  await startServer(later);
+}
+
+test('a change made without the server goes out although another evening is open', async () => {
+  await api.put({ name: '24/12', doc: toDoc(ctx.S, () => 'n') });
+  lose();
+  move('a', 1525);
+  await wait();
+  down = false;
+  await openEvening('24/12');
+  await hello();
+  await wait(300);
+  assert.equal(xOf('31/12', 'a'), 1525);
+  assert.equal(ctx.S.name, '24/12');
+  assert.equal(ctx.S.tables.find((t) => t.id === 'a').x, 1500, 'the screen is not touched');
+});
+
+test('their change stays and a notice names them', async () => {
+  lose();
+  move('a', 1525);
+  await elsewhere('31/12', (d) => (d.t.a.x = 1700));
+  await back();
+  assert.equal(xOf('31/12', 'a'), 1700);
+  assert.equal(ctx.S.tables.find((t) => t.id === 'a').x, 1700);
+  assert.match(lastingText(lasting.value), /^[SRQ]\d+ è stato cambiato da Marco: la tua modifica non è stata inviata$/);
+});
+
+test('several refused at once make one notice, with an unknown name', async () => {
+  lose();
+  move('a', 1525);
+  move('b', 1825);
+  await elsewhere('31/12', (d) => (delete d.t.a, delete d.t.b), '');
+  await back();
+  assert.match(
+    lastingText(lasting.value),
+    /^[SRQ]\d+ e un altro sono stati eliminati da un altro dispositivo: le tue modifiche non sono state inviate$/,
+  );
+  assert.equal(ctx.S.tables.length, 0);
+});
+
+test('the notice names the evening that is not on screen', async () => {
+  await api.put({ name: '24/12', doc: toDoc(ctx.S, () => 'n') });
+  lose();
+  move('a', 1525);
+  await wait();
+  await elsewhere('31/12', (d) => (d.t.a.x = 1700));
+  down = false;
+  await openEvening('24/12');
+  await hello();
+  await wait(300);
+  assert.match(lastingText(lasting.value), /^[SRQ]\d+ nella serata «31\/12» è stato cambiato da Marco: /);
+  assert.equal(xOf('31/12', 'a'), 1700);
+});
+
+test('deleted while the page was closed, nothing waiting: nothing is recorded any more', async () => {
+  closePage();
+  server.delete('31/12');
+  await startServer(later);
+  await wait();
+  assert.equal(live.offline, null);
+  move('a', 1525);
+  await api.put({ name: '31/12', doc: toDoc(ctx.S, () => 'n') });
+  await api.ops({ name: '31/12', ops: [{ k: 't', id: 'a', v: table('a', 1900) }] });
+  disconnect();
+  await startServer(later);
+  await wait(300);
+  assert.equal(xOf('31/12', 'a'), 1900);
+});
+
+test('started without the server, another evening opened: the screen is left alone', async () => {
+  move('a', 1500);
+  ctx.S.scen.other = { tables: [table('z', 2000)], res: [], zones: [], savedAt: 1 };
+  down = true;
+  await reopenPage();
+  move('a', 1525);
+  await actions.open('other');
+  move('z', 2025);
+  down = false;
+  await retry();
+  await hello();
+  await wait(300);
+  assert.equal(sharing(), false);
+  assert.ok(live.api);
+  assert.equal(ctx.S.name, 'other');
+  assert.deepEqual(
+    ctx.S.tables.map((t) => t.id),
+    ['z'],
+  );
+  assert.equal(xOf('31/12', 'a'), 1525);
+  assert.deepEqual(Object.keys(server.serate.get('31/12').doc.t), ['a', 'b']);
+});
+
+test('started without the server, a saved copy with the same name opened: not recorded as the shared one', async () => {
+  ctx.S.scen['31/12'] = { tables: [table('z', 2000)], res: [], zones: [], savedAt: 1 };
+  down = true;
+  await reopenPage();
+  await actions.open('31/12');
+  down = false;
+  await retry();
+  await hello();
+  await wait(300);
+  assert.equal(sharing(), false);
+  assert.deepEqual(Object.keys(server.serate.get('31/12').doc.t), ['a', 'b']);
+});
+
+test('what waits is counted, also for other evenings, and dropped on leaving', async () => {
+  await api.put({ name: '24/12', doc: toDoc(ctx.S, () => 'n') });
+  assert.equal(await waitingCount(), 0);
+  lose();
+  move('a', 1525);
+  move('b', 1825);
+  down = false;
+  // Only the changes cannot get through.
+  const ops = api.ops;
+  api.ops = async () => {
+    throw Object.assign(new Error('x'), { status: 0 });
+  };
+  await openEvening('24/12');
+  move('a', 1600);
+  await wait();
+  assert.equal(await waitingCount(), 3);
+  await leaveEvening();
+  assert.equal(await waitingCount(), 0);
+  api.ops = ops;
+  await hello();
+  await wait(300);
+  assert.equal(xOf('31/12', 'a'), 1500);
+  assert.equal(xOf('24/12', 'a'), 1500);
+});
+
+test('disconnecting drops what waits', async () => {
+  lose();
+  move('a', 1525);
+  await forget();
+  assert.deepEqual(
+    [...items.keys()].filter((k) => k.startsWith('simSaleServer:pending')),
+    [],
+  );
+});
+
+test('Annulla after their change says so, and the next press goes one step back', async () => {
+  const { drop } = await import('../../src/ui/actions/tables.js');
+  const drag = (id, x) => {
+    const t = ctx.S.tables.find((u) => u.id === id);
+    const from = [t.x, t.y];
+    t.x = x;
+    drop(t, from);
+  };
+  drag('b', 1825);
+  drag('a', 1525);
+  await wait();
+  /** What the server told every device. */
+  const deliver = () =>
+    server
+      .queue('page')
+      .splice(0)
+      .forEach((m) => stream.onmessage({ data: JSON.stringify(m) }));
+  stream.onmessage({ data: JSON.stringify({ type: 'presence', list: [{ client: 'them', name: 'Marco' }] }) });
+  await api.ops({ name: '31/12', client: 'them#1', ops: [{ k: 't', id: 'a', v: table('a', 1700) }] });
+  deliver();
+  undo();
+  assert.equal(ctx.S.tables.find((t) => t.id === 'a').x, 1700);
+  assert.match(notice.value, /^[SRQ]\d+ è stato cambiato da Marco: non si può annullare$/);
+  assert.equal(ctx.S.tables.find((t) => t.id === 'b').x, 1825);
+  notice.value = '';
+  undo();
+  assert.equal(ctx.S.tables.find((t) => t.id === 'b').x, 1800);
+  assert.equal(notice.value, '');
+});
+
+test('without the server the others are not shown as present', () => {
+  live.people = [{ client: 'them', name: 'Marco', serata: '31/12' }];
+  assert.equal(othersOnEvening().length, 1);
+  lose();
+  assert.equal(othersOnEvening().length, 0);
+});
+
+test('Annulla does not blame others for what was changed here', async () => {
+  const { drop } = await import('../../src/ui/actions/tables.js');
+  const t = ctx.S.tables.find((u) => u.id === 'b');
+  const from = [t.x, t.y];
+  t.x = 1825;
+  drop(t, from);
+  await wait();
+  // Changed again here by something that "Annulla" does not record.
+  move('b', 1850);
+  await wait();
+  notice.value = '';
+  undo();
+  assert.equal(ctx.S.tables.find((u) => u.id === 'b').x, 1850);
+  assert.equal(notice.value, '');
+});
+
+test('work done while the evening is saved under a new name is in the new evening', async () => {
+  const put = api.put;
+  let release;
+  api.put = async (body) => {
+    await new Promise((r) => (release = r));
+    return put(body);
+  };
+  const saving = saveEvening('1/1');
+  await wait();
+  move('a', 1525);
+  release();
+  await saving;
+  await wait();
+  assert.equal(ctx.S.name, '1/1');
+  assert.equal(ctx.S.tables.find((t) => t.id === 'a').x, 1525);
+  assert.equal(xOf('1/1', 'a'), 1525);
+  assert.equal(xOf('31/12', 'a'), 1500, 'the evening left behind is as it was');
+});
+
+test('work done while a save fails stays on the evening still on screen', async () => {
+  let release;
+  api.put = async () => {
+    await new Promise((r) => (release = r));
+    throw Object.assign(new Error('x'), { status: 500 });
+  };
+  const saving = saveEvening('1/1');
+  await wait();
+  move('a', 1525);
+  release();
+  await assert.rejects(saving);
+  await wait();
+  assert.equal(ctx.S.name, '31/12');
+  assert.equal(xOf('31/12', 'a'), 1525);
+});
+
+test('a notice that stays is there again after a reload, until it is closed', async () => {
+  lose();
+  move('a', 1525);
+  await elsewhere('31/12', (d) => (d.t.a.x = 1700));
+  await back();
+  const said = lastingText(lasting.value);
+  assert.ok(said);
+  closePage();
+  lasting.value = [];
+  await startServer(later);
+  assert.equal(lastingText(lasting.value), said);
+  dismiss();
+  closePage();
+  lasting.value = [];
+  await startServer(later);
+  assert.equal(lastingText(lasting.value), '');
+});
+
+test('a channel that never answers is opened again, waiting longer each time', async (t) => {
+  closePage();
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  await startServer(later);
+  const opened = [stream];
+  const after = (ms) => {
+    t.mock.timers.tick(ms);
+    if (opened.at(-1) !== stream) opened.push(stream);
+    return opened.length;
+  };
+  assert.equal(after(4999), 1);
+  assert.equal(after(1), 2);
+  assert.equal(after(9999), 2);
+  assert.equal(after(1), 3);
+  stream.onmessage({ data: JSON.stringify({ type: 'hello', list: [] }) });
+  assert.equal(after(20000), 3);
+  disconnect();
+  t.mock.timers.reset();
+});

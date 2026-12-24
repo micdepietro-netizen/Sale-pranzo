@@ -5,8 +5,9 @@ import { open, remove } from '../../actions/evenings.js';
 import { ask } from '../../controls/Confirm.jsx';
 import { Icon } from '../../controls/Icon.jsx';
 import { ctx, rev } from '../../context.js';
+import { live, sharing } from '../../live/state.js';
 import { busy } from '../../view.js';
-import { useEvenings, when } from './evenings.js';
+import { attempt, openName, problem, useEvenings, when } from './evenings.js';
 import { SaveButton } from './SaveButton.jsx';
 
 /** Width of "Elimina" behind a row, and the movement that makes a swipe. */
@@ -18,7 +19,7 @@ const SLOP = 10;
  * leaves vertical movements to the browser, which then cancels the pointer.
  */
 function Evening({ evening, current, changed, revealed, onReveal, onOpen, onDelete }) {
-  const { name, savedAt } = evening;
+  const { name, savedAt, by } = evening;
   const [drag, setDrag] = useState(null);
   const start = useRef(null);
   const action = useRef(null);
@@ -90,7 +91,12 @@ function Evening({ evening, current, changed, revealed, onReveal, onOpen, onDele
       >
         <span class="row-text">
           <span class="evening-name-text">{name}</span>
-          {savedAt && <small>salvata {when(savedAt)}</small>}
+          {savedAt && (
+            <small>
+              salvata {when(savedAt)}
+              {by && ` da ${by}`}
+            </small>
+          )}
         </span>
         <button
           type="button"
@@ -120,12 +126,13 @@ function Evening({ evening, current, changed, revealed, onReveal, onOpen, onDele
 export function EveningsPage() {
   void rev.value;
   const evenings = useEvenings();
-  const current = ctx.S.name;
-  const opened = isOpen(ctx.S);
-  const changed = isChanged(ctx.S);
-  const [name, setName] = useState(current);
+  // The server's open evening is always saved; this device's may have changed.
+  const current = live.api ? openName() : ctx.S.name;
+  const opened = live.api ? !!current : isOpen(ctx.S);
+  const changed = !live.api && isChanged(ctx.S);
+  const [name, setName] = useState(ctx.S.name);
   // Before the page can be typed in, or a late first run would undo what was typed.
-  useLayoutEffect(() => setName(current), [current]);
+  useLayoutEffect(() => setName(ctx.S.name), [ctx.S.name]);
   const [revealed, setRevealed] = useState(null);
   const rows = useRef(null);
 
@@ -138,27 +145,32 @@ export function EveningsPage() {
             text: 'Le modifiche alla pianta e all’elenco fatte dopo il salvataggio si perdono.',
             action: 'Ripristina',
           }
-        : isUnsaved(ctx.S) && {
+        : !sharing() &&
+          isUnsaved(ctx.S) && {
             title: `Aprire «${other}»?`,
             text: 'Hai modifiche non salvate. Aprire lo stesso?',
             action: 'Apri',
           };
     if (question && !(await ask(question))) return;
     setRevealed(null);
-    await open(other);
+    if (!(await attempt(() => open(other)))) return;
     // The button that had the focus is gone.
     requestAnimationFrame(() => row.focus({ preventScroll: true }));
   };
 
   const onDelete = async (other) => {
-    const yes = await ask({
-      title: `Eliminare la serata «${other}»?`,
-      text: 'La pianta e l’elenco salvati non si potranno recuperare.',
-      action: 'Elimina',
-    });
+    const yes = await ask(
+      live.api
+        ? { title: `Eliminare la serata «${other}» per tutti i dispositivi?`, action: 'Elimina' }
+        : {
+            title: `Eliminare la serata «${other}»?`,
+            text: 'La pianta e l’elenco salvati non si potranno recuperare.',
+            action: 'Elimina',
+          },
+    );
     if (!yes) return;
     setRevealed(null);
-    await remove(other);
+    if (!(await attempt(() => remove(other)))) return;
     // The row had the focus, and is gone. Not the field: a phone would raise its keyboard.
     requestAnimationFrame(() => rows.current?.querySelector('.evening-menu')?.focus({ preventScroll: true }));
   };
@@ -177,7 +189,13 @@ export function EveningsPage() {
         </form>
         <p class="more-hint">Salva pianta ed elenco con questo nome.</p>
       </div>
-      <h3 class="more-group">Su questo dispositivo</h3>
+      <p class="more-problem" role="alert">
+        {problem.value}
+      </p>
+      <div class="shared-head">
+        <h3 class="more-group">{live.api ? 'Sul server' : 'Su questo dispositivo'}</h3>
+        {live.api && <span>le vedono tutti</span>}
+      </div>
       {evenings.length ? (
         <>
           <ul class="card evenings" ref={rows}>

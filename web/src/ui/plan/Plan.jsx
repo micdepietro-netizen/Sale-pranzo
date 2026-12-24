@@ -374,7 +374,8 @@ function useKeptFocus() {
   const focused = ref.current?.contains(active) ? active : null;
   const visible = focused?.matches(':focus-visible');
   useLayoutEffect(() => {
-    if (focused?.isConnected && document.activeElement !== focused) {
+    // Only when it was dropped: the panel may have taken it meanwhile.
+    if (focused?.isConnected && document.activeElement === document.body) {
       focused.focus({ preventScroll: true, focusVisible: visible });
     }
   });

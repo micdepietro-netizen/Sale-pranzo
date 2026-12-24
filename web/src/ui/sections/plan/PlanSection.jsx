@@ -99,7 +99,9 @@ function above(area, covered, height, { safeTop }) {
 /** The rectangles of the controls, in the pixels of the drawing. */
 function controlsOn(section, svg) {
   const origin = svg.getBoundingClientRect();
-  return [...section.querySelectorAll(CONTROLS)].map((e) => {
+  // The notice that stays is not a part of the section.
+  const notices = section.ownerDocument.querySelectorAll('.notice-stays:not([hidden])');
+  return [...section.querySelectorAll(CONTROLS), ...notices].map((e) => {
     const { left, top, right, bottom } = e.getBoundingClientRect();
     return [left - origin.left, top - origin.top, right - origin.left, bottom - origin.top];
   });
