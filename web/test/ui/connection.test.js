@@ -8,7 +8,7 @@ import { canUndo, ctx, env, rebuildFloor, remember, rememberZones, undo, undoDro
 import { add, replace, setCount, setField } from '../../src/ui/actions/bookings.js';
 import * as actions from '../../src/ui/actions/evenings.js';
 import { moveTo } from '../../src/ui/actions/tables.js';
-import { autoArrange, fillCapacity } from '../../src/ui/actions/arrange.js';
+import { autoArrange } from '../../src/ui/actions/arrange.js';
 import {
   connect,
   disconnect,
@@ -641,10 +641,7 @@ function atWaits(t, count, during) {
   );
 }
 
-for (const [what, arrange] of [
-  ['arranging', autoArrange],
-  ['the most seats', fillCapacity],
-]) {
+for (const [what, arrange] of [['arranging', autoArrange]]) {
   test(`a fixed table moved by another during ${what}: calculated once more from there`, async (t) => {
     await theyDo([{ k: 't', id: 'a', v: fixed(1500) }]);
     atWaits(

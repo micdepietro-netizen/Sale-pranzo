@@ -195,6 +195,8 @@ test('an app older than the page it shows is offered the update', async () => {
   await s.run();
   assert.equal(s.asked.length, 1);
   assert.equal(s.asked[0].action, 'Aggiorna');
+  assert.equal(s.asked[0].title, 'Aggiorna l’app');
+  assert.doesNotMatch(s.asked[0].text, /non accetta/);
   // The server takes this page: nothing is said of changes that stay here.
   assert.deepEqual(s.message.info(), {
     refused: false,
