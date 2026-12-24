@@ -63,7 +63,7 @@ test('an app behind the page offers the new one and tells how the update goes', 
   await tell(page, { state: 'checking' });
   await shows(page, /Controllo il file/);
   await tell(page, { state: 'confirm' });
-  await shows(page, /Conferma l.installazione/);
+  await shows(page, /Conferma.*finestra/);
   await tell(page, { state: 'installing' });
   await shows(page, /Installo/);
   await tell(page, { state: 'idle' });
@@ -216,7 +216,7 @@ test('the menus of Prenotazioni go with the keys, and its pages close with Escap
   await button(text, 'Copia').click();
   await text
     .getByRole('alert')
-    .filter({ hasText: /Appunti/ })
+    .filter({ hasText: /a mano/ })
     .waitFor();
   const [start, stop, length] = await text
     .getByRole('textbox')
@@ -297,7 +297,7 @@ test('"Disponi i tavoli" says when there is nothing to do', async () => {
     init: [(s) => localStorage.setItem('simSale2', s), JSON.stringify({ tables: [], res: [] })],
   });
   await empty.page.locator('.dock .split button').first().click();
-  await shows(empty.page, /Non ci sono prenotazioni/);
+  await shows(empty.page, /da disporre/);
   await end(empty);
 
   // Everybody has a table already.
