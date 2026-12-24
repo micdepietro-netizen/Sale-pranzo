@@ -79,6 +79,33 @@ test('a full time offers the near ones, and leaving the booking gives it its tab
   await finish(app);
 });
 
+test('far times are offered beside the wall table, and it says when there are none', async () => {
+  // Everything is kept free but a band under the top wall of the Quadrata; the table below was put by hand.
+  const zones = ROOMS.map((R, i) => (i === 2 ? [R.x, R.y + 160, R.w, R.h - 160] : [R.x, R.y, R.w, R.h]));
+  const evening = (stock, d) =>
+    small(
+      [{ id: 'T1', x: 1600, y: 800, k: 2, h: [0, 0], p: 1 }],
+      [booking(1, 'Rossi', '19:30', 4, { d }), booking(2, 'Bianchi', '20:00', 3)],
+      { sim: { stock, last: '22:30' }, zones },
+    );
+  for (const size of [PHONE, TABLET]) {
+    const app = await open(evening(4, 150), { size });
+    const { page } = app;
+    await row(page, 'Bianchi').click();
+    await button(panel(page), 'Una persona in più').click();
+    await panel(page).getByText('solo con un lato contro il muro').waitFor();
+    // More than 90 minutes after the time asked.
+    await button(panel(page), '22:20').waitFor();
+    await button(panel(page), 'Usa il tavolo al muro').waitFor();
+    await finish(app);
+  }
+  const app = await open(evening(2, 600));
+  await row(app.page, 'Bianchi').click();
+  await button(panel(app.page), 'Una persona in più').click();
+  await panel(app.page).getByText("In tutta la serata non c'è un'altra ora libera.").waitFor();
+  await finish(app);
+});
+
 test('without the number of tables it says so, and the booking is kept', async () => {
   const app = await open(small([], [booking(1, 'Rossi', '19:30', 4)]));
   const { page } = app;

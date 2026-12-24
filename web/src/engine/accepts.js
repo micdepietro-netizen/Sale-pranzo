@@ -72,7 +72,13 @@ export function judge(base, others, env, sim, limits, most = CHECKS, layouts = n
     const { records, general } = newWarnings(now, known.before, (i) => known.places.get(placeKey(tables[i])));
     return !records.length && !general;
   };
-  accepts.checked = () => most - left;
+  let before = 0;
+  accepts.checked = () => before + most - left;
+  // The same ceiling again, for another time of the same question (times.js).
+  accepts.renew = () => {
+    before += most - left;
+    left = most;
+  };
   accepts.analysed = () => analyses;
   return accepts;
 }

@@ -1,7 +1,7 @@
 // Runs the engine on the messages of the client, in the worker or, without one,
 // in the page: the same code, so the same results. A plan goes on in slices with
 // a pause between them, where the other messages are read.
-import { fitGroup } from '../engine/insert.js';
+import { fit, otherTimes } from '../engine/insert.js';
 import { redoEvening, updateEvening } from '../engine/keep.js';
 import { alternatives } from '../engine/other.js';
 import { planEvening } from '../engine/plan.js';
@@ -35,14 +35,16 @@ export const nextTurn = () =>
   });
 
 /**
- * @param {(reply:object)=>void} send gets {type:'plan'|'done'|'fit'|'error'|'alive', id, ...}
- * @returns {(message:object)=>void} takes {type:'plan'|'fit'|'cancel'|'warm', id, input, kind}
+ * @param {(reply:object)=>void} send gets {type:'plan'|'done'|'fit'|'times'|'error'|'alive', id, ...}
+ * @returns {(message:object)=>void} takes {type:'plan'|'fit'|'times'|'cancel'|'warm', id, input, kind}.
+ *   fit answers without the other times; times asks for them and goes on in slices
+ *   beside a plan
  */
 export function createRunner(send, { pause = nextTurn, now = () => performance.now() } = {}) {
   let floor = null;
   let built = '';
-  // The id of the plan that goes on.
-  let running = null;
+  // The ids of the plan and of the search for other times that go on.
+  const running = { plan: null, times: null };
   // The warm-up that goes on, stopped by any question.
   let warming = null;
   // When the last message went out.
@@ -64,21 +66,31 @@ export function createRunner(send, { pause = nextTurn, now = () => performance.n
     return { ...input, sim, env: { p: settings, floor, zones, order: sim.order, resById } };
   }
 
-  async function plan({ id, input, kind }) {
-    if (!Object.hasOwn(KINDS, kind)) throw new Error(`unknown kind of plan: ${kind}`);
-    const run = KINDS[kind](inputOf(input));
+  /** A generator in slices while its id is the one of its kind. */
+  async function slices(type, id, run, each) {
     spoke = now();
-    while (running === id) {
+    while (running[type] === id) {
       const until = now() + SLICE;
       do {
         const { value, done } = run.next();
-        if (done) return say({ type: 'done', id, plan: value });
-        if (value) say({ type: 'plan', id, plan: value });
-      } while (running === id && now() < until);
+        if (done)
+          return say({ type: type === 'plan' ? 'done' : type, id, [type === 'plan' ? 'plan' : 'answer']: value });
+        if (value) each(value);
+      } while (running[type] === id && now() < until);
       // The engine may work long without a better plan: the client must know.
-      if (running === id && now() - spoke >= ALIVE) say({ type: 'alive', id });
+      if (running[type] === id && now() - spoke >= ALIVE) say({ type: 'alive', id });
       await pause();
     }
+  }
+
+  async function plan({ id, input, kind }) {
+    if (!Object.hasOwn(KINDS, kind)) throw new Error(`unknown kind of plan: ${kind}`);
+    await slices('plan', id, KINDS[kind](inputOf(input)), (value) => say({ type: 'plan', id, plan: value }));
+  }
+
+  async function times({ id, input }) {
+    const { tables, reservation } = input;
+    await slices('times', id, otherTimes(tables, reservation, inputOf(input)));
   }
 
   async function warm() {
@@ -94,18 +106,22 @@ export function createRunner(send, { pause = nextTurn, now = () => performance.n
   const failed = (id, error) => say({ type: 'error', id, message: String(error?.message || error) });
 
   return ({ type, id, input, kind }) => {
-    if (type === 'plan' || type === 'fit') warming = null;
+    if (type === 'plan' || type === 'fit' || type === 'times') warming = null;
     if (type === 'warm') {
       warm().catch((error) => console.warn(error));
     } else if (type === 'cancel') {
-      if (running === id) running = null;
+      for (const slot of Object.keys(running)) if (running[slot] === id) running[slot] = null;
     } else if (type === 'plan') {
-      running = id;
+      running.plan = id;
       plan({ id, input, kind }).catch((error) => failed(id, error));
+    } else if (type === 'times') {
+      running.times = id;
+      times({ id, input }).catch((error) => failed(id, error));
     } else if (type === 'fit') {
       try {
         const { tables, reservation } = input;
-        say({ type: 'fit', id, answer: fitGroup(tables, reservation, inputOf(input)) });
+        const { tables: found, wall } = fit(tables, reservation, inputOf(input), { times: false });
+        say({ type: 'fit', id, answer: { tables: found, times: [], ...(wall && { wall }) } });
       } catch (error) {
         failed(id, error);
       }

@@ -5,7 +5,6 @@
 // during service, a new table that leaves the reserved aisle out and, when none
 // of these has a place, a table against the wall (wall.js). From the opening on
 // no table comes from storage.
-import { hhmm } from '../core/format.js';
 import { opening, presence } from '../evening/now.js';
 import { interval } from '../evening/timeline.js';
 import { accessWidth, seatGap } from '../plan/rules.js';
@@ -18,12 +17,8 @@ import { LEAN } from './lean.js';
 import { newTables } from './newtable.js';
 import { reshapeFor } from './reshape.js';
 import { Space } from './space.js';
+import { nearTimes } from './times.js';
 import { wallTables } from './wall.js';
-
-// The other times offered: minutes apart, minutes from the one asked, how many.
-const STEP = 5;
-const REACH = 90;
-const ANSWERS = 2;
 
 /**
  * Whether one more reservation fits. Inputs are not changed.
@@ -36,12 +31,14 @@ const ANSWERS = 2;
  *   this reservation had are not used for it. A question checks at most
  *   CHECKS lists in full, the evening without the group apart, and builds at most two
  *   Spaces, three when the side passage is wider than the gap. The wall adds one
- *   reshapeFor and at most 12 new tables to check, within the same CHECKS.
+ *   reshapeFor and at most 12 new tables to check, within the same CHECKS. The other times
+ *   have their own ceilings (otherTimes).
  *   With now, the present minute: nothing moves in the past, a group already at
  *   its table only keeps it, times before now are not offered, and from the
  *   opening on no table comes from storage.
- * @returns {{tables:object[]|null,times:string[],wall?:boolean}} the new records, or null and the
- *   nearest times that would work; wall: the new table is against the wall
+ * @returns {{tables:object[]|null,times:string[],wall?:boolean}} the new records, or null;
+ *   wall: the new table is against the wall. Without a table, or with one only against the
+ *   wall, times are the nearest ones with a table away from the wall (times.js)
  */
 export function fitGroup(tables, reservation, input) {
   const { tables: found, times, wall } = fit(tables, reservation, input);
@@ -62,15 +59,49 @@ export function fitGroup(tables, reservation, input) {
 export function fit(tables, reservation, input, how = {}) {
   const ready = asDone(input, tables);
   const answer = fitted(ready?.tables ?? tables, reservation, input, how);
-  return ready ? restored(answer, ready.restore) : answer;
+  const out = ready ? restored(answer, ready.restore) : answer;
+  if (how.times !== false && (!out.tables || out.wall)) {
+    const search = otherTimes(tables, reservation, input);
+    let step = search.next();
+    while (!step.done) step = search.next();
+    out.times = step.value?.times ?? [];
+  }
+  return out;
 }
 
-/** fit on records without moves marked as done to read (done.js). */
-function fitted(tables, reservation, input, { own, times: other = true, ways = 'all', checks, layouts }) {
+/**
+ * The second question of a group that has no table at its time, or only against
+ * the wall: the nearest times with a table. It pauses after each time tried.
+ * @returns {Generator<null,{times:string[],complete:boolean}|null>} as nearTimes; null when
+ *   there is no other time to offer: unreadable, or a group already here or gone
+ */
+export function* otherTimes(tables, reservation, input) {
+  const ready = asDone(input, tables);
+  const records = ready?.tables ?? tables;
+  const question = prepare(records, reservation, input, {});
+  if (!question || question.seated || reservation.arr != null || reservation.left != null) return null;
+  const { sim, now, others, accepts, attempt, work } = question;
+  const evening = { others, tables: records, sim, now };
+  return yield* nearTimes(reservation, evening, {
+    // New tables are not tried: they stand all evening, so the time does not change their places.
+    try: (r) => {
+      accepts.renew();
+      return !!attempt(r, groupOf(r, sim), false);
+    },
+    accepts: (r) => {
+      const answer = fit(tables, r, input, { times: false, ways: 'plain' });
+      return { found: !!answer.tables, work: answer.work };
+    },
+    work,
+  });
+}
+
+/** What one question on these records works with; null when the group cannot be read. */
+function prepare(tables, reservation, input, { own, checks, layouts }) {
   const { limits, now = null } = input;
   const sim = now == null ? input.sim : { ...input.sim, now };
   const asked = groupOf(reservation, sim);
-  if (!asked) return { tables: null, times: [], work: 0 };
+  if (!asked) return null;
   // Once the room is open nothing more is carried in or out of it.
   const serving = now != null && now >= opening(sim);
   const has = tables.some((t) => t.p === reservation.id);
@@ -165,40 +196,38 @@ function fitted(tables, reservation, input, { own, times: other = true, ways = '
     return list && accepts(list, all) ? list : null;
   }
 
-  const answer = (found, times = [], wall = false) => ({
-    tables: found,
-    times,
-    ...(wall && { wall }),
-    work: counter.n + CHECK_WORK * accepts.checked() + ANALYZE_WORK * accepts.analysed() + SPACE_WORK * spaces,
-    checks: accepts.checked(),
-  });
-  if (ways === 'own') {
+  const work = () =>
+    counter.n + CHECK_WORK * accepts.checked() + ANALYZE_WORK * accepts.analysed() + SPACE_WORK * spaces;
+  /** The list on the places the reservation had. */
+  function onItsOwn() {
     byId.set(reservation.id, reservation);
     const all = [...others, reservation];
-    return answer([...onOwn(there, mine, asked)].find((list) => accepts(list, all)) ?? null);
+    return [...onOwn(there, mine, asked)].find((list) => accepts(list, all)) ?? null;
   }
+  return { asked, sim, now, seated, others, accepts, attempt, onWall, onItsOwn, work };
+}
+
+/** fit on records without moves marked as done to read (done.js), the other times apart. */
+function fitted(tables, reservation, input, how) {
+  const question = prepare(tables, reservation, input, how);
+  if (!question) return { tables: null, times: [], work: 0 };
+  const { asked, accepts, attempt, onWall, onItsOwn, work } = question;
+  const { ways = 'all' } = how;
+  const answer = (found, wall = false) => ({
+    tables: found,
+    times: [],
+    ...(wall && { wall }),
+    work: work(),
+    checks: accepts.checked(),
+  });
+  if (ways === 'own') return answer(onItsOwn());
   if (ways !== 'wall') {
     const found = attempt(reservation, asked, true);
     if (found) return answer(found);
   }
   if (ways !== 'plain') {
     const found = onWall();
-    if (found) return answer(found, [], true);
+    if (found) return answer(found, true);
   }
-  // A group that is already here has no other time to be offered.
-  if (!other || seated || reservation.arr != null || reservation.left != null) return answer(null);
-  const booked = interval({ t: reservation.t }, sim).from;
-  // An opening time that cannot be read is no lower limit.
-  const open = interval({ t: sim.open }, sim)?.from ?? 0;
-  const times = [];
-  for (let d = STEP; d <= REACH && times.length < ANSWERS; d += STEP) {
-    // The later of two equally near times first.
-    for (const at of [booked + d, booked - d]) {
-      if (at < open || at < now || times.length === ANSWERS) continue;
-      const r = { ...reservation, t: hhmm(at) };
-      // New tables are not tried again: they would go to the same places.
-      if (attempt(r, groupOf(r, sim), false)) times.push(r.t);
-    }
-  }
-  return answer(null, times);
+  return answer(null);
 }

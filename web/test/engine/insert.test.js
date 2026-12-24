@@ -62,8 +62,8 @@ test('times are offered on both sides, the later first, none before opening', ()
   assert.deepEqual(fitGroup(tables, group(2, 4, '20:45', { d: 30 }), middle).times, ['20:10', '20:05']);
   const early = inputFor([group(1, 4, '20:20', { d: 30 })], stocked(2));
   assert.deepEqual(fitGroup(tables, group(2, 4, '20:00', { d: 30 }), early).times, ['19:30', '21:10']);
-  // 21:10 is 90 minutes after 19:40; the next step would be too far.
-  assert.deepEqual(fitGroup(tables, group(2, 4, '19:40', { d: 60 }), early).times, ['21:10']);
+  // Nothing on the earlier side: both are later, however far.
+  assert.deepEqual(fitGroup(tables, group(2, 4, '19:40', { d: 60 }), early).times, ['21:10', '21:15']);
 });
 
 test('a gap between two groups is used, and the tables of others keep their groups', () => {
@@ -121,7 +121,11 @@ test('a new table respects the stock at the busiest moment', () => {
   const reservations = [ROSSI];
   const tables = [four({ p: 1 })];
   const bianchi = group(2, 4, '20:00');
-  assert.deepEqual(fitGroup(tables, bianchi, inputFor(reservations, stocked(2))), NOWHERE);
+  // The only free time is more than two hours later.
+  assert.deepEqual(fitGroup(tables, bianchi, inputFor(reservations, stocked(2))), {
+    tables: null,
+    times: ['21:50', '21:55'],
+  });
   const out = fit(tables, bianchi, inputFor(reservations, stocked(3)));
   assert.equal(out[0], tables[0]);
   assert.equal(

@@ -53,4 +53,5 @@ export const question = (input, tables, p = 4, t = '20:30') => ({
   reservation: { id: 999, n: 'New', p, t, d: 90, r: '', sh: 'A' },
 });
 
-export const directFit = (input) => fitGroup(input.tables, input.reservation, engineInput(input));
+/** The first answer: the other times are a second question. */
+export const directFit = (input) => ({ ...fitGroup(input.tables, input.reservation, engineInput(input)), times: [] });

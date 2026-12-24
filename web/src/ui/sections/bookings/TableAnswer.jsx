@@ -6,6 +6,7 @@ import { geometry } from '../../../tables/geom.js';
 import {
   askable,
   askFit,
+  askTimes,
   hasTable,
   markFull,
   moving,
@@ -71,6 +72,25 @@ export function TableAnswer({ booking: r, onTime }) {
     if (answer) markFull(id, !found);
   }, [answer]);
 
+  // The other times come with a second question, dropped when the booking changes.
+  const looking = !!show && !found;
+  const [near, setNear] = useState(null);
+  useEffect(() => {
+    if (!looking) return;
+    askTimes(id).then(
+      (result) => setNear({ sig, ...result }),
+      (error) => {
+        if (error.name === 'AbortError') return;
+        console.warn(error);
+        setNear({ sig, failed: true });
+      },
+    );
+    return () => thePlanner().dropTimes();
+  }, [looking, sig]);
+  const others = looking && near?.sig === sig ? near : null;
+  // A group already here or gone has no other time.
+  const timed = r.arr == null && r.left == null;
+
   // Its table no longer serves: look for a change that moves others.
   const stuck = own && answer && !found;
   useEffect(() => {
@@ -118,17 +138,23 @@ export function TableAnswer({ booking: r, onTime }) {
         </span>
         {own ? `Alle ${r.t} il suo tavolo non va più bene` : `Alle ${r.t} è tutto pieno`}
       </p>
-      {answer.times.length > 0 && (
+      {timed && !others && <p class="answer-hint">Cerco altre ore...</p>}
+      {others?.times?.length > 0 && (
         <>
           <p class="answer-hint">C'è posto a queste ore:</p>
           <div class="answer-times">
-            {answer.times.map((time) => (
+            {others.times.map((time) => (
               <button type="button" key={time} onClick={() => onTime(time)}>
                 {time}
               </button>
             ))}
           </div>
         </>
+      )}
+      {others?.times?.length === 0 && (
+        <p class="answer-hint">
+          {others.complete ? "In tutta la serata non c'è un'altra ora libera." : "Non ho trovato un'altra ora libera."}
+        </p>
       )}
       {answer.wall && (
         <div class="answer-wall">

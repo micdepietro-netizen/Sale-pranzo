@@ -43,6 +43,9 @@ export async function askFit(id) {
   return last;
 }
 
+/** The other times of a booking: {times, complete}, or null. See otherTimes. */
+export const askTimes = (id) => thePlanner().times(question({ reservation: resById(id) }));
+
 /** The warnings the evening would get with these tables, and does not have now. */
 export function newWarnings(tables) {
   const { S } = ctx;
