@@ -89,8 +89,17 @@ public class MainActivity extends ComponentActivity {
       if (current != null && config.isServerUrl(current.getUrl())) awaitServer();
       return;
     }
-    if (config.complete()) openSimulator();
+    if (simulatorReady()) openSimulator();
     else openSettings();
+  }
+
+  /** The test app works without a server: it needs no settings to start. */
+  private boolean simulatorReady() {
+    return testCopy() || config.complete();
+  }
+
+  private boolean testCopy() {
+    return getResources().getBoolean(R.bool.test_copy);
   }
 
   @SuppressLint("SetJavaScriptEnabled") // Il simulatore è una pagina web: senza JavaScript non funziona.
@@ -117,7 +126,7 @@ public class MainActivity extends ComponentActivity {
     web = newWebView();
     frame.addView(web);
     paint();
-    if (page.settingsWanted() || !config.complete()) openSettings();
+    if (page.settingsWanted() || !simulatorReady()) openSettings();
     else openSimulator();
   }
 
@@ -223,7 +232,7 @@ public class MainActivity extends ComponentActivity {
   private void back() {
     long pressedAt = SystemClock.elapsedRealtime();
     if (page.backIsForSettings()) {
-      go(BackButton.step(true, config.complete(), web.canGoBack(), null), pressedAt);
+      go(BackButton.step(true, simulatorReady(), web.canGoBack(), null), pressedAt);
       return;
     }
     int question = backButton.ask();
@@ -236,7 +245,7 @@ public class MainActivity extends ComponentActivity {
   private void answered(int question, String answer, long pressedAt) {
     if (!backButton.take(question)) return;
     main.removeCallbacks(noBackAnswer);
-    go(BackButton.step(false, config.complete(), web.canGoBack(), answer), pressedAt);
+    go(BackButton.step(false, simulatorReady(), web.canGoBack(), answer), pressedAt);
   }
 
   private void go(BackButton.Step step, long pressedAt) {
@@ -293,8 +302,9 @@ public class MainActivity extends ComponentActivity {
   private void openSimulator() {
     page.load(false);
     backButton.forget();
-    awaitServer();
-    web.loadUrl(config.appUrl());
+    if (testCopy()) main.removeCallbacks(serverTooSlow);
+    else awaitServer();
+    web.loadUrl(config.startPage(testCopy(), COPY_PAGE));
   }
 
   /** The copy takes over if the server page has not arrived in time. */
@@ -392,7 +402,7 @@ public class MainActivity extends ComponentActivity {
     @JavascriptInterface
     public void closeSettings() {
       main.post(() -> {
-        if (config.complete()) openSimulator();
+        if (simulatorReady()) openSimulator();
       });
     }
 

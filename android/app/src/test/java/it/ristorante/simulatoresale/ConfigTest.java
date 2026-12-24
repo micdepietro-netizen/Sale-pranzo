@@ -76,4 +76,11 @@ class ConfigTest {
             + "\"client\":\"x\\u003c/script>\\n\\t\\r\\u0001\\u2028\"}",
         c.toJson());
   }
+
+  @Test
+  void theTestAppOpensItsOwnPageEvenWithAServer() {
+    Config c = new Config("Tablet", "Anna", "100.64.0.5", "123456", "");
+    org.junit.jupiter.api.Assertions.assertEquals("http://100.64.0.5/app", c.startPage(false, "file:///copy"));
+    org.junit.jupiter.api.Assertions.assertEquals("file:///copy", c.startPage(true, "file:///copy"));
+  }
 }

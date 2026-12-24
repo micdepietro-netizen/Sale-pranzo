@@ -28,7 +28,11 @@ android {
       }
     }
   }
-  buildTypes { release { minifyEnabled false; if (ksFile.exists()) signingConfig signingConfigs.release } }
+  buildTypes {
+    release { minifyEnabled false; if (ksFile.exists()) signingConfig signingConfigs.release }
+    // A test app that installs beside the real one, see src/debug.
+    debug { applicationIdSuffix '.prova' }
+  }
   compileOptions { sourceCompatibility JavaVersion.VERSION_21; targetCompatibility JavaVersion.VERSION_21 }
 
   testOptions { unitTests.all { useJUnitPlatform() } }

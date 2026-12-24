@@ -51,6 +51,11 @@ public final class Config {
     return server + "/app";
   }
 
+  /** The test app opens the page it carries: the server still has the released one. */
+  public String startPage(boolean testCopy, String copyPage) {
+    return testCopy ? copyPage : appUrl();
+  }
+
   /** L'indirizzo appartiene al server: la pagina può restare nell'app. */
   public boolean isServerUrl(String url) {
     return !server.isEmpty() && url != null && (url.equals(server) || url.startsWith(server + "/"));
