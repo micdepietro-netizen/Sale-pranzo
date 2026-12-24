@@ -1,6 +1,7 @@
 // The table of one booking: the question to the engine while it is written, and
 // what is written on the plan from the answer.
 import { signal } from '@preact/signals';
+import { eveningMinutes, toMinutes } from '../../core/format.js';
 import { checkEvening } from '../../evening/check.js';
 import { tableNames } from '../../evening/names.js';
 import { readTime } from '../../reservations/model.js';
@@ -9,6 +10,8 @@ import { ctx, env, rememberList, resById } from '../context.js';
 import { presentMinute } from '../moment.js';
 import { question, stockGiven, thePlanner } from '../planning.js';
 import { busy } from '../view.js';
+import { satDown, seatedSince } from './proposals.js';
+import { recordsOf } from './records.js';
 
 /** The bookings whose people, time or wishes were written since their last save. */
 export const written = new Set();
@@ -16,13 +19,33 @@ export const written = new Set();
 /** The change that moves others, while it waits to be confirmed: {id, proposal, sig}. */
 export const moving = signal(null);
 
+// The names of the groups change no answer.
+const asText = (value) => JSON.stringify(value, (key, v) => (key === 'n' ? undefined : v));
+
 /** Equal as long as nothing the engine reads has changed. */
-export const signature = (id) => JSON.stringify([id, question()]);
+export const signature = (id) => asText([id, question()]);
+
+/** As signature, but the time that passes is no change. */
+export const evening = (id) => asText([id, question({ now: null })]);
+
+/** Why a change waiting to be confirmed cannot be made any more, in a sentence; '' when it can. */
+export function refusal({ id, sig, now, proposal }) {
+  const sat = seatedSince(proposal.tables, now);
+  if (sat.length) return satDown(sat);
+  return evening(id) === sig ? '' : 'La serata è cambiata: guarda di nuovo chi cambia tavolo';
+}
 
 /** Whether a question about this booking makes sense. */
 export const askable = (r) => !!r && r.left == null && !!readTime(r.t);
 
 export const hasTable = (tables, id) => tables.some((t) => t.p === id);
+
+/** Whether a booking without a table asks for a time the clock has passed. */
+export function isPast(r) {
+  const now = presentMinute();
+  const time = readTime(r.t);
+  return now !== null && !!time && r.arr == null && eveningMinutes(time, toMinutes(ctx.S.sim.open)) < now;
+}
 
 /** The groups that have a table in `from` and none in `to`. */
 const losers = (from, to) => from.filter((t) => t.p != null && resById(t.p) && !hasTable(to, t.p));
@@ -61,10 +84,37 @@ export function newWarnings(tables) {
 export function write(tables) {
   if (busy.peek() || sameRecords(ctx.S.tables, tables) || losers(ctx.S.tables, tables).length) return;
   const done = rememberList();
-  ctx.S.tables = structuredClone(tables);
+  ctx.S.tables = recordsOf(tables);
   ctx.sel = -1;
   done();
   ctx.refresh();
+}
+
+/**
+ * What the last answer said of a booking, for the list: 'misfit' when its table
+ * no longer serves, 'free' when it has none and there is a place. It holds while the booking and its tables stay as they were.
+ */
+export const answers = signal(new Map());
+
+const asked = (id) => {
+  const r = resById(id);
+  const own = ctx.S.tables.filter((t) => t.p === id);
+  return JSON.stringify([r?.p, r?.t, r?.d, r?.r, r?.sh, r?.cap, r?.tv, own]);
+};
+
+export function answerOf(id) {
+  const said = answers.value.get(id);
+  return said && said.key === asked(id) ? said.kind : null;
+}
+
+export function noteAnswer(id, found) {
+  const own = hasTable(ctx.S.tables, id);
+  const kind = own ? (found ? null : 'misfit') : found ? 'free' : null;
+  if ((answers.peek().get(id)?.kind ?? null) === kind && (!kind || answers.peek().get(id).key === asked(id))) return;
+  const next = new Map(answers.peek());
+  if (kind) next.set(id, { kind, key: asked(id) });
+  else next.delete(id);
+  answers.value = next;
 }
 
 /**
@@ -82,13 +132,18 @@ export function markFull(id, full) {
  * now. A table against the wall is never taken here.
  */
 export async function save(id) {
+  const open = () => JSON.stringify([ctx.S.name, ctx.S.opened, ctx.S.sim.date]);
+  const from = open();
   // Another device may go on changing the evening: a few times are enough.
   for (let i = 0; i < 4; i++) {
     if (!stockGiven() || busy.peek() || !askable(resById(id))) return;
     const { sig, answer } = await askFit(id);
+    // Another evening was opened meanwhile: its booking with this id is not this one.
+    if (open() !== from) return;
     if (!resById(id) || signature(id) !== sig) continue;
     if (answer.tables && !answer.wall) return write(answer.tables);
-    return markFull(id, true);
+    noteAnswer(id, false);
+    return markFull(id, !isPast(resById(id)));
   }
 }
 
@@ -96,19 +151,19 @@ export async function save(id) {
  * For a booking whose table no longer serves: the change of tables that seats it
  * by moving others, or null when there is none to propose.
  */
-export async function proposeMoves(id) {
-  const sig = signature(id);
+export async function proposeMoves(id, signal) {
+  const sig = evening(id);
   const { tables, res } = ctx.S;
   // Only this booking is looking for a table: the others without one stay so.
   const input = question({
     tables: tables.map((t) => (t.p === id ? { ...t, p: null } : t)),
     reservations: res.filter((r) => r.id === id || hasTable(tables, r.id)),
   });
-  const plan = await thePlanner().plan(input, { kind: 'updateEvening' });
+  const plan = await thePlanner().plan(input, { kind: 'updateEvening', signal });
   const proposal = plan?.proposal;
   if (!proposal?.changes.length || !hasTable(proposal.tables, id) || proposal.wall?.includes(id)) return null;
   if (losers(tables, proposal.tables).length) return null;
   const places = (list) => [...new Map(list.filter((t) => t.p === id).map((t) => [placeKey(t), t])).values()];
   const own = { id, from: places(tables), to: places(proposal.tables) };
-  return { id, sig, proposal: { ...proposal, changes: [...proposal.changes, own] } };
+  return { id, sig, now: input.now, proposal: { ...proposal, changes: [...proposal.changes, own] } };
 }

@@ -24,7 +24,7 @@ export function BookingRow({ booking: r, state, selected, onOpen, rowRef }) {
         </span>
         <span class="booking-text">
           <b class={String(r.n ?? '').trim() ? undefined : 'unnamed'}>{groupName(r.n)}</b>
-          <small class={state.state === 'lost' ? 'lost' : undefined}>{state.note}</small>
+          <small class={state.state === 'lost' || state.unfit ? 'lost' : undefined}>{state.note}</small>
         </span>
         <strong>
           {r.p}

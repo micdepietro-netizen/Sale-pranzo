@@ -5,6 +5,7 @@ import { reservationsFromPlan } from '../../reservations/fromplan.js';
 import { generateReservations } from '../../reservations/generate.js';
 import { newReservation, readTime, sortReservations } from '../../reservations/model.js';
 import { DEFAULT_SIM } from '../../state/defaults.js';
+import { presentMinute } from '../moment.js';
 import { ctx, forgetArrangement, rememberList, resById, rev } from '../context.js';
 import { newReservationId } from '../live/connection.js';
 import { save } from '../storage.js';
@@ -131,6 +132,9 @@ export function sorted(order) {
 export function add() {
   if (busy.peek()) return null;
   const r = newReservation(newReservationId());
+  // Once the evening has begun a new group comes from now on.
+  const now = presentMinute();
+  if (now !== null && now >= (toMinutes(ctx.S.sim.open) || 0)) r.t = hhmm(Math.ceil(now / 30) * 30);
   ctx.S.res.unshift(r);
   ctx.refresh();
   return r.id;

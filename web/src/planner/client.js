@@ -142,7 +142,7 @@ export function createPlanner({ startWorker = blobWorker, startTimeout = START_T
     question.reject(error);
   }
 
-  function ask(type, input, { version, onPlan, kind } = {}) {
+  function ask(type, input, { version, onPlan, kind, signal } = {}) {
     return new Promise((resolve, reject) => {
       const id = ++ids;
       // A copy: the page may change its data before the question is asked again.
@@ -151,6 +151,7 @@ export function createPlanner({ startWorker = blobWorker, startTimeout = START_T
       asked.set(id, { message, version, onPlan, resolve, reject, got: 0, given: 0 });
       post(message);
       listen();
+      signal?.addEventListener('abort', () => asked.has(id) && drop(id, cancelled()));
     });
   }
 
@@ -177,10 +178,13 @@ export function createPlanner({ startWorker = blobWorker, startTimeout = START_T
   }
 
   return {
-    /** Resolves with the last plan; onPlan gets every better one as soon as it exists. */
-    plan(input, { onPlan, kind = 'planEvening', version } = {}) {
+    /**
+     * Resolves with the last plan; onPlan gets every better one as soon as it
+     * exists. signal drops this question alone.
+     */
+    plan(input, { onPlan, kind = 'planEvening', version, signal } = {}) {
       cancel();
-      return ask('plan', input, { onPlan, kind, version });
+      return ask('plan', input, { onPlan, kind, version, signal });
     },
     /** The answer of fitGroup without the other times; during a plan it comes at the next pause. */
     fit: (input, { version } = {}) => ask('fit', input, { version }),

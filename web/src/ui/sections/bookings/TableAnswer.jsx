@@ -1,23 +1,29 @@
 // Under the time of a booking: whether there is a table for it, asked to the
 // engine while it is written.
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ROOMS } from '../../../plan/rooms.js';
 import { geometry } from '../../../tables/geom.js';
 import {
+  answerOf,
   askable,
   askFit,
   askTimes,
+  evening,
   hasTable,
+  isPast,
   markFull,
   moving,
   newWarnings,
+  noteAnswer,
   proposeMoves,
   save,
   signature,
   write,
   written,
 } from '../../actions/seating.js';
+import { proposals } from '../../actions/proposals.js';
 import { thePlanner, stockGiven } from '../../planning.js';
+import { busy } from '../../view.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { ctx, env, rev, roomOf } from '../../context.js';
 
@@ -34,7 +40,7 @@ export function TableAnswer({ booking: r, onTime }) {
   const id = r.id;
   const own = hasTable(ctx.S.tables, id);
   const edited = written.has(id);
-  const wanted = askable(r) && (edited || !own);
+  const wanted = askable(r) && (edited || !own || answerOf(id) === 'misfit');
   const stock = stockGiven();
   const sig = wanted && stock ? signature(id) : null;
   const [got, setGot] = useState(null);
@@ -63,17 +69,19 @@ export function TableAnswer({ booking: r, onTime }) {
   // An answer to an older question is dropped.
   const answer = got && got.sig === sig ? got.answer : null;
   const found = !!answer?.tables && !answer.wall;
-  // A booking that only was opened says nothing of a place it was not given.
-  const show = answer && (edited || !found);
-  const warnings = useMemo(() => (show && answer.tables ? newWarnings(answer.tables) : []), [answer, show]);
+  const warnings = useMemo(() => (answer?.tables ? newWarnings(answer.tables) : []), [answer]);
 
   // The list says at once that there is no place.
   useEffect(() => {
-    if (answer) markFull(id, !found);
+    if (!answer) return;
+    noteAnswer(id, found);
+    markFull(id, !found && !isPast(r));
+    // A place for a booking without a table: it gets it when it is left.
+    if (found) written.add(id);
   }, [answer]);
 
   // The other times come with a second question, dropped when the booking changes.
-  const looking = !!show && !found;
+  const looking = !!answer && !found;
   const [near, setNear] = useState(null);
   useEffect(() => {
     if (!looking) return;
@@ -92,21 +100,30 @@ export function TableAnswer({ booking: r, onTime }) {
   const timed = r.arr == null && r.left == null;
 
   // Its table no longer serves: look for a change that moves others.
-  const stuck = own && answer && !found;
+  // While the tables are being arranged the engine is theirs.
+  const arranging = !!busy.value || !!proposals.value?.searching;
+  const stuck = own && answer && !found && !arranging;
   useEffect(() => {
     if (!stuck) return;
-    let on = true;
-    proposeMoves(id).then(
-      (result) => on && setChange(result),
+    const asked = new AbortController();
+    proposeMoves(id, asked.signal).then(
+      (result) => !asked.signal.aborted && setChange(result),
       (error) => error.name !== 'AbortError' && console.warn(error),
     );
-    return () => {
-      on = false;
-      thePlanner().cancel();
-    };
+    return () => asked.abort();
   }, [stuck, sig]);
 
-  const proposed = stuck && change?.sig === sig ? change : null;
+  // While it is asked again the answer keeps its room, so that nothing under a
+  // finger moves.
+  const pending = !!sig && failed !== sig && (!answer || (looking && timed && !others));
+  const box = useRef(null);
+  const height = useRef(0);
+  useLayoutEffect(() => {
+    if (!pending) height.current = box.current?.offsetHeight ?? 0;
+  });
+  const room = { ref: box, style: pending && height.current ? { minHeight: `${height.current}px` } : undefined };
+
+  const proposed = stuck && change?.sig === evening(id) ? change : null;
   const said = (list) =>
     list.map((w) => (
       <p key={w} class="answer-warning">
@@ -118,10 +135,10 @@ export function TableAnswer({ booking: r, onTime }) {
     return <p class="table-answer quiet">Per sapere se c'è posto indica i tavoli disponibili in "Disponi i tavoli".</p>;
   }
   if (failed === sig) return <p class="table-answer quiet">Non sono riuscito a controllare se c'è posto.</p>;
-  if (!show) return null;
+  if (!answer) return pending && height.current ? <div class="table-answer" {...room} /> : null;
   if (found) {
     return (
-      <div class="table-answer" role="status">
+      <div class="table-answer" role="status" {...room}>
         <p class="answer-yes">
           <Icon name="check" />
           C'è posto alle {r.t}
@@ -131,12 +148,16 @@ export function TableAnswer({ booking: r, onTime }) {
     );
   }
   return (
-    <div class="table-answer" role="status">
+    <div class="table-answer" role="status" {...room}>
       <p class="answer-no">
         <span class="alert-mark" aria-hidden="true">
           !
         </span>
-        {own ? `Alle ${r.t} il suo tavolo non va più bene` : `Alle ${r.t} è tutto pieno`}
+        {own
+          ? `Alle ${r.t} il suo tavolo non va più bene`
+          : isPast(r)
+            ? `Le ${r.t} sono già passate`
+            : `Alle ${r.t} è tutto pieno`}
       </p>
       {timed && !others && <p class="answer-hint">Cerco altre ore...</p>}
       {others?.times?.length > 0 && (

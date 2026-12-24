@@ -24,9 +24,9 @@ import { TextPage } from '../../controls/TextPage.jsx';
 import { ctx, rev } from '../../context.js';
 import { newReservationId } from '../../live/connection.js';
 import { statesNow } from '../../actions/presence.js';
-import { moving, signature, write } from '../../actions/seating.js';
+import { answerOf, moving, refusal, write } from '../../actions/seating.js';
 import { isTimed } from '../../moment.js';
-import { busy, panel, section, wide } from '../../view.js';
+import { busy, notice, panel, section, wide } from '../../view.js';
 import { ArrangePanel } from '../plan/ArrangePanel.jsx';
 import { WhoMoves } from '../plan/WhoMoves.jsx';
 import { BookingPanel } from './BookingPanel.jsx';
@@ -200,9 +200,15 @@ export function BookingsSection() {
   const touched = chosen ? res.find((r) => r.id === chosen.id) : null;
   // With a date or times, each row says where the group is at the present minute.
   const rowsNow = isTimed(ctx.S) ? statesNow() : null;
-  const states = new Map(
-    res.map((r, k) => [r, rowsNow ? timedState(r, rowsNow.get(r.id), ctx) : bookingState(r, k, ctx)]),
-  );
+  const stateOf = (r, k) => {
+    const state = rowsNow ? timedState(r, rowsNow.get(r.id), ctx) : bookingState(r, k, ctx);
+    const said = answerOf(r.id);
+    // No "!" while there is a place that it gets when it is left.
+    if (said === 'free' && state.state === 'lost') return { ...state, state: 'none', mark: '', note: 'senza tavolo' };
+    if (said !== 'misfit') return state;
+    return { ...state, unfit: true, note: 'il suo tavolo non va più bene' };
+  };
+  const states = new Map(res.map((r, k) => [r, stateOf(r, k)]));
   const lost = [...states.values()].filter((s) => s.state === 'lost').length;
 
   const root = useRef(null);
@@ -376,9 +382,11 @@ export function BookingsSection() {
   const change = moving.value;
   const confirmMoves = () => {
     moving.value = null;
-    // Changed since it was asked: the booking is opened again, and asks again.
-    if (signature(change.id) === change.sig) write(change.proposal.tables);
-    else openBooking(change.id);
+    const why = refusal(change);
+    if (!why) return write(change.proposal.tables);
+    // The booking is opened again, and asks again.
+    notice.value = why;
+    openBooking(change.id);
   };
   return (
     <div class="bookings" ref={root}>

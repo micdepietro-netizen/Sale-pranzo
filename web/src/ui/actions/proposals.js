@@ -13,6 +13,7 @@ import { presentMinute } from '../moment.js';
 import { question, stockGiven, thePlanner } from '../planning.js';
 import { press } from '../plan/pointer.js';
 import { busy, mode, notice, panel, section, timeOpen } from '../view.js';
+import { recordsOf } from './records.js';
 import { select } from './tables.js';
 
 const FAILED = 'Non sono riuscito a disporre i tavoli. Riprova.';
@@ -92,21 +93,6 @@ function refusal(tables, had) {
   return `${who} ${lost.length > 1 ? 'resterebbero' : 'resterebbe'} senza tavolo: non applico la proposta.`;
 }
 
-/** The records of a plan as the evening takes them: copies, each id once. */
-function recordsOf(plan) {
-  const ids = new Set();
-  return plan.tables.map((table) => {
-    const t = structuredClone(table);
-    if (t.id && ids.has(t.id)) delete t.id;
-    ids.add(t.id);
-    if (t.p != null && !resById(t.p)) {
-      t.p = null;
-      delete t.pp;
-    }
-    return t;
-  });
-}
-
 const contents = (tables) => canonical(tables.map(({ id: _, ...t }) => canonical(t)).sort());
 
 /** The groups given more tables than they asked for. */
@@ -119,7 +105,7 @@ function divided(tables) {
 
 /** Puts a plan on the page. `step` tells whether the step of "Annulla" is there already. */
 function apply(plan, step) {
-  const tables = recordsOf(plan);
+  const tables = recordsOf(plan.tables);
   if (contents(tables) !== contents(ctx.S.tables)) {
     if (step.pushed) amend();
     else remember();
@@ -138,7 +124,7 @@ function apply(plan, step) {
  * The groups who have sat down since minute `was` and would change table with
  * these: the plan was made for when they could still be moved.
  */
-function seatedSince(tables, was) {
+export function seatedSince(tables, was) {
   const now = presentMinute();
   if (now === null || now === was) return [];
   const places = (list, id) =>
@@ -155,7 +141,7 @@ function seatedSince(tables, was) {
   });
 }
 
-const satDown = (groups) =>
+export const satDown = (groups) =>
   `Nel frattempo si ${groups.length > 1 ? 'sono seduti' : 'è seduto'} ${groups.map((r) => r.n).join(', ')}: ricalcolo.`;
 
 /** Asks the engine again, as the plans on screen would move who has sat down. */
@@ -438,7 +424,7 @@ function sitting(tables) {
 /** What the confirmation of "Rifai da zero" tells. */
 function telling(plan) {
   const was = sitting(ctx.S.tables);
-  const will = sitting(recordsOf(plan));
+  const will = sitting(recordsOf(plan.tables));
   const at = (own) => [...own.names].join(' e ');
   const place = (own) => String([...own.places].sort());
   const changed = [];
@@ -479,7 +465,7 @@ export async function redoFromZero() {
       const plan = await thePlanner().plan(input, { kind: 'redoEvening' });
       busy.value = null;
       if (evening() !== from) continue;
-      if (contents(recordsOf(plan)) === contents(ctx.S.tables) || !keepsEveryone(plan.tables)) {
+      if (contents(recordsOf(plan.tables)) === contents(ctx.S.tables) || !keepsEveryone(plan.tables)) {
         notice.value = sat.length ? satDown(sat) : 'Non ho trovato una disposizione migliore: resta tutto com’è.';
         return false;
       }
