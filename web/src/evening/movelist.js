@@ -4,7 +4,8 @@
 import { hhmm, toMinutes } from '../core/format.js';
 import { modulesOf } from '../tables/shape.js';
 import { checkEvening } from './check.js';
-import { nameOf, useOf } from './groups.js';
+import { eveningOf } from './evening.js';
+import { minuteOf, nameOf } from './groups.js';
 import { tableNames } from './names.js';
 import { numbered } from './sentences.js';
 import { corners, kindOf, renamed, servedBy, setUps, takenApart, unique } from './setups.js';
@@ -49,12 +50,11 @@ function groupsOf(records, byId, sim) {
 }
 
 /** The groups still at the tables of `set`, when its time has come or theirs is over. */
-function occupants(set, at, { names, tables, byId, sim, now, all }) {
-  if (now === null) return [];
-  const context = { tables, byId, sim, at: now, now, moves: all };
+function occupants(set, at, { names, tables, now, minute }) {
+  if (!minute) return [];
   const arriving = set.news.map((t) => t.p);
   const found = unique([...set.moves.map((x) => x.old), ...set.olds]).flatMap((t) => {
-    const { holder } = useOf(t, context);
+    const holder = minute.use(t).holder;
     const stays = holder?.status === 'late' || (holder?.status === 'seated' && now >= at);
     return stays && !arriving.includes(holder.id)
       ? [{ table: names[tables.indexOf(t)], id: holder.id, name: holder.name }]
@@ -92,7 +92,12 @@ function entryOf(set, at, context) {
   const { tables, names, byId, sim, now } = context;
   const nameAt = (t) => names[tables.indexOf(t)];
   const kind = kindOf(set);
-  const groups = groupsOf(servedBy(set), byId, sim);
+  let groups = groupsOf(servedBy(set), byId, sim);
+  // Free tables move to make room for who sits down now.
+  if (!groups.length) {
+    const starting = tables.filter((t) => t.s === at);
+    groups = groupsOf(starting, byId, sim).slice(0, 1);
+  }
   const sources = unique(set.moves.map((x) => nameAt(x.old)));
   const involved = unique([...set.olds, ...set.news].map(nameAt)).sort(byNumber);
   const subject = kind === 'join' || !sources.length ? set.olds : takenApart(set);
@@ -170,7 +175,9 @@ export function movesList(tables, reservations, env, sim, { now, moves }) {
     toMinutes(sim.open),
     ...tables.map((t) => (byId.has(t.p) && interval(byId.get(t.p), sim)?.from) || Infinity),
   );
-  const context = { tables, names: tableNames(tables, env), byId, sim, now, all };
+  const minute =
+    now === null ? null : minuteOf(eveningOf(tables, reservations, env, sim), { at: now, now, moves: all });
+  const context = { tables, names: tableNames(tables, env), byId, sim, now, minute };
   // Also the minutes when something should move and nothing can.
   const cuts = moments(tables)
     .slice(1)

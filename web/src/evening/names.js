@@ -5,7 +5,7 @@
 import { ROOMS } from '../plan/rooms.js';
 import { roomOfTable } from '../tables/place.js';
 import { modulesOf } from '../tables/shape.js';
-import { changed, distance2, MAX_SLIDE, pair } from './moves.js';
+import { pairedMoves } from './setups.js';
 import { standsAt } from './timeline.js';
 
 const OUTSIDE = '?';
@@ -22,21 +22,10 @@ function factsOf(t, i, merge) {
 const byPosition = (a, b) => a.room - b.room || a.t.y - b.t.y || a.t.x - b.t.x || a.i - b.i;
 const byName = (a, b) => a.room - b.room || a.name.slice(1) - b.name.slice(1) || a.i - b.i;
 
-/**
- * Where each module set down comes from, by its corner: the modules that change
- * place, paired as movesBetween pairs them, without looking at the way.
- * @returns {Map<string,string>} corner left by corner reached
- */
+/** Where each module set down comes from: corner left by corner reached. */
 function sources(made, ended) {
   const records = (list) => list.map((f) => f.t);
-  const from = changed(records(ended), records(made));
-  const to = changed(records(made), records(ended));
-  const options = to.map((d) =>
-    [...from.keys()]
-      .filter((s) => distance2(from[s], d) <= MAX_SLIDE ** 2)
-      .sort((a, b) => distance2(from[a], d) - distance2(from[b], d)),
-  );
-  return new Map([...pair(options)].map(([s, d]) => [String(to[d]), String(from[s])]));
+  return new Map(pairedMoves(records(ended), records(made)).map((m) => [String(m.to), String(m.from)]));
 }
 
 /** Gives `made` the name, when it is of its room and nobody standing holds it. */

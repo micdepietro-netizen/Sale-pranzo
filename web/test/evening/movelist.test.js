@@ -165,10 +165,10 @@ test('two set-ups of one minute are two entries, in the order of their groups', 
   );
 });
 
-test('a free table that makes room is for nobody named', () => {
+test('a free table that makes room is for the group that starts then', () => {
   const reservations = [booking(1, 'Rossi', '21:40', 90, 4)];
   const tables = [at(1100, { e: 1300 }), at(1250, { s: 1300 }), at(1700, { s: 1300, p: 1 })];
-  assert.equal(listOf(tables, reservations, 1270)[0].title, 'Sposta R1');
+  assert.equal(listOf(tables, reservations, 1270)[0].title, 'Sposta R1 per Rossi');
 });
 
 test('the moves of a check already made are used, and the input stays as it was', () => {

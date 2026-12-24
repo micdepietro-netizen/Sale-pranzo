@@ -3,8 +3,8 @@
 import { ROOMS } from '../plan/rooms.js';
 import { geometry } from '../tables/geom.js';
 import { roomOfTable } from '../tables/place.js';
-import { floorAt, groupStatus, peopleAt, recordsOf, useOf } from './groups.js';
-import { tableNames } from './names.js';
+import { eveningOf } from './evening.js';
+import { minuteOf, peopleAt, recordsOf } from './groups.js';
 
 /**
  * @typedef {object} TableState
@@ -25,20 +25,21 @@ import { tableNames } from './names.js';
 
 /**
  * The records on the floor at minute `at`, each with its state: those standing,
- * and those a group is still at although they were due to be carried away. moves,
- * those of checkEvening, let `next` follow such a table to where it goes.
+ * except that a set-up waits, old records and all, while a group is still at one
+ * of its tables.
+ * @param {{at:number,now:number|null,moves?:object[],evening?:object}} options
+ *   evening: of eveningOf for the same four arguments, to share between calls
  */
-export function tableStates(tables, reservations, env, sim, { at, now, moves }) {
-  const names = tableNames(tables, env);
-  const context = { tables, byId: new Map(reservations.map((r) => [r.id, r])), sim, at, now, moves };
-  return floorAt(context).map((t) => {
-    const i = tables.indexOf(t);
-    const { holder, next } = useOf(t, context);
+export function tableStates(tables, reservations, env, sim, { at, now, moves, evening }) {
+  const shared = evening ?? eveningOf(tables, reservations, env, sim);
+  const minute = minuteOf(shared, { at, now, moves });
+  return minute.records().map((t) => {
+    const { holder, next } = minute.use(t);
     const state = holder?.status ?? 'free';
     const here = holder && state !== 'reset';
     return {
-      i,
-      name: names[i],
+      i: tables.indexOf(t),
+      name: shared.nameOf(t),
       state,
       who: here ? { id: holder.id, name: holder.name, people: holder.people } : null,
       marked: Boolean(here && holder.marked),
@@ -49,26 +50,45 @@ export function tableStates(tables, reservations, env, sim, { at, now, moves }) 
   });
 }
 
+/** The people of each room at a table at the minute. */
+function peopleByRoom(minute) {
+  const { evening, at } = minute;
+  const seated = ROOMS.map(() => 0);
+  const floor = new Set(minute.records());
+  for (const r of evening.reservations) {
+    const status = minute.groupStatus(r)?.status;
+    if (status !== 'seated' && status !== 'late') continue;
+    const own = recordsOf(r.id, evening.own(r.id), at);
+    for (const t of own) {
+      const room = roomOfTable(t, evening.env.p.merge);
+      // A table another group has sat down at since is not counted twice.
+      const where = floor.has(t) ? [t] : [...evening.near(t)].filter((u) => floor.has(u));
+      if (room >= 0 && where.some((u) => minute.holder(u)?.id === r.id)) seated[room] += peopleAt(t, r, own);
+    }
+  }
+  return seated;
+}
+
 /**
  * The people at a table at minute `at`, room by room, out of the seats the
  * tables on the floor then have. A late group still counts, an expected one not.
  * @returns {{room:number,seated:number,seats:number}[]} one for each room
  */
-export function seatedByRoom(tables, reservations, env, sim, { at, now }) {
-  const context = { tables, byId: new Map(reservations.map((r) => [r.id, r])), sim, at, now };
-  const rooms = ROOMS.map((_, room) => ({ room, seated: 0, seats: 0 }));
-  for (const g of geometry(floorAt(context), env)) {
+export function seatedByRoom(tables, reservations, env, sim, { at, now, evening }) {
+  const minute = minuteOf(evening ?? eveningOf(tables, reservations, env, sim), { at, now });
+  const rooms = peopleByRoom(minute).map((seated, room) => ({ room, seated, seats: 0 }));
+  for (const g of geometry(minute.records(), env)) {
     if (g.r >= 0) rooms[g.r].seats += g.n;
   }
-  for (const r of reservations) {
-    const status = groupStatus(r, context)?.status;
-    if (status !== 'seated' && status !== 'late') continue;
-    const own = recordsOf(r.id, tables, at);
-    for (const t of own) {
-      const room = roomOfTable(t, env.p.merge);
-      // A table another group has sat down at since is not counted twice.
-      if (room >= 0 && useOf(t, context).holder?.id === r.id) rooms[room].seated += peopleAt(t, r, own);
-    }
-  }
   return rooms;
+}
+
+/**
+ * The people of each room minute by minute, for the chart: as seatedByRoom,
+ * without the seats, which cost most of it.
+ * @returns {number[][]} for each of `minutes`, the people of each room
+ */
+export function seatedOver(tables, reservations, env, sim, { minutes, now, evening }) {
+  const shared = evening ?? eveningOf(tables, reservations, env, sim);
+  return minutes.map((at) => peopleByRoom(minuteOf(shared, { at, now })));
 }

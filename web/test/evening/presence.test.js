@@ -58,7 +58,7 @@ test('a group still at a table due to be carried away stays on the plan', () => 
   const e = carried();
   const got = named(states(e, 1310, 1310, MOVES)).R2;
   assert.deepEqual([got.i, got.state, got.who.name, got.next.name], [1, 'late', 'Colombo', 'Rossi']);
-  assert.equal(named(states(e, 1310)).R2.next, null);
+  assert.equal(named(states(e, 1310)).R2.next.name, 'Rossi');
   assert.equal(rows(e, 1310, MOVES)[0].next.name, 'Rossi');
   const room = rooms(e, 1310)[1];
   assert.equal(room.seated, 4);

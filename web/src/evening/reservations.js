@@ -1,6 +1,6 @@
 // What the list of the reservations says of each one.
-import { groupStatus, recordsOf, useOf } from './groups.js';
-import { tableNames } from './names.js';
+import { eveningOf } from './evening.js';
+import { minuteOf, recordsOf } from './groups.js';
 import { interval } from './timeline.js';
 
 /**
@@ -20,27 +20,28 @@ import { interval } from './timeline.js';
 /**
  * The state of each reservation at the present minute, in the order given. On
  * another day (now null) only gone and without a table are told apart.
- * @param {{now:number|null,missing?:{id:number,why:string}[],moves?:object[]}} options missing
- *   as in a plan of planEvening, moves those of checkEvening
+ * @param {{now:number|null,missing?:{id:number,why:string}[],moves?:object[],
+ *   evening?:object}} options missing as in a plan of planEvening, moves and
+ *   evening as for tableStates
  * @returns {ReservationState[]}
  */
-export function reservationStates(reservations, tables, env, sim, { now, missing = [], moves }) {
-  const names = tableNames(tables, env);
-  const context = { tables, byId: new Map(reservations.map((r) => [r.id, r])), sim, at: now, now, moves };
+export function reservationStates(reservations, tables, env, sim, { now, missing = [], moves, evening }) {
+  const shared = evening ?? eveningOf(tables, reservations, env, sim);
+  const minute = now === null ? null : minuteOf(shared, { at: now, now, moves });
   return reservations.map((r) => {
     const time = interval(r, sim);
-    const own = recordsOf(r.id, tables, now ?? -Infinity);
+    const own = recordsOf(r.id, shared.own(r.id), now ?? -Infinity);
     const row = {
       id: r.id,
       state: 'booked',
       at: time?.from ?? null,
       until: time?.to ?? null,
       marked: r.arr != null,
-      tables: [...new Set(own.map((t) => names[tables.indexOf(t)]))],
+      tables: [...new Set(own.map((t) => shared.nameOf(t)))],
       why: null,
       next: null,
     };
-    const status = now === null ? null : groupStatus(r, context)?.status;
+    const status = minute?.groupStatus(r)?.status;
     const left = r.left != null && (now === null || now >= r.left);
     // Without a table a group never sat down, unless it is marked gone.
     if (!left && !own.length) {
@@ -52,7 +53,10 @@ export function reservationStates(reservations, tables, env, sim, { now, missing
       return { ...row, state: 'gone', at, until: at };
     }
     if (status === 'late') {
-      row.next = own.map((t) => useOf(t, context).next).find(Boolean) ?? null;
+      // A record no longer on the floor is seen from those that stand there.
+      const floor = minute.records();
+      const where = own.flatMap((t) => (floor.includes(t) ? [t] : floor.filter((u) => shared.near(t).has(u))));
+      row.next = where.map((t) => minute.use(t).next).find(Boolean) ?? null;
     }
     return { ...row, state: status ?? 'booked' };
   });

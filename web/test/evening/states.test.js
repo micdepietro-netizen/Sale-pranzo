@@ -100,7 +100,7 @@ test('people seated by room, out of the seats of the room then', () => {
   const later = seatedByRoom(e.tables, e.reservations, e.env, e.sim, { at: 1320, now: NOW });
   assert.deepEqual(
     later.map((r) => r.seated),
-    [0, 11, 10],
+    [0, 6, 10],
   );
 });
 

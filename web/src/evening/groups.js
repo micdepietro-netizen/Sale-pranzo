@@ -1,8 +1,8 @@
 // What a group is doing at a minute, and which groups use a table over the
 // evening. A table here is the floor under its modules: two records whose
 // modules overlap are the same furniture, or take its place.
-import { modulesOverlap } from '../tables/geom.js';
 import { modulesOf } from '../tables/shape.js';
+import { floorOf } from './floor.js';
 import { interval, standsAt } from './timeline.js';
 
 /** Minutes a due group not marked arrived is waited for, before the clock decides. */
@@ -33,8 +33,8 @@ export function statusOf(r, sim, at, now) {
   const waited = !marked && now !== null && at === now && at < Math.min(due, from + EXPECTED_WAIT);
   if (waited) return say('expected');
   if (at < due) return say('seated');
-  // Arrived and not gone: the table is held until marked gone.
-  if (marked && now !== null) return say('late');
+  // Arrived, not gone and late by now: the table is held until marked gone.
+  if (marked && now !== null && due <= now) return say('late');
   return say(at < ready ? 'reset' : 'gone');
 }
 
@@ -66,30 +66,32 @@ const rank = (c) =>
 const byTime = (a, b) => a.from - b.from || a.id - b.id;
 
 /** The groups with a record on the floor of the records `floor`, as they are at the minute. */
-function claimsOn(floor, { tables, byId, sim, at, now }) {
-  const modules = floor.flatMap(modulesOf);
+function claimsOn(floor, minute) {
+  const { evening, status } = minute;
   const claims = new Map();
-  for (const u of tables) {
-    const r = byId.get(u.p);
-    if (!r || claims.has(r.id) || !modulesOverlap(modules, modulesOf(u))) continue;
-    const status = statusOf(r, sim, at, now);
-    if (!status) continue;
-    const people = peopleAt(u, r, recordsOf(r.id, tables, at));
-    claims.set(r.id, { id: r.id, name: nameOf(r), people, gone: r.left != null, ...status });
+  for (const t of floor) {
+    for (const u of evening.near(t)) {
+      const r = evening.byId.get(u.p);
+      if (!r || claims.has(r.id) || !status(r)) continue;
+      claims.set(r.id, { id: r.id, r, u, gone: r.left != null, ...status(r) });
+    }
   }
   return [...claims.values()];
 }
 
 /** The records that receive, move after move, the modules of record `t`. */
-function receivers(t, { tables, moves }) {
-  const floor = new Set(modulesOf(t).map(([x, y]) => String([x, y])));
-  const found = [];
-  for (const m of [...moves].sort((a, b) => a.at - b.at)) {
-    if (m.at <= (t.s ?? -Infinity) || !floor.has(String(m.from))) continue;
-    const to = tables.find((u) => standsAt(u, m.at) && modulesOf(u).some(([x, y]) => String([x, y]) === String(m.to)));
-    if (!to) continue;
-    found.push(to);
-    modulesOf(to).forEach(([x, y]) => floor.add(String([x, y])));
+function receivers(t, { evening, moves }) {
+  const found = [t];
+  for (const old of found) {
+    if (old.e === undefined) continue;
+    const floor = new Set(modulesOf(old).map(([x, y]) => String([x, y])));
+    for (const m of moves ? moves.filter((x) => x.at === old.e) : evening.movesAt(old.e)) {
+      if (!floor.has(String(m.from))) continue;
+      const to = evening.tables.find(
+        (u) => standsAt(u, old.e) && modulesOf(u).some(([x, y]) => String([x, y]) === String(m.to)),
+      );
+      if (to && !found.includes(to)) found.push(to);
+    }
   }
   return found;
 }
@@ -103,64 +105,92 @@ function heldOut(c, holder, { at, now }) {
   return waiting && !c.marked && !c.gone && at >= c.from && c.from >= holder.from;
 }
 
-/**
- * Who holds the table of record `t` at the minute, and who uses it next.
- * @param {{tables:object[],byId:Map<number,object>,sim:object,at:number,
- *   now:number|null,moves?:{at:number,from:number[],to:number[]}[]}} context
- *   byId the reservations; with moves, next follows the modules of a table that
- *   is taken apart while a group is at it
- */
-export function useOf(t, context) {
-  const held = (claims) =>
-    claims
-      .filter((c) => rank(c) < Number.POSITIVE_INFINITY)
-      .sort((a, b) => rank(a) - rank(b) || b.from - a.from || a.id - b.id)[0];
-  let claims = claimsOn([t], context);
-  const holder = held(claims) ?? null;
-  const occupied = holder?.status === 'late' || holder?.status === 'seated';
-  if (occupied && context.moves) claims = claimsOn([t, ...receivers(t, context)], context);
+const nobody = new Set();
+
+/** The claim that holds the table of record `t`; `waiting` never holds one. */
+function holding(t, minute, waiting) {
+  return (
+    claimsOn([t], minute)
+      .filter((c) => !waiting.has(c.id) && rank(c) < Number.POSITIVE_INFINITY)
+      .sort((a, b) => rank(a) - rank(b) || b.from - a.from || a.id - b.id)[0] ?? null
+  );
+}
+
+/** A claim as it is told: who, how many, and the rest of what the group is doing. */
+function told({ r, u, ...claim }, { evening, at }) {
+  return { ...claim, name: nameOf(r), people: peopleAt(u, r, recordsOf(r.id, evening.own(r.id), at)) };
+}
+
+/** Who uses the table of record `t` after its holder. */
+function following(t, minute, holder, waiting) {
+  // A table to be carried away with a group still at it is followed to where it goes.
+  const carried = holder?.status === 'late' || (holder?.status === 'seated' && (t.e ?? Infinity) <= minute.at);
+  const claims = claimsOn(carried ? receivers(t, minute) : [t], minute);
   // Behind a late group also the one that should be sitting there by now waits.
   const waits = (c) =>
     c.status === 'booked' ||
     c.status === 'expected' ||
-    heldOut(c, holder, context) ||
+    (waiting.has(c.id) && c.status === 'seated') ||
+    heldOut(c, holder, minute) ||
     (holder?.status === 'late' && c.status === 'seated');
-  const [next] = claims.filter((c) => c.id !== holder?.id && waits(c)).sort(byTime);
-  return {
-    holder,
-    next: next ? { id: next.id, name: next.name, people: next.people, at: next.from } : null,
-  };
-}
-
-/** statusOf, knowing that a group whose table is still taken by a late one is expected. */
-export function groupStatus(r, context) {
-  const { tables, sim, at, now } = context;
-  const own = statusOf(r, sim, at, now);
-  if (!own) return null;
-  const c = { ...own, id: r.id, gone: r.left != null };
-  const out = recordsOf(r.id, tables, at).some((t) => {
-    const { holder } = useOf(t, context);
-    return holder?.id !== r.id && heldOut(c, holder, context);
-  });
-  return out ? { ...own, status: 'expected' } : own;
+  const [first] = claims.filter((c) => c.id !== holder?.id && waits(c)).sort(byTime);
+  if (!first) return null;
+  const { id, name, people, from } = told(first, minute);
+  return { id, name, people, at: from };
 }
 
 /**
- * The records on the floor at the minute: those standing, and those a group is
- * still at although they were due to be carried away and nothing stands there.
+ * One minute of an evening, everything worked out at most once. `now` is the
+ * present minute or null on another day; moves, those of checkEvening, stand in
+ * for the ones paired here to follow a table that is taken apart.
+ * @param {object} evening of eveningOf
  */
-export function floorAt(context) {
-  const { tables, byId, at } = context;
-  const standing = tables.filter((t) => standsAt(t, at));
-  const left = [...byId.values()].flatMap((r) => {
-    const status = groupStatus(r, context)?.status;
-    if (status !== 'seated' && status !== 'late') return [];
-    return recordsOf(r.id, tables, at).filter(
-      (t) =>
-        (t.e ?? Infinity) <= at &&
-        !standing.some((u) => modulesOverlap(modulesOf(t), modulesOf(u))) &&
-        useOf(t, context).holder?.id === r.id,
-    );
-  });
-  return tables.filter((t) => standing.includes(t) || left.includes(t));
+export function minuteOf(evening, { at, now, moves }) {
+  const statuses = new Map();
+  let floor;
+  const status = (r) => {
+    if (!statuses.has(r)) statuses.set(r, statusOf(r, evening.sim, at, now));
+    return statuses.get(r);
+  };
+  const minute = { evening, at, now, moves, status };
+  // Before the floor is known nobody is taken to be waiting for it.
+  const holderOf = (t) => holding(t, minute, nobody);
+  const onFloor = () => (floor ??= floorOf({ ...minute, holderOf }));
+  const holders = new Map();
+  /** The claim that holds the table of record `t`. */
+  const holder = (t) => {
+    if (!holders.has(t)) holders.set(t, holding(t, minute, onFloor().waiting));
+    return holders.get(t);
+  };
+  /** Who holds the table of record `t`, and who uses it next. */
+  const use = (t) => {
+    const held = holder(t);
+    return { holder: held && told(held, minute), next: following(t, minute, held, onFloor().waiting) };
+  };
+  let late;
+  /** statusOf, knowing that a group whose table is not free for it is expected. */
+  const groupStatus = (r) => {
+    const own = status(r);
+    if (!own) return null;
+    const expected = { ...own, status: 'expected' };
+    if (onFloor().waiting.has(r.id)) {
+      return own.status === 'seated' || own.status === 'late' ? expected : own;
+    }
+    late ??= evening.reservations.some((q) => status(q)?.status === 'late');
+    if (!late || at !== now || own.marked) return own;
+    const c = { ...own, id: r.id, gone: r.left != null };
+    const out = recordsOf(r.id, evening.own(r.id), at).some((t) => {
+      const held = holder(t);
+      return held?.id !== r.id && heldOut(c, held, minute);
+    });
+    return out ? expected : own;
+  };
+  return {
+    ...minute,
+    holder,
+    use,
+    groupStatus,
+    /** The records on the floor, in the order of the tables. */
+    records: () => onFloor().records,
+  };
 }

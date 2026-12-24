@@ -1,12 +1,28 @@
 // The set-ups of one minute: which records are taken apart and which set up in
 // their place, and what becomes of their modules.
 import { modulesOf } from '../tables/shape.js';
-import { changed } from './moves.js';
+import { changed, distance2, MAX_SLIDE, pair } from './moves.js';
 import { standsAt } from './timeline.js';
 
 export const corners = (t) => modulesOf(t).map(([x, y]) => [x, y]);
 export const holds = (t, [x, y]) => corners(t).some(([a, b]) => a === x && b === y);
 export const unique = (items) => [...new Set(items)];
+
+/**
+ * The modules that change place between two sets of records, paired as
+ * movesBetween pairs them, without looking at the way.
+ * @returns {{from:number[],to:number[]}[]}
+ */
+export function pairedMoves(before, after) {
+  const from = changed(before, after);
+  const to = changed(after, before);
+  const options = to.map((d) =>
+    [...from.keys()]
+      .filter((s) => distance2(from[s], d) <= MAX_SLIDE ** 2)
+      .sort((a, b) => distance2(from[a], d) - distance2(from[b], d)),
+  );
+  return [...pair(options)].sort((a, b) => a[1] - b[1]).map(([s, d]) => ({ from: from[s], to: to[d] }));
+}
 
 const covers = (a, b) =>
   modulesOf(a).some(([x, y, w, h]) => modulesOf(b).some(([u, v]) => Math.abs(x - u) < w && Math.abs(y - v) < h));
