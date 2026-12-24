@@ -619,7 +619,7 @@ async function theyDo(ops) {
   await api.ops({ name: '31/12', ops, client: 'other#1' });
   for (const m of server.queue('page').splice(0)) stream.onmessage({ data: JSON.stringify(m) });
 }
-const CHANGED = 'La serata è cambiata mentre disponevo i tavoli. Riprova.';
+const CHANGED = 'Serata cambiata, riprova.';
 const fixed = (x) => ({ ...table('a', x), lock: true });
 
 /**

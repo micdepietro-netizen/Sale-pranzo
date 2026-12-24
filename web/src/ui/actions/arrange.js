@@ -6,8 +6,8 @@ import { ctx, env, forget, remember, rememberSaid, resById, rev } from '../conte
 import { save } from '../storage.js';
 import { busy, notice } from '../view.js';
 
-const FAILED = 'Non sono riuscito a disporre i tavoli. Riprova.';
-const CHANGED = 'La serata è cambiata mentre disponevo i tavoli. Riprova.';
+const FAILED = 'Calcolo non riuscito, riprova.';
+const CHANGED = 'Serata cambiata, riprova.';
 
 /** Lets the page draw between two steps of a long calculation. */
 const pause = () => new Promise((done) => setTimeout(done, 0));

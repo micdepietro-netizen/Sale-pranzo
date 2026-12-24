@@ -251,7 +251,7 @@ test('bug 35: who has sat down meanwhile is not moved, and it is said', async ()
   await page.evaluate(() => dispatchEvent(new Event('focus')));
   await page.waitForTimeout(500);
   await button(panel(page), 'Cambia tavolo').click();
-  await seen(page.getByText('Nel frattempo si sono seduti Verdi, Bassi: ricalcolo.'));
+  await seen(page.getByText('Verdi, Bassi si sono seduti, ricalcolo.'));
   assert.equal((await state(page)).tables.find((t) => t.p === 1).x, 150);
   await finish(app);
 });

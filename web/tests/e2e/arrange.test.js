@@ -212,7 +212,7 @@ test('a calculation that fails leaves the plan and says so for a moment', async 
   await page.evaluate(() => (window.live().p.broken = () => {}));
   await main(page).click();
   const notice = page.locator('.notice');
-  await notice.getByText('Non sono riuscito a disporre i tavoli. Riprova.').waitFor();
+  await notice.getByText('Calcolo non riuscito, riprova.').waitFor();
   // What goes by itself has its own region, which screen readers hear.
   const said = notice.getByRole('status');
   assert.deepEqual((await state(page)).tables, before);
