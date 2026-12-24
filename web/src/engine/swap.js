@@ -1,5 +1,6 @@
-// The change of tables proposed for a group still out: one or two groups that
-// have a table are settled elsewhere to make room for it.
+// Who makes room for whom: the change of tables proposed for a group still out,
+// where one or two groups that have a table are settled elsewhere, and the groups
+// without a table that give way to one that had it.
 import { presence } from '../evening/now.js';
 import { placeKey } from '../tables/shape.js';
 import { fit } from './insert.js';
@@ -15,6 +16,8 @@ export const CHANGES = 12;
 export const PAIR_CHANGES = 6;
 export const CHANGE_WORK = 300000;
 export const PAIR_WORK = 100000;
+// Groups without a table taken out, at most, for one that had it.
+export const GIVE_WAY = 4;
 
 /** The list without the group: its tables go back to storage, or stay free when they cannot. */
 function without(tables, id, carried) {
@@ -97,4 +100,40 @@ export function* changeTables(evening, start, input, { carried, limit }) {
     }
   }
   return { tables, work };
+}
+
+/**
+ * Seats each group of `lost`, that had a table and has none in this list: as
+ * fitGroup would or else after taking out, one at a time and the smallest first,
+ * groups of its time that had no table (`had`: those that did).
+ * @returns {Generator<null,{tables:object[]|null,wall:number[],work:number}>} tables
+ *   is null when one of them has no place
+ */
+export function* giveWay(evening, start, lost, had, input, carried) {
+  const { layouts } = evening;
+  let tables = start;
+  let work = 0;
+  const wall = [];
+  const all = outside(evening, []);
+  for (const { r, group } of all.filter(({ r }) => lost.includes(r.id))) {
+    const newcomers = all
+      .filter((n) => !had.has(n.r.id) && tables.some((t) => t.p === n.r.id))
+      .filter((n) => n.group.from < group.ready && group.from < n.group.ready)
+      .sort((a, b) => a.group.p - b.group.p || a.r.id - b.r.id)
+      .slice(0, GIVE_WAY);
+    let got = fit(tables, r, { ...input, tables }, { times: false, layouts });
+    work += got.work;
+    yield null;
+    for (const n of newcomers) {
+      if (got.tables) break;
+      tables = without(tables, n.r.id, carried);
+      got = fit(tables, r, { ...input, tables }, { own: [], times: false, ways: 'plain', layouts });
+      work += got.work;
+      yield null;
+    }
+    if (!got.tables) return { tables: null, wall, work };
+    tables = got.tables;
+    if (got.wall) wall.push(r.id);
+  }
+  return { tables, wall, work };
 }

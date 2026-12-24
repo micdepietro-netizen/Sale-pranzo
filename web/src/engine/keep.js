@@ -7,7 +7,10 @@ import { throughDone } from './done.js';
 import { fit } from './insert.js';
 import { planEvening } from './plan.js';
 import { DEFAULT_WORK } from './search.js';
-import { OUT_TRIED, changeTables } from './swap.js';
+import { OUT_TRIED, changeTables, giveWay } from './swap.js';
+
+/** The most work of the search of redoEvening. */
+export const REDO_WORK = 2000000;
 import { eveningOf, outside } from './verdict.js';
 
 /** Seats each group of the list that can in this way, without moving anyone; `seated` after each. */
@@ -71,7 +74,12 @@ function* update(input) {
   let work = 0;
   const wall = [];
   let shown = false;
-  const answer = () => ({ ...evening.plan(tables).plan, ...(wall.length && { wall: [...wall] }), proposal: null, work });
+  const answer = () => ({
+    ...evening.plan(tables).plan,
+    ...(wall.length && { wall: [...wall] }),
+    proposal: null,
+    work,
+  });
   for (const way of ['plain', 'wall']) {
     const before = work;
     const run = yield* enter(tables, outside(evening, tables), input, layouts, way, function* (out, onWall, spent) {
@@ -100,7 +108,11 @@ function* update(input) {
     const still = wall.filter((id) => changed.tables.some((t) => t.p === id));
     delete plan.work;
     const had = new Set(input.tables.map((t) => t.p));
-    const changes = changesOf(tables, changed.tables, evening.reservations.filter((r) => had.has(r.id)));
+    const changes = changesOf(
+      tables,
+      changed.tables,
+      evening.reservations.filter((r) => had.has(r.id)),
+    );
     proposal = { ...plan, ...(still.length && { wall: still }), changes };
   }
   const out = (proposal ?? kept).missing.some((m) => m.why === 'room');
@@ -109,14 +121,14 @@ function* update(input) {
 }
 
 /**
- * "Rifai da zero": planEvening, with the present tables as the first accepted
- * plan. A plan wins only when it seats every group that had a table, adds no
- * warning and is better: more people, then fewer moves, fewer divided groups,
- * fewer empty seats. Fixed tables and groups at their table are not touched.
- * The ceilings: planEvening once, once more when nothing has won (those that had
- * a table, the others entering after), and one fit for each group a candidate
- * lost, at most OUT_TRIED of them (swap.js).
- * @param {object} input as for planEvening
+ * "Rifai da zero": the present plan is the first answer. A plan wins only when it
+ * seats every group that had a table, adds no warning and is better: more people,
+ * then fewer moves, fewer divided groups, fewer empty seats. Fixed tables and
+ * groups at their table are not touched. Tried in turn: the present tables with
+ * the others entering, then planEvening once, told who must keep a table; when
+ * its last plan leaves some of those out, groups without a table give way to
+ * them (swap.js), at most for OUT_TRIED.
+ * @param {object} input as for planEvening; work is at most REDO_WORK
  * @returns {Generator<object|null,object>} the present plan first, then each better one
  */
 export function* redoEvening(input) {
@@ -125,44 +137,13 @@ export function* redoEvening(input) {
 
 function* redo(input) {
   const evening = eveningOf(input);
-  const had = new Set(input.tables.map((t) => t.p));
+  const now = input.now ?? null;
+  // Before the opening a table left alone goes back to storage.
+  const carried = now == null || now < opening(evening.sim);
+  const had = new Set(input.tables.map((t) => t.p).filter((p) => p != null));
   let best = evening.plan(input.tables.map(clone)).plan;
   yield clone(best);
   let work = 0;
-
-  /** Takes the candidate when it keeps everyone and is better. */
-  function* offer(candidate) {
-    let tables = candidate.tables;
-    let wall = candidate.wall ?? [];
-    const lost = candidate.missing.filter((m) => had.has(m.id));
-    if (lost.length > OUT_TRIED) return;
-    for (const { id } of lost) {
-      const got = fit(tables, evening.byId.get(id), { ...input, tables }, { times: false, layouts: evening.layouts });
-      work += got.work;
-      yield null;
-      if (!got.tables) return;
-      tables = got.tables;
-      if (got.wall) wall = [...wall, id];
-    }
-    const found = evening.plan(tables);
-    if (!found.clean || !evening.better(found.plan, best)) return;
-    best = { ...found.plan, ...(wall.length && { wall }) };
-    yield clone({ ...best, work });
-  }
-
-  /** Runs planEvening, passing its pauses on; returns its last plan. */
-  function* planned(reservations, onPlan) {
-    const run = planEvening({ ...input, reservations });
-    for (;;) {
-      const { value, done } = run.next();
-      if (done) {
-        work += value.work;
-        return value;
-      }
-      if (value && onPlan) yield* onPlan(value);
-      else yield null;
-    }
-  }
 
   /** Those without a table seated as they would enter, then by the wall. */
   function* enterAll(tables) {
@@ -177,17 +158,38 @@ function* redo(input) {
     return { tables: out, wall };
   }
 
-  const present = best;
-  yield* offer(yield* planned(input.reservations, offer));
-  // Planned with the others, a group that had a table can lose it: when nothing
-  // has won, once more for those alone, then the others as they would enter.
-  if (best !== present) return clone({ ...best, work });
-  const first = yield* planned(input.reservations.filter((r) => had.has(r.id)));
-  const run = yield* enterAll(first.tables);
-  if (first.missing.length <= OUT_TRIED) {
-    const { plan } = evening.plan(run.tables);
-    const wall = [...(first.wall ?? []), ...run.wall];
-    yield* offer({ ...plan, ...(wall.length && { wall }) });
+  /** Takes these tables when they are better; they keep everyone who had one. */
+  function* take(tables, wall) {
+    const found = evening.plan(tables);
+    if (!found.clean || !evening.better(found.plan, best)) return;
+    best = { ...found.plan, ...(wall.length && { wall }) };
+    yield clone({ ...best, work });
   }
-  return clone({ ...best, work });
+
+  /** A plan of planEvening: with `repair`, those it lost get a table first. */
+  function* offer({ tables, missing, wall = [] }, repair) {
+    const lost = missing.filter((m) => had.has(m.id)).map((m) => m.id);
+    if (!lost.length) return yield* take(tables, wall);
+    if (!repair || lost.length > OUT_TRIED) return;
+    const made = yield* giveWay(evening, tables, lost, had, { ...input, sim: evening.sim }, carried);
+    work += made.work;
+    if (!made.tables) return;
+    const run = yield* enterAll(made.tables);
+    yield* take(run.tables, [...wall, ...made.wall, ...run.wall]);
+  }
+
+  const held = yield* enterAll(input.tables);
+  yield* take(held.tables, held.wall);
+  const most = Number.isFinite(input.work) ? Math.min(input.work, REDO_WORK) : REDO_WORK;
+  const run = planEvening({ ...input, work: most, must: had });
+  for (let step = run.next(); ; step = run.next()) {
+    const { value, done } = step;
+    if (done) {
+      work += value.work;
+      yield* offer(value, true);
+      return clone({ ...best, work });
+    }
+    if (value) yield* offer(value, false);
+    else yield null;
+  }
 }

@@ -122,3 +122,12 @@ test('one question checks a bounded number of lists, the wall included', () => {
   // With no check left the wall is not tried either.
   assert.equal(fit([], asked, input, { times: false, checks: 0 }).tables, null);
 });
+
+test('starting again drops nobody whom the planner cannot seat', () => {
+  // Only the Quadrata is free. The couple wants the Saletta, where its table was put by hand.
+  const reservations = [group(1, 2, '20:30', { r: 'S' }), group(2, 4, '23:30', { d: 60, r: 'Q' })];
+  const env = makeEnv({ zones: ROOMS.filter((_, i) => i !== 2).map((R) => [R.x, R.y, R.w, R.h]) }, reservations);
+  const tables = [table({ x: ROOMS[0].x + 300, y: ROOMS[0].y + 150, p: 1 })];
+  const input = inputFor(reservations, { env, tables, limits: { stock: 1, maxMoves: 4 }, work: 100000 });
+  for (const plan of all(redoEvening(input)).seen) assert.ok(own(plan.tables, 1).length, 'group 1 lost its table');
+});
