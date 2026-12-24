@@ -9,7 +9,7 @@ export function HalfHourTable({ rows, onBack }) {
   const back = useRef(null);
   useLayoutEffect(() => back.current.focus({ preventScroll: true }), []);
   return (
-    <div class="half-hours">
+    <div class="half-hours" onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), onBack())}>
       <header>
         <button type="button" class="round" aria-label="Indietro" ref={back} onClick={onBack}>
           <Icon name="chevron-left" />

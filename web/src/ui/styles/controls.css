@@ -51,8 +51,12 @@
   align-items: center;
   justify-content: center;
   gap: 3px;
-  font-size: 0.71875rem;
+  /* Large text stops where the longest name fills its place. */
+  font-size: min(0.71875rem, 3.5vw);
   font-weight: 600;
+}
+.wide .tabbar button {
+  font-size: min(0.71875rem, 16px);
 }
 .tabbar button > span:last-child {
   max-width: 100%;
@@ -320,10 +324,13 @@ button[aria-disabled='true'] {
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .actions button {
   flex: 1;
+  /* With large text they take a second line rather than cut a word. */
+  min-width: max-content;
   min-height: 58px;
   border-radius: 20px;
   background: var(--fill);

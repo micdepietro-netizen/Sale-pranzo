@@ -15,12 +15,13 @@
 }
 .bookings-head {
   display: flex;
+  /* With large text the buttons go under the title. */
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   padding: var(--top) var(--right) 4px var(--left);
 }
 .wide .bookings-head {
-  flex-wrap: wrap;
   padding-right: 0;
   padding-bottom: 0;
 }
@@ -40,17 +41,22 @@
     min-width: 0;
   }
 }
+/* On a line of its own, with large text, its menu still opens on screen. */
+.bookings-head .menu-anchor {
+  margin-left: auto;
+}
 .bookings-title {
   flex: 1;
+  /* The title is never broken inside its word. */
+  min-width: min-content;
   padding-left: 8px;
 }
 .bookings-title h1 {
   margin: 0;
-  font-size: 1.875rem;
+  font-size: min(1.875rem, 13vw);
   font-weight: 750;
   line-height: 1.1;
   letter-spacing: -0.035em;
-  overflow-wrap: anywhere;
 }
 .wide .bookings-title h1 {
   font-size: 1.625rem;
@@ -110,7 +116,7 @@
 .bookings-list::after {
   content: '';
   display: block;
-  height: calc(var(--bar-space) + 90px);
+  height: calc(var(--bar-space) + 7rem - 22px);
 }
 .wide .bookings-list {
   display: flex;
@@ -251,6 +257,7 @@
   gap: 12px;
 }
 .shell:not(.wide) .bookings-actions {
+  flex-wrap: wrap;
   position: absolute;
   left: var(--left);
   right: var(--right);
@@ -269,6 +276,8 @@
   font-weight: 650;
 }
 .shell:not(.wide) .bookings-actions .split {
+  /* Its own line once "Aggiungi" leaves too little for the words. */
+  flex-basis: 10rem;
   max-width: none;
 }
 .bookings-actions button:disabled {
@@ -350,6 +359,7 @@
 .bookings-totals li {
   display: flex;
   justify-content: space-between;
+  gap: 12px;
   padding: 9px 0;
 }
 .bookings-totals li + li {
@@ -367,6 +377,10 @@
   font: inherit;
   letter-spacing: inherit;
   text-overflow: ellipsis;
+  /* A place to touch of 44 px, in the room of one line. */
+  position: relative;
+  min-height: 44px;
+  margin-block: -10px;
 }
 .booking-time,
 .booking-select select,

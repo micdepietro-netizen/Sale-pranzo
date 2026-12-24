@@ -1,5 +1,6 @@
 // Touches, mouse and keys on the plan: pan, zoom, select, drag, add, free zones.
 import { signal } from '@preact/signals';
+import { ROOMS } from '../../plan/rooms.js';
 import { addAt, addZone, change, deleteSelected, deleteZone, drop, moveTo, rotate, select } from '../actions/tables.js';
 import { ctx } from '../context.js';
 import { snap5 } from '../dom.js';
@@ -275,6 +276,24 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
     keep.zoomed(zoomAt(current().camera, ...local(e), factor, area));
   }
 
+  /** Where the keys put things: the middle of the view, or else of a room. */
+  const spots = () => {
+    const { w, h, top, right, bottom, left } = current().area;
+    const middle = onPlan([(left + w - right) / 2, (top + h - bottom) / 2]);
+    const inRoom = ([x, y]) => ROOMS.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+    return [middle, ...ROOMS.map((r) => [r.x + r.w / 2, r.y + r.h / 2])].filter(inRoom);
+  };
+
+  /** Enter or Space on the plan does what a tap does in a mode, or a drag. */
+  const put = () => {
+    if (mode.peek() === 'add') {
+      if (spots().some((p) => addAt(...p))) mode.value = null;
+    } else {
+      const [x, y] = spots()[0];
+      addZone([snap5(x - 100), snap5(y - 100), 200, 200]);
+    }
+  };
+
   function key(e) {
     if (still || e.ctrlKey || e.metaKey || e.altKey) return;
     // Nothing changes under a drag; Tab still moves the focus.
@@ -283,6 +302,19 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
       return;
     }
     const table = e.target.closest('[data-table]');
+    const zone = e.target.closest('[data-zone]');
+    const erase = ['Delete', 'Backspace'].includes(e.key) || (mode.peek() === 'zone' && ['Enter', ' '].includes(e.key));
+    if (zone && erase) {
+      e.preventDefault();
+      deleteZone(+zone.dataset.zone);
+      focus(svg);
+      return;
+    }
+    if (e.target === svg && mode.peek() && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      put();
+      return;
+    }
     if (table && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
       select(+table.dataset.index);

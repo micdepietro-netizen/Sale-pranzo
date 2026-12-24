@@ -132,6 +132,10 @@ button.pri,
   font-weight: 500;
   color: var(--text-2);
 }
+/* The lighter ground of the chosen one, on the dark theme, takes the text color. */
+.heads [aria-checked='true'] small {
+  color: var(--text);
+}
 .marks {
   display: flex;
   gap: 5px;
@@ -153,10 +157,12 @@ button.pri,
 }
 .others {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .others button {
   flex: 1;
+  min-width: max-content;
   min-height: 60px;
   display: flex;
   flex-direction: column;

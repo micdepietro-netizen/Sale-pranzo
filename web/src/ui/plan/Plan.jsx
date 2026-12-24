@@ -85,9 +85,15 @@ function zoneWord([x, y, w, h]) {
   return [x + w / 2 - (width * size) / 2, y + h / 2 - size * 0.65, width * size, size * 1.3];
 }
 
-function Zones({ zones, paper }) {
+/** still: on paper and in Serata a zone is only drawn. */
+function Zones({ zones, paper, still }) {
   return zones.map((z, i) => (
-    <g key={i} class="zone" data-zone={paper ? undefined : i}>
+    <g
+      key={i}
+      class="zone"
+      data-zone={paper ? undefined : i}
+      {...(!still && { tabindex: '0', role: 'button', 'aria-label': `Zona libera ${i + 1}, Canc per eliminarla` })}
+    >
       <rect {...box(z)} rx="14" />
       <text
         x={z[0] + z[2] / 2}
@@ -448,7 +454,7 @@ export function Plan({
             />
           )}
         </Building>
-        <Zones zones={zones} paper={paper} />
+        <Zones zones={zones} paper={paper} still={paper || !!moment} />
         {order.map((i) => (
           <Table key={i} index={i} view={views[i]} paper={paper} signature={JSON.stringify(views[i])} />
         ))}

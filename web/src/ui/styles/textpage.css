@@ -64,3 +64,9 @@
   background: var(--action);
   color: var(--on-room);
 }
+/* The fields of the example keep their names and values near on a wide screen. */
+.wide .example-page > * {
+  width: 100%;
+  max-width: 640px;
+  margin-inline: auto;
+}

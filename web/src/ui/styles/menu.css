@@ -14,10 +14,12 @@
   right: 0;
   width: max-content;
   min-width: 220px;
-  max-width: calc(100vw - 24px);
+  /* Large text takes a second line, so the menu stays on screen. */
+  max-width: min(340px, calc(100vw - 24px));
   padding: 6px 0;
   border-radius: 28px;
-  background: var(--glass-solid);
+  /* Solid: the lines of the list behind would read through the words. */
+  background: var(--card);
   box-shadow:
     0 0 0 0.75px var(--glass-edge),
     0 10px 28px var(--glass-shadow);

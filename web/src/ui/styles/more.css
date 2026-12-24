@@ -401,7 +401,7 @@
 }
 .space .stepper {
   flex: none;
-  gap: 2px;
+  gap: 4px;
 }
 .space .stepper b {
   order: -1;

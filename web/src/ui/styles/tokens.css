@@ -6,7 +6,7 @@
   --text-2: light-dark(#4d565a, #aeb8bb);
   --card: light-dark(#ffffff, #20292c);
   --glass: light-dark(rgb(255 255 255 / 62%), rgb(58 70 75 / 52%));
-  --glass-sheet: light-dark(rgb(250 252 252 / 88%), rgb(40 50 54 / 80%));
+  --glass-sheet: light-dark(rgb(250 252 252 / 88%), rgb(40 50 54 / 92%));
   --glass-solid: light-dark(rgb(250 252 252 / 97%), rgb(40 50 54 / 97%));
   --glass-shine: light-dark(rgb(255 255 255 / 95%), rgb(255 255 255 / 34%));
   --glass-edge: light-dark(rgb(20 30 35 / 16%), rgb(0 0 0 / 50%));
@@ -34,7 +34,7 @@
   --action-shine: rgb(255 255 255 / 30%);
   --action-shadow: rgb(110 15 35 / 32%);
   --on: var(--quadrata);
-  --on-text: light-dark(#007a5c, #7fe0c6);
+  --on-text: light-dark(#007a5c, #b8f3e4);
   --segment-on: light-dark(#ffffff, #5a686e);
   --switch-off: light-dark(#b4bdc0, #5d696e);
   --knob: #ffffff;

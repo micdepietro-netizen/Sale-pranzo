@@ -1,5 +1,14 @@
 /* The capsule with the checks, the distances, the road view and the list. */
 
+/* Over walls and tables the red words need the ground of a sheet. */
+button.evening-name:has(.bad) {
+  background: var(--glass-sheet);
+}
+@media (prefers-reduced-transparency: reduce) {
+  button.evening-name:has(.bad) {
+    background: var(--glass-solid);
+  }
+}
 button.evening-name {
   align-items: flex-start;
   text-align: left;
@@ -179,6 +188,14 @@ button.evening-name.compact {
 
 .plan.road .floor {
   fill: var(--road-floor);
+}
+/* Read also where the word lies on a yellow passage. */
+.plan.road .zone text {
+  fill: var(--text);
+  stroke: var(--road-floor);
+  stroke-width: calc(var(--u) * 7px);
+  stroke-linejoin: round;
+  paint-order: stroke;
 }
 .plan .passages {
   pointer-events: none;

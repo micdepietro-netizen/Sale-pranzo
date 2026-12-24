@@ -147,6 +147,15 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 function Rooms({ seats, away }) {
   const glass = useGlass();
+  // Under the capsule, which large text makes taller.
+  useLayoutEffect(() => {
+    const row = glass.current.parentElement.querySelector('.top-row');
+    const observer = new ResizeObserver(() => {
+      glass.current.style.top = `calc(var(--top) + ${Math.max(60, row.offsetHeight + 8)}px)`;
+    });
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, []);
   const choices = [{ id: 'all', name: 'Tutte', class: 'all' }].concat(
     ROOMS.map((r, i) => ({ id: i, name: r.name, seats: seats[i], class: CLASSES[i] })),
   );
