@@ -186,3 +186,12 @@ test('bug 49: a chosen time says so, and one touch goes back to now', async () =
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('bug 51: on a tablet the move shown has one "Fatto"', async () => {
+  const { context, section } = await open(moving(example), TABLET);
+  await view(section, 'Spostamenti');
+  await section.getByRole('button', { name: /21:40/ }).first().click();
+  assert.equal(await section.getByRole('button', { name: /^Fatto: .* per Rossi/ }).count(), 1);
+  assert.equal(await section.getByRole('button', { name: /^Fatto: .* per Marchetti/ }).count(), 1);
+  await context.close();
+});

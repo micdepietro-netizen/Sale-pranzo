@@ -111,10 +111,13 @@ export function MovesList({ entries, shown, onShow }) {
                 </span>
                 <Icon name="chevron-right" />
               </button>
-              <div class="move-foot">
-                <Warnings entry={entry} />
-                <DoneButton entry={entry} />
-              </div>
+              {/* The card of the move shown has them already. */}
+              {key !== shown && (
+                <div class="move-foot">
+                  <Warnings entry={entry} />
+                  <DoneButton entry={entry} />
+                </div>
+              )}
             </li>
           );
         })}
