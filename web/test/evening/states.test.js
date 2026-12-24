@@ -19,6 +19,7 @@ test('at the present minute: late, seated, expected, reset and free', () => {
     who: { id: 1, name: 'Colombo', people: 6 },
     from: 1170,
     until: 1245,
+    marked: true,
     next: gallo,
   });
   assert.equal(got.R2.state, 'seated');
@@ -32,8 +33,8 @@ test('at the present minute: late, seated, expected, reset and free', () => {
 
 test('at another minute the estimate decides, corrected by the marks', () => {
   const later = byName(states(drawn(), 1295)); // 21:35
-  // Colombo is only known to be there up to now, Ferrari has gone.
-  assert.deepEqual([later.R1.state, later.R1.next], ['free', gallo]);
+  // Colombo holds the table until marked gone, Ferrari has gone.
+  assert.deepEqual([later.R1.state, later.R1.who.name, later.R1.next], ['late', 'Colombo', gallo]);
   assert.equal(later.S1.state, 'free');
   assert.equal(later.Q1.state, 'seated');
   assert.deepEqual([later.R2.state, later.R2.who.name], ['seated', 'Ricci']);
@@ -99,7 +100,7 @@ test('people seated by room, out of the seats of the room then', () => {
   const later = seatedByRoom(e.tables, e.reservations, e.env, e.sim, { at: 1320, now: NOW });
   assert.deepEqual(
     later.map((r) => r.seated),
-    [0, 5, 10],
+    [0, 11, 10],
   );
 });
 
@@ -115,6 +116,6 @@ test('a divided group counts where its people sit', () => {
   for (const t of e.tables) delete t.pp;
   assert.deepEqual(
     count().map((r) => r.seated),
-    [9, 0, 0],
+    [5, 4, 0],
   );
 });

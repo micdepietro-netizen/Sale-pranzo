@@ -18,7 +18,11 @@ test('a table brought to the end of another, as drawn', () => {
     title: 'Unisci R1 e R2 per Rossi',
     groups: [{ id: 1, name: 'Rossi', people: 8, arrival: 1305 }],
     tables: ['R1', 'R2'],
-    moves: [{ n: 1, from: [1360, 200], to: [1200, 200], text: 'Porta il tavolo R2 in fondo a R1.' }],
+    moves: [{ n: 1, text: 'Porta il tavolo R2 in fondo a R1.', moves: [{ from: [1360, 200], to: [1200, 200] }] }],
+    modules: 1,
+    blocked: 0,
+    occupied: [],
+    note: null,
     records: [2],
     done: false,
     late: false,
@@ -49,6 +53,10 @@ test('the preparation of the room is one entry, done once service starts', () =>
     groups: [],
     tables: [],
     moves: [],
+    modules: 0,
+    blocked: 0,
+    occupied: [],
+    note: null,
     records: [],
     done: true,
     late: false,
@@ -89,7 +97,8 @@ test('a part of two tables that comes off takes its new name, then the rest join
   const tables = [at(1100, { k: 4, e: 1300 }), at(1100, { k: 2, s: 1300 }), at(1360, { k: 2, s: 1300 })];
   const [entry] = listOf(tables, [], 1270);
   assert.equal(entry.title, 'Separa R1');
-  assert.deepEqual(texts(entry), ['Allontana un tavolo da R1: diventa R2.', 'Porta un tavolo di R1 accanto a R2.']);
+  assert.deepEqual(texts(entry), ['Allontana 2 tavoli da R1: diventano R2.']);
+  assert.deepEqual([entry.modules, entry.moves[0].moves.length], [2, 2]);
 });
 
 test('a whole table that goes elsewhere, or only shifts', () => {
@@ -156,16 +165,17 @@ test('two set-ups of one minute are two entries, in the order of their groups', 
   );
 });
 
-test('a free table that makes room is for the group that starts then', () => {
+test('a free table that makes room is for nobody named', () => {
   const reservations = [booking(1, 'Rossi', '21:40', 90, 4)];
   const tables = [at(1100, { e: 1300 }), at(1250, { s: 1300 }), at(1700, { s: 1300, p: 1 })];
-  assert.equal(listOf(tables, reservations, 1270)[0].title, 'Sposta R1 per Rossi');
+  assert.equal(listOf(tables, reservations, 1270)[0].title, 'Sposta R1');
 });
 
 test('the moves of a check already made are used, and the input stays as it was', () => {
   const tables = [at(1100, { e: 1300 }), at(1250, { s: 1300 })];
   const copy = structuredClone(tables);
-  assert.equal(movesList(tables, [], env, SIM, { now: 1270, moves: [] }).length, 1);
+  // Told that nothing moves, it counts the module that cannot be accounted for.
+  assert.deepEqual(movesList(tables, [], env, SIM, { now: 1270, moves: [] })[1].blocked, 1);
   assert.equal(movesList(tables, [], env, SIM, { now: 1270 }).length, 2);
   assert.deepEqual(tables, copy);
 });
@@ -180,7 +190,7 @@ test('a split names the table taken apart, not the one that only receives from i
   ];
   const [entry] = listOf(tables, [], 1270);
   assert.deepEqual([entry.kind, entry.title], ['split', 'Separa R1']);
-  assert.deepEqual(texts(entry), ['Porta un tavolo di R1 accanto a R2.']);
+  assert.deepEqual(texts(entry), ['Il tavolo rimasto a destra diventa R3.', 'Porta un tavolo di R1 accanto a R2.']);
 });
 
 test('within one table the sentence says where without its name', () => {

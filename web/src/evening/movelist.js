@@ -4,10 +4,11 @@
 import { hhmm, toMinutes } from '../core/format.js';
 import { modulesOf } from '../tables/shape.js';
 import { checkEvening } from './check.js';
-import { nameOf } from './groups.js';
-import { eveningNames } from './names.js';
+import { nameOf, useOf } from './groups.js';
+import { tableNames } from './names.js';
 import { numbered } from './sentences.js';
-import { interval, standsAt } from './timeline.js';
+import { corners, kindOf, renamed, servedBy, setUps, takenApart, unique } from './setups.js';
+import { interval, moments } from './timeline.js';
 
 /**
  * @typedef {object} MoveEntry
@@ -19,18 +20,21 @@ import { interval, standsAt } from './timeline.js';
  * @property {string} [detail]    only for setup
  * @property {{id:number,name:string,people:number,arrival:number}[]} groups whom it is for
  * @property {string[]} tables    names of the tables involved, before and after
- * @property {{n:number,from:number[],to:number[],text:string}[]} moves one per module
+ * @property {{n:number,text:string,moves:{from:number[],to:number[]}[]}[]} moves the
+ *   steps in the order to do them, equal moves in one; a step with no moves says
+ *   that a part which stays changes name
+ * @property {number} modules     how many modules move
+ * @property {number} blocked     how many cannot get to their place
+ * @property {{table:string,id:number,name:string}[]} occupied groups still at a
+ *   table that is to be taken apart
+ * @property {string|null} note   the same, in a sentence
  * @property {number[]} records   indexes of the records on which "Fatto" writes done
  * @property {boolean} done
  * @property {boolean} late       its minute is past and it is not done
  * @property {number|null} in     minutes left, while it is neither done nor late
  */
 
-const corners = (t) => modulesOf(t).map(([x, y]) => [x, y]);
-const holds = (t, [x, y]) => corners(t).some(([a, b]) => a === x && b === y);
-
 const list = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} e ${words.at(-1)}`);
-const unique = (items) => [...new Set(items)];
 const byNumber = (a, b) => a.localeCompare(b, 'it', { numeric: true });
 
 /** The groups of the records, in order of arrival. */
@@ -44,62 +48,31 @@ function groupsOf(records, byId, sim) {
     .sort((a, b) => a.arrival - b.arrival || a.id - b.id);
 }
 
-/**
- * The moves of one minute, split into independent set-ups: tables that trade
- * modules, or stand on each other's, belong to the same one.
- * @returns {{moves:object[],olds:object[],news:object[]}[]}
- */
-function setUps(at, moves, tables) {
-  const before = tables.filter((t) => standsAt(t, at - 1));
-  const after = tables.filter((t) => standsAt(t, at));
-  const links = moves.map((move) => ({
-    move,
-    old: before.find((t) => holds(t, move.from)),
-    made: after.find((t) => holds(t, move.to)),
-  }));
-  const parent = new Map();
-  const root = (t) => (parent.has(t) ? root(parent.get(t)) : t);
-  const join = (a, b) => root(a) !== root(b) && parent.set(root(a), root(b));
-  links.forEach(({ old, made }) => join(old, made));
-  const ended = before.filter((t) => t.e === at);
-  const started = after.filter((t) => t.s === at);
-  for (const old of ended) {
-    for (const made of started) if (corners(old).some((c) => holds(made, c))) join(old, made);
-  }
-  return unique(links.map((x) => root(x.old))).map((key) => ({
-    moves: links.filter((x) => root(x.old) === key),
-    olds: ended.filter((t) => root(t) === key),
-    news: started.filter((t) => root(t) === key),
-    after,
-  }));
-}
-
-function kindOf({ moves, olds, news }) {
-  if (news.length !== olds.length) return news.length < olds.length ? 'join' : 'split';
-  const modules = news.flatMap(corners).length;
-  return modules === moves.length ? 'place' : 'move';
-}
-
-/** The tables whose modules end up on more than one: all of them when none does. */
-function takenApart({ moves, olds, news }) {
-  const apart = olds.filter((old) => {
-    const reached = corners(old).map((c) => {
-      const to = moves.find((x) => String(x.move.from) === String(c))?.move.to ?? c;
-      return news.find((t) => holds(t, to));
-    });
-    return unique(reached.filter(Boolean)).length > 1;
+/** The groups still at the tables of `set`, when its time has come or theirs is over. */
+function occupants(set, at, { names, tables, byId, sim, now, all }) {
+  if (now === null) return [];
+  const context = { tables, byId, sim, at: now, now, moves: all };
+  const arriving = set.news.map((t) => t.p);
+  const found = unique([...set.moves.map((x) => x.old), ...set.olds]).flatMap((t) => {
+    const { holder } = useOf(t, context);
+    const stays = holder?.status === 'late' || (holder?.status === 'seated' && now >= at);
+    return stays && !arriving.includes(holder.id)
+      ? [{ table: names[tables.indexOf(t)], id: holder.id, name: holder.name }]
+      : [];
   });
-  return apart.length ? apart : olds;
+  return found
+    .filter((x, i) => found.findIndex((y) => y.id === x.id) === i)
+    .sort((a, b) => byNumber(a.table, b.table) || a.id - b.id);
 }
 
-/** One set-up of service as an entry of the list. */
-function entryOf(set, at, { tables, names, byId, sim, now }) {
-  const nameAt = (t) => names[tables.indexOf(t)];
-  const kind = kindOf(set);
+/** The steps of a set-up: first the parts that change name where they are. */
+function stepsOf(set, nameAt) {
   const standing = set.after.map(nameAt);
+  const had = [...set.olds, ...set.after.filter((t) => !set.news.includes(t))].map(nameAt);
   const placed = new Map(
     set.news.map((t) => [t, corners(t).filter((c) => !set.moves.some((x) => String(x.move.to) === String(c)))]),
   );
+  const said = renamed(set, nameAt).map((text) => ({ text, moves: [] }));
   const moves = numbered(
     set.moves.map(({ move, old, made }) => ({
       ...move,
@@ -107,31 +80,41 @@ function entryOf(set, at, { tables, names, byId, sim, now }) {
       dest: nameAt(made),
       single: modulesOf(old).length === 1,
       stays: standing.includes(nameAt(old)),
+      fresh: !had.includes(nameAt(made)) && !placed.get(made).length,
       placed: placed.get(made),
     })),
   );
-  let groups = groupsOf(set.news, byId, sim);
-  // Free tables move to make room for who sits down now.
-  if (!groups.length) {
-    groups = groupsOf(
-      tables.filter((t) => t.s === at),
-      byId,
-      sim,
-    ).slice(0, 1);
-  }
+  return [...said, ...moves].map((step, i) => ({ n: i + 1, text: step.text, moves: step.moves }));
+}
+
+/** One set-up of service as an entry of the list. */
+function entryOf(set, at, context) {
+  const { tables, names, byId, sim, now } = context;
+  const nameAt = (t) => names[tables.indexOf(t)];
+  const kind = kindOf(set);
+  const groups = groupsOf(servedBy(set), byId, sim);
   const sources = unique(set.moves.map((x) => nameAt(x.old)));
-  const about = { join: set.olds.map(nameAt), split: takenApart(set).map(nameAt), move: sources, place: sources }[kind];
+  const involved = unique([...set.olds, ...set.news].map(nameAt)).sort(byNumber);
+  const subject = kind === 'join' || !sources.length ? set.olds : takenApart(set);
+  const moved = kind === 'move' || kind === 'place';
+  const about = moved && sources.length ? sources : subject.map(nameAt);
   const verb = { join: 'Unisci', split: 'Separa', move: 'Sposta', place: 'Sposta' }[kind];
   const whom = groups.length ? ` per ${list(groups.map((g) => g.name))}` : '';
   const records = set.news.map((t) => tables.indexOf(t));
-  const done = set.news.every((t) => t.done);
+  const done = records.length > 0 && set.news.every((t) => t.done);
+  const occupied = done ? [] : occupants(set, at, context);
+  const note = occupied.map((x) => `al tavolo ${x.table} c'è ancora ${x.name}`).join(', ');
   return {
     kind,
     at,
-    title: `${verb} ${list(unique(about).sort(byNumber))}${whom}`,
+    title: `${verb} ${list(unique(about.length ? about : involved).sort(byNumber))}${whom}`,
     groups,
-    tables: unique([...set.olds, ...set.news].map(nameAt)).sort(byNumber),
-    moves,
+    tables: involved,
+    moves: stepsOf(set, nameAt),
+    modules: set.moves.length,
+    blocked: set.blocked,
+    occupied,
+    note: note ? `${note[0].toUpperCase()}${note.slice(1)}.` : null,
     records,
     done,
     late: !done && now !== null && now > at,
@@ -150,6 +133,10 @@ function preparation(service, sim, now) {
     groups: [],
     tables: [],
     moves: [],
+    modules: 0,
+    blocked: 0,
+    occupied: [],
+    note: null,
     records: [],
     done,
     late: false,
@@ -183,8 +170,12 @@ export function movesList(tables, reservations, env, sim, { now, moves }) {
     toMinutes(sim.open),
     ...tables.map((t) => (byId.has(t.p) && interval(byId.get(t.p), sim)?.from) || Infinity),
   );
-  const context = { tables, names: eveningNames(tables, env), byId, sim, now };
-  const entries = unique(all.map((m) => m.at))
+  const context = { tables, names: tableNames(tables, env), byId, sim, now, all };
+  // Also the minutes when something should move and nothing can.
+  const cuts = moments(tables)
+    .slice(1)
+    .map((span) => span.from);
+  const entries = cuts
     .filter((at) => at >= service)
     .flatMap((at) =>
       setUps(

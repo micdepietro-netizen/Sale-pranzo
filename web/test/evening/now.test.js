@@ -36,3 +36,8 @@ test('an evening that opens before six keeps its own day', () => {
   assert.equal(nowOf('2026-12-24', '01:00', clock(2026, 12, 24, 2, 0)), 120);
   assert.equal(nowOf('2026-12-24', '01:00', clock(2026, 12, 25, 2, 0)), null);
 });
+
+test('with an empty opening time nothing after midnight belongs to the day before', () => {
+  assert.equal(nowOf('2026-12-24', '', clock(2026, 12, 24, 21, 0)), 1260);
+  assert.equal(nowOf('2026-12-24', '', clock(2026, 12, 25, 1, 0)), null);
+});

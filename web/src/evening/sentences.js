@@ -6,10 +6,18 @@ import { MODULE } from '../tables/shape.js';
 const LITTLE = MODULE / 2;
 
 const WHERE = ['in fondo', 'davanti', 'accanto'];
-// The same when there is no other table to name.
-const WITHIN = ['in fondo', 'davanti agli altri', "accanto all'altro"];
+// The same when there is no other table to name, for one table and for more.
+const WITHIN = [
+  ['in fondo', 'in fondo'],
+  ['davanti agli altri', 'davanti agli altri'],
+  ["accanto all'altro", 'accanto agli altri'],
+];
 
 const has = (placed, x, y) => placed.some(([a, b]) => a === x && b === y);
+
+const overlap = ([a, b], [x, y]) => Math.abs(a - x) < MODULE && Math.abs(b - y) < MODULE;
+
+const little = ({ from, to }) => Math.hypot(to[0] - from[0], to[1] - from[1]) < LITTLE;
 
 /**
  * Where a module put at `to` goes, seen from those already in place, as an
@@ -31,41 +39,64 @@ function relation([x, y], placed) {
   return found.length ? Math.min(...found) : -1;
 }
 
-function sentence(move, where) {
-  const { from, to, source, dest, single, stays } = move;
-  const little = Math.hypot(to[0] - from[0], to[1] - from[1]) < LITTLE;
-  const what = single ? `il tavolo ${source}` : `un tavolo di ${source}`;
+/** The sentence of a step: equal moves, from one table to another. */
+function sentence({ source, dest, single, stays, fresh, small, where, moves }) {
+  const n = moves.length;
+  const many = n > 1;
+  const one = single ? `il tavolo ${source}` : `un tavolo di ${source}`;
+  const what = many ? `${n} tavoli di ${source}` : one;
+  const becomes = `${many ? 'diventano' : 'diventa'} ${dest}`;
   if (where >= 0) {
-    const at = source === dest ? WITHIN[where] : `${WHERE[where]} a ${dest}`;
-    return little ? `Sposta di poco ${what}, ${at}.` : `Porta ${what} ${at}.`;
+    const at = source === dest ? WITHIN[where][+many] : `${WHERE[where]} a ${dest}`;
+    return small ? `Sposta di poco ${what}, ${at}.` : `Porta ${what} ${at}.`;
   }
-  if (little) return `Sposta di poco ${what}.`;
-  if (source === dest) return `Porta ${what} al suo nuovo posto.`;
-  if (stays) return `Allontana un tavolo da ${source}: diventa ${dest}.`;
-  return `Porta ${what} al suo nuovo posto: diventa ${dest}.`;
+  // A new name is said by the first sentence that concerns it.
+  if (small) return fresh ? `Sposta di poco ${what}: ${becomes}.` : `Sposta di poco ${what}.`;
+  const there = `Porta ${what} al ${many ? 'loro' : 'suo'} nuovo posto`;
+  if (source === dest) return `${there}.`;
+  if (stays && !single) return `Allontana ${many ? `${n} tavoli` : 'un tavolo'} da ${source}: ${becomes}.`;
+  return `${there}: ${becomes}.`;
+}
+
+/** Whether `move` can be said together with those of `step`. */
+function joins(step, move, placed) {
+  if (move.placed !== step.placed || move.source !== step.source || little(move) !== step.small) return false;
+  const where = relation(move.to, step.base);
+  return where === step.where || (where === -1 && relation(move.to, placed) >= 0);
 }
 
 /**
- * Numbers the moves of a set-up in the order to do them, each with its sentence.
+ * The steps of a set-up, in an order that can be done: each time a table whose
+ * place no table still to be moved covers, and among those one that goes
+ * against something in place. Equal moves one after the other are one step.
  * @param {{from:number[],to:number[],source:string,dest:string,single:boolean,
- *   stays:boolean,placed:number[][]}[]} moves source and dest are the names of
- *   the tables left and reached; single: the source is one module; stays: a
- *   table of that name still stands after; placed: the modules of the table
- *   reached that do not move, one list shared by the moves to it
- * @returns {{n:number,from:number[],to:number[],text:string}[]}
+ *   stays:boolean,fresh?:boolean,placed:number[][]}[]} moves source and dest are
+ *   the names of the tables left and reached; single: the source is one module;
+ *   stays: a table of that name still stands after; fresh: no table had the name
+ *   of dest before; placed: the modules of the table reached that do not move,
+ *   one list shared by the moves to it
+ * @returns {{n:number,text:string,moves:{from:number[],to:number[]}[]}[]}
  */
 export function numbered(moves) {
-  // Those within one table first, then whatever goes against something in place.
+  // Those within one table first.
   const todo = [...moves].sort((a, b) => (a.source !== a.dest) - (b.source !== b.dest));
   const done = new Map();
-  const out = [];
+  const placedIn = (m) => done.get(m.placed) ?? m.placed;
+  const steps = [];
   while (todo.length) {
-    const next = todo.findIndex((m) => relation(m.to, done.get(m.placed) ?? m.placed) >= 0);
-    const [move] = todo.splice(Math.max(next, 0), 1);
-    const placed = done.get(move.placed) ?? move.placed;
-    const text = sentence(move, relation(move.to, placed));
-    done.set(move.placed, [...placed, move.to]);
-    out.push({ n: out.length + 1, from: move.from, to: move.to, text });
+    const clear = todo.filter((m) => !todo.some((o) => o !== m && overlap(o.from, m.to)));
+    const pool = clear.length ? clear : todo;
+    let step = steps.at(-1);
+    let move = step && pool.find((m) => joins(step, m, placedIn(m)));
+    if (!move) {
+      move = pool.find((m) => relation(m.to, placedIn(m)) >= 0) ?? pool[0];
+      const base = placedIn(move);
+      step = { ...move, base, where: relation(move.to, base), small: little(move), moves: [] };
+      steps.push(step);
+    }
+    todo.splice(todo.indexOf(move), 1);
+    step.moves.push({ from: move.from, to: move.to });
+    done.set(move.placed, [...placedIn(move), move.to]);
   }
-  return out;
+  return steps.map((step, i) => ({ n: i + 1, text: sentence(step), moves: step.moves }));
 }

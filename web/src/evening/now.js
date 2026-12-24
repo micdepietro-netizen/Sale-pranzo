@@ -15,7 +15,8 @@ function follows([y, m, d], b) {
 /**
  * The minute of the evening the clock shows, on the scale of the evening, or
  * null when the evening is of another day. After midnight it is still the
- * evening before, until six.
+ * evening before, until six. With an empty opening time the evening opens at
+ * midnight, so nothing after midnight belongs to the day before.
  * @param {string|undefined} date day of the evening, "2026-12-24"
  * @param {string} open opening time, "19:30"
  * @param {Date} clock the present time, read in local time

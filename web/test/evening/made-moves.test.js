@@ -12,7 +12,7 @@ for (const [name, { reservations, tables, env }] of madeEvenings()) {
   test(`${name}: the moves listed are those of the check`, () => {
     const { moves } = checkEvening(tables, reservations, env, SIM, LIMITS);
     const list = movesList(tables, reservations, env, SIM, { now: null });
-    const listed = list.flatMap((e) => e.moves.map((m) => key(e.at, m)));
+    const listed = list.flatMap((e) => e.moves.flatMap((s) => s.moves.map((m) => key(e.at, m))));
     assert.deepEqual(
       listed.sort(),
       moves

@@ -5,7 +5,7 @@
 import { ROOMS } from '../plan/rooms.js';
 import { roomOfTable } from '../tables/place.js';
 import { modulesOf } from '../tables/shape.js';
-import { distance2, MAX_SLIDE } from './moves.js';
+import { changed, distance2, MAX_SLIDE, pair } from './moves.js';
 import { standsAt } from './timeline.js';
 
 const OUTSIDE = '?';
@@ -22,8 +22,22 @@ function factsOf(t, i, merge) {
 const byPosition = (a, b) => a.room - b.room || a.t.y - b.t.y || a.t.x - b.t.x || a.i - b.i;
 const byName = (a, b) => a.room - b.room || a.name.slice(1) - b.name.slice(1) || a.i - b.i;
 
-/** Squared distance between the nearest modules of two records. */
-const gap2 = (a, b) => Math.min(...a.corners.flatMap((c) => b.corners.map((d) => distance2(c, d))));
+/**
+ * Where each module set down comes from, by its corner: the modules that change
+ * place, paired as movesBetween pairs them, without looking at the way.
+ * @returns {Map<string,string>} corner left by corner reached
+ */
+function sources(made, ended) {
+  const records = (list) => list.map((f) => f.t);
+  const from = changed(records(ended), records(made));
+  const to = changed(records(made), records(ended));
+  const options = to.map((d) =>
+    [...from.keys()]
+      .filter((s) => distance2(from[s], d) <= MAX_SLIDE ** 2)
+      .sort((a, b) => distance2(from[a], d) - distance2(from[b], d)),
+  );
+  return new Map([...pair(options)].map(([s, d]) => [String(to[d]), String(from[s])]));
+}
 
 /** Gives `made` the name, when it is of its room and nobody standing holds it. */
 function claim(made, name, held) {
@@ -68,19 +82,20 @@ function setUp(made, ended, held, places) {
     used,
   );
 
-  // A place that had a name before takes it back.
-  for (const m of made) claim(m, places.get(m.place), held);
-
-  // A table that slid keeps its name.
-  const near = pairs
-    .map(([m, old]) => ({ m, old, d: gap2(m, old) }))
-    .filter((x) => x.d <= MAX_SLIDE ** 2)
-    .sort((a, b) => a.d - b.d || byName(a.old, b.old) || byPosition(a.m, b.m));
+  // Then the table most of the modules come from.
+  const from = sources(made, ended);
+  const carried = pairs
+    .map(([m, old]) => ({ m, old, n: m.keys.filter((k) => old.keys.includes(from.get(k) ?? k)).length }))
+    .filter((x) => x.n)
+    .sort((a, b) => b.n - a.n || byName(a.old, b.old) || byPosition(a.m, b.m));
   inherit(
-    near.map((x) => [x.m, x.old]),
+    carried.map((x) => [x.m, x.old]),
     held,
     used,
   );
+
+  // A place that had a name before takes it back.
+  for (const m of made) claim(m, places.get(m.place), held);
 
   for (const m of made) {
     for (let n = 1; m.room >= 0 && m.name === OUTSIDE; n++) claim(m, ROOMS[m.room].k + n, held);
@@ -88,14 +103,16 @@ function setUp(made, ended, held, places) {
 }
 
 /**
- * The name of each record of `tables` for the whole evening. No two records that
+ * The name of each record of `tables` for the whole evening. Names are given in
+ * time order, each set-up from the one before: a change to the plan can give
+ * another name to the tables that follow it. No two records that
  * stand at the same moment share one, apart from those outside every room ('?').
  * With no s and e anywhere these are the names of geometry().
  * @param {object[]} tables table records, with optional s and e
  * @param {{p:{merge:boolean}}} env as for analyze
  * @returns {string[]} by index of `tables`
  */
-export function eveningNames(tables, env) {
+export function tableNames(tables, env) {
   const all = tables.map((t, i) => factsOf(t, i, env.p.merge));
   const count = ROOMS.map(() => 0);
   for (const f of all.filter((x) => x.t.s === undefined).sort(byPosition)) {
