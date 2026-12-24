@@ -87,7 +87,10 @@ function deletions([first, ...rest]) {
 
 export const deleted = (name, onScreen) => deletions([{ name, onScreen }]);
 
-/** Says something that stays: {kind: 'unsent', items, by, evening} or {kind: 'deleted', name, onScreen}. */
+/**
+ * Says something that stays: {kind: 'unsent', items, by, evening}, {kind:
+ * 'over', items, evening} or {kind: 'deleted', name, onScreen}.
+ */
 export function keep(entry) {
   const another = (e) => !(entry.kind === 'deleted' && e.kind === 'deleted' && e.name === entry.name);
   const added = { ...entry, id: `${Date.now().toString(36)}-${(made++).toString(36)}-${Math.random()}` };
@@ -118,6 +121,18 @@ export function lastingText(entries) {
     const free = all.filter((i) => i.freed).map((i) => i.name);
     if (refused.length) out.push(notSent(refused, by, where));
     if (free.length) out.push(addedFree(free, refused.length ? '' : where));
+  }
+  const over = entries.filter((e) => e.kind === 'over');
+  if (over.length) {
+    const names = new Set(over.flatMap((e) => e.items.map((i) => i.name)));
+    const evening = shared(
+      over.map((e) => e.evening),
+      null,
+    );
+    const where = evening === null ? ' (in più serate)' : evening && ` nella serata «${evening}»`;
+    out.push(
+      `Controlla ${subject([...names], where)}: la tua modifica può aver coperto quella di un altro dispositivo`,
+    );
   }
   const gone = entries.filter((e) => e.kind === 'deleted');
   if (gone.length) out.push(deletions(gone));

@@ -271,6 +271,59 @@ function order(theirs, steps, placedBefore) {
   });
 }
 
+/** The steps of each thing that the person meant, not those the page sent by itself. */
+function meantByThing(ops) {
+  const steps = new Map();
+  for (const o of ops) steps.set(thing(o), [...(steps.get(thing(o)) ?? []), o]);
+  return [...steps.values()].filter((list) => !list.every((o) => o.f));
+}
+
+/**
+ * What a request replaced whole, where others may have changed something: not
+ * additions, removals or the order of the list, which say what is meant.
+ */
+export function replacing(ops) {
+  return meantByThing(ops)
+    .filter(([first, ...rest]) => first.k !== 'ro' && first.w && (rest.at(-1) ?? first).v)
+    .map((list) => ({ k: list[0].k, id: list[0].id, value: list.at(-1).v }));
+}
+
+/**
+ * A request was applied on before, which whoever made it had not seen. back puts
+ * again the fields it did not change; unsure is what cannot be put back so: the
+ * thing was removed, and the request added it again.
+ */
+export function overwritten(before, ops) {
+  const back = [];
+  const unsure = [];
+  for (const list of meantByThing(ops)) {
+    const { k, id } = list[0];
+    const value = list.at(-1).v;
+    if (k === 'z') {
+      const meant = zones(before.z, list);
+      if (!same(meant, value)) back.push({ k, v: meant, w: value, f: true });
+      continue;
+    }
+    if (k === 'ro' || !list[0].w || !value) continue;
+    const there = k === 'm' ? before.m : before[k][id];
+    if (!there) {
+      unsure.push({ k, id, value });
+      continue;
+    }
+    const changed = new Set(list.flatMap((o) => changedGroups(o)));
+    const out = clone(value);
+    for (const group of fieldGroups(there, value)) {
+      if (changed.has(group.join()) || same(pick(there, group), pick(value, group))) continue;
+      for (const key of group) {
+        if (key in there) out[key] = clone(there[key]);
+        else delete out[key];
+      }
+    }
+    if (!same(out, value)) back.push({ k, ...(id !== undefined && { id }), v: out, w: value, f: true });
+  }
+  return { back, unsure };
+}
+
 /**
  * A request given up has reached the server after all, on top of before. It
  * stands only where nobody had touched the thing since it was made; ops put the

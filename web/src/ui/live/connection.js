@@ -179,6 +179,21 @@ function onConflicts(conflicts, { name, by, from, before, theirs }) {
   keep({ kind: 'unsent', items, by: who, evening: onScreen ? '' : name });
 }
 
+/** What was sent over changes of others that this page never heard of, or cannot put back. */
+function onUnsure(things, { name, doc }) {
+  const onScreen = sharing() && live.session.name === name && ctx.S.name === name;
+  let kept;
+  const items = things.map(({ k, id, value }) => {
+    if (k === 't') {
+      const shown = onScreen && ctx.A.g[ctx.S.tables.findIndex((t) => t.id === id)]?.id;
+      return { name: shown || (kept ??= labels(doc)).get(id) || 'un tavolo' };
+    }
+    if (k === 'r') return { name: value.n || 'una prenotazione' };
+    return { name: k === 'z' ? 'le zone libere' : 'l’assetto delle sale' };
+  });
+  keep({ kind: 'over', items, evening: onScreen ? '' : name });
+}
+
 /** Says that the evening was deleted; onScreen when the plan shown is that one. */
 function gone(name, onScreen = ctx.S.name === name) {
   if (onScreen) {
@@ -271,6 +286,7 @@ async function sendWaiting() {
           onChange: () => {},
           onStatus: (status) => status === 'gone' && gone(name, false),
           onConflicts,
+          onUnsure,
           later: () => {},
         });
         delivering = { name, session: other, done: other.deliver(kept) };
@@ -440,6 +456,7 @@ export async function connect(config) {
     onChange: (view, what) => saving || showRemote(view, what),
     onStatus,
     onConflicts,
+    onUnsure,
     store: store(),
     listening,
   });

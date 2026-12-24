@@ -559,3 +559,13 @@ test('without the server, undoing the opening of a local evening records the sha
   await wait(300);
   assert.deepEqual([xOf('31/12', 'a'), xOf('31/12', 'b')], [1525, 1825]);
 });
+
+test('a change of another never heard of: a notice that stays says what to check', async () => {
+  await elsewhere('31/12', (d) => (d.t.a.x = 1700));
+  move('a', 1525);
+  await wait(100);
+  assert.match(
+    lastingText(lasting.value),
+    /^Controlla [SRQ]\d+: la tua modifica può aver coperto quella di un altro dispositivo$/,
+  );
+});
