@@ -9,9 +9,11 @@ export const section = signal('plan');
 /**
  * null, {kind:'table'}, {kind:'arrange'}, {kind:'checks'} or {kind:'booking', id}.
  * close(), if there, is how it is closed; a new focus moves the focus to it;
- * page is true for a page over the whole section.
+ * page is true for a page over the whole section, menu for a menu.
  */
 export const panel = signal(null);
+/** The change that moves others, while it waits to be confirmed over its booking: {id, proposal, sig}. */
+export const moving = signal(null);
 /** The chart of the time is open in Pianta. */
 export const timeOpen = signal(false);
 // The options and the list of a section do not stay on for the next one.
@@ -77,7 +79,8 @@ export function back() {
   // On a tablet the options of Pianta are part of the right panel.
   const docked = panel.peek()?.kind === 'arrange' && wide.peek() && section.peek() === 'plan';
   const open = docked ? null : panel.peek();
-  if (halfHoursOpen.peek() && section.peek() === 'evening') halfHoursOpen.value = false;
+  if (moving.peek()) moving.value = null;
+  else if (halfHoursOpen.peek() && section.peek() === 'evening') halfHoursOpen.value = false;
   else if (timeOpen.peek()) timeOpen.value = false;
   else if (shownMove.peek() && section.peek() === 'evening') {
     shownMove.value = null;

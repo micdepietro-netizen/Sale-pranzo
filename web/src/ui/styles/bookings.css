@@ -280,6 +280,13 @@
   right: var(--right);
   bottom: calc(var(--bar-space) + 10px);
 }
+/* Off, it lets nothing show through of the list that scrolls under it. */
+.shell:not(.wide) .bookings-add:disabled {
+  opacity: 1;
+  background: color-mix(in srgb, var(--glass-solid) 40%, var(--ground));
+  color: color-mix(in srgb, var(--text) 40%, var(--ground));
+  box-shadow: none;
+}
 .bookings-add {
   position: relative;
   display: flex;

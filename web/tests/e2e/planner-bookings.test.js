@@ -177,6 +177,12 @@ test('on a tablet who changes table has the X of the booking, which leaves every
   const brother = await cross();
   await button(panel(page), 'Vedi chi cambia tavolo').click();
   await panel(page).getByText('Cambiano tavolo 2 gruppi').waitFor();
+  // The back key closes it first, and leaves its booking open.
+  assert.equal(await page.evaluate(() => window.appBack()), true);
+  await panel(page).getByText('Cambiano tavolo 2 gruppi').waitFor({ state: 'detached' });
+  assert.equal(await panel(page).count(), 1);
+  await button(panel(page), 'Vedi chi cambia tavolo').click();
+  await panel(page).getByText('Cambiano tavolo 2 gruppi').waitFor();
   assert.deepEqual(await cross(), { ...brother, clear: true });
   // On two lines, the number stays with its word.
   assert.equal(

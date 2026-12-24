@@ -433,6 +433,7 @@
 }
 .summary-card .row {
   min-height: 52px;
+  font-size: 1rem;
   padding: 0 14px 0 16px;
 }
 .pill {

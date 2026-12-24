@@ -2,7 +2,7 @@
 // stays until it is closed.
 import { useEffect } from 'preact/hooks';
 import { dismiss, lastingText } from '../live/words.js';
-import { busy, lasting, notice, progress, sending, sheet } from '../view.js';
+import { busy, lasting, notice, panel, progress, sending, sheet } from '../view.js';
 import { Icon } from './Icon.jsx';
 
 /** Long sentences take longer to read. */
@@ -19,7 +19,8 @@ export function Notice() {
   }, [text]);
   // The regions are always there, so that screen readers hear the change.
   return (
-    <div class={sheet.value ? 'notice over-sheet' : 'notice'}>
+    // A menu opens on top, where the notice would cover it.
+    <div class={sheet.value && !panel.value.menu ? 'notice over-sheet' : 'notice'}>
       {busy.value?.giveUp && (
         <div class="notice-wait">
           <p role="status">

@@ -16,9 +16,6 @@ import { recordsOf } from './records.js';
 /** The bookings whose people, time or wishes were written since their last save. */
 export const written = new Set();
 
-/** The change that moves others, while it waits to be confirmed: {id, proposal, sig}. */
-export const moving = signal(null);
-
 // The names of the groups change no answer.
 const asText = (value) => JSON.stringify(value, (key, v) => (key === 'n' ? undefined : v));
 

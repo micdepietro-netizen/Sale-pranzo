@@ -26,9 +26,9 @@ import { TextPage } from '../../controls/TextPage.jsx';
 import { ctx, rev } from '../../context.js';
 import { newReservationId } from '../../live/connection.js';
 import { statesNow } from '../../actions/presence.js';
-import { answerOf, moving, recallMarks, refusal, write } from '../../actions/seating.js';
+import { answerOf, recallMarks, refusal, write } from '../../actions/seating.js';
 import { isTimed } from '../../moment.js';
-import { busy, notice, panel, section, wide } from '../../view.js';
+import { busy, moving, notice, panel, section, wide } from '../../view.js';
 import { ArrangePanel } from '../plan/ArrangePanel.jsx';
 import { WhoMoves } from '../plan/WhoMoves.jsx';
 import { BookingPanel } from './BookingPanel.jsx';
@@ -53,10 +53,17 @@ const bookingOf = (open) => (open?.kind === 'booking' ? open : (open?.under ?? n
 const shut = () => (panel.value = bookingOf(panel.peek()));
 /** The pages over the whole section: they leave the bar in sight. */
 const PAGES = ['paste', 'copy', 'example'];
-/** The page left open with the section, and what was written in it. */
+/** The page left open with the section, what was written in it, and the evening it was about. */
 let left = null;
+const MENUS = ['sort', 'more'];
 const over = (kind) =>
-  (panel.value = { kind, under: bookingOf(panel.peek()), close: shut, page: PAGES.includes(kind) });
+  (panel.value = {
+    kind,
+    under: bookingOf(panel.peek()),
+    close: shut,
+    page: PAGES.includes(kind),
+    menu: MENUS.includes(kind),
+  });
 
 function closeBooking() {
   // Saves the field being written.
@@ -142,8 +149,9 @@ function Tools({ open, items }) {
   );
 }
 
-/** The result of arranging is seen on the plan. */
+/** The result of arranging is seen on the plan, but nobody is taken away from a page being written. */
 function toPlan() {
+  if (panel.peek()?.page) return;
   panel.value = null;
   section.value = 'plan';
 }
@@ -234,11 +242,11 @@ export function BookingsSection() {
   // Leaving the section closes what it opened, but a page is found again as it
   // was, as those of Altro.
   useLayoutEffect(() => {
-    if (left) panel.value = left;
+    if (left?.name === ctx.S.name) panel.value = left.open;
     left = null;
     return () => {
       const open = panel.peek();
-      if (open?.page) left = { ...open, under: null };
+      if (open?.page) left = { name: ctx.S.name, open: { ...open, under: null } };
       if (KINDS.includes(open?.kind)) panel.value = null;
       moving.value = null;
     };
@@ -462,6 +470,7 @@ export function BookingsSection() {
           initial={open.gen ?? gen}
           onWrite={(written) => (open.gen = written)}
           onGenerate={generate}
+          busy={!!busy.value}
           onClose={shut}
         />
       )}

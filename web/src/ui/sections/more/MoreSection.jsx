@@ -25,7 +25,7 @@ const PAGES = {
   // Its own page, with its header and way back.
   layout: { title: 'Copia o carica la disposizione', Text: LayoutText },
 };
-/** What was written in the text of the layout, until its page is closed. */
+/** What was written in the text of the layout of an evening, until its page is closed: {name, text}. */
 let written;
 page.subscribe((id) => {
   if (id !== 'layout') written = undefined;
@@ -40,8 +40,8 @@ function LayoutText({ title }) {
   return (
     <TextPage
       title={title}
-      text={written ?? layoutToText(ctx.S.tables)}
-      onWrite={(text) => (written = text)}
+      text={written?.name === ctx.S.name ? written.text : layoutToText(ctx.S.tables)}
+      onWrite={(text) => (written = { name: ctx.S.name, text })}
       onLoad={load}
       onClose={() => (page.value = null)}
       busy={!!busy.value}

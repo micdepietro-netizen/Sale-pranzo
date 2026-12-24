@@ -165,6 +165,14 @@
   right: var(--right);
   max-width: 600px;
 }
+/* Over a page that fills the section: above its buttons on a phone, beside its title on a tablet. */
+.shell:has(.text-page) .notice {
+  z-index: 4;
+}
+.wide:has(#section-bookings .text-page) .notice {
+  top: var(--top);
+  right: var(--right);
+}
 /* What is under the notice that stays can be brought out from under it. */
 .shell.wide:has(.notice-stays:not([hidden])) .more-page {
   padding-top: calc(var(--top) + 64px);

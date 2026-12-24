@@ -218,8 +218,12 @@ button.evening-name.compact {
 .checks .row > .icon {
   color: var(--text-2);
 }
+/* The sign stands beside the first line, and the two of them in the middle of the row. */
+.checks .row {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  align-content: center;
+}
 .checks .row > .icon:first-child {
-  align-self: flex-start;
-  height: 22px;
-  margin-top: 2px;
+  height: 1.2em;
 }

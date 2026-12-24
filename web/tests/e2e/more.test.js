@@ -689,6 +689,77 @@ test('the bar stays in sight on every inner page, and the buttons are above it',
   }
 });
 
+/** Holds the questions to the engine until let go. */
+const hold = (page) =>
+  page.evaluate(() => {
+    const send = Worker.prototype.postMessage;
+    const held = [];
+    Worker.prototype.postMessage = function (message) {
+      held.push(() => send.call(this, message));
+    };
+    window.letGo = () => {
+      Worker.prototype.postMessage = send;
+      held.forEach((one) => one());
+    };
+  });
+
+test('what was written in a page is not found in another evening', async () => {
+  const { page, context, errors } = await openApp(browser, { ...PHONE, init: noClipboard });
+  await INNER['Copia come testo'](page);
+  await page.locator('.text-page textarea').fill('12');
+  await tab(page, 'Altro').click();
+  await INNER['Serate salvate'](page);
+  await button(page, 'Nuova serata').click();
+  await page.getByLabel('Nome', { exact: true }).fill('Prova');
+  await button(page, 'Crea la serata').click();
+  await tab(page, 'Prenotazioni').click();
+  await page.locator('.bookings').waitFor();
+  assert.equal(await page.locator('.text-page').count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('during a calculation: a page being written stays, nothing is replaced, and "Ferma" is over the page', async () => {
+  for (const options of [PHONE, TABLET]) {
+    const { page, context, errors } = await openApp(browser, options);
+    await page.evaluate(() => {
+      const state = JSON.parse(localStorage.getItem('simSale2'));
+      localStorage.setItem('simSale2', JSON.stringify({ ...state, tables: [], sim: { ...state.sim, stock: 70 } }));
+    });
+    await page.reload();
+    await tab(page, 'Prenotazioni').click();
+    await hold(page);
+    await button(page, 'Disponi i tavoli').click();
+    await page.waitForFunction(() => document.documentElement.hasAttribute('data-busy'));
+    await INNER['Genera un esempio'](page);
+    assert.equal(await button(page, 'Genera e sostituisci').isDisabled(), true);
+    await page.getByLabel('Gruppi', { exact: true }).fill('12');
+    await page.evaluate(() => window.letGo());
+    await page.waitForFunction(() => !document.documentElement.hasAttribute('data-busy'));
+    assert.equal(await page.getByLabel('Gruppi', { exact: true }).inputValue(), '12');
+    assert.equal(await button(page, 'Genera e sostituisci').isDisabled(), false);
+    await button(page, 'Indietro').click();
+
+    await hold(page);
+    await button(page, 'Opzioni per disporre').click();
+    await button(page, 'Rifai da zero').click();
+    await INNER['Incolla prenotazioni'](page);
+    const stop = button(page, 'Ferma');
+    const over = (locator) =>
+      locator.evaluate((e) => {
+        const { x, y, width, height } = e.getBoundingClientRect();
+        return e.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      });
+    assert.equal(await over(stop), true);
+    for (const name of ['Indietro', 'Copia', 'Carica dal testo'])
+      assert.equal(await over(button(page, name)), true, name);
+    await stop.click();
+    await stop.waitFor({ state: 'detached' });
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
 test('a page left by the bar is found again with what was written in it, until it is closed', async () => {
   for (const options of [PHONE, TABLET]) {
     const { page, context, errors } = await openApp(browser, { ...options, init: noClipboard });

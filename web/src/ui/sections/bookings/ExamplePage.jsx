@@ -24,7 +24,7 @@ function Count({ label, value, min, max, onInput }) {
 }
 
 /** onWrite(gen) is told what is written, to be kept if the section is left. */
-export function ExamplePage({ initial, onWrite, onGenerate, onClose }) {
+export function ExamplePage({ initial, onWrite, onGenerate, onClose, busy }) {
   const [gen, setGen] = useState(initial);
   const page = useRef(null);
   const back = useRef(null);
@@ -71,7 +71,7 @@ export function ExamplePage({ initial, onWrite, onGenerate, onClose }) {
         <Count label="Variante casuale" min="1" max="9999" value={gen.seed} onInput={set('seed')} />
       </div>
       <div class="text-actions">
-        <button type="button" class="pri" onClick={() => onGenerate(gen)}>
+        <button type="button" class="pri" onClick={() => onGenerate(gen)} disabled={busy}>
           Genera e sostituisci
         </button>
       </div>

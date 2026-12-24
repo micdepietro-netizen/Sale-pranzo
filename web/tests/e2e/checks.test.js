@@ -283,7 +283,12 @@ test('with one problem and a note the capsule opens the list: problems, notes, t
   const place = (e) =>
     e.evaluate((x) => {
       const [box, row] = [x, x.parentElement].map((y) => y.getBoundingClientRect());
-      return [box.width, box.height, box.left - row.left, box.top - row.top];
+      const range = document.createRange();
+      range.selectNodeContents(x.parentElement.querySelector('.row-text'));
+      const [line] = range.getClientRects();
+      // Beside the first line, whether the words take one or two.
+      const off = box.top + box.height / 2 - (line.top + line.height / 2);
+      return [box.width, box.height, box.left - row.left, Math.abs(off) < 1];
     });
   assert.deepEqual(await place(sign), await place(note));
   assert.deepEqual(errors, []);
