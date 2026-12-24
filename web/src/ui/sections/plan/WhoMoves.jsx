@@ -4,12 +4,9 @@
 import { useState } from 'preact/hooks';
 import { tableNames } from '../../../evening/names.js';
 import { ROOMS } from '../../../plan/rooms.js';
-import { presence } from '../../../evening/now.js';
-import { modulesOf } from '../../../tables/shape.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { Panel } from '../../controls/Panel.jsx';
 import { ctx, env, resById, rev } from '../../context.js';
-import { presentMinute } from '../../moment.js';
 import { groupName, peopleText } from '../../plan/labels.js';
 
 const CLASSES = { S: 'saletta', R: 'rettangolare', Q: 'quadrata' };
@@ -25,13 +22,6 @@ function namesByGroup(tables) {
   return out;
 }
 
-/** Whether every table of 80 x 80 of the proposal already stands where it is wanted. */
-const standStill = (now, then) => {
-  const corners = (tables) => tables.flatMap((t) => modulesOf(t).map(([x, y]) => `${x},${y}`));
-  const places = new Set(corners(now));
-  return corners(then).every((c) => places.has(c));
-};
-
 const chips = (names) => (
   <span class="who-tables">
     {[...names].map((n) => (
@@ -43,10 +33,9 @@ const chips = (names) => (
 );
 
 /** From where to where; the names may be the same, as they follow the position. */
-function Change({ from, to, signs }) {
+function Change({ from, to }) {
   const names = [...from].join(' e ');
   if (names === [...to].join(' e ')) {
-    if (!signs) return <span class="who-same">resta {names}, in un altro punto</span>;
     return (
       <>
         <span class="who-change" aria-hidden="true">
@@ -70,10 +59,10 @@ const people = (r) => `${peopleText(r.p)}${r.t ? ` alle ${r.t}` : ''}`;
 
 /**
  * One row for each group: from which table to which. Without `from` the group
- * had none. signs: a table that keeps its name is drawn too, instead of written.
- * @param {{rows:{r:object,from?:Iterable<string>,to:Iterable<string>}[],signs?:boolean}} props
+ * had none, and a table that keeps its name is drawn once.
+ * @param {{rows:{r:object,from?:Iterable<string>,to:Iterable<string>}[]}} props
  */
-function Movers({ rows, signs }) {
+function Movers({ rows }) {
   return (
     <ul class="card who-list">
       {rows.map(({ r, from, to }) => (
@@ -82,7 +71,7 @@ function Movers({ rows, signs }) {
             <b>{groupName(r.n)}</b>
             <small>{from ? people(r) : 'finora senza tavolo'}</small>
           </span>
-          {from ? <Change from={from} to={to} signs={signs} /> : chips(to)}
+          {from ? <Change from={from} to={to} /> : chips(to)}
         </li>
       ))}
     </ul>
@@ -95,7 +84,7 @@ export function RedoMoves({ rows, notes }) {
   return (
     <>
       <p>{n ? (n === 1 ? 'Cambia tavolo 1 gruppo:' : `Cambiano tavolo ${n} gruppi:`) : 'Nessuno cambia tavolo.'}</p>
-      {rows.length > 0 && <Movers rows={rows} signs />}
+      {rows.length > 0 && <Movers rows={rows} />}
       {notes.map((note) => (
         <p key={note} class="who-note">
           {note}
@@ -135,8 +124,6 @@ export function WhoMoves({ proposal, given = [], onConfirm, onCancel }) {
   );
   const got = given.map(resById).filter(Boolean);
   const [first] = entering;
-  const now = presentMinute();
-  const seated = now !== null && moved.some((r) => presence(r, ctx.S.sim, now) === 'here');
   const who = !first ? '' : entering.length === 1 ? first.n : `${entering.length} gruppi`;
   const reason = !first
     ? undefined
@@ -147,10 +134,6 @@ export function WhoMoves({ proposal, given = [], onConfirm, onCancel }) {
     <Panel title={`${verb} ${groups}`} heading={heading} subtitle={reason} onClose={onCancel} focus={focus}>
       <div class="panel-content who-moves">
         <Movers rows={rows} />
-        <p class="who-note">
-          {seated ? '' : 'Nessuno di loro è già seduto. '}
-          {standStill(ctx.S.tables, proposal.tables) ? 'I tavoli restano dove sono.' : 'Alcuni tavoli vanno spostati.'}
-        </p>
         {got.length > 0 && (
           <p class="who-note">
             {got.map((r) => r.n).join(', ')} {got.length > 1 ? 'hanno' : 'ha'} già avuto un tavolo.
