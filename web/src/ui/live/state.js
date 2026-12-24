@@ -1,4 +1,5 @@
 // Stato del collegamento al server, condiviso dai moduli della pagina.
+import { SERVER_OLD } from '../../sync/api.js';
 export const live = {
   /** Collegamento: server, name, device, pin, client. */
   config: null,
@@ -13,6 +14,8 @@ export const live = {
   connected: false,
   /** The server was lost, or did not answer at the start. */
   lost: false,
+  /** The server speaks an older format than this page. */
+  serverOld: false,
   /** Records, with no server, the changes to the evening shared last. */
   offline: null,
   /** Serate sul server. */
@@ -42,12 +45,14 @@ export const usingCopy = () => !!live.config?.fromApp && globalThis.location?.pr
 
 /** The short line of the capsule of Pianta, '' when all is well. */
 export function connectionNote() {
+  if (live.serverOld) return 'Il server è da aggiornare';
   if (live.lost) return 'Non collegato, invio dopo';
   return usingCopy() ? 'In uso la copia dell’app' : '';
 }
 
 /** The state of the connection: 'collegato', or what there is to say. */
 export function statusText() {
+  if (live.serverOld) return SERVER_OLD;
   if (live.message) return live.message;
   if (!live.api) return 'Non collegato: la pianta e le serate restano su questo dispositivo.';
   return live.connected ? 'collegato' : 'Collegamento al server in corso…';

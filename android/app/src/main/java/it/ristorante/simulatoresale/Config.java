@@ -61,6 +61,11 @@ public final class Config {
     return sendFirst ? copyPage + "#send" : appUrl();
   }
 
+  /** Where the new version of the app is taken from: the configured server, nowhere else. */
+  public String apkUrl() {
+    return server.isEmpty() ? "" : server + "/simulatore-sale.apk";
+  }
+
   /** L'indirizzo appartiene al server: la pagina può restare nell'app. */
   public boolean isServerUrl(String url) {
     return !server.isEmpty() && url != null && (url.equals(server) || url.startsWith(server + "/"));

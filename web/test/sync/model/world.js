@@ -3,6 +3,7 @@
 //
 // The checks excuse only what a page cannot know without the server's help.
 // Every excuse is one of EXEMPT, and the runs that used it are counted.
+import { DATA_FORMAT } from '../../../src/sync/api.js';
 import { loadTab } from './load.js';
 import { NONE, Server, fields, sameOrder, valueOf, written } from './server.js';
 
@@ -480,7 +481,11 @@ export class World {
     const data = body && JSON.parse(body);
     const name = searchParams.get('name') ?? data?.name;
     const what = `${method} ${pathname}${name && pathname !== '/api/presence' ? ` ${name}` : ''}`;
-    const quiet = pathname === '/api/presence' || pathname === '/api/auth' || pathname === '/api/update';
+    const quiet =
+      pathname === '/api/presence' ||
+      pathname === '/api/auth' ||
+      pathname === '/api/update' ||
+      pathname === '/api/ping';
     const issued = ++this.uniq;
     const sent = { known: new Map(tab.known), behind: this.behind(tab, name) };
     // What is sent for an evening that is not the open one gets no messages:
@@ -552,6 +557,8 @@ export class World {
       } else if (pathname === '/api/ops') value = this.server.ops(data, this.#onWrite(tab, sent));
       else if (pathname === '/api/list') value = this.server.list();
       else if (pathname === '/api/presence') this.server.setPresence(data);
+      // A page asks the format before it writes again.
+      else if (pathname === '/api/ping') value = { app: 'sale-pranzo', format: DATA_FORMAT };
       if (error) {
         status = 502;
         value = { error: 'Errore dal server.' };

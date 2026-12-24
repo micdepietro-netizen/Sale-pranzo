@@ -43,7 +43,7 @@ after(async () => {
 const open = () => openApp(browser, { url: server.url + '/app' });
 const byId = (state) => Object.fromEntries(state.tables.map((t) => [t.id, t]));
 const dialog = (page, name) => page.getByRole('dialog', { name });
-const request = (path, options) => fetch(server.url + path, { headers: { 'x-pin': PIN }, ...options });
+const request = (path, options) => fetch(server.url + path, { headers: { 'x-pin': PIN, 'x-format': '2' }, ...options });
 const onServer = async (name) => (await (await request('/api/serata?name=' + encodeURIComponent(name))).json()).doc;
 
 /** Anna and Marco on a new shared evening. */

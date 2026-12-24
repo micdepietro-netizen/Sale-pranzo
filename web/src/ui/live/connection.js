@@ -1,6 +1,6 @@
 // Collegamento al server: verifica del codice, canale degli aggiornamenti,
 // presenza e serata aperta.
-import { serverApi } from '../../sync/api.js';
+import { onServerAge, serverApi } from '../../sync/api.js';
 import { applyView, nextReservationId } from '../../sync/apply.js';
 import { analyze } from '../../checks/analyze.js';
 import { buildFloor } from '../../plan/floor.js';
@@ -15,6 +15,11 @@ import { sharedId } from './ids.js';
 import { pendingStore } from './pending.js';
 import { live, sharing, usingCopy } from './state.js';
 import { deleted, keep, recall } from './words.js';
+
+onServerAge((older) => {
+  live.serverOld = older;
+  live.render();
+});
 
 /** Ogni quanto il dispositivo dice al server che è ancora collegato. */
 export const PRESENCE_MS = 30000;
@@ -385,6 +390,9 @@ function openEvents() {
   heardAt = 0;
   // A read asked before this may be older than what the channel missed.
   live.session?.hold();
+  // The server may not be the one of before when the channel opens again.
+  // Connecting has just asked it; a channel that replaces another has not.
+  if (live.events) live.api.doubt();
   const es = new EventSource(live.api.eventsUrl(live.config.client));
   live.events = es;
   es.onmessage = (e) => {
@@ -396,6 +404,9 @@ function openEvents() {
   };
   es.onerror = () => {
     if (live.events !== es) return;
+    // The channel cannot read the status: a request says whether this page is refused.
+    live.api.doubt();
+    live.api.list().catch(() => {});
     heardAt = 0;
     live.connected = false;
     live.lost = true;
@@ -464,6 +475,8 @@ export async function connect(config) {
   if (!complete(c)) return { status: -1, message: 'Servono indirizzo, nome e codice di 6 cifre.' };
   const api = serverApi(c.server, c.pin);
   try {
+    // An older server may take what a newer page sends: asked before anything.
+    await api.current();
     await api.auth();
   } catch (e) {
     return e;
