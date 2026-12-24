@@ -201,3 +201,54 @@ test('on the server a new evening leaves the shared one as it was, and its date 
     await server.stop();
   }
 });
+
+const cardOf = async (page) => {
+  await page.getByRole('button', { name: 'Cambia data o nome' }).click();
+  return form(page, 'Serata aperta');
+};
+
+test('a copy with another date leaves the original its date, after the question too', async () => {
+  const { page, context, errors } = await start();
+  let card = await cardOf(page);
+  await card.getByLabel('Data', { exact: true }).fill('2026-12-26');
+  await nameOf(card).fill('Vecchia');
+  await button(card, 'Salva').click();
+  await button(page.getByRole('dialog'), 'Annulla').click();
+  assert.equal((await state(page)).sim.date, '2026-12-24', 'nothing changes before the answer');
+
+  await nameOf(card).fill('Pranzo');
+  await button(card, 'Salva').click();
+  await rowOf(page, 'Pranzo').getByText('aperta').waitFor();
+  const s = await state(page);
+  assert.deepEqual([s.sim.date, s.scen.Pranzo.date, s.scen.Vigilia.date], ['2026-12-26', '2026-12-26', '2026-12-24']);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('on the server too the date of a copy stays in the copy', async () => {
+  const server = await startServer(buildServer());
+  const onServer = async (name) => {
+    const url = server.url + '/api/serata?name=' + encodeURIComponent(name);
+    return (await (await fetch(url, { headers: { 'x-pin': PIN, 'x-format': '2' } })).json()).doc;
+  };
+  try {
+    const { page, context, errors } = await openApp(browser, { url: server.url + '/app' });
+    await connect(page, 'Anna', 'Tablet');
+    await share(page, 'Vigilia');
+    const before = await onServer('Vigilia');
+    await evenings(page);
+    const card = await cardOf(page);
+    await card.getByLabel('Data', { exact: true }).fill('2026-12-26');
+    await nameOf(card).fill('Pranzo');
+    await button(card, 'Salva').click();
+    await rowOf(page, 'Pranzo').getByText('aperta').waitFor();
+    const copy = await onServer('Pranzo');
+    assert.equal(copy.m.date, '2026-12-26');
+    assert.deepEqual(copy.t, before.t);
+    assert.deepEqual(await onServer('Vigilia'), before);
+    assert.deepEqual(errors, []);
+    await context.close();
+  } finally {
+    await server.stop();
+  }
+});

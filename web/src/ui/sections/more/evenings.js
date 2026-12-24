@@ -2,8 +2,8 @@
 import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import { shortDateTime } from '../../../core/format.js';
-import { create, list, remove, save, setDate } from '../../actions/evenings.js';
-import { isUnsaved } from '../../../state/evenings.js';
+import { create, list, remove, save, saveCopy, setDate } from '../../actions/evenings.js';
+import { isOpen, isUnsaved } from '../../../state/evenings.js';
 import { ask } from '../../controls/Confirm.jsx';
 import { ctx, rev } from '../../context.js';
 import { live, sharing } from '../../live/state.js';
@@ -57,7 +57,7 @@ function sameAs(name, names) {
 }
 
 /** Names on the server are kept as they are. */
-async function saveOnServer(name) {
+async function saveOnServer(name, write) {
   // Asked of the server: the list on screen may be old, and saving replaces.
   let there = [];
   if (name !== openName() && !(await attempt(async () => (there = await live.api.list())))) return;
@@ -69,14 +69,17 @@ async function saveOnServer(name) {
     });
     if (!yes) return;
   }
-  if (await attempt(() => save(name))) return name;
+  if (await attempt(() => write(name))) return name;
 }
 
-/** The name saved under; nothing when there is none, or another evening is kept. */
-export async function saveAs(typed) {
+/**
+ * The name saved under; nothing when there is none, or another evening is kept.
+ * write does the saving, once nothing is left to ask.
+ */
+export async function saveAs(typed, write = save) {
   const name = collapse(typed);
   if (!name) return;
-  if (live.api) return saveOnServer(typed.trim());
+  if (live.api) return saveOnServer(typed.trim(), write);
   const old = sameAs(
     name,
     (await list()).map((e) => e.name),
@@ -89,7 +92,7 @@ export async function saveAs(typed) {
     });
     if (!yes) return;
   }
-  await save(name);
+  await write(name);
   if (old !== undefined && old !== name) await remove(old);
   return name;
 }
@@ -131,10 +134,18 @@ export async function createNew(typed, date) {
 }
 
 /**
- * "Salva" of the open evening's card: the date changes, then it is saved as
- * "Salva" does, under another name too. False when nothing was saved.
+ * "Salva" of the open evening's card, under another name too. A date given
+ * changes only after the questions, and with another name only in the copy.
+ * False when nothing was saved.
  */
-export async function saveOpen(name, date) {
-  if (date !== undefined) setDate(date);
-  return (await saveAs(name)) !== undefined;
+export async function saveOpen(typed, date) {
+  if (date === undefined || date === ctx.S.sim.date) return (await saveAs(typed)) !== undefined;
+  // The saved evening that is on screen, if one is: what a copy leaves alone.
+  const original = live.api ? openName() : isOpen(ctx.S) ? ctx.S.name : '';
+  const write = (name) => {
+    if (original && name !== (live.api ? original : collapse(original))) return saveCopy(name, date);
+    setDate(date);
+    return save(name);
+  };
+  return (await saveAs(typed, write)) !== undefined;
 }

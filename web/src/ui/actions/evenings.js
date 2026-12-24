@@ -7,6 +7,7 @@ import {
   createEvening,
   deleteEvening as deleteShared,
   leftShared,
+  newTableId,
   openEvening,
   saveEvening as saveShared,
 } from '../live/connection.js';
@@ -89,6 +90,32 @@ export function setDate(date) {
   if (date === ctx.S.sim.date) return;
   rememberDate(date);
   ctx.S.sim.date = date;
+  ctx.refresh();
+}
+
+/**
+ * Saves a copy of the evening on screen under another name and with another
+ * date, and opens it. The one it comes from is not touched. What happened on its
+ * day stays with it: arrivals, departures and the moves done.
+ */
+export async function saveCopy(name, date) {
+  const { S } = ctx;
+  const tables = structuredClone(S.tables);
+  const res = structuredClone(S.res);
+  for (const t of tables) delete t.done;
+  for (const r of res) {
+    delete r.arr;
+    delete r.left;
+  }
+  const sim = { ...S.sim, date };
+  if (live.api) {
+    await createEvening(name, toDoc({ ...S, tables, res, sim }, newTableId), false);
+    return openShared(name);
+  }
+  leftShared();
+  Object.assign(S, { tables, res, sim, name, opened: name });
+  delete S.sim.sharedAs;
+  saveEvening(S, name);
   ctx.refresh();
 }
 
