@@ -2,7 +2,7 @@
 // itself in short slices. The page uses only this.
 //
 // input is plain data: {reservations, tables, settings, zones, sim: {open, reset,
-// order}, limits, now, work, seed}; fit also takes reservation, the one asked.
+// order}, limits, now, work, seed}; fit and times also take reservation, the one asked.
 /* global __PLANNER_WORKER__ */
 import { createRunner, nextTurn } from './runner.js';
 
@@ -125,7 +125,11 @@ export function createPlanner({ startWorker = blobWorker, startTimeout = START_T
     }
     asked.delete(reply.id);
     if (reply.type === 'error') reject(new Error(reply.message));
-    else resolve({ ...(reply.type === 'fit' ? reply.answer : reply.plan), version });
+    else {
+      const out = reply.type === 'done' ? reply.plan : reply.answer;
+      // There may be nothing to say: no other time is looked for.
+      resolve(out && { ...out, version });
+    }
   }
 
   /** Stops a plan and rejects it. */
@@ -150,9 +154,12 @@ export function createPlanner({ startWorker = blobWorker, startTimeout = START_T
     });
   }
 
-  function cancel() {
-    for (const [id, { message }] of asked) if (message.type === 'plan') drop(id, cancelled());
+  /** Stops the questions of one type, rejected with an AbortError. */
+  function stop(type) {
+    for (const [id, { message }] of asked) if (message.type === type) drop(id, cancelled());
   }
+
+  const cancel = () => stop('plan');
 
   try {
     worker = startWorker();
@@ -175,8 +182,18 @@ export function createPlanner({ startWorker = blobWorker, startTimeout = START_T
       cancel();
       return ask('plan', input, { onPlan, kind, version });
     },
-    /** The answer of fitGroup; during a plan it comes at the next pause. */
+    /** The answer of fitGroup without the other times; during a plan it comes at the next pause. */
     fit: (input, { version } = {}) => ask('fit', input, { version }),
+    /**
+     * The other times for the group of fit, as otherTimes returns them, or null;
+     * one search at a time, beside a plan.
+     */
+    times(input, { version } = {}) {
+      stop('times');
+      return ask('times', input, { version });
+    },
+    /** Drops the search for other times. */
+    dropTimes: () => stop('times'),
     cancel,
   };
 }

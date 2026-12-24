@@ -44,6 +44,9 @@ function twoRanks(first) {
   return { reservations, tables };
 }
 
+/** The first answer alone: the other times are a second question, with its own cost. */
+const first = (tables, reservation, input) => fit(tables, reservation, input, { times: false });
+
 /** fitGroup without the wall, which has its own cost (wall.test.js): what these tests are about. */
 function plain(tables, reservation, input) {
   const { tables: found, times } = fit(tables, reservation, input, { ways: 'plain' });
@@ -53,7 +56,7 @@ function plain(tables, reservation, input) {
 test('a question costs two Spaces at most: with the reserved aisle and without it', () => {
   // The first table is free in time to be joined, then places without the aisle are tried.
   const { reservations, tables } = twoRanks('19:00');
-  const { spaces } = inSpaces(() => fitGroup(tables, group(11, 6, '20:30', { r: 'R' }), inputFor(reservations)));
+  const { spaces } = inSpaces(() => first(tables, group(11, 6, '20:30', { r: 'R' }), inputFor(reservations)));
   assert.equal(spaces, 2);
 });
 
@@ -96,7 +99,7 @@ test('joining tables is not tried again when the call would be the same', () => 
   const tables = [...spots, [500, 300]].map(([x, y], i) => table({ x, y, p: reservations[i].id }));
   const input = inputFor(reservations, { limits: { stock: 7, maxMoves: 4 } });
   const asked = group(7, 6, '22:00', { d: 30, r: 'S' });
-  const { adds } = inSpaces(() => fitGroup(tables, asked, input));
+  const { adds } = inSpaces(() => first(tables, asked, input));
   assert.ok(adds < 30, `${adds} additions`);
 });
 
@@ -165,7 +168,8 @@ test('a time that sees other changes of the tables is not taken for a call that 
 test('the checks a question costs have a ceiling, also for new tables', () => {
   const readsFor = (tables, r, stock) => {
     const { count, limits } = counted(stock);
-    assert.equal(plain(tables, r, inputFor([], { limits })).tables, null);
+    const input = inputFor([], { limits });
+    assert.equal(fit(tables, r, input, { ways: 'plain', times: false }).tables, null);
     return count.reads;
   };
   // Forty free tables and a stock that changes at every read: every list is refused.

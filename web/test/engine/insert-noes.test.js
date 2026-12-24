@@ -146,9 +146,10 @@ test('a refusal costs a few checks of the evening at most', () => {
     },
     maxMoves: 4,
   };
-  const out = plain(planned(), group(18, 4, '21:45'), inputFor(SEVENTEEN, { limits }));
-  assert.deepEqual(out.times, ['22:50', '22:55']);
+  const input = inputFor(SEVENTEEN, { limits });
+  assert.equal(fitted(planned(), group(18, 4, '21:45'), input, { ways: 'plain', times: false }).tables, null);
   assert.ok(checks <= 10, `${checks} checks`);
+  assert.deepEqual(plain(planned(), group(18, 4, '21:45'), input).times, ['22:50', '22:55']);
 });
 
 test('before saying no, places in the reserved aisle are checked, one after the other', () => {
