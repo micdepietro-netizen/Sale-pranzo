@@ -44,8 +44,9 @@ jobs:
       # concurrency group does not reach it. A fork gets no right to cancel.
       - name: Cancel the runs of older commits of this branch
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        # Never a reason to fail the CI.
+        # Never a reason to fail the CI, nor to hold it.
         continue-on-error: true
+        timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.head_ref }}

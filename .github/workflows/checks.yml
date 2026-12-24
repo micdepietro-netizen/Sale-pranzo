@@ -93,15 +93,16 @@ jobs:
       - name: ESLint, Prettier, HTML
         run: npm run lint
 
-  # The module tests in parts, then one job that joins what they covered.
+  # The module tests in parts, then one job that joins what they covered. The
+  # total of the parts is counted by the matrix, so no file can be left out.
   web-unit-part:
-    name: Web · test dei moduli ${{ matrix.part }}
+    name: Web · test dei moduli ${{ matrix.part }}/${{ strategy.job-total }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        part: ["1/3", "2/3", "3/3"]
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -110,11 +111,12 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Test dei moduli
-        run: npm run coverage:unit:part -- --part ${{ matrix.part }}
+        run: npm run coverage:unit:part -- --part ${{ matrix.part }}/${{ strategy.job-total }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-unit-part-${{ strategy.job-index }}
           path: coverage/unit/raw
+          if-no-files-found: error
           retention-days: 1
 
   web-unit:
@@ -139,13 +141,13 @@ jobs:
   # The longest check: its files are divided among machines working together,
   # each running two files at a time.
   web-ui-part:
-    name: Web · pagina nel browser ${{ matrix.part }}
+    name: Web · pagina nel browser ${{ matrix.part }}/${{ strategy.job-total }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: ["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -160,11 +162,12 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - name: Test della pagina
-        run: npm run coverage:ui:part -- --part ${{ matrix.part }}
+        run: npm run coverage:ui:part -- --part ${{ matrix.part }}/${{ strategy.job-total }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-ui-part-${{ strategy.job-index }}
           path: coverage/ui/raw
+          if-no-files-found: error
           retention-days: 1
 
   web-ui:
