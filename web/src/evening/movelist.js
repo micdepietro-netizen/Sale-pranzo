@@ -9,7 +9,7 @@ import { minuteOf, nameOf } from './groups.js';
 import { tableNames } from './names.js';
 import { numbered } from './sentences.js';
 import { corners, kindOf, renamed, servedBy, setUps, takenApart, unique } from './setups.js';
-import { interval, moments } from './timeline.js';
+import { interval, moments, standsAt } from './timeline.js';
 
 /**
  * @typedef {object} MoveEntry
@@ -29,6 +29,8 @@ import { interval, moments } from './timeline.js';
  * @property {{table:string,id:number,name:string}[]} occupied groups now at a
  *   table that is to be taken apart
  * @property {string|null} note   the same, in a sentence
+ * @property {string} [coming]    who is still awaited at those tables before the
+ *   set-up, in a sentence
  * @property {number[]} records   indexes of the records on which "Fatto" writes done
  * @property {boolean} done
  * @property {boolean} late       its minute is past and it is not done
@@ -66,6 +68,29 @@ function occupants(set, { names, tables, minute }) {
   return found
     .filter((x, i) => found.findIndex((y) => y.id === x.id) === i)
     .sort((a, b) => byNumber(a.table, b.table) || a.id - b.id);
+}
+
+/**
+ * The groups still to arrive before the minute of the set-up at one of the
+ * tables it takes apart, as a sentence; null when there is none.
+ */
+function awaited(set, at, { names, tables, byId, sim, minute }) {
+  if (!minute) return null;
+  const arriving = set.news.map((t) => t.p);
+  const olds = unique([...set.moves.map((x) => x.old), ...set.olds]);
+  const sentences = [...byId.values()]
+    .flatMap((r) => {
+      const time = r.arr == null && r.left == null && !arriving.includes(r.id) && interval(r, sim);
+      const status = time && minute.groupStatus(r)?.status;
+      if (!(status === 'booked' || status === 'expected') || time.from >= at) return [];
+      const own = minute.evening.own(r.id).filter((t) => standsAt(t, time.from));
+      const old = olds.find((o) => own.some((t) => minute.evening.near(o).has(t)));
+      return old ? [{ from: time.from, table: names[tables.indexOf(old)], name: nameOf(r) }] : [];
+    })
+    .sort((a, b) => a.from - b.from)
+    .map((x) => `al tavolo ${x.table} è atteso ${x.name} alle ${hhmm(x.from)}`)
+    .join(', ');
+  return sentences ? `${sentences[0].toUpperCase()}${sentences.slice(1)}.` : null;
 }
 
 /** The steps of a set-up: first the parts that change name where they are. */
@@ -112,7 +137,9 @@ function entryOf(set, at, context) {
   const done = records.length > 0 && set.news.every((t) => t.done);
   const occupied = done ? [] : occupants(set, context);
   const note = occupied.map((x) => `al tavolo ${x.table} c'è ancora ${x.name}`).join(', ');
+  const coming = done ? null : awaited(set, at, context);
   return {
+    ...(coming && { coming }),
     kind,
     at,
     title: `${verb} ${list(unique(about.length ? about : involved).sort(byNumber))}${whom}`,

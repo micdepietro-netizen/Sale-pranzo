@@ -37,3 +37,13 @@ test('bug 42: a set-up that makes no table is not a move to mark as done', () =>
     ['setup'],
   );
 });
+
+test('bug 64: "Fatto" early also names who is still awaited at the tables to move', () => {
+  const reservations = [booking(2, 'Neri', '21:30', 5, 4)];
+  const tables = [at(1100, { k: 2, e: 1300 }), at(1360, { p: 2, e: 1300 }), at(1100, { k: 3, s: 1300 })];
+  const [entry] = listOf(tables, reservations, 1270);
+  assert.deepEqual(entry.occupied, []);
+  assert.equal(entry.coming, 'Al tavolo R2 è atteso Neri alle 21:30.');
+  const [arrived] = listOf(tables, [{ ...reservations[0], arr: 1270 }], 1270);
+  assert.equal(arrived.coming, undefined);
+});
