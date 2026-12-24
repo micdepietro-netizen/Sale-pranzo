@@ -49,6 +49,14 @@ button {
 .shell.wide {
   --margin: 16px;
 }
+/* Small tablets: see plan/tablet.js. */
+.shell.small {
+  --bar-width: 344px;
+}
+.shell.narrow {
+  --panel-width: 280px;
+  --panel-padding: 14px;
+}
 /* A browser reports the safe areas; the Android app pads the page itself. */
 .shell {
   --top: max(var(--margin), env(safe-area-inset-top, 0px));

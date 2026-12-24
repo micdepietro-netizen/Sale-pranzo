@@ -2,7 +2,7 @@
 // stays until it is closed.
 import { useEffect } from 'preact/hooks';
 import { dismiss, lastingText } from '../live/words.js';
-import { busy, lasting, notice, sheet } from '../view.js';
+import { busy, lasting, notice, sending, sheet } from '../view.js';
 import { Icon } from './Icon.jsx';
 
 /** Long sentences take longer to read. */
@@ -11,6 +11,7 @@ const shownFor = (text) => (text.length > 40 ? 8000 : 4000);
 export function Notice() {
   const text = notice.value;
   const stays = lastingText(lasting.value);
+  const shown = text || (sending.value ? 'Invio le modifiche rimaste…' : '');
   useEffect(() => {
     if (!text) return undefined;
     const timer = setTimeout(() => (notice.value = ''), shownFor(text));
@@ -35,7 +36,7 @@ export function Notice() {
           <Icon name="x" />
         </button>
       </div>
-      <p role="status">{text && <span>{text}</span>}</p>
+      <p role="status">{shown && <span>{shown}</span>}</p>
     </div>
   );
 }

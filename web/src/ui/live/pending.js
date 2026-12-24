@@ -23,8 +23,9 @@ const usable = (r) =>
  * @param {Storage} o.storage
  * @param {BroadcastChannel|null} o.channel to the other tabs
  * @param {string} o.tab identifier of this tab
+ * @param {() => void} [o.changed] told after what is kept has been changed
  */
-export function pendingStore({ storage, channel, tab, later = setTimeout, now = Date.now }) {
+export function pendingStore({ storage, channel, tab, later = setTimeout, now = Date.now, changed = () => {} }) {
   const mine = (server, name) => `${PENDING_KEY}${tab} ${server} ${name}`;
   const own = (key) => key.startsWith(`${PENDING_KEY}${tab} `);
   const tabOf = (key) => key.slice(PENDING_KEY.length).split(' ')[0];
@@ -67,6 +68,7 @@ export function pendingStore({ storage, channel, tab, later = setTimeout, now = 
         // No storage at all: nothing is kept.
       }
     }
+    changed();
   }
 
   async function openTabs() {
@@ -95,6 +97,14 @@ export function pendingStore({ storage, channel, tab, later = setTimeout, now = 
 
   return {
     write,
+    /** How many changes of the server are kept and not accepted, of this tab and of any other. */
+    count(server) {
+      try {
+        return records().reduce((total, r) => total + (r.server === server ? r.ops.length : 0), 0);
+      } catch {
+        return 0;
+      }
+    },
     /** Whether the record this tab wrote for the evening is still there. */
     holds(server, name) {
       try {
@@ -135,7 +145,10 @@ export function pendingStore({ storage, channel, tab, later = setTimeout, now = 
       return {
         ops: found.flatMap((r) => r.ops),
         n: found.reduce((total, r) => total + (r.n ?? 1), 0),
-        drop: () => found.forEach((r) => storage.removeItem(r.key)),
+        drop: () => {
+          found.forEach((r) => storage.removeItem(r.key));
+          changed();
+        },
       };
     },
     /** The evenings of the server with changes waiting, and how many: [{name, count}]. */
@@ -148,6 +161,7 @@ export function pendingStore({ storage, channel, tab, later = setTimeout, now = 
     async drop(server, name) {
       const found = (await waits(server)).filter((r) => name === undefined || r.name === name);
       for (const r of found) storage.removeItem(r.key);
+      changed();
     },
     close: () => channel?.close(),
   };

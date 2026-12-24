@@ -40,7 +40,7 @@
 }
 .wide .tabbar {
   right: auto;
-  width: 440px;
+  width: var(--bar-width);
 }
 .tabbar button {
   flex: 1;
@@ -323,6 +323,10 @@ button[aria-disabled='true'] {
 }
 [aria-checked='true'] > .knob::after {
   transform: translateX(20px);
+}
+
+.narrow .panel .card {
+  padding: 0 10px;
 }
 
 .actions {

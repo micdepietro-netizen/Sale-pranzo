@@ -461,3 +461,101 @@
   stroke: var(--text);
   stroke-width: calc(var(--u) * 3px);
 }
+
+/* A small tablet: the seats on one line, over the bar. */
+.small .legend {
+  bottom: calc(var(--bottom) + var(--bar-height) + 8px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  /* With large text the figures take a second line. */
+  flex-wrap: wrap;
+  gap: 0 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 20px;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  container-type: inline-size;
+}
+.small .legend p {
+  padding: 0;
+  gap: 6px;
+}
+.small .legend p b,
+.small .legend li b {
+  font-size: 0.9375rem;
+}
+.small .legend ul {
+  display: flex;
+  gap: 10px;
+}
+.small .legend li {
+  padding: 0;
+  align-items: center;
+}
+.small .legend li span {
+  position: absolute;
+  width: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.small .legend li::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border-radius: 4px;
+  background: var(--room);
+}
+.legend i {
+  font-style: normal;
+}
+/* The modules are said where the line has room for them. */
+@container (max-width: 18.5rem) {
+  .legend i {
+    display: none;
+  }
+}
+
+/* On a small tablet the capsule stops short of the tools, and the main action
+   gives up its icon. */
+.small .top-row {
+  gap: 8px;
+  right: calc(var(--right) + var(--panel-width) + 12px + var(--dock-width));
+}
+.small .dock .split-main {
+  padding: 0 14px;
+}
+.small .dock .split-main .icon {
+  display: none;
+}
+.small.wide .split {
+  min-width: 0;
+}
+.small.wide .evening-name {
+  max-width: none;
+}
+.small {
+  --dock-width: 306px;
+}
+/* A narrow tablet: the top row takes less. */
+.narrow {
+  --dock-width: 292px;
+}
+/* The arrow of the options takes its place too. */
+.small .plan-section:has(.split-arrow) {
+  --dock-width: 356px;
+}
+.narrow .plan-section:has(.split-arrow) {
+  --dock-width: 340px;
+}
+.narrow .tools button {
+  width: 44px;
+}
+.narrow .dock {
+  right: calc(var(--right) + var(--panel-width) + 10px);
+}
+.narrow .top-row .capsule:not(.tools) {
+  padding: 0 14px;
+}

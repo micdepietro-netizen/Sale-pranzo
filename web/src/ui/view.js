@@ -14,6 +14,10 @@ section.subscribe(() => {
 });
 /** Tablet view. */
 export const wide = signal(false);
+/** A tablet too short or too narrow for the legend and the chart in full. */
+export const compact = signal(false);
+/** A tablet with a narrower panel on the right. */
+export const narrow = signal(false);
 /** A phone sheet covers the bottom of the screen. */
 export const sheet = computed(() => !wide.value && panel.value !== null);
 /** A tablet held upright: the app only asks to turn it. */
@@ -31,6 +35,8 @@ export const mode = signal(null);
  */
 export const busy = signal(null);
 export const notice = signal('');
+/** Changes left in the Android app's copy are being sent: see live/atstart.js. */
+export const sending = signal(false);
 /** What stays said until closed: see live/words.js. */
 export const lasting = signal([]);
 /** Page open in Altro: null, 'evenings', 'spaces', 'shared' or 'layout'. */

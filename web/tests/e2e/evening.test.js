@@ -479,7 +479,8 @@ test('the pills are as wide as their content, and the tablet legend starts at th
   await view(section, 'Riepilogo');
   for (const name of ['Riassetto del tavolo, minuti', 'Attesa massima, minuti']) {
     const [input] = await boxes(section.getByLabel(name));
-    assert.ok(input.width < 26, `${input.width}`);
+    const [pill] = await boxes(section.getByLabel(name).locator('..'));
+    assert.ok(pill.width < 100 && Math.abs(input.width - pill.width) < 1, `${input.width} in ${pill.width}`);
   }
   const [first] = await boxes(section.locator('.time-legend li'));
   const [legend] = await boxes(section.locator('.time-legend'));

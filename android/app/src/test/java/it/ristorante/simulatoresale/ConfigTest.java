@@ -76,4 +76,18 @@ class ConfigTest {
             + "\"client\":\"x\\u003c/script>\\n\\t\\r\\u0001\\u2028\"}",
         c.toJson());
   }
+
+  @Test
+  void theTestAppOpensItsOwnPageEvenWithAServer() {
+    Config c = new Config("Tablet", "Anna", "100.64.0.5", "123456", "");
+    assertEquals("http://100.64.0.5/app", c.startPage(false, "file:///copy", false));
+    assertEquals("file:///copy", c.startPage(true, "file:///copy", false));
+    assertEquals("file:///copy", c.startPage(true, "file:///copy", true), "it never goes on to the server");
+  }
+
+  @Test
+  void changesWaitingInTheCopyOpenItFirstToSendThem() {
+    Config c = new Config("Tablet", "Anna", "100.64.0.5", "123456", "");
+    assertEquals("file:///copy#send", c.startPage(false, "file:///copy", true));
+  }
 }

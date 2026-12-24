@@ -55,6 +55,8 @@ public class MainActivity extends ComponentActivity {
   /** After this time without an answer, the press counts as one that would leave the app. */
   static final long BACK_TIMEOUT_MS = 500;
   private static final String SETTINGS_OPEN = "settingsOpen";
+  /** Whether the copy holds changes not sent yet, as its page last said. */
+  private static final String WAITING = "waiting";
 
   private final Handler main = new Handler(Looper.getMainLooper());
   private final Runnable serverTooSlow = this::useCopy;
@@ -68,6 +70,7 @@ public class MainActivity extends ComponentActivity {
   private final ShownPage page = new ShownPage();
   private final PageDeaths deaths = new PageDeaths();
   private View deadPage;
+  private final SendFirst sendFirst = new SendFirst();
 
   @Override
   protected void onCreate(Bundle state) {
@@ -92,8 +95,17 @@ public class MainActivity extends ComponentActivity {
       if (current != null && config.isServerUrl(current.getUrl())) awaitServer();
       return;
     }
-    if (config.complete()) openSimulator();
+    if (simulatorReady()) startSimulator();
     else openSettings();
+  }
+
+  /** The test app works without a server: it needs no settings to start. */
+  private boolean simulatorReady() {
+    return testCopy() || config.complete();
+  }
+
+  private boolean testCopy() {
+    return getResources().getBoolean(R.bool.test_copy);
   }
 
   @SuppressLint("SetJavaScriptEnabled") // Il simulatore è una pagina web: senza JavaScript non funziona.
@@ -105,6 +117,8 @@ public class MainActivity extends ComponentActivity {
     s.setAllowFileAccess(true);
     view.setWebViewClient(new Client());
     view.addJavascriptInterface(new Bridge(), "AndroidApp");
+    // Or Android draws a line around the page once a key or a double tap focuses it.
+    if (Build.VERSION.SDK_INT >= 26) view.setDefaultFocusHighlightEnabled(false);
     return view;
   }
 
@@ -127,8 +141,8 @@ public class MainActivity extends ComponentActivity {
   }
 
   private void openWanted() {
-    if (page.settingsWanted() || !config.complete()) openSettings();
-    else openSimulator();
+    if (page.settingsWanted() || !simulatorReady()) openSettings();
+    else startSimulator();
   }
 
   /** Covers the new WebView, which has loaded nothing, until a page is opened. */
@@ -249,7 +263,7 @@ public class MainActivity extends ComponentActivity {
   private void back() {
     long pressedAt = SystemClock.elapsedRealtime();
     if (page.backIsForSettings()) {
-      go(BackButton.step(true, config.complete(), web.canGoBack(), null), pressedAt);
+      go(BackButton.step(true, simulatorReady(), web.canGoBack(), null), pressedAt);
       return;
     }
     int question = backButton.ask();
@@ -262,7 +276,7 @@ public class MainActivity extends ComponentActivity {
   private void answered(int question, String answer, long pressedAt) {
     if (!backButton.take(question)) return;
     main.removeCallbacks(noBackAnswer);
-    go(BackButton.step(false, config.complete(), web.canGoBack(), answer), pressedAt);
+    go(BackButton.step(false, simulatorReady(), web.canGoBack(), answer), pressedAt);
   }
 
   private void go(BackButton.Step step, long pressedAt) {
@@ -317,12 +331,23 @@ public class MainActivity extends ComponentActivity {
     web.loadUrl(CONFIG_PAGE);
   }
 
+  /** At a start, what waits in the copy is sent before the server's page is opened. */
+  private void startSimulator() {
+    load(sendFirst.take(prefs.getBoolean(WAITING, false)));
+  }
+
   private void openSimulator() {
+    load(false);
+  }
+
+  private void load(boolean send) {
     closeDeadPage();
     page.load(false);
     backButton.forget();
-    awaitServer();
-    web.loadUrl(config.appUrl());
+    String url = config.startPage(testCopy(), COPY_PAGE, send);
+    if (config.isServerUrl(url)) awaitServer();
+    else main.removeCallbacks(serverTooSlow);
+    web.loadUrl(url);
   }
 
   /** The copy takes over if the server page has not arrived in time. */
@@ -420,8 +445,14 @@ public class MainActivity extends ComponentActivity {
     @JavascriptInterface
     public void closeSettings() {
       main.post(() -> {
-        if (config.complete()) openSimulator();
+        if (simulatorReady()) openSimulator();
       });
+    }
+
+    /** Said by the copy of the page each time it changes; only yes or no is kept. */
+    @JavascriptInterface
+    public void waitingChanges(boolean waiting) {
+      prefs.edit().putBoolean(WAITING, waiting).apply();
     }
 
     @JavascriptInterface

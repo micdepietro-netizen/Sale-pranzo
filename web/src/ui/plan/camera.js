@@ -139,6 +139,57 @@ export function roomCamera(room, area, { min = MIN_ROOM_SCALE, fromTop = false }
   return within({ x: centered(from, to, k, left, space.w), y, k }, area);
 }
 
+/** The arrows of the two entrances, outside the walls: [left, top, right, bottom]. */
+const ARROWS = [
+  [1286, 695, 1322, 745],
+  [1307, 1062, 1357, 1098],
+];
+const SHOWN = PARTS.concat(ARROWS);
+
+/**
+ * The view of the whole plan, as large as it goes with no wall, floor or arrow
+ * under one of the boxes, all at the bottom left of the area: at the top, in the
+ * middle or as far to the right as it takes. right is the first pixel of the
+ * plan lower than y.
+ */
+export function fitClear(area, boxes, gap, y) {
+  const top = area.top + MARGIN;
+  const from = area.left + MARGIN;
+  const to = area.w - area.right - MARGIN;
+  // Where the plan can start and keep clear: furthest to the right is best.
+  const last = (k) => to - (X1 - X0) * k;
+  const clear = (k, x) =>
+    boxes.every(([, boxTop, boxRight]) =>
+      SHOWN.every(
+        ([l, , , b]) => x + (l - X0) * k >= boxRight + gap - 1e-6 || top + (b - Y0) * k <= boxTop - gap + 1e-6,
+      ),
+    );
+  let low = MIN_ALL_SCALE;
+  let high = allScale(area);
+  if (clear(high, last(high))) low = high;
+  else {
+    for (let i = 0; i < 30; i++) {
+      const mid = (low + high) / 2;
+      if (clear(mid, last(mid))) low = mid;
+      else high = mid;
+    }
+  }
+  const k = low;
+  let x = Math.max(from, (from + last(k)) / 2);
+  if (!clear(k, x)) {
+    let left = x;
+    x = last(k);
+    for (let i = 0; i < 30; i++) {
+      const mid = (left + x) / 2;
+      if (clear(k, mid)) x = mid;
+      else left = mid;
+    }
+  }
+  const lower = SHOWN.filter(([, , , b]) => top + (b - Y0) * k > y);
+  const right = x + (Math.min(...lower.map(([l]) => l)) - X0) * k;
+  return { view: { x: X0 - x / k, y: Y0 - top / k, k }, right };
+}
+
 /** Zoom by factor around the screen point px, py. */
 export function zoomAt(cam, px, py, factor, area) {
   const k = clamp(cam.k * factor, allScale(area), MAX_SCALE);

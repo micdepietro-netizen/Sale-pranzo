@@ -9,7 +9,8 @@ import { limit, roomCamera } from '../../plan/camera.js';
 import { Plan } from '../../plan/Plan.jsx';
 import { peopleText } from '../../plan/labels.js';
 import { bindPlan } from '../../plan/pointer.js';
-import { eveningCamera, eveningView, halfHoursOpen, section, wide } from '../../view.js';
+import { tabletSpace } from '../../plan/tablet.js';
+import { compact, eveningCamera, eveningView, halfHoursOpen, narrow, section, wide } from '../../view.js';
 import { useSize } from '../plan/PlanSection.jsx';
 import { eveningData, halfHours, momentAt, numbers } from './data.js';
 import { HalfHourTable } from './HalfHourTable.jsx';
@@ -26,7 +27,6 @@ const PHONE_REM = { top: 120, bottom: 128 };
 const PHONE_BOTTOM = 80;
 /** The smallest scale of the first view of a phone. */
 const MIN_SCALE = 0.28;
-const TABLET = { top: 86, right: 340, bottom: 16, left: 16 };
 const MARGIN = 12;
 
 const VIEWS = [
@@ -91,11 +91,17 @@ function Views({ value }) {
   );
 }
 
-function ChartCard({ data, now }) {
+function ChartCard({ data, now, strip }) {
   const glass = useGlass();
   const [playing, toggle, hold] = usePlay(data.from, data.to);
   return (
-    <div class="glass sheet evening-chart" role="group" aria-label="Persone sedute" ref={glass}>
+    <div
+      class="glass sheet evening-chart"
+      role="group"
+      aria-label="Persone sedute"
+      style={strip ? { width: strip + 'px' } : undefined}
+      ref={glass}
+    >
       <button type="button" class="play" aria-label={playing ? 'Pausa' : 'Avvia animazione'} onClick={toggle}>
         <Icon name={playing ? 'pause' : 'play'} />
       </button>
@@ -121,8 +127,9 @@ function EveningPlan({ size, tablet, moment }) {
   const svg = useRef(null);
   const clear = (controls, safe) => controls + Math.max(MARGIN, safe);
   const text = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
-  const area = tablet
-    ? { w: size.w, h: size.h, ...TABLET }
+  const space = tablet ? tabletSpace(size.w, size.h, { small: compact.value, narrow: narrow.value }) : null;
+  const area = space
+    ? space.area
     : {
         w: size.w,
         h: size.h,
@@ -130,13 +137,13 @@ function EveningPlan({ size, tablet, moment }) {
         top: clear(PHONE_REM.top * text, size.safeTop),
         bottom: clear(PHONE_BOTTOM + PHONE_REM.bottom * text, size.safeBottom),
       };
-  const first = () => (tablet ? roomCamera('all', area) : roomCamera(2, area, { min: MIN_SCALE, fromTop: true }));
+  const first = () => (space ? space.view : roomCamera(2, area, { min: MIN_SCALE, fromTop: true }));
   const seenAs = (moved) => (moved ? limit(moved, area) : first());
   const current = useRef(null);
   current.current = () => ({ area, camera: seenAs(eveningCamera.peek()) });
   useLayoutEffect(() => bindPlan(svg.current, () => current.current(), { still: true, view: eveningCamera }), []);
   // A turned screen starts again from the room.
-  const shape = `${area.w} ${tablet}`;
+  const shape = `${area.w} ${tablet} ${compact.value}`;
   const seen = useRef(shape);
   useLayoutEffect(() => {
     if (seen.current !== shape) eveningCamera.value = null;
@@ -255,7 +262,17 @@ function Evening({ size }) {
       ) : (
         <Views value={shown} />
       )}
-      {(tablet || shown !== 'summary') && <ChartCard data={data} now={tNow} />}
+      {(tablet || shown !== 'summary') && (
+        <ChartCard
+          data={data}
+          now={tNow}
+          strip={
+            tablet && compact.value && size
+              ? tabletSpace(size.w, size.h, { small: true, narrow: narrow.value }).strip
+              : undefined
+          }
+        />
+      )}
     </>
   );
 }

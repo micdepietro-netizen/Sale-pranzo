@@ -5,7 +5,7 @@ import { BookingsSection } from './sections/bookings/BookingsSection.jsx';
 import { EveningSection } from './sections/evening/EveningSection.jsx';
 import { MoreSection } from './sections/more/MoreSection.jsx';
 import { PlanSection } from './sections/plan/PlanSection.jsx';
-import { section, upright, wide } from './view.js';
+import { compact, narrow, section, upright, wide } from './view.js';
 
 export const SECTIONS = [
   { id: 'plan', name: 'Pianta', icon: 'map' },
@@ -18,7 +18,12 @@ export function App() {
   return (
     <>
       {/* Hidden rather than removed, so turning the tablet back loses nothing. */}
-      <div class={wide.value ? 'shell wide' : 'shell'} hidden={upright.value}>
+      <div
+        class={['shell', wide.value && 'wide', compact.value && 'small', narrow.value && 'narrow']
+          .filter(Boolean)
+          .join(' ')}
+        hidden={upright.value}
+      >
         <main>
           {SECTIONS.map(({ id }) => (
             <section

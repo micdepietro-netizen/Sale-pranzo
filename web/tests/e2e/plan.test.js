@@ -129,7 +129,8 @@ const fontSize = (locator) => locator.evaluate((e) => parseFloat(getComputedStyl
 test('labels keep their size on screen when the rooms have more pixels', async () => {
   for (const [options, name, group] of [
     [{ viewport: { width: 412, height: 892 } }, 12.5, 10.5],
-    [{ viewport: { width: 900, height: 1400 } }, 12.5, 10.5],
+    // The widest window of the phone view.
+    [{ viewport: { width: 899, height: 1400 } }, 12.5, 10.5],
   ]) {
     const { page, context } = await openApp(browser, options);
     const texts = table(page, 'Q1').locator('text');
