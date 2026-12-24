@@ -460,6 +460,21 @@ const CASES = {
     await world.settle(10, 1000);
     assert.equal(serata(world).t.a.x, 100);
   },
+  async 'a tab that stopped sharing stays out when another opens the evening'({ world, anna, a }) {
+    const second = await world.openTab(anna, 1);
+    await world.settle(3, 300);
+    a.app.leaveEvening();
+    await world.settle(2, 300);
+    world.edit(a, 'own plan', (S) => void (S.tables[0].x = 500));
+    second.app.openEvening('A').catch(() => {});
+    await world.settle(10, 5000);
+    assert.equal(a.app.sharing(), false);
+    assert.equal(a.app.ctx.S.tables[0].x, 500);
+    // Opened again by its person, it is shared as before.
+    a.app.openEvening('A').catch(() => {});
+    await world.settle(3, 300);
+    assert.equal(a.app.sharing(), true);
+  },
   async 'a late message after a lost answer'({ world, a }) {
     a.fault = 'answer';
     move(world, a, 'a', 100);

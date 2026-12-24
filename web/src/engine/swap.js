@@ -115,6 +115,8 @@ export function* giveWay(evening, start, lost, had, input, carried) {
   let work = 0;
   const wall = [];
   const all = outside(evening, []);
+  // One whose time or people cannot be read cannot be seated again.
+  if (lost.some((id) => !all.some((o) => o.r.id === id))) return { tables: null, wall, work };
   for (const { r, group } of all.filter(({ r }) => lost.includes(r.id))) {
     const newcomers = all
       .filter((n) => !had.has(n.r.id) && tables.some((t) => t.p === n.r.id))

@@ -94,3 +94,9 @@ test('the changes listed are only of groups that had a table', () => {
   assert.deepEqual(own(out.proposal.tables, 1).map(spot), [[1900, 800]]);
   assert.deepEqual(out.proposal.changes, []);
 });
+
+test('a group too large for any table is no reason to start again', () => {
+  const reservations = [group(1, 2, '20:30'), group(2, 500, '20:30')];
+  const tables = [table({ x: 1600, y: 800, p: 1 })];
+  assert.equal(last(updateEvening(inputFor(reservations, { tables, work: 0 }))).out.redo, undefined);
+});

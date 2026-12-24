@@ -326,7 +326,7 @@ export class Session {
 
   /** Requests sent that the server takes after the message numbered seq. */
   #flying(seq) {
-    return this.pending.filter((b) => b.sent && (b.ack === null || b.ack > seq));
+    return this.pending.filter((b) => b.sent && (b.ack ?? b.heard ?? Infinity) > seq);
   }
 
   /**
@@ -713,7 +713,7 @@ export class Session {
       this.asked = null;
       batch.sent = false;
       // No answer, or one of something on the way: the server may have it.
-      if (this.name === name && !(e?.status >= 400 && e.status < 500)) {
+      if (this.name === name && !batch.heard && !(e?.status >= 400 && e.status < 500)) {
         const request = { text: canonical(batch.ops.map(bare)), ops: batch.ops, at: batch.at, done: new Map() };
         this.lost = [...this.lost.slice(-19), request];
       }
@@ -843,7 +843,9 @@ export class Session {
       // Only by its number: a later change still on its way looks no different.
       if (own) {
         const batch = this.#ownBatch(msg);
-        this.#dropBehind(batch);
+        // Only the answer says that it is in the file.
+        if (batch?.sent && batch.ack === null) batch.heard = msg.seq;
+        else this.#dropBehind(batch);
         if (!batch?.sent && this.#landed(msg, followed, null, view).length) this.#show(null);
       } else {
         // A server that lost changes gives their numbers again.
@@ -863,7 +865,8 @@ export class Session {
     let shown = null;
     if (own) {
       const batch = this.#ownBatch(msg);
-      if (batch) {
+      if (batch?.sent && batch.ack === null) batch.heard = msg.seq;
+      else if (batch) {
         this.#accepted(batch, msg.seq);
         this.#drop(batch);
       }

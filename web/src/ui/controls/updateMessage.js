@@ -43,6 +43,12 @@ const QUESTIONS = {
   },
 };
 
+const STALE = {
+  title: 'Aggiorna l’app',
+  text: `C’è un’app nuova: si scarica e si installa, ${KEPT} Alla fine l’app si chiude: riaprila.`,
+  action: 'Aggiorna',
+};
+
 /**
  * @param {object} o
  * @param {(question: object) => Promise<boolean>} o.ask  the dialog of the app
@@ -82,7 +88,8 @@ export function updateMessage({ ask, app, location, say, redraw, later = (fn, ms
   }
 
   async function open() {
-    const question = QUESTIONS[kind()];
+    // An app behind the page it shows is not refused: it is only offered the new one.
+    const question = !refused && staleApp() ? STALE : QUESTIONS[kind()];
     if (!question || following || !(await confirm(question))) return;
     if (kind() === 'browser') location.reload();
     // v3.0.1 keeps in its window every address that starts with its server's:

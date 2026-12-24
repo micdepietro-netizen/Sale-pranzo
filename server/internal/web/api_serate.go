@@ -18,6 +18,10 @@ func (a *App) getSerata(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "Serata non trovata.")
 		return
 	}
+	// A page takes what it reads as kept: only what the file holds is shown.
+	if !a.saved(w) {
+		return
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(b)

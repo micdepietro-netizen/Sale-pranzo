@@ -81,8 +81,10 @@ export function serverApi(base, pin, fetchFn = (...a) => fetch(...a), timeout = 
   let unsure = false;
   let checking = null;
   async function request(method, path, body) {
-    // Only what writes waits: reading an older server does no harm.
-    if (unsure && method !== 'GET') await (checking ??= current().finally(() => (checking = null)));
+    // Only what writes waits: reading an older server does no harm, and asking it
+    // to update itself is the way out.
+    if (unsure && method !== 'GET' && path !== '/api/update')
+      await (checking ??= current().finally(() => (checking = null)));
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), timeout);
     let res, data;
@@ -114,7 +116,8 @@ export function serverApi(base, pin, fetchFn = (...a) => fetch(...a), timeout = 
     }
     // Given up while the answer was being read.
     if (abort.signal.aborted) throw new ServerError(0, 'Server non raggiungibile.');
-    if (path !== PING) tellServerAge(false);
+    // While in doubt only a ping can tell that the server is current again.
+    if (path !== PING && !unsure) tellServerAge(false);
     if (res.status === OUTDATED_STATUS) tellOutdated();
     if (!res.ok) throw new ServerError(res.status, data.error || `Errore ${res.status} dal server.`);
     return data;

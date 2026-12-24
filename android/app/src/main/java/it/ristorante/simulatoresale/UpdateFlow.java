@@ -19,6 +19,7 @@ final class UpdateFlow {
   private int session = NONE;
   private boolean onScreen;
   private boolean shown;
+  private boolean asked;
 
   UpdateFlow(UpdateStatus status) {
     this.status = status;
@@ -32,6 +33,7 @@ final class UpdateFlow {
   synchronized void committed(int id) {
     session = id;
     shown = false;
+    asked = false;
     status.to(UpdateStatus.State.INSTALLING);
   }
 
@@ -44,6 +46,7 @@ final class UpdateFlow {
   synchronized Confirm pending(int id) {
     if (id != session || id == NONE) return Confirm.IGNORE;
     status.to(UpdateStatus.State.CONFIRM);
+    asked = true;
     shown = onScreen;
     return onScreen ? Confirm.OPEN : Confirm.KEEP;
   }
@@ -87,6 +90,19 @@ final class UpdateFlow {
   synchronized Runnable lateness() {
     int id = session;
     return () -> waited(id);
+  }
+
+  /**
+   * The same limit for an installation that asks nothing, to start when the
+   * session is committed. With a confirmation the time counts from the answer.
+   */
+  synchronized Runnable silentLateness() {
+    int id = session;
+    return () -> {
+      synchronized (this) {
+        if (!asked) waited(id);
+      }
+    };
   }
 
   private synchronized void waited(int id) {
