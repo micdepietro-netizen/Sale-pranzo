@@ -16,14 +16,23 @@ function blobWorker() {
   return new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
 }
 
+/** Milliseconds after opening before the page is asked when it is idle. */
+const WARM_AFTER = 1000;
+
+/** Runs once the page has opened and has nothing else to do. */
+function whenIdle(run) {
+  setTimeout(() => (globalThis.requestIdleCallback ?? ((late) => late()))(run), WARM_AFTER);
+}
+
 const cancelled = () => Object.assign(new Error('cancelled'), { name: 'AbortError' });
 
 /**
- * @param {{startWorker?:()=>Worker|null, startTimeout?:number}} [options] for the tests
+ * @param {{startWorker?:()=>Worker|null, startTimeout?:number, idle?:(run:()=>void)=>void}} [options]
+ *   for the tests
  * Every answer carries the version passed with its question. A plan replaced or
  * cancelled is rejected with an AbortError.
  */
-export function createPlanner({ startWorker = blobWorker, startTimeout = START_TIMEOUT } = {}) {
+export function createPlanner({ startWorker = blobWorker, startTimeout = START_TIMEOUT, idle = whenIdle } = {}) {
   // The questions not answered yet, by id.
   const asked = new Map();
   let ids = 0;
@@ -105,6 +114,10 @@ export function createPlanner({ startWorker = blobWorker, startTimeout = START_T
     worker.onmessage = (event) => receive(event.data);
     worker.onerror = worker.onmessageerror = giveUp;
     timer = setTimeout(giveUp, startTimeout);
+    // In the page the warm-up would only be in the way, so only a worker has it.
+    idle(() => {
+      if (worker && !ids) worker.postMessage({ type: 'warm' });
+    });
   }
 
   return {

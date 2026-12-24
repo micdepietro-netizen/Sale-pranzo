@@ -4,6 +4,7 @@
 import { fitGroup } from '../engine/insert.js';
 import { planEvening } from '../engine/plan.js';
 import { buildFloor } from '../plan/floor.js';
+import { warmUp } from './warm.js';
 
 /** The generators a plan can ask for, by name. */
 const KINDS = { planEvening };
@@ -24,13 +25,15 @@ export const nextTurn = () =>
 
 /**
  * @param {(reply:object)=>void} send gets {type:'plan'|'done'|'fit'|'error', id, ...}
- * @returns {(message:object)=>void} takes {type:'plan'|'fit'|'cancel', id, input, kind}
+ * @returns {(message:object)=>void} takes {type:'plan'|'fit'|'cancel'|'warm', id, input, kind}
  */
 export function createRunner(send, { pause = nextTurn, now = () => performance.now() } = {}) {
   let floor = null;
   let built = '';
   // The id of the plan that goes on.
   let running = null;
+  // The warm-up that goes on, stopped by any question.
+  let warming = null;
 
   /** The input of the engine, from the plain data of the client. */
   function inputOf({ settings, zones, sim, ...input }) {
@@ -57,10 +60,23 @@ export function createRunner(send, { pause = nextTurn, now = () => performance.n
     }
   }
 
+  async function warm() {
+    const run = (warming = warmUp());
+    while (warming === run) {
+      const until = now() + SLICE;
+      do if (run.next().done) return;
+      while (now() < until);
+      await pause();
+    }
+  }
+
   const failed = (id, error) => send({ type: 'error', id, message: String(error?.message || error) });
 
   return ({ type, id, input, kind }) => {
-    if (type === 'cancel') {
+    if (type === 'plan' || type === 'fit') warming = null;
+    if (type === 'warm') {
+      warm().catch((error) => console.warn(error));
+    } else if (type === 'cancel') {
       if (running === id) running = null;
     } else if (type === 'plan') {
       running = id;
