@@ -8,10 +8,10 @@ import { fit } from './insert.js';
 import { planEvening } from './plan.js';
 import { DEFAULT_WORK } from './search.js';
 import { OUT_TRIED, changeTables, giveWay } from './swap.js';
+import { eveningOf, outside } from './verdict.js';
 
 /** The most work of the search of redoEvening. */
 export const REDO_WORK = 2000000;
-import { eveningOf, outside } from './verdict.js';
 
 /** Seats each group of the list that can in this way, without moving anyone; `seated` after each. */
 function* enter(tables, list, input, layouts, way, seated) {
