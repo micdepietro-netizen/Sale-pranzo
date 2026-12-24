@@ -447,7 +447,8 @@ const isFocused = (locator) => locator.evaluate((e) => e === document.activeElem
 
 test('on a tablet Escape closes the layout page, and the focus goes back to its row', async () => {
   const { page, context, errors } = await openMore(browser, TABLET, /^Copia o carica/);
-  assert.ok(await isFocused(heading(page, 'Copia o carica la disposizione')));
+  // The focus moves once the page is drawn.
+  await page.waitForFunction(() => document.activeElement.matches('.text-page h2'));
   await page.keyboard.press('Escape');
   await layoutText(page).waitFor({ state: 'hidden' });
   assert.ok(await isFocused(more(page).getByRole('button', { name: /^Copia o carica/ })));
@@ -515,6 +516,11 @@ test('the back arrow is the same on every inner page', async () => {
         }
         const shown = await arrow(page);
         first ??= shown;
+        // On a tablet the head of the example stands over its fields.
+        if (options === TABLET && title === 'Genera un esempio') {
+          assert.equal(shown.box[0], (await page.locator('.example-page .card').boundingBox()).x);
+          shown.box[0] = first.box[0];
+        }
         assert.deepEqual(shown, first, `${title}, ${colorScheme}`);
         await button(page, 'Indietro').click();
         await heading(page, title).waitFor({ state: 'hidden' });

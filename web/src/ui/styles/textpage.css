@@ -66,9 +66,8 @@
   color: var(--on-room);
   box-shadow: inset 0 0 0 1px var(--action-edge);
 }
-/* The fields of the example keep their names and values near on a wide screen;
-   the arrow stays in the corner, as on every page. */
-.wide .example-page > :not(header) {
+/* The fields of the example keep their names and values near on a wide screen. */
+.wide .example-page > * {
   width: 100%;
   max-width: 640px;
   margin-inline: auto;
