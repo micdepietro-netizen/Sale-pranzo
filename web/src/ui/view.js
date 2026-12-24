@@ -48,8 +48,18 @@ export const lasting = signal([]);
 /** Page open in Altro: null, 'evenings', 'spaces', 'shared' or 'layout'. */
 export const page = signal(null);
 
-/** View of Serata: 'plan', 'tables' or 'summary'. A tablet shows the plan always. */
+/** View of Serata: 'plan', 'tables', 'summary' or 'moves'. A tablet shows the plan always. */
 export const eveningView = signal('plan');
+/** The move shown on Serata's plan, by its key (see movesData.js), or null. */
+export const shownMove = signal(null);
+/** The view of the plan around that move, after a pan or a zoom. */
+export const moveCamera = signal(null);
+// Leaving Serata closes the move shown: it comes back on the list.
+section.subscribe((name) => {
+  if (name === 'evening' || !shownMove.peek()) return;
+  shownMove.value = null;
+  eveningView.value = 'moves';
+});
 /** The view of Serata's plan after a pan or a zoom. */
 export const eveningCamera = signal(null);
 /** The table every 30 minutes is open in Serata. */
@@ -68,7 +78,10 @@ export function back() {
   const open = docked ? null : panel.peek();
   if (halfHoursOpen.peek() && section.peek() === 'evening') halfHoursOpen.value = false;
   else if (timeOpen.peek()) timeOpen.value = false;
-  else if (open?.close) open.close();
+  else if (shownMove.peek() && section.peek() === 'evening') {
+    shownMove.value = null;
+    if (!wide.peek()) eveningView.value = 'moves';
+  } else if (open?.close) open.close();
   else if (open) panel.value = null;
   // A tablet shows Spazi minimi beside the list even with no page chosen.
   else if (section.peek() === 'more' && page.peek() && !(wide.peek() && page.peek() === 'spaces')) page.value = null;
