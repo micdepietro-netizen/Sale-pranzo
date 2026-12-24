@@ -9,6 +9,7 @@ import { Segmented } from '../../controls/Segmented.jsx';
 import { Stepper } from '../../controls/Stepper.jsx';
 import { Switch } from '../../controls/Switch.jsx';
 import { ctx, resById, rev } from '../../context.js';
+import { floorTables } from '../../plan/atMinute.js';
 import { tableText, groupName } from '../../plan/labels.js';
 import { busy, panel, wide } from '../../view.js';
 import { headsOf, TableDrawing } from './TableDrawing.jsx';
@@ -81,7 +82,8 @@ function Groups({ table, onDone }) {
     if (table.p !== id) assign(id);
     onDone();
   };
-  const at = (id) => ctx.S.tables.flatMap((t, i) => (t.p === id ? [ctx.A.g[i].id] : [])).join(', ');
+  // A table used twice by a group is named once.
+  const at = (id) => [...new Set(ctx.S.tables.flatMap((t, i) => (t.p === id ? [ctx.A.g[i].id] : [])))].join(', ');
   const chosen = resById(table.p)?.id ?? null;
   return (
     <div class="card">
@@ -225,7 +227,7 @@ export function TablePanel({ lowered, onCover, svgRef }) {
     svgRef.current.focus({ preventScroll: true, focusVisible: event.detail === 0 });
   };
 
-  const text = tableText(t, g, S.tables, resById);
+  const text = tableText(t, g, floorTables(), resById);
   const res = t.p != null && resById(t.p);
   // A placed group given to another table has no share there.
   const people = res && ((text.part && t.pp) || res.p);

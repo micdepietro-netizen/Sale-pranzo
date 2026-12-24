@@ -1,0 +1,82 @@
+// The plan at the minute: the tables standing then, each with what it is doing.
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import browserHelpers from '../browser.cjs';
+import timed from './timed.cjs';
+
+const { launch } = browserHelpers;
+const { PHONE, TABLET, openTimed } = timed;
+
+let browser;
+before(async () => {
+  browser = await launch();
+});
+after(async () => {
+  await browser.close();
+});
+
+const planOf = (page) => page.getByRole('tabpanel', { name: 'Pianta' });
+const table = (page, id) => planOf(page).locator(`[data-table="${id}"]`);
+const label = (page, id) => table(page, id).getAttribute('aria-label');
+const classes = (page, id) => table(page, id).getAttribute('class');
+/** Chooses a minute with the chart, then closes it. */
+export async function goTo(page, value) {
+  await planOf(page).locator('.time-pill').click();
+  const chart = planOf(page).getByRole('slider', { name: 'Ora della serata' });
+  await chart.focus();
+  const minutes = (t) => t.split(':').reduce((h, m) => +h * 60 + +m);
+  await page.keyboard.press('Home');
+  for (let t = minutes('19:30'); t < minutes(value); t += 5) await page.keyboard.press('ArrowRight');
+  await planOf(page).locator('.time-pill').click();
+}
+
+for (const [device, options] of [
+  ['a phone', PHONE],
+  ['a tablet', TABLET],
+]) {
+  test(`on ${device} each table says who sits, is late or expected, or when it is next used`, async () => {
+    const { page, context, errors } = await openTimed(browser, options);
+    // 17 places, two of them used twice: one record for each place.
+    assert.equal(await planOf(page).locator('[data-table]').count(), 17);
+    const ids = await planOf(page)
+      .locator('[data-table]')
+      .evaluateAll((all) => all.map((e) => e.dataset.table));
+    assert.equal(new Set(ids).size, 17);
+    assert.equal(await label(page, 'Q1'), 'Q1, Santoro, 14 persone, 16 posti, fisso');
+    // Marked arrived and past its time: red, with its name, until marked gone.
+    assert.equal(await label(page, 'R5'), 'R5, Colombo, 6 persone, in ritardo');
+    assert.match(await classes(page, 'R5'), /\bbad\b/);
+    // Due at 21:00 and not marked: waited for, on a white table.
+    assert.equal(await label(page, 'Q7'), 'Q7, 9 posti, attesi Giordano, 9 persone');
+    assert.match(await classes(page, 'Q7'), /\bfree\b/);
+    assert.equal(await table(page, 'Q7').getByText('Giordano').count(), 1);
+    // Free now, used later.
+    assert.equal(await label(page, 'R1'), 'R1, 8 posti, libero, occupato dalle 21:40');
+    assert.equal(await table(page, 'R1').getByText('alle 21:40').count(), 1);
+    // Ferri is due out at 21:30: at 21:35 the table is being tidied.
+    await goTo(page, '21:35');
+    assert.equal(await label(page, 'Q2'), 'Q2, riassetto');
+    assert.match(await classes(page, 'Q2'), /\breset\b/);
+    assert.equal(await table(page, 'Q2').getByText('riassetto').count(), 1);
+    assert.equal(await label(page, 'Q7'), 'Q7, Giordano, 9 persone');
+    await goTo(page, '22:05');
+    assert.equal(await label(page, 'Q2'), 'Q2, Neri, 10 persone');
+    assert.equal(await planOf(page).locator('[data-table]').count(), 17);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+test('a table taken by another record stays touched when the time passes to it', async () => {
+  const { page, context, errors } = await openTimed(browser, TABLET);
+  await planOf(page).locator('.time-pill').click();
+  await table(page, 'Q2').click();
+  assert.ok(await page.getByRole('heading', { name: 'Ferri' }).isVisible());
+  const chart = planOf(page).getByRole('slider', { name: 'Ora della serata' });
+  await chart.focus();
+  await page.keyboard.press('End');
+  assert.ok(await page.getByRole('heading', { name: 'Neri' }).isVisible());
+  assert.equal(await table(page, 'Q2').getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

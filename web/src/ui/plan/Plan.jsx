@@ -254,9 +254,9 @@ function Distances({ distances, selected, k }) {
  * The "!" of the tables with a problem. Above every table, so nothing covers it.
  * On screen it is of one size at any zoom, over a corner no number touches.
  */
-function Alarms({ tables, geometry, problems, distances, k }) {
+function Alarms({ tables, geometry, problems, live, distances, k }) {
   return geometry.map((g, i) => {
-    if (!problems[i]) return null;
+    if (!problems[i] || (live && !live[i])) return null;
     const { x, y, dx, dy } = markCorner(g.m, distances, k, { locked: !!tables[i].lock });
     const style = { transform: `translate(${x}px, ${y}px) scale(var(--u))` };
     return <Alarm key={i} of={g.id} at={[dx, dy]} style={style} />;
@@ -327,17 +327,20 @@ function TableView({ view, index, paper }) {
 }
 
 /** What a table shows; the signature of this decides whether it is redrawn. */
-function viewOf(t, g, tables, resById, on, { moment, problem, paper }) {
-  const text = moment ? momentText(g, moment) : tableText(t, g, tables, resById, paper);
+function viewOf(t, g, tables, resById, on, { moment, live, problem, paper }) {
+  const text = live?.text ?? (moment ? momentText(g, moment) : tableText(t, g, tables, resById, paper));
   const length = longestRun(g.m).length * MODULE;
   const fit = g.m.length === 1 ? fitSingle(text, textWidth) : fitLabel(text, length, text.locked, textWidth);
   // Name and seats at 12.5 px, with 4 px of air on each side.
   const width = textWidth(text.id, 700) + textWidth(' ' + text.count, 500);
   fit.unit = ((length - (text.locked ? LOCK : 0)) / (12.5 * width + 8)).toFixed(3);
-  const free = moment ? moment.state === 'free' : t.p == null || !resById(t.p);
-  const reset = moment?.state === 'reset';
+  let free = moment ? moment.state === 'free' : t.p == null || !resById(t.p);
+  let reset = moment?.state === 'reset';
+  if (live) ({ free = false, reset = false } = live);
   const still = !!moment;
-  return { id: g.id, modules: g.m, chairs: g.ch, text, fit, room: g.r, free, reset, on, still, problem };
+  // A group past its time is as red as a problem, without the mark of one.
+  const wrong = problem || (live?.late ? 'in ritardo' : problem);
+  return { id: g.id, modules: g.m, chairs: g.ch, text, fit, room: g.r, free, reset, on, still, problem: wrong };
 }
 
 /** Redraws only when what it shows changes; tables are edited in place. */
@@ -351,9 +354,11 @@ class Table extends Component {
 }
 
 /** The tables other people are touching, with their name. */
-function Others({ others, tables, geometry }) {
+function Others({ others, tables, geometry, live }) {
   return others.map((person, i) => {
-    const at = person.sel ? tables.findIndex((t) => t.id === person.sel) : -1;
+    let at = person.sel ? tables.findIndex((t) => t.id === person.sel) : -1;
+    // A table touched at another minute is not on this floor.
+    if (live && !live[at]) at = -1;
     if (at < 0) return null;
     const [x, y, w, h] = geometry[at].bb;
     return (
@@ -392,7 +397,8 @@ function useKeptFocus() {
  * and passages, an image of the building, is drawn on them, faded out while
  * fading and faded while stale. print, the settings, draws the whole building
  * for paper, with its distances, names and scale, and nothing to touch; camera
- * and distances are then not used.
+ * and distances are then not used. With live, of atMinute.js, only the tables
+ * with an entry are drawn, each as its entry says.
  */
 export function Plan({
   tables,
@@ -414,6 +420,7 @@ export function Plan({
   fading = false,
   svgRef,
   moment,
+  live = null,
   print,
 }) {
   const paper = !!print;
@@ -421,11 +428,14 @@ export function Plan({
   // Measure again when the font arrives.
   void fontLoaded.value;
   const kept = useKeptFocus();
-  const order = tables.map((_, i) => i);
-  if (tables[selected]) order.push(...order.splice(selected, 1));
-  const views = tables.map((t, i) =>
-    viewOf(t, geometry[i], tables, resById, i === selected, { moment: moment?.[i], problem: problems[i], paper }),
-  );
+  const order = tables.map((_, i) => i).filter((i) => !live || live[i]);
+  const top = order.indexOf(selected);
+  if (top >= 0) order.push(...order.splice(top, 1));
+  const views = tables.map((t, i) => {
+    if (live && !live[i]) return null;
+    const drawing = { moment: moment?.[i], live: live?.[i], problem: problems[i], paper };
+    return viewOf(t, geometry[i], tables, resById, i === selected, drawing);
+  });
   const chairs = paper ? geometry.flatMap((g) => g.ch.map(chair)) : [];
   const words = paper ? [...zones.map(zoneWord), ...wordBoxes()] : [];
   const marks = paper ? paperAlarms(views, [...chairs, ...words], PAPER.unit) : [];
@@ -466,8 +476,8 @@ export function Plan({
           </g>
         )}
         {!paper && <Distances distances={distances} selected={selected} k={k} />}
-        {!paper && <Alarms tables={tables} geometry={geometry} problems={problems} distances={distances} k={k} />}
-        <Others others={others} tables={tables} geometry={geometry} />
+        {!paper && <Alarms {...{ tables, geometry, problems, live, distances, k }} />}
+        <Others others={others} tables={tables} geometry={geometry} live={live} />
         {paper && <PaperMarks />}
         {paper && (
           <PrintDistances

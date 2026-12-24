@@ -9,16 +9,7 @@ import { ctx, resById, rev } from '../../context.js';
 import { connectionNote, othersOnEvening } from '../../live/state.js';
 import { bringIn, center, limit, reveal, roomCamera, uncover } from '../../plan/camera.js';
 import { atHome, chosen, shownAt, START, viewOf } from '../../plan/home.js';
-import {
-  allDistances,
-  passagesOf,
-  pickDistances,
-  pillSize,
-  problems,
-  tableProblems,
-  withGrid,
-  zoomStep,
-} from '../../plan/labels.js';
+import { passagesOf, pickDistances, pillSize, problems, tableProblems, withGrid, zoomStep } from '../../plan/labels.js';
 import { passageImage, theme } from '../../plan/passages.js';
 import { Plan } from '../../plan/Plan.jsx';
 import { bindPlan, draft, press } from '../../plan/pointer.js';
@@ -29,6 +20,7 @@ import { ChecksPanel } from './ChecksPanel.jsx';
 import { EveningCapsule } from './EveningCapsule.jsx';
 import { PlanTime } from './PlanTime.jsx';
 import { TablePanel } from './TablePanel.jsx';
+import { useFloor, useFloorPassages } from './useFloor.js';
 import { Tools, Undo } from './Tools.jsx';
 
 /**
@@ -221,7 +213,8 @@ export function PlanSection() {
   const [ref, size] = useSize();
   const svg = useRef(null);
   const { S, A } = ctx;
-  const seats = ROOMS.map((_, i) => A.g.reduce((sum, g) => sum + (g.r === i ? g.n : 0), 0));
+  const floor = useFloor();
+  const seats = ROOMS.map((_, i) => floor.geometry.reduce((sum, g) => sum + (g.r === i ? g.n : 0), 0));
   const tablet = wide.value;
   // What the panel of the touched table takes from the bottom of a phone.
   const [measured, setCovered] = useState(0);
@@ -237,9 +230,11 @@ export function PlanSection() {
     const wrong = list.filter((p) => !p.ok);
     return { list, wrong, marked: tableProblems(list, S.tables.length) };
   }, [checked, ctx.unplaced, ctx.autoSplit]);
-  const near = useMemo(() => allDistances(A.g, S.p), [A]);
+  const near = floor.near;
   const onScreen = section.value === 'plan' && !upright.value;
-  const passages = usePassages(passable, road.value && onScreen && press.value !== 'drag');
+  const roadOn = road.value && onScreen;
+  const floorFull = useFloorPassages(floor.indexes, !!floor.live, roadOn);
+  const passages = usePassages(floor.live ? (floorFull ?? A) : passable, roadOn && press.value !== 'drag');
   const checking = panel.value?.kind === 'checks';
   // A table touched on a phone takes the place of the chart.
   useLayoutEffect(() => {
@@ -426,6 +421,7 @@ export function PlanSection() {
         <Plan
           tables={S.tables}
           geometry={A.g}
+          live={floor.live}
           camera={view}
           ease={camera.value.glide}
           far={!tablet && view.k < 0.25}
@@ -463,8 +459,8 @@ export function PlanSection() {
       {tablet && charted ? null : tablet ? (
         <Legend
           seats={seats}
-          tables={S.tables.length}
-          modules={S.tables.reduce((sum, t) => sum + shapeOf(t).n, 0)}
+          tables={floor.indexes.length}
+          modules={floor.indexes.reduce((sum, i) => sum + shapeOf(S.tables[i]).n, 0)}
           strip={compact.value ? space?.strip : undefined}
         />
       ) : (
