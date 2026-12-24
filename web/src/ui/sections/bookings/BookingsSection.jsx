@@ -13,6 +13,7 @@ import {
   remove,
   replace,
   sorted,
+  timedState,
 } from '../../actions/bookings.js';
 import { ArrangeButton } from '../../controls/ArrangeButton.jsx';
 import { ask } from '../../controls/Confirm.jsx';
@@ -22,8 +23,12 @@ import { Menu } from '../../controls/Menu.jsx';
 import { TextPage } from '../../controls/TextPage.jsx';
 import { ctx, rev } from '../../context.js';
 import { newReservationId } from '../../live/connection.js';
+import { statesNow } from '../../actions/presence.js';
+import { moving, signature, write } from '../../actions/seating.js';
+import { isTimed } from '../../moment.js';
 import { busy, panel, section, wide } from '../../view.js';
 import { ArrangePanel } from '../plan/ArrangePanel.jsx';
+import { WhoMoves } from '../plan/WhoMoves.jsx';
 import { BookingPanel } from './BookingPanel.jsx';
 import { BookingRow } from './BookingRow.jsx';
 import { ExamplePage } from './ExamplePage.jsx';
@@ -193,7 +198,11 @@ export function BookingsSection() {
   const open = panel.value;
   const chosen = bookingOf(open);
   const touched = chosen ? res.find((r) => r.id === chosen.id) : null;
-  const states = new Map(res.map((r, k) => [r, bookingState(r, k, ctx)]));
+  // With a date or times, each row says where the group is at the present minute.
+  const rowsNow = isTimed(ctx.S) ? statesNow() : null;
+  const states = new Map(
+    res.map((r, k) => [r, rowsNow ? timedState(r, rowsNow.get(r.id), ctx) : bookingState(r, k, ctx)]),
+  );
   const lost = [...states.values()].filter((s) => s.state === 'lost').length;
 
   const root = useRef(null);
@@ -209,6 +218,7 @@ export function BookingsSection() {
   useEffect(
     () => () => {
       if (KINDS.includes(panel.peek()?.kind)) panel.value = null;
+      moving.value = null;
     },
     [],
   );
@@ -363,6 +373,13 @@ export function BookingsSection() {
   const actions = <Actions onAdd={onAdd} empty={!res.length} under={chosen} />;
   // The options of arranging take the place of the panel of a group.
   const arranging = open?.kind === 'arrange';
+  const change = moving.value;
+  const confirmMoves = () => {
+    moving.value = null;
+    // Changed since it was asked: the booking is opened again, and asks again.
+    if (signature(change.id) === change.sig) write(change.proposal.tables);
+    else openBooking(change.id);
+  };
   return (
     <div class="bookings" ref={root}>
       <div class="bookings-main">
@@ -383,9 +400,12 @@ export function BookingsSection() {
       <p class="bookings-message" role="status">
         {message && <span>{message}</span>}
       </p>
-      {tablet && !touched && !arranging && res.length > 0 && <Totals res={res} />}
+      {tablet && !touched && !arranging && !change && res.length > 0 && <Totals res={res} />}
       {arranging && <ArrangePanel />}
-      {touched && !arranging && (
+      {change && (
+        <WhoMoves proposal={change.proposal} onConfirm={confirmMoves} onCancel={() => (moving.value = null)} />
+      )}
+      {touched && !arranging && !change && (
         <BookingPanel
           booking={touched}
           state={states.get(touched)}

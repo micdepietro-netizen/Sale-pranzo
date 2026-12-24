@@ -13,6 +13,7 @@ import { floorTables } from '../../plan/atMinute.js';
 import { tableText, groupName } from '../../plan/labels.js';
 import { busy, panel, wide } from '../../view.js';
 import { headsOf, TableDrawing } from './TableDrawing.jsx';
+import { Presence } from '../bookings/Presence.jsx';
 
 const ROOM_CLASSES = ['saletta', 'rettangolare', 'quadrata'];
 const LONGEST = 14;
@@ -261,15 +262,18 @@ export function TablePanel({ lowered, onCover, svgRef }) {
         {chooser ? (
           <Groups table={t} onDone={show(null)} />
         ) : (
-          <Controls
-            table={t}
-            seats={g.ch}
-            room={room}
-            free={!res}
-            onGroup={show(t)}
-            groupButton={groupButton}
-            onDelete={remove}
-          />
+          <>
+            {res && <Presence id={res.id} />}
+            <Controls
+              table={t}
+              seats={g.ch}
+              room={room}
+              free={!res}
+              onGroup={show(t)}
+              groupButton={groupButton}
+              onDelete={remove}
+            />
+          </>
         )}
       </div>
     </Panel>

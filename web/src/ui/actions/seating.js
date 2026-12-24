@@ -1,0 +1,111 @@
+// The table of one booking: the question to the engine while it is written, and
+// what is written on the plan from the answer.
+import { signal } from '@preact/signals';
+import { checkEvening } from '../../evening/check.js';
+import { tableNames } from '../../evening/names.js';
+import { readTime } from '../../reservations/model.js';
+import { placeKey } from '../../tables/shape.js';
+import { ctx, env, rememberList, resById } from '../context.js';
+import { presentMinute } from '../moment.js';
+import { question, stockGiven, thePlanner } from '../planning.js';
+import { busy } from '../view.js';
+
+/** The bookings whose people, time or wishes were written since their last save. */
+export const written = new Set();
+
+/** The change that moves others, while it waits to be confirmed: {id, proposal, sig}. */
+export const moving = signal(null);
+
+/** Equal as long as nothing the engine reads has changed. */
+export const signature = (id) => JSON.stringify([id, question()]);
+
+/** Whether a question about this booking makes sense. */
+export const askable = (r) => !!r && r.left == null && !!readTime(r.t);
+
+export const hasTable = (tables, id) => tables.some((t) => t.p === id);
+
+/** The groups that have a table in `from` and none in `to`. */
+const losers = (from, to) => from.filter((t) => t.p != null && resById(t.p) && !hasTable(to, t.p));
+
+const sameRecords = (a, b) =>
+  a.length === b.length &&
+  String(a.map((t) => JSON.stringify(t)).sort()) === String(b.map((t) => JSON.stringify(t)).sort());
+
+// The last answer, so that a save does not ask again what was just answered.
+let last = null;
+
+export async function askFit(id) {
+  const sig = signature(id);
+  if (last?.sig !== sig) {
+    const answer = await thePlanner().fit(question({ reservation: resById(id) }));
+    last = { sig, answer };
+  }
+  return last;
+}
+
+/** The warnings the evening would get with these tables, and does not have now. */
+export function newWarnings(tables) {
+  const { S } = ctx;
+  const sim = { ...S.sim, now: presentMinute() };
+  const limits = { stock: S.sim.stock ?? null, maxMoves: S.sim.maxMoves ?? null };
+  const warnings = (list) =>
+    checkEvening(list, S.res, env(), sim, limits, new Map(), { names: tableNames(list, env()) }).warnings;
+  const now = new Set(warnings(S.tables));
+  return warnings(tables).filter((w) => !now.has(w));
+}
+
+/** Puts these tables on the plan, in one step, unless somebody would be left without. */
+export function write(tables) {
+  if (busy.peek() || sameRecords(ctx.S.tables, tables) || losers(ctx.S.tables, tables).length) return;
+  const done = rememberList();
+  ctx.S.tables = structuredClone(tables);
+  ctx.sel = -1;
+  done();
+  ctx.refresh();
+}
+
+/**
+ * Notes whether a booking without a table has no place: it is accepted all the
+ * same, and the list says so.
+ */
+export function markFull(id, full) {
+  if (hasTable(ctx.S.tables, id) || ctx.unplaced.includes(id) === full) return;
+  ctx.unplaced = full ? [...ctx.unplaced, id] : ctx.unplaced.filter((other) => other !== id);
+  ctx.refresh();
+}
+
+/**
+ * Saving a booking: it gets the tables of the answer about the evening as it is
+ * now. A table against the wall is never taken here.
+ */
+export async function save(id) {
+  // Another device may go on changing the evening: a few times are enough.
+  for (let i = 0; i < 4; i++) {
+    if (!stockGiven() || busy.peek() || !askable(resById(id))) return;
+    const { sig, answer } = await askFit(id);
+    if (!resById(id) || signature(id) !== sig) continue;
+    if (answer.tables && !answer.wall) return write(answer.tables);
+    return markFull(id, true);
+  }
+}
+
+/**
+ * For a booking whose table no longer serves: the change of tables that seats it
+ * by moving others, or null when there is none to propose.
+ */
+export async function proposeMoves(id) {
+  const sig = signature(id);
+  const { tables, res } = ctx.S;
+  // Only this booking is looking for a table: the others without one stay so.
+  const input = question({
+    tables: tables.map((t) => (t.p === id ? { ...t, p: null } : t)),
+    reservations: res.filter((r) => r.id === id || hasTable(tables, r.id)),
+  });
+  const plan = await thePlanner().plan(input, { kind: 'updateEvening' });
+  const proposal = plan?.proposal;
+  if (!proposal?.changes.length || !hasTable(proposal.tables, id) || proposal.wall?.includes(id)) return null;
+  if (losers(tables, proposal.tables).length) return null;
+  const places = (list) => [...new Map(list.filter((t) => t.p === id).map((t) => [placeKey(t), t])).values()];
+  const own = { id, from: places(tables), to: places(proposal.tables) };
+  return { id, sig, proposal: { ...proposal, changes: [...proposal.changes, own] } };
+}
