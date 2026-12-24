@@ -174,6 +174,8 @@ export function EveningsPage() {
           };
     if (question && !(await ask(question))) return;
     setRevealed(null);
+    // The card was about the evening that is being left.
+    card.value = null;
     if (!(await attempt(() => open(other)))) return;
     // The button that had the focus is gone.
     requestAnimationFrame(() => row.focus({ preventScroll: true }));
@@ -200,7 +202,8 @@ export function EveningsPage() {
     <div ref={top}>
       {card.value ? (
         <EveningCard
-          key={card.value}
+          // Another evening opened by other means has a card of its own.
+          key={card.value === 'open' ? `open ${ctx.S.name}` : 'new'}
           current={card.value === 'open' ? { name: ctx.S.name, date: ctx.S.sim.date } : null}
           names={evenings.map((e) => e.name)}
           onDone={async (name, date) => {

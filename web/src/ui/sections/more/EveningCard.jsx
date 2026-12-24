@@ -34,8 +34,12 @@ function DateField({ value, onInput }) {
  * names: those taken. onDone(name, date); onCancel().
  */
 export function EveningCard({ current, names, onDone, onCancel }) {
-  const [date, setDate] = useState(current ? current.date : dateOf(new Date()));
-  const [typed, setTyped] = useState(current ? current.name : null);
+  // Only what the person chose is held: the rest follows the open evening, which
+  // another device may change while the card is there.
+  const [picked, setPicked] = useState(null);
+  const [typed, setTyped] = useState(null);
+  const [today] = useState(() => dateOf(new Date()));
+  const date = picked ?? (current ? current.date : today);
   const [working, setWorking] = useState(false);
   const card = useRef(null);
   const proposed = current ? current.name : proposedName(date, names);
@@ -49,7 +53,7 @@ export function EveningCard({ current, names, onDone, onCancel }) {
     if (working) return;
     setWorking(true);
     // An open evening with its name emptied saves nothing, as "Salva" does.
-    await onDone(current || name.trim() ? name : proposed, date);
+    await onDone(current || name.trim() ? name : proposed, current ? (picked ?? undefined) : date);
     setWorking(false);
   };
 
@@ -65,7 +69,7 @@ export function EveningCard({ current, names, onDone, onCancel }) {
       <h3>{title}</h3>
       <div class="evening-field">
         <span>Data</span>
-        <DateField value={date} onInput={setDate} />
+        <DateField value={date} onInput={setPicked} />
       </div>
       <label class="evening-field">
         <span>Nome</span>
