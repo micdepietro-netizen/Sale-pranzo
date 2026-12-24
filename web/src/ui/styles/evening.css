@@ -434,7 +434,7 @@
 }
 .summary-card .row {
   min-height: 52px;
-  padding: 0 16px;
+  padding: 0 14px 0 16px;
 }
 .pill {
   display: flex;

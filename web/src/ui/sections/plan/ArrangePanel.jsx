@@ -223,8 +223,10 @@ export function ArrangePanel({ docked }) {
               <button type="button" class="row order" onClick={() => show(true)}>
                 <span class="row-text">Riempi in ordine</span>
                 <span class="sr-only">: {names(sim.order)}</span>
-                {marks(sim.order)}
-                <Icon name="chevron-down" />
+                <span class="row-value">
+                  {marks(sim.order)}
+                  <Icon name="chevron-right" />
+                </span>
               </button>
               <Switch
                 label="Quadrata a file orizzontali"

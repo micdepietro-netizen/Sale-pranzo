@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
+import { moving } from './serata.kit.mjs';
+import timed from './timed.cjs';
 
 const { APP, fingers, launch, openApp } = browserHelpers;
 
@@ -87,6 +89,55 @@ test('the list, a page, and the back button', async () => {
   await heading(page, 'Altro').waitFor();
   assert.deepEqual(errors, []);
   await context.close();
+});
+
+test('every row that opens a page has the arrow of Altro', async () => {
+  const state = moving(await timed.timedState(browser));
+  state.scen = { 'Capodanno 31/12': evening(Date.parse('2026-12-21T11:15+01:00')) };
+  /** The last icon of a row, its look and its distance from the edge of the box around the row. */
+  const arrow = (row) =>
+    row.evaluate((e) => {
+      const svg = [...e.querySelectorAll('.icon svg')].pop();
+      if (!svg) return null;
+      const { right, width, height, y } = svg.getBoundingClientRect();
+      const line = e.getBoundingClientRect();
+      return {
+        drawing: svg.innerHTML,
+        color: getComputedStyle(svg).stroke,
+        size: [width, height],
+        edge: Math.round(e.closest('.card, .summary-card, .move').getBoundingClientRect().right - right),
+        middle: Math.abs(y + height / 2 - line.y - line.height / 2) < 1,
+      };
+    });
+  for (const [options, scheme] of [
+    [PHONE, 'light'],
+    [TABLET, 'dark'],
+  ]) {
+    const device = { ...options.device, colorScheme: scheme };
+    const { page, context, errors } = await timed.openTimed(browser, { state, ...options, device });
+    const shown = page.locator('[role="tabpanel"]:not([hidden])');
+    const rows = {};
+    const see = async (name, row) => (rows[name] = await arrow(row));
+    await tab(page, 'Altro').click();
+    const model = await arrow(more(page).locator('[data-page="spaces"] .row'));
+    assert.equal(model.edge, 14);
+    await see('serata aperta', more(page).locator('.link.action .row'));
+    await see('serate salvate', more(page).locator('[data-page="evenings"] .row'));
+    await see('collegamento', more(page).locator('[data-page="shared"] .row'));
+    await more(page).locator('[data-page="evenings"] .row').click();
+    await see('una serata', more(page).locator('.evening-row').first());
+    await tab(page, 'Serata').click();
+    await shown.getByRole('radio', { name: 'Riepilogo' }).click();
+    await see('tabella', button(shown, 'Tabella ogni 30 minuti'));
+    await shown.getByRole('radio', { name: 'Spostamenti' }).click();
+    await see('spostamento', shown.locator('button.move-line').first());
+    await tab(page, 'Pianta').click();
+    if (options === PHONE) await button(page, 'Opzioni per disporre').click();
+    await see('ordine', page.getByRole('button', { name: /^Riempi in ordine/ }));
+    for (const [name, found] of Object.entries(rows)) assert.deepEqual(found, model, `${name}, ${scheme}`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
 });
 
 test('save, open and delete an evening on this device', async () => {

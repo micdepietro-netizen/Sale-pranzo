@@ -299,7 +299,22 @@ button[aria-disabled='true'] {
   color: var(--text-2);
 }
 .row-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-weight: 700;
+}
+/* The arrow of a row that opens a page. */
+.row-value .icon,
+.evening-go,
+.move-line > .icon {
+  color: var(--text-2);
+}
+.row-value .icon svg,
+.evening-go svg,
+.move-line > .icon svg {
+  width: 17px;
+  height: 17px;
 }
 /* A stepper inside a row has smaller buttons, with free space around them. */
 .card .stepper {

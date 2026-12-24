@@ -126,15 +126,8 @@
   background: var(--fill);
 }
 .more .row-value {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   font-weight: 550;
   color: var(--text-2);
-}
-.more .row-value .icon svg {
-  width: 17px;
-  height: 17px;
 }
 .link .row > .icon {
   width: 32px;

@@ -1,4 +1,5 @@
 // Riepilogo: how the evening went, its hours and times.
+import { Icon } from '../../controls/Icon.jsx';
 import { Row } from '../../controls/Rows.jsx';
 
 const FIELDS = [
@@ -63,7 +64,7 @@ export function Summary({ numbers, sim, timed, onSim, linkRef, onHalfHours }) {
         ))}
       </ul>
       <div class="summary-card" ref={linkRef}>
-        <Row text="Tabella ogni 30 minuti" onClick={onHalfHours} />
+        <Row text="Tabella ogni 30 minuti" value={<Icon name="chevron-right" />} onClick={onHalfHours} />
       </div>
     </div>
   );

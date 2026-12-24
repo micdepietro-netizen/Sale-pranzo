@@ -98,7 +98,12 @@ function List({ current }) {
               </button>
             }
             note={saved}
-            value={<SaveButton type="button" class="mini" name={name} />}
+            value={
+              <>
+                <SaveButton type="button" class="mini" name={name} />
+                <Icon name="chevron-right" />
+              </>
+            }
           />
         </div>
         <Link id="evenings" icon="bookmark" tint="rettangolare" value={String(evenings.length)} current={current} />

@@ -160,11 +160,6 @@ button.pri,
 .arrange .order {
   gap: 8px;
 }
-.arrange .order > .icon,
-.order .icon svg {
-  width: 18px;
-  height: 18px;
-}
 .order .marks i {
   width: 24px;
   height: 24px;

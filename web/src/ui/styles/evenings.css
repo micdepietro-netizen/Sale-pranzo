@@ -140,7 +140,7 @@
 .evening-go {
   flex: none;
   display: grid;
-  place-items: center;
+  place-items: center end;
   width: 24px;
   height: 44px;
 }
