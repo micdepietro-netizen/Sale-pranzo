@@ -10,15 +10,13 @@ import { Icon } from './Icon.jsx';
  * only; options is added to the panel value of the options it opens.
  */
 export function ArrangeButton({ onArranged, docked, disabled, options }) {
-  const running = busy.value;
+  // What else the page waits for has its own words: here the button only waits.
+  const waiting = !!busy.value?.text;
+  const running = waiting ? null : busy.value;
   const p = running?.progress;
-  // What else the page is waiting for says so itself.
-  const other = running?.text;
-  const text = !running
-    ? 'Disponi i tavoli'
-    : (other ?? (p == null ? 'Calcolo…' : `Dispongo… ${Math.round(100 * p)}%`));
+  const text = !running ? 'Disponi i tavoli' : p == null ? 'Calcolo…' : `Dispongo… ${Math.round(100 * p)}%`;
   // Announced in quarters, not at every percent.
-  const said = !running || other ? '' : p == null ? 'Calcolo…' : `Dispongo… ${25 * Math.min(3, Math.floor(4 * p))}%`;
+  const said = !running ? '' : p == null ? 'Calcolo…' : `Dispongo… ${25 * Math.min(3, Math.floor(4 * p))}%`;
   const open = (event) => {
     // A touched table would take the panel back.
     select(-1);
@@ -32,7 +30,7 @@ export function ArrangeButton({ onArranged, docked, disabled, options }) {
         <button
           type="button"
           class="split-main"
-          disabled={disabled}
+          disabled={disabled || waiting}
           aria-disabled={running ? 'true' : undefined}
           onClick={async () => (await autoArrange()) && onArranged?.()}
         >
@@ -45,7 +43,7 @@ export function ArrangeButton({ onArranged, docked, disabled, options }) {
             class="split-arrow"
             aria-label="Opzioni per disporre"
             title="Opzioni per disporre"
-            disabled={!!running}
+            disabled={!!busy.value}
             onClick={open}
           >
             <Icon name="chevron-down" />
