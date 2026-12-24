@@ -78,7 +78,7 @@ export function SharedCard({ current }) {
         <>
           <p class="more-hint">{update.why}</p>
           {update.action && (
-            <div class="card">
+            <div class="card shared-copy">
               <div class="link gray">
                 <Row icon="refresh-cw" text={update.action} onClick={appUpdate.open} />
               </div>
