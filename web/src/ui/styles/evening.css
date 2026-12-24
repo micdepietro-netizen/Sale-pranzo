@@ -573,20 +573,10 @@
 
 .evening-empty {
   position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 24px;
-  text-align: center;
+  inset: 0 0 calc(var(--bottom) + var(--bar-height));
 }
-.evening-empty h2,
 .evening-empty p {
   margin: 0;
-}
-.evening-empty p {
   color: var(--text-2);
 }
 .evening-empty button {

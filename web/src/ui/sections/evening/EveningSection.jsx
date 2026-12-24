@@ -241,8 +241,8 @@ function MovePlan({ size, tablet, entry, entries }) {
 
 function Empty() {
   return (
-    <div class="evening-empty">
-      <h2>Nessuna prenotazione</h2>
+    <div class="empty evening-empty">
+      <h2 class="empty-title">Nessuna prenotazione</h2>
       <p>La serata si vede quando ci sono i gruppi.</p>
       <button type="button" onClick={() => (section.value = 'bookings')}>
         Vai a Prenotazioni

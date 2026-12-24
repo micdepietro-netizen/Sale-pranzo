@@ -160,9 +160,6 @@
 .wide .bookings-list::after {
   display: none;
 }
-.wide .bookings-empty {
-  flex: 1;
-}
 .bookings-column.plain {
   padding-top: 14px;
 }
@@ -336,22 +333,28 @@
   font-weight: 600;
 }
 
-.bookings-empty {
+.bookings-list:has(> .empty) {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 16px;
-  padding: 20px 16px 16px;
-  border-radius: var(--radius-card);
-  background: var(--card);
+  align-items: stretch;
 }
-.bookings-empty p {
-  margin: 0 0 8px;
-  text-align: center;
-  font-size: 1.125rem;
-  font-weight: 700;
+.bookings-list:has(> .empty)::after {
+  flex: none;
+}
+/* No panel beside it: the free room is the whole width. */
+.wide .bookings-list:has(> .empty) {
+  margin-right: calc(-1 * (var(--right) + var(--panel-width) + 10px));
+  padding: 0 var(--right) var(--bar-space) var(--left);
+}
+/* The longest button keeps one line on a narrow phone with large text. */
+.bookings-empty {
+  padding-inline: 0;
+}
+.bookings-empty .empty-title {
+  margin-bottom: 8px;
 }
 .bookings-empty button {
+  width: min(100%, 20rem);
   display: flex;
   align-items: center;
   justify-content: center;

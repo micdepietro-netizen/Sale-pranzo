@@ -14,6 +14,18 @@
   font-weight: 650;
 }
 
+/* The empty page is as tall as the screen, for the middle of its free room. */
+.more:has(.empty),
+.more-page:has(.empty),
+.more-page > :has(> .empty) {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+.more:has(.empty) {
+  min-height: 100%;
+}
+
 .more .evening-card {
   padding: 16px;
 }

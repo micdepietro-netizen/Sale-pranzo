@@ -248,7 +248,9 @@ export function EveningsPage() {
           </p>
         </>
       ) : (
-        <p class="more-hint">Nessuna serata salvata</p>
+        <div class="empty">
+          <p class="empty-title">Nessuna serata salvata</p>
+        </div>
       )}
     </div>
   );

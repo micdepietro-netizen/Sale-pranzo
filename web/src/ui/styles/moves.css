@@ -142,10 +142,10 @@
 .move-card > .pri {
   flex: none;
 }
-.moves-none {
-  margin: 16px 8px;
-  text-align: center;
-  color: var(--text-2);
+.moves:has(> .empty) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
 }
 
 .move-card {

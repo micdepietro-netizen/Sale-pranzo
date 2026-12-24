@@ -158,8 +158,8 @@ function Actions({ onAdd, empty, under }) {
 
 function Empty({ onAdd }) {
   return (
-    <div class="bookings-empty">
-      <p>Nessuna prenotazione</p>
+    <div class="empty bookings-empty">
+      <p class="empty-title">Nessuna prenotazione</p>
       <button type="button" onClick={onAdd}>
         <Icon name="plus" />
         Aggiungi una prenotazione

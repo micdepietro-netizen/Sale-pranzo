@@ -124,7 +124,11 @@ export function MovesList({ entries, shown, onShow }) {
           );
         })}
       </ul>
-      {!moves.length && <p class="moves-none">Durante il servizio non ci sono tavoli da spostare.</p>}
+      {!moves.length && (
+        <div class="empty">
+          <p class="empty-title">Durante il servizio non ci sono tavoli da spostare.</p>
+        </div>
+      )}
     </div>
   );
 }

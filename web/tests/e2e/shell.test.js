@@ -141,6 +141,80 @@ test('the chosen one of every strip has one look, on a phone and on a tablet', a
   }
 });
 
+/** Where the words of an empty screen are, its look, and the free room around them. */
+const emptyLook = (section, above, below) =>
+  section.locator('.empty').evaluate(
+    (box, [above, below]) => {
+      const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const title = box.querySelector('.empty-title');
+      const first = title.getBoundingClientRect();
+      const last = box.lastElementChild.getBoundingClientRect();
+      const { fontSize, fontWeight, letterSpacing, color, textAlign } = getComputedStyle(title);
+      const { backgroundColor, rowGap } = getComputedStyle(box);
+      return {
+        look: { fontSize, fontWeight, letterSpacing, color, textAlign, backgroundColor, rowGap },
+        x: (first.left + first.right) / 2,
+        y: (first.top + last.bottom) / 2,
+        top: above ? rect(above).bottom : 0,
+        bottom: below ? rect(below).top : innerHeight,
+        scrolls: box.parentElement.scrollHeight > box.parentElement.clientHeight,
+      };
+    },
+    [above, below],
+  );
+
+test('every empty screen has one look, in the middle of its free room', async () => {
+  const touch = { hasTouch: true, isMobile: true };
+  const table = { id: 'a', x: 1100, y: 200, k: 2, p: 1 };
+  const group = { id: 1, n: 'Rossi', t: '21:00', d: 90, p: 8, r: '', sh: 'A' };
+  for (const colorScheme of ['light', 'dark']) {
+    for (const [width, height] of [
+      [412, 892],
+      [1280, 800],
+    ]) {
+      const tablet = width > 1000;
+      const openWith = (res) =>
+        openApp(browser, {
+          viewport: { width, height },
+          device: { ...touch, colorScheme },
+          init: [(s) => localStorage.setItem('simSale2', s), JSON.stringify({ tables: [table], res })],
+        });
+      const looks = {};
+      const { page, context, errors } = await openWith([]);
+      await tab(page, 'Prenotazioni').click();
+      const under = tablet ? '.tabbar' : '.bookings-actions';
+      looks.bookings = await emptyLook(panelOf(page, 'Prenotazioni'), '.bookings-head', under);
+      await tab(page, 'Serata').click();
+      looks.evening = await emptyLook(panelOf(page, 'Serata'), null, '.tabbar');
+      await tab(page, 'Altro').click();
+      await page.getByRole('button', { name: /^Serate salvate/ }).click();
+      const add = await page.locator('.new-evening').boundingBox();
+      looks.evenings = await emptyLook(panelOf(page, 'Altro'), '.more-page .shared-head', tablet ? null : '.tabbar');
+      assert.deepEqual(errors, []);
+      await context.close();
+
+      const served = await openWith([group]);
+      await tab(served.page, 'Serata').click();
+      await panelOf(served.page, 'Serata').getByRole('radio', { name: 'Spostamenti', exact: true }).click();
+      looks.moves = await emptyLook(panelOf(served.page, 'Serata'), '.moves ul', tablet ? null : '.tabbar');
+      const side = tablet && (await served.page.locator('.evening-side').boundingBox());
+      await served.context.close();
+
+      const middle = { bookings: width / 2, evening: width / 2, evenings: add.x + add.width / 2, moves: width / 2 };
+      if (side) middle.moves = side.x + side.width / 2;
+      for (const [name, { look, x, y, top, bottom, scrolls }] of Object.entries(looks)) {
+        const where = `${name} ${width} ${colorScheme}`;
+        assert.deepEqual(look, looks.evening.look, where);
+        assert.ok(Math.abs(x - middle[name]) <= 1, `${where}: ${x}`);
+        // The lists keep a few points more under them, where they fade.
+        assert.ok(Math.abs(y - (top + bottom) / 2) <= 16, `${where}: ${y} between ${top} and ${bottom}`);
+        assert.equal(scrolls, false, where);
+      }
+      assert.equal(looks.evening.look.fontSize, '17px');
+    }
+  }
+});
+
 test('the font is inside the page', async () => {
   const { page, context } = await openApp(browser);
   assert.ok(await page.evaluate(() => document.fonts.ready.then(() => document.fonts.check('16px Inter'))));
