@@ -4,7 +4,7 @@ import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
 import timed from './timed.cjs';
 
-const { launch } = browserHelpers;
+const { fingers, launch } = browserHelpers;
 const { PHONE, TABLET, openTimed } = timed;
 
 let browser;
@@ -80,3 +80,58 @@ test('a table taken by another record stays touched when the time passes to it',
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+/** The records of the saved evening whose modules start where those of group p do. */
+const records = (page, p) =>
+  page.evaluate((id) => {
+    const { tables } = JSON.parse(localStorage.getItem('simSale2'));
+    const mine = tables.find((t) => t.p === id);
+    const other = { 2: 18, 18: 2 }[id];
+    return [mine, tables.find((t) => t.p === other)].map((t) => t && [t.x, t.y, t.rot, !!t.lock]);
+  }, p);
+
+for (const [device, options] of [
+  ['a phone', PHONE],
+  ['a tablet', TABLET],
+]) {
+  test(`on ${device} a table used twice is dragged, fixed and deleted as one, and Annulla brings all back`, async () => {
+    const { page, context, errors } = await openTimed(browser, options);
+    const was = await records(page, 2);
+    assert.deepEqual(was[0], was[1]);
+    await table(page, 'Q2').click();
+    const box = await table(page, 'Q2').boundingBox();
+    const finger = await fingers(page);
+    const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    // On a phone the plan may have moved to bring the table out from the sheet.
+    await finger.drag(from, { x: from.x + 40, y: from.y }, 8);
+    await page.waitForFunction(
+      (x) => JSON.parse(localStorage.getItem('simSale2')).tables.find((t) => t.p === 2).x !== x,
+      was[0][0],
+    );
+    const moved = await records(page, 2);
+    assert.deepEqual(moved[0], moved[1]);
+    await page.getByRole('button', { name: 'Fissa', exact: true }).click();
+    assert.deepEqual(
+      (await records(page, 2)).map((r) => r[3]),
+      [true, true],
+    );
+    await page.getByRole('button', { name: 'Elimina', exact: true }).click();
+    // The place is empty, and the names follow.
+    assert.equal(await planOf(page).locator('[data-table]').count(), 16);
+    assert.deepEqual(
+      await page.evaluate(
+        () => JSON.parse(localStorage.getItem('simSale2')).tables.filter((t) => [2, 18].includes(t.p)).length,
+      ),
+      0,
+    );
+    // Fixing is not a step of "Annulla": the delete, then the drag.
+    await page.getByRole('button', { name: 'Annulla', exact: true }).click();
+    await page.getByRole('button', { name: 'Annulla', exact: true }).click();
+    assert.deepEqual(
+      (await records(page, 2)).map((r) => r.slice(0, 3)),
+      was.map((r) => r.slice(0, 3)),
+    );
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}

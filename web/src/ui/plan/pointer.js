@@ -1,5 +1,6 @@
 // Touches, mouse and keys on the plan: pan, zoom, select, drag, add, free zones.
 import { signal } from '@preact/signals';
+import { standOf } from '../../evening/stand.js';
 import { ROOMS } from '../../plan/rooms.js';
 import { addAt, addZone, change, deleteSelected, deleteZone, drop, moveTo, rotate, select } from '../actions/tables.js';
 import { ctx } from '../context.js';
@@ -98,7 +99,7 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
       return;
     }
     const [x, y] = onPlan(g.at);
-    moveTo(i, snap5(x - g.grab[0]), snap5(y - g.grab[1]));
+    moveTo(i, snap5(x - g.grab[0]), snap5(y - g.grab[1]), g.members);
   };
 
   const finishDrag = () => {
@@ -106,7 +107,7 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
     frame = 0;
     if (!gesture.moved || busy.peek()) return;
     follow();
-    if (gesture.kind === 'drag') drop(gesture.table, gesture.from);
+    if (gesture.kind === 'drag') drop(gesture.table, gesture.from, gesture.members);
   };
 
   /** The fingers are gone after done: see what becomes of a glide they stopped. */
@@ -174,7 +175,8 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
     }
     const t = ctx.S.tables[i];
     const [x, y] = onPlan(at);
-    gesture = { ...base, kind: 'drag', table: t, from: [t.x, t.y], grab: [x - t.x, y - t.y] };
+    const members = standOf(ctx.S.tables, t);
+    gesture = { ...base, kind: 'drag', table: t, members, from: [t.x, t.y], grab: [x - t.x, y - t.y] };
   }
 
   function move(e) {
