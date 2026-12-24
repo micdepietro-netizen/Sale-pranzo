@@ -1,0 +1,155 @@
+/* Serate salvate: the new evening, the card with date and name, the rows. */
+.new-evening {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  border-radius: 26px;
+  background: var(--action);
+  color: var(--on-room);
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+
+.more .evening-card {
+  padding: 16px;
+}
+.evening-card:focus {
+  outline: 0;
+}
+.more .card.evening-card > * + * {
+  border-top: 0;
+}
+.evening-card h3 {
+  margin: 0 0 12px;
+  font-size: 1.25rem;
+  letter-spacing: -0.02em;
+}
+.evening-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 53px;
+  font-size: 1.0625rem;
+  font-weight: 550;
+}
+.card.evening-card > .evening-field + .evening-field {
+  border-top: 1px solid var(--fill);
+}
+.evening-date,
+.evening-field > input {
+  height: 44px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--fill);
+  font-weight: 650;
+}
+.evening-date {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px 0 16px;
+  white-space: nowrap;
+}
+.evening-date:focus-within {
+  outline: 2px solid var(--action-text);
+  outline-offset: 2px;
+}
+/* Unseen over the button, to take the touch. */
+.evening-date input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.evening-field > input {
+  width: 190px;
+  min-width: 0;
+  padding: 0 16px;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  text-align: right;
+}
+.evening-card .more-hint {
+  margin: 12px 0 14px;
+}
+.card.evening-card > .evening-card-actions {
+  display: flex;
+  gap: 8px;
+}
+.evening-card-actions button {
+  flex: auto;
+  min-height: 52px;
+  padding: 0 16px;
+  border-radius: 26px;
+  background: var(--fill);
+  font-weight: 650;
+}
+.evening-card-actions .primary {
+  background: var(--action);
+  color: var(--on-room);
+}
+
+.more .evening-row {
+  min-height: 66px;
+}
+.evening-name-text {
+  font-weight: 650;
+}
+.evening-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+/* Above the button that covers the row. */
+.evening-end .mini,
+.evening-menu {
+  position: relative;
+  z-index: 1;
+}
+/* "aperta" has no arrow to press: the button itself is the row. */
+.evening-end .evening-tap,
+.evening-go::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.evening-go {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 44px;
+}
+.evening-go:focus-visible {
+  outline: 0;
+}
+.evening-end .evening-tap:focus-visible,
+.evening-go:focus-visible::after {
+  outline: 2px solid var(--action-text);
+  outline-offset: -4px;
+}
+
+.link.action {
+  position: relative;
+}
+.open-edit {
+  padding: 0;
+  text-align: left;
+  font-weight: inherit;
+}
+.open-edit::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.link.action .mini {
+  z-index: 1;
+}

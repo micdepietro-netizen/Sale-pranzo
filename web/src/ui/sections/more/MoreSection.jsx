@@ -10,7 +10,7 @@ import { TextPage } from '../../controls/TextPage.jsx';
 import { ctx, rev } from '../../context.js';
 import { live } from '../../live/state.js';
 import { busy, page, section, wide } from '../../view.js';
-import { openName, problem, useEvenings, when } from './evenings.js';
+import { card, openName, problem, useEvenings, when } from './evenings.js';
 import { EveningsPage } from './EveningsPage.jsx';
 import { SaveButton } from './SaveButton.jsx';
 import { ServerForm } from './ServerForm.jsx';
@@ -83,7 +83,19 @@ function List({ current }) {
         <div class="link action">
           <Row
             icon="calendar-days"
-            text={name}
+            text={
+              // Over the whole row but "Salva": date and name of an evening saved or not.
+              <button
+                type="button"
+                class="open-edit"
+                onClick={() => {
+                  page.value = 'evenings';
+                  card.value = 'open';
+                }}
+              >
+                {name}
+              </button>
+            }
             note={saved}
             value={<SaveButton type="button" class="mini" name={name} />}
           />
