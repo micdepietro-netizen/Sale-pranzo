@@ -5,9 +5,12 @@ import { restore } from '../../src/state/restore.js';
 import { toDoc } from '../../src/sync/doc.js';
 import { analyze } from '../../src/checks/analyze.js';
 import { canUndo, ctx, env, rebuildFloor, remember, rememberZones, undo, undoDrops } from '../../src/ui/context.js';
-import { replace, setField } from '../../src/ui/actions/bookings.js';
+import { add, replace, setCount, setField } from '../../src/ui/actions/bookings.js';
 import * as actions from '../../src/ui/actions/evenings.js';
+import { moveTo } from '../../src/ui/actions/tables.js';
+import { autoArrange, fillCapacity } from '../../src/ui/actions/arrange.js';
 import {
+  connect,
   disconnect,
   forget,
   leaveEvening,
@@ -17,9 +20,9 @@ import {
   startServer,
   waitingCount,
 } from '../../src/ui/live/connection.js';
-import { live, othersOnEvening, sharing } from '../../src/ui/live/state.js';
+import { connectionNote, live, othersOnEvening, sharing } from '../../src/ui/live/state.js';
 import { dismiss, lastingText } from '../../src/ui/live/words.js';
-import { lasting, notice } from '../../src/ui/view.js';
+import { busy, lasting, notice } from '../../src/ui/view.js';
 import { FakeServer } from '../sync/fakeserver.js';
 
 const items = new Map();
@@ -32,7 +35,12 @@ globalThis.localStorage = {
   setItem: (k, v) => items.set(k, String(v)),
   removeItem: (k) => items.delete(k),
 };
-globalThis.window = { localStorage };
+// Other tabs that never answer: looking at their records takes PING_MS.
+globalThis.BroadcastChannel = class {
+  postMessage() {}
+  close() {}
+};
+globalThis.window = { localStorage, BroadcastChannel };
 globalThis.location = { protocol: 'http:' };
 
 let server;
@@ -203,6 +211,47 @@ test('deleted while the page was closed, nothing waiting: nothing is recorded an
   await startServer(later);
   await wait(300);
   assert.equal(xOf('31/12', 'a'), 1900);
+});
+
+test('found deleted at opening: nothing done from then on is recorded, however soon the page dies', async () => {
+  closePage();
+  // Another tab, closed too, had left its base behind.
+  const record = { v: 3, server: 'http://s', name: '31/12', base: toDoc(ctx.S, () => 'n'), ops: [], at: 0 };
+  items.set('simSaleServer:pending:gone http://s 31/12', JSON.stringify(record));
+  server.delete('31/12');
+  const read = api.get;
+  const answered = new Promise((done) => {
+    api.get = (name) => read(name).finally(done);
+  });
+  const starting = startServer(later);
+  await answered;
+  api.get = read;
+  await wait();
+  move('a', 1525);
+  const left = [...items];
+  disconnect();
+  live.offline = null;
+  await starting;
+  items.clear();
+  left.forEach(([k, v]) => items.set(k, v));
+  await api.put({ name: '31/12', doc: record.base });
+  await startServer(later);
+  await wait(300);
+  assert.equal(xOf('31/12', 'a'), 1500);
+});
+
+test('a change made while the evening is being opened again is not lost', async () => {
+  const read = api.get;
+  let release;
+  api.get = (name) => new Promise((done) => (release = () => done(read(name))));
+  const connecting = connect(live.config);
+  await wait();
+  api.get = read;
+  move('a', 1525);
+  release();
+  await connecting;
+  await wait(300);
+  assert.equal(xOf('31/12', 'a'), 1525);
 });
 
 test('started without the server, another evening opened: the screen is left alone', async () => {
@@ -511,4 +560,176 @@ test('without the server, undoing the opening of a local evening records the sha
   await hello();
   await wait(300);
   assert.deepEqual([xOf('31/12', 'a'), xOf('31/12', 'b')], [1525, 1825]);
+});
+
+test('a change of another never heard of: a notice that stays says what to check', async () => {
+  await elsewhere('31/12', (d) => (d.t.a.x = 1700));
+  move('a', 1525);
+  await wait(100);
+  assert.match(
+    lastingText(lasting.value),
+    /^Controlla [SRQ]\d+: la tua modifica può aver coperto quella di un altro dispositivo$/,
+  );
+});
+
+/** What another device does while connected, heard here at once. */
+async function theyDo(ops) {
+  await api.ops({ name: '31/12', ops, client: 'other#1' });
+  for (const m of server.queue('page').splice(0)) stream.onmessage({ data: JSON.stringify(m) });
+}
+const CHANGED = 'La serata è cambiata mentre disponevo i tavoli. Riprova.';
+const fixed = (x) => ({ ...table('a', x), lock: true });
+
+/**
+ * Runs during() at the waits of a calculation that count() picks: the first
+ * wait comes before anything is read.
+ */
+function atWaits(t, count, during) {
+  const { setTimeout: real } = globalThis;
+  let n = 0;
+  t.mock.method(globalThis, 'setTimeout', (fn, ms, ...rest) =>
+    real(
+      async () => {
+        if (!ms && busy.value && count(++n)) await during();
+        fn();
+      },
+      ms,
+      ...rest,
+    ),
+  );
+}
+
+for (const [what, arrange] of [
+  ['arranging', autoArrange],
+  ['the most seats', fillCapacity],
+]) {
+  test(`a fixed table moved by another during ${what}: calculated once more from there`, async (t) => {
+    await theyDo([{ k: 't', id: 'a', v: fixed(1500) }]);
+    atWaits(
+      t,
+      (n) => n === 2,
+      () => theyDo([{ k: 't', id: 'a', v: fixed(1525) }]),
+    );
+    assert.equal(await arrange(), true);
+    await wait();
+    assert.equal(notice.value, '');
+    assert.equal(busy.value, null);
+    if (arrange === autoArrange) assert.equal(xOf('31/12', 'a'), 1525);
+  });
+}
+
+// Both arrangements go through the same check: the quicker one is enough here.
+test('changed again during the second arranging: nothing is applied', async (t) => {
+  await theyDo([{ k: 't', id: 'a', v: fixed(1500) }]);
+  let x = 1500;
+  atWaits(
+    t,
+    (n) => n > 1,
+    () => theyDo([{ k: 't', id: 'a', v: fixed((x += 25)) }]),
+  );
+  assert.equal(await autoArrange(), false);
+  assert.equal(notice.value, CHANGED);
+  assert.equal(busy.value, null);
+  assert.equal(xOf('31/12', 'a'), x, 'what they did stays');
+  assert.equal(ctx.S.tables.find((u) => u.id === 'a').x, x);
+  assert.ok(ctx.S.tables.some((u) => u.id === 'b'));
+});
+
+test('quick taps on a count are all shared at once, and survive a change of another', async () => {
+  const id = add();
+  await wait(300);
+  setCount(id, 'p', 5);
+  setCount(id, 'p', 6);
+  const there = () => server.serate.get('31/12').doc.r[String(id)];
+  await wait();
+  assert.equal(there().p, 6, 'recorded and sent before the plan is calculated again');
+  setCount(id, 'p', 7);
+  await theyDo([{ k: 'r', id: String(id), v: { ...there(), n: 'Rossi' } }]);
+  await wait(300);
+  const here = ctx.S.res.find((r) => r.id === id);
+  assert.deepEqual([there().p, here.p, here.n], [7, 7, 'Rossi']);
+});
+
+/** The server takes its time to give an evening: answer() lets it, or fails it. */
+function slow() {
+  const { get } = api;
+  let answer;
+  const gate = new Promise((resolve, reject) => (answer = (error) => (error ? reject(error) : resolve())));
+  api.get = async (name) => {
+    await gate;
+    return get(name);
+  };
+  return answer;
+}
+async function loading() {
+  await api.put({ name: '24/12', doc: toDoc(ctx.S, () => 'n') });
+  server.serate.get('24/12').doc.t.a.x = 1600;
+  server.queue('page').length = 0;
+  ctx.unplaced = [7];
+  ctx.S.res = [{ id: 7, n: 'Rossi', t: '20:00', p: 2, d: 120, r: '', sh: 'A' }];
+  ctx.refresh();
+  await wait();
+  const answer = slow();
+  const done = actions.open('24/12');
+  await wait();
+  return { answer, done };
+}
+const aX = () => ctx.S.tables.find((t) => t.id === 'a').x;
+
+test('while an evening of the server loads nothing can be changed', async () => {
+  const { answer, done } = await loading();
+  assert.equal(busy.value.text, 'Apro la serata…');
+  moveTo(0, 1650, 800);
+  assert.equal(aX(), 1500);
+  answer();
+  await done;
+  assert.equal(busy.value, null);
+  assert.equal(ctx.S.name, '24/12');
+  assert.equal(aX(), 1600);
+});
+
+test('the wait for an evening can be given up', async () => {
+  const { answer, done } = await loading();
+  busy.value.giveUp();
+  await done;
+  assert.equal(busy.value, null);
+  assert.deepEqual(ctx.unplaced, [7]);
+  moveTo(0, 1525, 800);
+  ctx.refresh();
+  answer();
+  await wait(300);
+  assert.equal(ctx.S.name, '31/12');
+  assert.equal(aX(), 1525);
+  assert.equal(xOf('31/12', 'a'), 1525);
+  assert.equal(xOf('24/12', 'a'), 1600);
+});
+
+test('an evening that cannot be loaded leaves everything as it was', async () => {
+  const { answer, done } = await loading();
+  answer(Object.assign(new Error('guasto'), { status: 500 }));
+  await assert.rejects(done, /guasto/);
+  assert.equal(busy.value, null);
+  assert.equal(ctx.S.name, '31/12');
+  assert.deepEqual(ctx.unplaced, [7]);
+});
+
+/** Another saves over the evening, and the page cannot read it. */
+async function failedRead() {
+  down = true;
+  stream.onmessage({ data: JSON.stringify({ type: 'replace', name: '31/12', seq: 9, from: 'other#1' }) });
+  await wait();
+  assert.equal(connectionNote(), 'Non collegato, invio dopo');
+  down = false;
+}
+
+test('after a failed read the capsule clears at the next message', async () => {
+  await failedRead();
+  stream.onmessage({ data: JSON.stringify({ type: 'presence', list: [] }) });
+  assert.equal(connectionNote(), '');
+});
+
+test('after a failed read the capsule clears when a read goes through', async () => {
+  await failedRead();
+  await wait(700);
+  assert.equal(connectionNote(), '');
 });

@@ -13,7 +13,7 @@
 // the message of someone else arrives.
 import { normalizeBase } from './api.js';
 import { applyOps, canonical, diff, normalizeDoc, touched } from './doc.js';
-import { changedGroups, reconcile, takenBack, thing } from './merge.js';
+import { changedGroups, overwritten, reconcile, replacing, takenBack, thing } from './merge.js';
 
 /** Attesa massima tra due tentativi di invio, in millisecondi. */
 export const MAX_RETRY_MS = 10000;
@@ -43,6 +43,16 @@ const unsentYet = (b) => !b.sent && b.ack === null;
 const opsOf = (batches) => batches.flatMap((b) => b.ops);
 const actions = (batches) => batches.reduce((total, b) => total + b.n, 0);
 
+/** A seat in a group that is not there is given back: the ops that do it. */
+const freed = (doc) =>
+  Object.entries(doc.t)
+    .filter(([, t]) => t.p != null && !doc.r[t.p])
+    .map(([id, t]) => {
+      const v = { ...t, p: null };
+      delete v.pp;
+      return { k: 't', id, v, w: t, f: true, mend: true };
+    });
+
 /** What of a conflict concerns only what the page sends by itself. */
 function told(conflicts, ops) {
   const own = new Set(ops.filter((o) => !o.f).map(thing));
@@ -67,6 +77,8 @@ export class Session {
    * @param {(status: string, detail?: string) => void} [o.onStatus]
    * @param {(conflicts: object[], about: {name: string, by: string, before: object, theirs: object}) => void} [o.onConflicts]
    *        changes not sent because someone else changed the same thing
+   * @param {(things: object[], about: {name: string, doc: object}) => void} [o.onUnsure]
+   *        changes sent that may have written over someone else's
    * @param {(fn: () => void, ms: number) => unknown} [o.later] per i nuovi tentativi
    * @param {{write: Function, take: Function, holds?: Function}} [o.store] keeps
    *        on the device the changes not yet accepted. No function may fail.
@@ -82,12 +94,14 @@ export class Session {
     onChange,
     onStatus = () => {},
     onConflicts = () => {},
+    onUnsure = () => {},
     later = (fn, ms) => setTimeout(fn, ms),
     store,
     server,
     listening = () => true,
   }) {
-    Object.assign(this, { api, client, sender, by, onChange, onStatus, onConflicts, later, store, listening });
+    Object.assign(this, { api, client, sender, by, onChange, onStatus, onConflicts, onUnsure });
+    Object.assign(this, { later, store, listening });
     this.server = serverKey(server || api?.base);
     this.name = null;
     this.confirmed = null;
@@ -99,6 +113,10 @@ export class Session {
     this.recent = [];
     this.silentAt = 0;
     this.sending = false;
+    /** What the request being sent, or checked, was sent on: see #follow. */
+    this.asked = null;
+    /** A request has failed and the server has not answered since. */
+    this.failing = false;
     this.stale = false;
     /** Grows at every hold: a read asked before it does not clear stale. */
     this.holds = 0;
@@ -164,8 +182,8 @@ export class Session {
       server: this.server,
       name: this.name,
       base: accepted.reduce((d, b) => applyOps(d, b.ops), this.confirmed),
-      ops: waiting.flatMap((b) => b.ops),
-      n: waiting.reduce((n, b) => n + b.n, 0),
+      ops: opsOf(waiting),
+      n: actions(waiting),
     });
   }
 
@@ -300,13 +318,61 @@ export class Session {
    */
   #follow(msg) {
     const before = new Map();
-    for (const { at } of [...this.pending, ...this.lost]) {
+    for (const { at } of [...this.pending, ...this.lost, { at: this.asked }]) {
       if (!at || before.has(at) || msg.seq !== at.seq + 1) continue;
       before.set(at, at.doc);
+      at.steps.set(msg.seq, at.doc);
+      if (msg.from === this.sender) at.own.add(msg.seq);
       at.seq = msg.seq;
       at.doc = applyOps(at.doc, msg.ops);
     }
     return before;
+  }
+
+  /** This page's change numbered seq that the server has said it took. */
+  #mine(seq) {
+    return this.recent.find((b) => b.ack === seq) ?? this.pending.find((b) => b.ack === seq);
+  }
+
+  /** Whether someone else's change went in between the sending and number seq. */
+  #passed({ sent, own }, seq) {
+    for (let n = sent + 1; n < seq; n++) if (!own.has(n) && !this.#mine(n)) return true;
+    return false;
+  }
+
+  /** What the request numbered seq was applied on, or null when not all of it was heard. */
+  #before(at, seq) {
+    if (at.seq >= seq) return at.steps.get(seq) ?? null;
+    let { doc } = at;
+    for (let n = at.seq + 1; n < seq; n++) {
+      const own = this.#mine(n);
+      if (!own) return null;
+      doc = applyOps(doc, own.ops);
+    }
+    return doc;
+  }
+
+  /**
+   * The answer to a request shows that it was applied over changes this page had
+   * not taken into account. Reads the evening, and puts back once what of others
+   * the request wrote over without anyone here meaning to; says so when what
+   * was there before has not been heard. A repair is never repaired.
+   */
+  async #repair({ ops, at }, seq) {
+    const { name } = this;
+    await this.resync();
+    if (this.name !== name) return;
+    const before = this.#before(at, seq);
+    const { back, unsure } = before ? overwritten(before, ops) : { back: [], unsure: replacing(ops) };
+    if (unsure.length) this.onUnsure(unsure, { name, doc: this.view() });
+    // Only where it is still as this page wrote it.
+    const still = reconcile(this.view(), back).ops;
+    this.#queue(held(still, 0, true));
+    // What waits was made without knowing of the others: compared before it goes.
+    if (!this.unsent) return;
+    this.hold();
+    this.#keep();
+    if (still.length) this.onChange(this.view(), touched(still));
   }
 
   /** Someone else's change has arrived: what waits is compared before it goes. */
@@ -314,9 +380,16 @@ export class Session {
     const flying = opsOf(this.#flying(this.seq));
     const queued = this.pending.filter(unsentYet);
     let next = queued;
-    // While stale the read that precedes any sending compares.
-    if (queued.length && !this.stale) {
-      const theirs = applyOps(this.confirmed, flying);
+    const theirs = applyOps(this.confirmed, flying);
+    if (this.stale) {
+      // The read that precedes any sending compares, but shows only where things
+      // ended up: what the page puts back by itself goes once another writes it.
+      const back = opsOf(queued).filter((o) => o.f && !o.mend);
+      const refused = new Set(reconcile(theirs, back).conflicts.map(thing));
+      next = queued
+        .map((b) => ({ ...b, ops: b.ops.filter((o) => !(o.f && !o.mend && refused.has(thing(o)))) }))
+        .filter((b) => b.ops.length);
+    } else if (queued.length) {
       const mine = opsOf(queued).filter((o) => !o.mend);
       const result = reconcile(theirs, mine);
       next = held(result.ops, Math.min(actions(queued), result.ops.length));
@@ -381,6 +454,9 @@ export class Session {
     } catch (e) {
       this.opening.delete(was);
       if (e && e.status === 404) {
+        // Said at once: looking at the records takes a moment, and what is done
+        // meanwhile is not for this evening.
+        this.onStatus('missing', name);
         const kept = await this.store?.take(name, this.server);
         this.store?.write(null, this.server, name);
         // Deleted while its changes were waiting: they stay on this device.
@@ -435,6 +511,7 @@ export class Session {
       return this.view();
     }
     const was = this.#expect(name);
+    doc = applyOps(doc, freed(doc));
     const r = await this.api.put({ name, by: this.by, client: this.sender, doc, keep });
     if (r.kept) return this.openSerata(name);
     // Replaced for everyone: what waited for it has no meaning any more.
@@ -492,7 +569,7 @@ export class Session {
     const last = this.pending.at(-1);
     const merge = (this.stale || !this.api) && last && unsentYet(last) && !last.closed && !last.ops.some((o) => o.s);
     if (!merge) {
-      this.pending.push({ ops, n: 1, sent: false, ack: null });
+      this.pending.push(...held(ops));
       return;
     }
     last.n++;
@@ -539,6 +616,7 @@ export class Session {
       this.discard();
       return;
     }
+    this.failing = true;
     this.hold();
     this.onStatus('offline', e && e.message);
     if (this.retrying) return;
@@ -595,7 +673,8 @@ export class Session {
     }
     const batch = queued.length === 1 ? queued[0] : this.#merge(queued);
     batch.sent = true;
-    batch.at = { seq: this.seq, doc: this.confirmed };
+    batch.at = { seq: this.seq, doc: this.confirmed, sent: this.seq, steps: new Map(), own: new Set() };
+    this.asked = batch.at;
     // What the server can show of this request: the last value of each thing.
     const last = new Map(batch.ops.map((o) => [`${o.k}:${o.id}`, o]));
     for (const o of last.values()) o.s = true;
@@ -605,6 +684,7 @@ export class Session {
       r = await this.api.ops({ name, client: this.sender, by: this.by, ops: batch.ops.map(bare) });
     } catch (e) {
       this.sending = false;
+      this.asked = null;
       batch.sent = false;
       // No answer, or one of something on the way: the server may have it.
       if (this.name === name && !(e?.status >= 400 && e.status < 500)) {
@@ -614,7 +694,6 @@ export class Session {
       // Of an evening left meanwhile: its record is sent later.
       return this.name === name ? this.#failed(e, name) : this.#flush();
     }
-    this.sending = false;
     batch.ack = r.seq;
     if (this.name === name) {
       this.#dealt(batch.ops, r.seq);
@@ -626,20 +705,21 @@ export class Session {
       // Già compresa nello stato confermato (riletto dal server nel frattempo).
       if (r.seq <= this.seq) this.#dropBehind(batch);
       this.#keep();
+      this.failing = false;
+      if (this.#passed(batch.at, r.seq)) await this.#repair(batch, r.seq);
     }
+    this.sending = false;
+    this.asked = null;
     this.retryMs = 500;
-    this.onStatus('saved');
+    // A read that failed just now has said so: the server is not answering.
+    if (!this.failing) this.onStatus('saved');
+    this.failing = false;
     this.mend();
     return this.#flush();
   }
 
   #merge(batches) {
-    const merged = {
-      ops: batches.flatMap((b) => b.ops),
-      n: batches.reduce((n, b) => n + b.n, 0),
-      sent: false,
-      ack: null,
-    };
+    const [merged] = held(opsOf(batches), actions(batches));
     const first = this.pending.indexOf(batches[0]);
     this.pending = this.pending.filter((b) => !batches.includes(b));
     this.pending.splice(first, 0, merged);
@@ -658,6 +738,10 @@ export class Session {
     } catch (e) {
       if (this.name === name) this.#failed(e, name);
       return;
+    }
+    if (this.failing) {
+      this.failing = false;
+      this.onStatus('heard');
     }
     // Older than what has arrived meanwhile.
     if (this.name !== name || (this.seq !== seq && s.seq < this.seq)) return;
@@ -694,16 +778,9 @@ export class Session {
    */
   mend() {
     if (!this.api || !this.open || this.unsent) return;
-    const view = this.view();
-    const ops = Object.entries(view.t)
-      .filter(([, t]) => t.p != null && !view.r[t.p])
-      .map(([id, t]) => {
-        const v = { ...t, p: null };
-        delete v.pp;
-        return { k: 't', id, v, w: t, f: true, mend: true };
-      });
+    const ops = freed(this.view());
     if (!ops.length) return;
-    this.pending.push({ ops, n: 0, sent: false, ack: null });
+    this.pending.push(...held(ops, 0));
     this.#keep();
     this.onChange(this.view(), touched(ops));
     this.#flush();

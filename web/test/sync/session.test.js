@@ -356,7 +356,7 @@ test('the evening was deleted meanwhile: told once, nothing kept', async () => {
   server.delete('31/12');
   const again = keeping(server, 'A', store);
   await assert.rejects(again.session.openSerata('31/12'), { status: 404 });
-  assert.deepEqual(again.status, ['gone']);
+  assert.deepEqual(again.status, ['missing', 'gone']);
   assert.equal(store.kept, null);
 });
 
@@ -364,7 +364,7 @@ test('deleted with nothing to send: no message', async () => {
   const server = new FakeServer();
   const a = keeping(server, 'A', memory());
   await assert.rejects(a.session.openSerata('31/12'), { status: 404 });
-  assert.deepEqual(a.status, []);
+  assert.deepEqual(a.status, ['missing']);
 });
 
 test('closing a session never opened leaves what is kept', async () => {
@@ -681,6 +681,14 @@ test('a change queued behind a request is not sent over the same thing changed b
   );
 });
 
+test('saving under a new name does not keep a seat in a group that is not there', async () => {
+  const server = new FakeServer();
+  const a = device(server, 'A');
+  await a.session.saveAs('31/12', docWith({ ...table('t1', 100), p: 7, pp: 1 }));
+  const { t1 } = server.serate.get('31/12').doc.t;
+  assert.deepEqual([t1.p, t1.pp, a.session.view().t.t1.p], [null, undefined, null]);
+});
+
 /** The first request of ops is given up; land() makes the server take it after all. */
 function late(server, d) {
   const api = d.session.api;
@@ -732,6 +740,53 @@ test('a request given up that lands later does not take back a newer change made
   await settle();
   assert.equal(server.serate.get('31/12').doc.t.t1.x, 150);
   assert.equal(a.session.view().t.t1.x, 150);
+});
+
+test('what was to be put back is dropped once another has written it, although it ends as it was', async () => {
+  const { server, a } = await withGroup();
+  const other = server.api('C');
+  const set = (x) => other.ops({ name: '31/12', client: 'C', ops: [{ k: 't', id: 't1', v: table('t1', x) }] });
+  const land = late(server, a);
+  a.edit((d) => (d.t.t1.x = 111));
+  await settle();
+  a.retries.shift()[0]();
+  await settle();
+  await set(200);
+  await land();
+  // Heard of both, with the read before putting 200 back failing.
+  server.offline = true;
+  server.deliver('A', a.session);
+  await settle();
+  server.offline = false;
+  await set(300);
+  await set(111);
+  server.deliver('A', a.session);
+  a.retries.splice(0).forEach(([retry]) => retry());
+  await settle();
+  await settle();
+  assert.equal(server.serate.get('31/12').doc.t.t1.x, 111);
+});
+
+test('a repair queued while not up to date is not sent once the group is back', async () => {
+  const { server, a } = await withGroup();
+  const other = server.api('C');
+  const ops = (...list) => other.ops({ name: '31/12', client: 'C', ops: list });
+  const group = { k: 'r', id: '8', v: { id: 8, n: 'Verdi' } };
+  // A seat in a group that is not there, seen with no read possible: repaired.
+  await ops({ k: 't', id: 't1', v: { ...table('t1', 100), p: 8 } });
+  server.offline = true;
+  a.session.hold();
+  server.deliver('A', a.session);
+  await settle();
+  const [{ ops: queued }] = a.session.pending;
+  assert.deepEqual([queued[0].mend, queued[0].s], [true, undefined], 'the repair waits, never sent');
+  server.offline = false;
+  await ops(group);
+  server.deliver('A', a.session);
+  a.retries.splice(0).forEach(([retry]) => retry());
+  await settle();
+  await settle();
+  assert.equal(server.serate.get('31/12').doc.t.t1.p, 8);
 });
 
 test('a server that lost an accepted change gets it again', async () => {
@@ -799,4 +854,138 @@ test('what is kept is not compared with a read older than what has happened sinc
   await settle();
   await settle();
   assert.equal(server.serate.get('31/12').doc.t.t1.x, 100);
+});
+
+/** A device that also records what it could not put right. */
+function watched(server, client) {
+  const d = device(server, client);
+  d.unsure = [];
+  d.session.onUnsure = (things) => d.unsure.push(things.map((t) => `${t.k}:${t.id}`));
+  return d;
+}
+
+async function three() {
+  const server = new FakeServer();
+  const [a, b, c] = ['A', 'B', 'C'].map((n) => watched(server, n));
+  await a.session.saveAs('31/12', docWith({ ...table('t1', 100), rot: 0 }, table('t2', 200)));
+  await b.session.openSerata('31/12');
+  await c.session.openSerata('31/12');
+  for (const n of ['A', 'B', 'C']) server.queue(n).length = 0;
+  return { server, a, b, c };
+}
+const there = (server, id) => server.serate.get('31/12').doc.t[id];
+const settleAll = async () => {
+  for (let i = 0; i < 6; i++) await settle();
+};
+
+test('a message that never arrives: the answer tells, the evening is read and the person is told', async () => {
+  const { server, a, b } = await three();
+  b.edit((d) => (d.t.t1.x = 150));
+  b.edit((d) => (d.t.t2.x = 250));
+  await settleAll();
+  server.queue('A').length = 0;
+  a.edit((d) => (d.t.t1.rot = 1));
+  await settleAll();
+  assert.equal(a.shown.t.t2.x, 250, 'the evening was read again and shown');
+  assert.deepEqual(a.unsure, [['t:t1']]);
+  assert.equal(a.session.unsent, false);
+});
+
+test('a late message: the fields this person did not change are put back', async () => {
+  const { server, a, b } = await three();
+  b.edit((d) => (d.t.t1.x = 150));
+  await settle();
+  a.edit((d) => (d.t.t1.rot = 1));
+  server.deliver('A', a.session);
+  await settleAll();
+  assert.deepEqual([there(server, 't1').x, there(server, 't1').rot], [150, 1]);
+  assert.deepEqual([a.session.view().t.t1.x, a.session.view().t.t1.rot], [150, 1]);
+  assert.equal(a.shown.t.t1.x, 150);
+  assert.deepEqual(a.unsure, []);
+});
+
+test('a message that arrives while the evening is read again serves to put back', async () => {
+  const { server, a, b } = await three();
+  b.edit((d) => (d.t.t1.x = 150));
+  await settle();
+  const { get } = a.session.api;
+  a.session.api.get = async (name) => {
+    const serata = await get(name);
+    server.deliver('A', a.session);
+    return serata;
+  };
+  a.edit((d) => (d.t.t1.rot = 1));
+  await settleAll();
+  assert.deepEqual([there(server, 't1').x, there(server, 't1').rot], [150, 1]);
+  assert.deepEqual(a.unsure, []);
+});
+
+test('what someone changed after is not put back over', async () => {
+  const { server, a, b, c } = await three();
+  b.edit((d) => (d.t.t1.x = 150));
+  await settle();
+  const { get } = a.session.api;
+  a.session.api.get = async (name) => {
+    a.session.api.get = get;
+    server.deliver('C', c.session);
+    c.edit((d) => (d.t.t1.x = 175));
+    return get(name);
+  };
+  a.edit((d) => (d.t.t1.rot = 1));
+  server.deliver('A', a.session);
+  await settleAll();
+  assert.equal(there(server, 't1').x, 175);
+});
+
+test('one repair for an answer, and none of a repair', async () => {
+  const { server, a, b, c } = await three();
+  b.edit((d) => (d.t.t1.x = 150));
+  await settle();
+  const { ops } = a.session.api;
+  const sent = [];
+  a.session.api.ops = (request) => {
+    sent.push(request.ops);
+    // Someone else again, just before the repair is taken.
+    if (sent.length === 2) c.edit((d) => (d.t.t2.x = 260));
+    return ops(request);
+  };
+  a.edit((d) => (d.t.t1.rot = 1));
+  server.deliver('A', a.session);
+  await settleAll();
+  assert.equal(sent.length, 2, 'the change and one repair');
+  assert.deepEqual(a.unsure, []);
+});
+
+test('two devices on the same table at once: both changes stay and it stops there', async () => {
+  const { server, a, b } = await three();
+  b.edit((d) => (d.t.t1.x = 150));
+  a.edit((d) => (d.t.t1.rot = 1));
+  // B's change reaches A before the answer to its own.
+  server.deliver('A', a.session, 1);
+  await settleAll();
+  for (let i = 0; i < 4; i++) {
+    server.deliver('A', a.session);
+    server.deliver('B', b.session);
+    await settleAll();
+  }
+  assert.equal(server.serate.get('31/12').seq, 4, 'two changes and one repair');
+  for (const d of [a, b]) assert.deepEqual([d.session.view().t.t1.x, d.session.view().t.t1.rot], [150, 1]);
+});
+
+test('its own changes not echoed yet, and additions, raise nothing', async () => {
+  const { server, a, b } = await three();
+  a.edit((d) => (d.t.t1.x = 110));
+  await settle();
+  a.edit((d) => (d.t.t1.x = 120));
+  await settle();
+  assert.deepEqual(a.unsure, []);
+  b.edit((d) => (d.t.t2.x = 250));
+  await settle();
+  server.queue('A').length = 0;
+  a.edit((d) => {
+    d.t.n = table('n', 5);
+    delete d.t.t1;
+  });
+  await settleAll();
+  assert.deepEqual(a.unsure, []);
 });

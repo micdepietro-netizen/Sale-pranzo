@@ -2,7 +2,7 @@
 // stays until it is closed.
 import { useEffect } from 'preact/hooks';
 import { dismiss, lastingText } from '../live/words.js';
-import { lasting, notice, sheet } from '../view.js';
+import { busy, lasting, notice, sheet } from '../view.js';
 import { Icon } from './Icon.jsx';
 
 /** Long sentences take longer to read. */
@@ -19,6 +19,16 @@ export function Notice() {
   // The regions are always there, so that screen readers hear the change.
   return (
     <div class={sheet.value ? 'notice over-sheet' : 'notice'}>
+      {busy.value?.giveUp && (
+        <div class="notice-wait">
+          <p role="status">
+            <span>{busy.value.text}</span>
+          </p>
+          <button type="button" onClick={busy.value.giveUp}>
+            Annulla
+          </button>
+        </div>
+      )}
       <div class="notice-stays" hidden={!stays}>
         <p role="status">{stays && <span>{stays}</span>}</p>
         <button type="button" aria-label="Chiudi l’avviso" onClick={dismiss}>

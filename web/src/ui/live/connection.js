@@ -43,6 +43,8 @@ let tableCounter = 0;
 let pending = null;
 /** The evening being opened, or null. */
 let opening = null;
+/** The last request to open one. */
+let asked = null;
 /** Sending what waits for other evenings: {name, session, done} of the current one. */
 let delivering = null;
 let sweeping = false;
@@ -179,6 +181,21 @@ function onConflicts(conflicts, { name, by, from, before, theirs }) {
   keep({ kind: 'unsent', items, by: who, evening: onScreen ? '' : name });
 }
 
+/** What was sent over changes of others that this page never heard of, or cannot put back. */
+function onUnsure(things, { name, doc }) {
+  const onScreen = sharing() && live.session.name === name && ctx.S.name === name;
+  let kept;
+  const items = things.map(({ k, id, value }) => {
+    if (k === 't') {
+      const shown = onScreen && ctx.A.g[ctx.S.tables.findIndex((t) => t.id === id)]?.id;
+      return { name: shown || (kept ??= labels(doc)).get(id) || 'un tavolo' };
+    }
+    if (k === 'r') return { name: value.n || 'una prenotazione' };
+    return { name: k === 'z' ? 'le zone libere' : 'l’assetto delle sale' };
+  });
+  keep({ kind: 'over', items, evening: onScreen ? '' : name });
+}
+
 /** Says that the evening was deleted; onScreen when the plan shown is that one. */
 function gone(name, onScreen = ctx.S.name === name) {
   if (onScreen) {
@@ -190,8 +207,22 @@ function gone(name, onScreen = ctx.S.name === name) {
   live.render();
 }
 
+/** The evening this tab records or would open again, if any. */
+const toReopen = () => live.offline?.name ?? lastOpen.get(live.session.server);
+
+/** Something has come from the server: it is not lost, if nothing waits to reach it. */
+function heard() {
+  if (!live.lost || live.session?.unsent) return;
+  live.lost = false;
+  if (live.message.startsWith('Server non raggiungibile')) live.message = '';
+  live.render();
+}
+
 function onStatus(status, detail) {
-  if (status === 'open') {
+  if (status === 'heard') return live.connected && heard();
+  if (status === 'missing') {
+    if (toReopen() === detail) leftShared();
+  } else if (status === 'open') {
     lastOpen.set(detail, live.session.server);
     live.message = '';
     live.offline = null;
@@ -216,17 +247,17 @@ export function leftShared() {
 
 /** Opens again the evening shared last, if it is still the one on screen. */
 async function reopen() {
-  const { server } = live.session;
   // What this tab was recording, also when another tab has moved on since.
-  const last = live.offline?.name ?? lastOpen.get(server);
+  const last = toReopen();
   if (!last || sharing() || opening) return;
   if (ctx.S.name !== last) return leftShared();
-  const wanted = () => ctx.S.name === last && (live.offline?.name ?? lastOpen.get(server)) === last;
+  // What is done while it is being read, or if it cannot be read, must not be lost.
+  if (!live.offline) record(live.config, last);
+  const wanted = () => ctx.S.name === last && toReopen() === last;
   try {
     await openEvening(last, wanted);
-  } catch (e) {
-    // Deleted meanwhile: nothing is recorded for it any more.
-    if (e?.status === 404) leftShared();
+  } catch {
+    // Not there now: tried again, unless it was found deleted (see onStatus).
   }
   sendPresence();
 }
@@ -266,6 +297,7 @@ async function sendWaiting() {
           onChange: () => {},
           onStatus: (status) => status === 'gone' && gone(name, false),
           onConflicts,
+          onUnsure,
           later: () => {},
         });
         delivering = { name, session: other, done: other.deliver(kept) };
@@ -284,6 +316,7 @@ function onMessage(msg) {
   clearTimeout(reconnectTimer);
   reconnectTimer = null;
   reconnectMs = RECONNECT_MS;
+  if (msg.type !== 'hello') heard();
   if (msg.type === 'hello') {
     live.list = msg.list || [];
     live.connected = true;
@@ -435,6 +468,7 @@ export async function connect(config) {
     onChange: (view, what) => saving || showRemote(view, what),
     onStatus,
     onConflicts,
+    onUnsure,
     store: store(),
     listening,
   });
@@ -541,6 +575,8 @@ const settled = (name) => (delivering?.name === name ? delivering.done : null);
 
 /** Apre una serata del server e la mostra; not at all when wanted() turns false. */
 export async function openEvening(name, wanted) {
+  const mine = { name };
+  asked = mine;
   opening = name;
   try {
     await settled(name);
@@ -553,7 +589,8 @@ export async function openEvening(name, wanted) {
     showRemote(view, null);
     live.session.mend();
   } finally {
-    opening = null;
+    // One given up may end while another is being opened.
+    if (asked === mine) opening = null;
   }
   sendPresence();
   sendWaiting();
@@ -668,6 +705,22 @@ export function leaveEvening() {
   return dropped;
 }
 
+/** Starts recording, without the server, the changes to the plan shown. */
+function record(c, name) {
+  const offline = new Session({
+    client: c.client,
+    by: c.name,
+    server: serverKey(c.server),
+    onChange: () => {},
+    store: store(),
+    listening: () => false,
+  });
+  offline.restore({ name, base: toDoc(ctx.S, newTableId), ops: [], n: 0 });
+  forgetSteps(name);
+  live.offline = offline;
+  return offline;
+}
+
 /** Takes up what was kept, so that changes made without the server are not lost. */
 async function takeUp(c) {
   const server = serverKey(c.server);
@@ -675,17 +728,7 @@ async function takeUp(c) {
   if (!last || ctx.S.name !== last) return;
   // Recorded from this moment on the plan as it is shown, also when another open
   // tab holds what waits: nothing done here goes unnoticed.
-  const offline = new Session({
-    client: c.client,
-    by: c.name,
-    server,
-    onChange: () => {},
-    store: store(),
-    listening: () => false,
-  });
-  offline.restore({ name: last, base: toDoc(ctx.S, newTableId), ops: [], n: 0 });
-  forgetSteps(last);
-  live.offline = offline;
+  const offline = record(c, last);
   // What closed tabs left is shown, so that changes are compared with it.
   if (await offline.adopt()) {
     applyView(ctx.S, offline.view(), null);

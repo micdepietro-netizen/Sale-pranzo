@@ -25,7 +25,10 @@ export const room = signal(2);
 export const camera = signal(START);
 /** null, 'add' or 'zone'. */
 export const mode = signal(null);
-/** null, or {progress: number|null} while a long calculation runs. */
+/**
+ * null, or {progress: number|null} while a long calculation runs; {text, giveUp}
+ * too while something else is waited for, which giveUp() abandons.
+ */
 export const busy = signal(null);
 export const notice = signal('');
 /** What stays said until closed: see live/words.js. */
