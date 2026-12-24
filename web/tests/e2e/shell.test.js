@@ -188,7 +188,7 @@ test('every empty screen has one look, in the middle of its free room', async ()
       looks.evening = await emptyLook(panelOf(page, 'Serata'), null, '.tabbar');
       await tab(page, 'Altro').click();
       await page.getByRole('button', { name: /^Serate salvate/ }).click();
-      const add = await page.locator('.new-evening').boundingBox();
+      const add = await page.getByRole('button', { name: 'Nuova serata', exact: true }).boundingBox();
       looks.evenings = await emptyLook(panelOf(page, 'Altro'), '.more-page .shared-head', tablet ? null : '.tabbar');
       assert.deepEqual(errors, []);
       await context.close();
