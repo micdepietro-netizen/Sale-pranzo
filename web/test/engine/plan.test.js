@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Judge } from '../../src/engine/judge.js';
-import { LEAN, Places } from '../../src/engine/place.js';
+import { LEAN } from '../../src/engine/lean.js';
+import { Places } from '../../src/engine/place.js';
 import { DEFAULT_WORK, IDLE_WORK, planEvening, solve } from '../../src/engine/plan.js';
 import { scoreOf, single } from '../../src/engine/unit.js';
 import { groupOf } from '../../src/engine/chains.js';

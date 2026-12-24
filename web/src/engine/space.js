@@ -152,14 +152,17 @@ function spans(boxes) {
 let lastValid = null;
 
 export class Space {
-  /** lean: how far the aisles are kept from the walls; null reserves no aisle. */
-  constructor(env, lean) {
+  /**
+   * lean: how far the aisles are kept from the walls; null reserves no aisle.
+   * gap: the least distance between two tables, when more than the settings ask.
+   */
+  constructor(env, lean, gap = seatGap(env.p)) {
     const { p, floor } = env;
     // Settings are copied: the panel changes them in place while the engine pauses between steps.
     this.chair = p.chair;
     this.merge = p.merge;
     this.notRoomP = floor.notRoomP;
-    this.gap = seatGap(p);
+    this.gap = gap;
     this.rowYs = p.rows ? rowsY(p) : [];
     this.grids = new Map();
     this.shapes = new Map();

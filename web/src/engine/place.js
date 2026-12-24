@@ -9,6 +9,7 @@ import { SPECS, fillOrder, roomGroup, roomGroups } from '../plan/rules.js';
 import { modulesOf, shape } from '../tables/shape.js';
 import { fitsChain, joinChain } from './chains.js';
 import { onFixed } from './fixed.js';
+import { LEAN } from './lean.js';
 import { Space } from './space.js';
 import { holds, seatsOf, single, tableRange } from './unit.js';
 
@@ -20,24 +21,6 @@ const LIST_COST = 150;
 
 /** Work between two pauses, with room for the largest step, a full analyze, before the next one. */
 const BREATH = 20000;
-
-/** Mean people of a group to place from which the aisles may run along the walls. */
-export const LARGE_MEAN = 8;
-
-/**
- * How far the reserved aisle is kept from the walls for smaller groups, and for
- * one more reservation. One for all the aisles: each way has its own.
- */
-export const LEAN = 4;
-
-/** The same for large groups: not at all, which leaves the middle of the rooms to their tables. */
-export const WALL_LEAN = 0;
-
-/** The lean of an evening, by the mean size of the groups to place. */
-export function leanFor(groups) {
-  const people = groups.reduce((s, g) => s + g.p, 0);
-  return groups.length && people >= LARGE_MEAN * groups.length ? WALL_LEAN : LEAN;
-}
 
 /** Whether position a comes before b when scanning in this order. */
 function before(a, b, order) {
@@ -60,16 +43,17 @@ export function capacity(env, room) {
 export class Places {
   /**
    * fixed: tables that stay; stock: modules owned, null for no limit; free: see
-   * freePlaces; lean: see leanFor.
+   * freePlaces; lean: see leanFor; gap: see Space.
    */
-  constructor(env, fixed, stock, free = [], lean = LEAN) {
+  constructor(env, fixed, stock, free = [], lean = LEAN, gap = undefined) {
     this.env = env;
     this.free = free;
     // No limit until the search sets one.
     this.budget = Infinity;
     // Whether a group takes any number of tables of one room before the next room is looked at.
     this.byRoom = false;
-    this.space = new Space(env, lean);
+    this.lean = lean;
+    this.space = new Space(env, lean, gap);
     this.lists = new Set();
     // Shape and room pairs with no position left: true until a table is taken out.
     this.failed = new Set();
@@ -106,6 +90,17 @@ export class Places {
 
   add(tables) {
     for (const t of tables) this.space.add(t);
+  }
+
+  /**
+   * Goes on in another Space, which must hold the fixed tables; no unit may be
+   * seated. Returns the one in use, to go back to with another call.
+   */
+  swap(space) {
+    const was = this.space;
+    this.space = space;
+    this.failed.clear();
+    return was;
   }
 
   remove(tables) {

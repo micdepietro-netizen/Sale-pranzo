@@ -6,9 +6,11 @@
 // during service (arrival.js). The same input gives the same plan.
 import { clone } from '../core/clone.js';
 import { lexLess } from '../layout/specs.js';
+import { accessWidth, seatGap } from '../plan/rules.js';
 import { ARRIVAL_WORK, builtByArrival } from './arrival.js';
 import { proven } from './prove.js';
 import { Search } from './search.js';
+import { Space } from './space.js';
 
 export { DEFAULT_WORK } from './search.js';
 
@@ -40,7 +42,9 @@ const EMPTY_ROUNDS = 8;
  * warning caused only by widening is accepted: those tables were in the input.
  * The aisles may run along the walls only when the groups are large (leanFor).
  * The first plan is always finished; only then does the limit of work apply.
- * A second first plan, room by room, follows when something is left to improve.
+ * When the side passage is wider than the gap, a first plan with that much between
+ * the tables is tried too, and the better of the two goes on.
+ * A first plan room by room follows when something is left to improve.
  * The search ends after IDLE_WORK without a better arrangement. When it leaves
  * a group out, and tables can be used again, the evening is also built by
  * arrival, with at most ARRIVAL_WORK of the same work. That build comes early,
@@ -75,6 +79,28 @@ export function* planEvening(input) {
     // Fixed tables may move during service by themselves: those moves count too.
     yield* offer(found.plan, [people, found.plan.moves.length, divided, empty]);
   }
+  // A side passage wider than the gap leaves tables nobody can reach. A second
+  // first plan keeps that much between all of them. The search goes on in its
+  // Space unless the usual one has the better plan: at equal score everything
+  // placed there can be reached.
+  function* apart() {
+    const { p } = search.env;
+    if (accessWidth(p) <= seatGap(p)) return;
+    const was = base;
+    base = null;
+    places.take([...search.units]);
+    const wide = new Space(search.env, places.lean, accessWidth(p));
+    search.fixed.forEach((t) => wide.add(t));
+    const usual = places.swap(wide);
+    yield* search.start(0);
+    yield* keep();
+    if (lexLess(was.score, base.score)) {
+      base = was;
+      places.take([...search.units]);
+      places.swap(usual);
+    }
+    places.restore([...base.units]);
+  }
   // A second first plan, room by room: the search goes on from the better of the two.
   function* again() {
     places.take([...search.units]);
@@ -88,6 +114,7 @@ export function* planEvening(input) {
   yield* search.start(0);
   yield* keep();
   places.budget = places.work + search.work;
+  if (!places.spent && !search.complete(base.score)) yield* apart();
   if (!places.spent && !search.complete(base.score)) yield* again();
   // Where tables can be used again, a part of the work is kept for building by arrival.
   const kept = !search.everyone(base.score) && search.reuses() ? Math.min(ARRIVAL_WORK, search.work / 2) : 0;

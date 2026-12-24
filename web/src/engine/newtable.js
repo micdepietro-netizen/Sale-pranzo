@@ -53,11 +53,12 @@ function marker(t, order, gap, [w, h]) {
  * group by itself, in every scan order. squeezed() is for one table only: a few
  * places that respect walls, zones and gaps but not the reserved aisle, spread
  * over rooms and ends; the checks decide whether the way stays open.
+ * gap: the least distance from a new table to the others, seatGap if not given.
  * emptied() is the Space of clear() without the tables, once clear() has ended:
  * the same for whoever needs an empty one with the aisles reserved.
  */
-export function newTables(tables, group, env, stock) {
-  const places = new Places(env, tables, stock);
+export function newTables(tables, group, env, stock, gap = seatGap(env.p)) {
+  const places = new Places(env, tables, stock, undefined, undefined, gap);
   const seen = new Set();
   const isNew = (added) => {
     const key = added.map(placeKey).sort().join(';');
@@ -146,7 +147,7 @@ export function newTables(tables, group, env, stock) {
             ? [widthOf(t), heightOf(t)]
             : bbox([...modulesOf(t), ...chairZones(t, env.p.chair)]).slice(2);
         way.last = found;
-        const mark = marker(t, way.order, seatGap(env.p), size);
+        const mark = marker(t, way.order, gap, size);
         markers[way.order].push(mark);
         space.add(mark);
         if (!isNew([t])) continue;

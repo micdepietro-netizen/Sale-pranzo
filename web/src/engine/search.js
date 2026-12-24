@@ -8,7 +8,8 @@ import { heightOf, widthOf } from '../tables/shape.js';
 import { buildChains, groupOf } from './chains.js';
 import { freePlaces, tile, wholeStands } from './fixed.js';
 import { Judge, records } from './judge.js';
-import { Places, capacity, leanFor } from './place.js';
+import { leanFor } from './lean.js';
+import { Places, capacity } from './place.js';
 import { tiedTo } from './ties.js';
 import { scoreOf, single, tableRange } from './unit.js';
 

@@ -7,6 +7,7 @@ import { analyze } from '../checks/analyze.js';
 import { hhmm } from '../core/format.js';
 import { checkEvening } from '../evening/check.js';
 import { interval, moments } from '../evening/timeline.js';
+import { accessWidth, seatGap } from '../plan/rules.js';
 import { placeKey } from '../tables/shape.js';
 import { groupOf } from './chains.js';
 import { byPlace, chairCounter, onOwn, reused } from './existing.js';
@@ -86,7 +87,8 @@ function judge(base, others, env, sim, limits) {
  *   joined or split (reshapeFor) once for the time asked and once for each other time tried,
  *   except where the call would repeat one that found nothing; fixed tables and those only
  *   this reservation had are not used for it. A question checks at most
- *   CHECKS lists in full, the evening without the group apart, and builds at most two Spaces.
+ *   CHECKS lists in full, the evening without the group apart, and builds at most two
+ *   Spaces, three when the side passage is wider than the gap.
  * @returns {{tables:object[]|null,times:string[]}} the new records, or null and the nearest times that would work
  */
 export function fitGroup(tables, reservation, input) {
@@ -135,6 +137,12 @@ export function fitGroup(tables, reservation, input) {
     if (!found && anew) {
       added = newTables(kept, group, env, limits.stock);
       found = firstPassing(added.clear(), true);
+      // A side passage wider than the gap leaves places nobody can reach: once
+      // more with that much between all the tables.
+      const wide = accessWidth(env.p);
+      if (!found && wide > seatGap(env.p)) {
+        found = firstPassing(newTables(kept, group, env, limits.stock, wide).clear(), true);
+      }
     }
     const minutes = readyAt.filter((at) => at <= group.from).length;
     const call = [minutes, ...changes.filter((at) => at >= group.from && at < group.ready)].join();

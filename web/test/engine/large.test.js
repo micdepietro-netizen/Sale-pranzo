@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { groupOf } from '../../src/engine/chains.js';
-import { LARGE_MEAN, LEAN, Places, WALL_LEAN, leanFor } from '../../src/engine/place.js';
+import { LARGE_MEAN, LEAN, WALL_LEAN, leanFor } from '../../src/engine/lean.js';
+import { Places } from '../../src/engine/place.js';
 import { solve } from '../../src/engine/plan.js';
 import { seeded } from '../../src/reservations/generate.js';
 import { scoreOf, single } from '../../src/engine/unit.js';
