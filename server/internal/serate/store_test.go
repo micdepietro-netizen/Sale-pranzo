@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -105,6 +106,17 @@ func TestListNewestFirstThenByName(t *testing.T) {
 	}
 	if strings.Join(names, ",") != "c,a,b" {
 		t.Fatalf("order: %v", names)
+	}
+}
+
+func TestListSaysDateAndGroups(t *testing.T) {
+	s, _ := openTemp(t)
+	_, _, _ = s.Put("a", "", Doc{Res: map[string]json.RawMessage{"1": raw(`{}`)}, Meta: Settings{"date": raw(`"2026-12-31"`)}}, false)
+	_, _, _ = s.Put("b", "", Doc{Meta: Settings{"date": raw(`7`)}}, false)
+	list := s.List()
+	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
+	if list[0].Date != "2026-12-31" || list[0].Groups != 1 || list[1].Date != "" || list[1].Groups != 0 {
+		t.Fatalf("list: %+v", list)
 	}
 }
 

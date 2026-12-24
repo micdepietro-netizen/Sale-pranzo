@@ -23,6 +23,8 @@ type Info struct {
 	Name    string `json:"name"`
 	SavedAt int64  `json:"savedAt"`
 	By      string `json:"by"`
+	Date    string `json:"date,omitempty"` // day of the evening, when it has one
+	Groups  int    `json:"groups"`         // how many reservations
 }
 
 // ErrNotFound indica una serata che non esiste.
@@ -54,13 +56,20 @@ type Store struct {
 	delay, maxRetry, limit time.Duration
 }
 
+func (x *Serata) info() Info {
+	// Anything but a string counts as no date; the page checks what it reads.
+	var date string
+	_ = json.Unmarshal(x.Doc.Meta["date"], &date)
+	return Info{Name: x.Name, SavedAt: x.SavedAt, By: x.By, Date: date, Groups: len(x.Doc.Res)}
+}
+
 // List restituisce le serate, dalla modificata più di recente.
 func (s *Store) List() []Info {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make([]Info, 0, len(s.serate))
 	for _, x := range s.serate {
-		out = append(out, Info{x.Name, x.SavedAt, x.By})
+		out = append(out, x.info())
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].SavedAt != out[j].SavedAt {
