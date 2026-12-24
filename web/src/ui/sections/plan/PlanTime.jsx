@@ -1,7 +1,7 @@
 // The chart of Pianta: it opens from the time in the capsule and chooses it.
 import { useMemo } from 'preact/hooks';
-import { hhmm, toMinutes } from '../../../core/format.js';
-import { chartEnd, seatedOver } from '../../../evening/states.js';
+import { hhmm } from '../../../core/format.js';
+import { chartSpan, seatedOver } from '../../../evening/states.js';
 import { ROOMS } from '../../../plan/rooms.js';
 import { useGlass } from '../../controls/glass.js';
 import { Icon } from '../../controls/Icon.jsx';
@@ -41,10 +41,9 @@ function useSeries(from, to, at) {
 export function PlanTime() {
   const glass = useGlass();
   const { sim } = ctx.S;
-  const from = toMinutes(sim.open) || 0;
   const at = shownMinute();
   const present = presentMinute();
-  const to = chartEnd(eveningNow(), sim, present);
+  const { from, to } = chartSpan(eveningNow(), sim, present);
   const { series, seated, inside } = useSeries(from, to, at);
   const [playing, toggle, hold] = usePlay(from, to, shownMinute, choose);
   return (

@@ -3,7 +3,7 @@
 import { decimal, eveningMinutes, hhmm, toMinutes } from '../../../core/format.js';
 import { ROOMS } from '../../../plan/rooms.js';
 import { peopleAt, recordsOf } from '../../../evening/groups.js';
-import { chartEnd, seatedOver, tableStates } from '../../../evening/states.js';
+import { chartSpan, seatedOver, tableStates } from '../../../evening/states.js';
 import { interval, standsAt } from '../../../evening/timeline.js';
 import { geometry } from '../../../tables/geom.js';
 import { groupName, peopleText } from '../../plan/labels.js';
@@ -59,8 +59,7 @@ export function realData(state, geometry, evening, { now }) {
   const { tables, res } = state;
   const sim = { ...state.sim, now };
   const rows = rowsOf(state, geometry, evening, sim);
-  const from = toMinutes(sim.open) || 0;
-  const to = chartEnd(evening, sim, now);
+  const { from, to } = chartSpan(evening, sim, now);
   const minutes = Array.from({ length: to - from + 1 }, (_, i) => from + i);
   const people = seatedOver(tables, res, evening.env, state.sim, { minutes, now, evening });
   const series = ROOMS.map((_, room) => ({ room, people: people.map((rooms) => rooms[room]) }));

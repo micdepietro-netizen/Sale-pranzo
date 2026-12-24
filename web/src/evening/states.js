@@ -86,22 +86,28 @@ export function seatedByRoom(tables, reservations, env, sim, { at, now, evening 
 }
 
 /**
- * The last minute of the chart: the closing time, or when the last group at a
- * table goes away if that is later. A whole minute, from an hour to a day after
- * the opening, whatever duration a reservation says.
+ * The first and the last minute of the chart: the opening, or the first arrival
+ * at a table if that is earlier; the closing time, or when the last group at a
+ * table goes away if that is later. Whole minutes, an hour at least and a day at
+ * most, whatever duration a reservation says.
  * @param {object} evening of eveningOf
  * @param {{open:string,close:string,reset:number|string}} sim
  * @param {number|null} now the present minute, or null on another day: a group
  *   arrived and not marked gone is still there
+ * @returns {{from:number,to:number}}
  */
-export function chartEnd({ reservations, own, env }, sim, now) {
+export function chartSpan({ reservations, own, env }, sim, now) {
   const open = toMinutes(sim.open) || 0;
   const close = toMinutes(sim.close) < open ? toMinutes(sim.close) + 1440 : toMinutes(sim.close) || open;
-  const gone = reservations
+  const times = reservations
     .filter((r) => own(r.id).some((t) => roomOfTable(t, env.p.merge) >= 0))
-    .map((r) => interval(r, { ...sim, now })?.to)
-    .filter(Number.isFinite);
-  return Math.min(open + 1440, Math.max(open + 60, close, Math.ceil(Math.max(...gone))));
+    .flatMap((r) => interval(r, { ...sim, now }) ?? []);
+  const known = (all) => all.filter(Number.isFinite);
+  // On the half hour, as the table every 30 minutes.
+  const first = Math.floor(Math.min(open, ...known(times.map((t) => t.from))) / 30) * 30;
+  const from = Math.max(0, first < open ? first : open);
+  const last = Math.ceil(Math.max(close, ...known(times.map((t) => t.to))));
+  return { from, to: Math.min(from + 1440, Math.max(from + 60, last)) };
 }
 
 /**

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { eveningOf } from '../../src/evening/evening.js';
-import { chartEnd, seatedByRoom, tableStates } from '../../src/evening/states.js';
+import { chartSpan, seatedByRoom, tableStates } from '../../src/evening/states.js';
 import { geometry } from '../../src/tables/geom.js';
 import { makeEnv, table } from '../helpers.js';
 import { booking, drawn, NOW } from './drawn.kit.js';
@@ -125,10 +125,11 @@ test('the chart ends at the closing time, or when the last group at a table goes
   const sim = { open: '19:30', close: '23:30', reset: 20 };
   const early = { id: 1, n: 'Rossi', t: '19:30', d: 90, p: 4 };
   const late = { id: 2, n: 'Neri', t: '22:15', d: 120, p: 4 };
-  const end = (res, now = null, times = sim) => {
+  const span = (res, now = null, times = sim) => {
     const tables = [table({ x: 1100, y: 200, p: 1 }), table({ x: 1400, y: 200, p: 2 })];
-    return chartEnd(eveningOf(tables, res, makeEnv({}, res), times), times, now);
+    return chartSpan(eveningOf(tables, res, makeEnv({}, res), times), times, now);
   };
+  const end = (...args) => span(...args).to;
   assert.equal(end([early, late]), 24 * 60 + 15);
   assert.equal(end([early]), 1410);
   assert.equal(end([]), 1410);
@@ -146,4 +147,10 @@ test('the chart ends at the closing time, or when the last group at a table goes
   assert.equal(end([{ ...early, d: Infinity }, late]), 24 * 60 + 15);
   assert.equal(end([{ ...early, d: Infinity }]), 1410);
   assert.equal(end([{ ...late, d: 100.4 }]), 1436);
+  // It starts at the opening, or on the half hour of who came before.
+  assert.equal(span([]).from, 1170);
+  assert.equal(span([early]).from, 1170);
+  assert.equal(span([{ ...early, t: '19:00' }]).from, 1140);
+  assert.equal(span([{ ...early, arr: 1155 }]).from, 1140);
+  assert.equal(span([{ ...early, arr: NaN }, late]).from, 1170);
 });
