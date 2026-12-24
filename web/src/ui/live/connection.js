@@ -190,8 +190,13 @@ function gone(name, onScreen = ctx.S.name === name) {
   live.render();
 }
 
+/** The evening this tab records or would open again, if any. */
+const toReopen = () => live.offline?.name ?? lastOpen.get(live.session.server);
+
 function onStatus(status, detail) {
-  if (status === 'open') {
+  if (status === 'missing') {
+    if (toReopen() === detail) leftShared();
+  } else if (status === 'open') {
     lastOpen.set(detail, live.session.server);
     live.message = '';
     live.offline = null;
@@ -216,17 +221,17 @@ export function leftShared() {
 
 /** Opens again the evening shared last, if it is still the one on screen. */
 async function reopen() {
-  const { server } = live.session;
   // What this tab was recording, also when another tab has moved on since.
-  const last = live.offline?.name ?? lastOpen.get(server);
+  const last = toReopen();
   if (!last || sharing() || opening) return;
   if (ctx.S.name !== last) return leftShared();
-  const wanted = () => ctx.S.name === last && (live.offline?.name ?? lastOpen.get(server)) === last;
+  // What is done while it is being read, or if it cannot be read, must not be lost.
+  if (!live.offline) record(live.config, last);
+  const wanted = () => ctx.S.name === last && toReopen() === last;
   try {
     await openEvening(last, wanted);
-  } catch (e) {
-    // Deleted meanwhile: nothing is recorded for it any more.
-    if (e?.status === 404) leftShared();
+  } catch {
+    // Not there now: tried again, unless it was found deleted (see onStatus).
   }
   sendPresence();
 }
@@ -668,6 +673,22 @@ export function leaveEvening() {
   return dropped;
 }
 
+/** Starts recording, without the server, the changes to the plan shown. */
+function record(c, name) {
+  const offline = new Session({
+    client: c.client,
+    by: c.name,
+    server: serverKey(c.server),
+    onChange: () => {},
+    store: store(),
+    listening: () => false,
+  });
+  offline.restore({ name, base: toDoc(ctx.S, newTableId), ops: [], n: 0 });
+  forgetSteps(name);
+  live.offline = offline;
+  return offline;
+}
+
 /** Takes up what was kept, so that changes made without the server are not lost. */
 async function takeUp(c) {
   const server = serverKey(c.server);
@@ -675,17 +696,7 @@ async function takeUp(c) {
   if (!last || ctx.S.name !== last) return;
   // Recorded from this moment on the plan as it is shown, also when another open
   // tab holds what waits: nothing done here goes unnoticed.
-  const offline = new Session({
-    client: c.client,
-    by: c.name,
-    server,
-    onChange: () => {},
-    store: store(),
-    listening: () => false,
-  });
-  offline.restore({ name: last, base: toDoc(ctx.S, newTableId), ops: [], n: 0 });
-  forgetSteps(last);
-  live.offline = offline;
+  const offline = record(c, last);
   // What closed tabs left is shown, so that changes are compared with it.
   if (await offline.adopt()) {
     applyView(ctx.S, offline.view(), null);

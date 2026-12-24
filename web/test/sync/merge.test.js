@@ -179,3 +179,33 @@ test('a zone added in one tab and removed in another is removed, in whatever ord
   ]);
   assert.deepEqual(sent(r), [[]]);
 });
+
+test('an order made on one still waiting from another tab counts as the later one', () => {
+  const theirs = doc({ r: { 1: group(), 2: group({ id: 2 }) }, ro: ['2', '1'] });
+  // Gathered from two tabs, the reorder that had left comes second.
+  const r = reconcile(theirs, [
+    { k: 'ro', w: ['2', '1'], v: ['1', '2'] },
+    { k: 'ro', w: ['1', '2'], v: ['2', '1'], s: true },
+  ]);
+  assert.deepEqual([applyOps(theirs, r.ops).ro, r.conflicts], [['1', '2'], []]);
+});
+
+test('a group that the order of the server does not list can still be moved', () => {
+  // Someone reordered without knowing of group 3: it is shown last all the same.
+  const theirs = doc({ r: { 1: group(), 2: group({ id: 2 }), 3: group({ id: 3 }) }, ro: ['2', '1'] });
+  const r = reconcile(theirs, [
+    { k: 'ro', w: ['1', '2'], v: ['2', '1'], s: true },
+    { k: 'ro', w: ['2', '1', '3'], v: ['1', '3', '2'] },
+  ]);
+  assert.deepEqual(applyOps(theirs, r.ops).ro, ['1', '3', '2']);
+});
+
+test('a table added and moved in one tab, moved in another from where it was added: said', () => {
+  const r = reconcile(doc(), [t(null, table({ x: 25 })), t(table(), table({ x: 50 }))]);
+  assert.deepEqual([sent(r), refused(r)], [[table({ x: 25 })], [['t', 'a', true]]]);
+});
+
+test('a table added and removed again, kept as one change: nothing', () => {
+  const r = reconcile(doc(), [t(null, null)]);
+  assert.deepEqual([r.ops, r.conflicts], [[], []]);
+});
