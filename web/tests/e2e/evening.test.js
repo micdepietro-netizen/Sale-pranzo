@@ -244,9 +244,7 @@ test('Riepilogo has the numbers, and writes hours and times', async () => {
     assert.ok((await field.boundingBox()).height >= 44, label);
     await field.fill(value);
     await field.blur();
-    // The time between two groups is saved as a number.
-    const written = key === 'reset' ? Number(value) : value;
-    assert.equal(await page.evaluate((k) => JSON.parse(localStorage.getItem('simSale2')).sim[k], key), written);
+    assert.equal(await page.evaluate((k) => String(JSON.parse(localStorage.getItem('simSale2')).sim[k]), key), value);
   }
   assert.doesNotMatch(await line('Gruppi serviti'), /27 su 30/);
   // An emptied field keeps what it had.
