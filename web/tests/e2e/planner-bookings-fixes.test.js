@@ -278,9 +278,9 @@ test('bug 70: the mark of a table that no longer serves is back after a reload',
   const saved = small([table(150, 1, 1)], [booking(1, 'Verdi', '20:00', 2)], { stock: 1 })(sample);
   const app = await openApp(browser, {
     ...PHONE,
-    url: 'http://tavoli.test/',
+    url: 'http://tavoli.test/app',
     init: [(v) => localStorage.getItem('simSale2') || localStorage.setItem('simSale2', v), JSON.stringify(saved)],
-    routes: (page) => page.route('http://tavoli.test/', (r) => r.fulfill({ path: APP, contentType: 'text/html' })),
+    routes: (page) => page.route('http://tavoli.test/app', (r) => r.fulfill({ path: APP, contentType: 'text/html' })),
   });
   const { page } = app;
   await page.getByRole('tab', { name: 'Prenotazioni', exact: true }).click();

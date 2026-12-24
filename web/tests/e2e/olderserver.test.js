@@ -7,6 +7,7 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
+import coverage from '../coverage.cjs';
 import serverHelpers from '../server.cjs';
 import sharing from './sharing.cjs';
 
@@ -57,6 +58,13 @@ async function open(file, init) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(...init);
+  // Recorded as openApp does.
+  await coverage.start(page);
+  const close = context.close.bind(context);
+  context.close = async () => {
+    await coverage.stop(page);
+    return close();
+  };
   await page.goto('file://' + file);
   return { page, context, errors };
 }
