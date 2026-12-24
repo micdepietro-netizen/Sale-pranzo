@@ -93,3 +93,17 @@ test('the group and the heads are of one record alone', () => {
     ],
   );
 });
+
+test('two equal tables on one place, on an evening without times, stay two', () => {
+  start();
+  ctx.S.tables = [table(), table()];
+  ctx.sel = 1;
+  refresh();
+  change((t) => (t.x += 25));
+  assert.deepEqual(
+    ctx.S.tables.map((t) => t.x),
+    [1600, 1625],
+  );
+  deleteSelected();
+  assert.equal(ctx.S.tables.length, 2 - 1);
+});

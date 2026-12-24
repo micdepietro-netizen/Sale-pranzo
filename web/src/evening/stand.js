@@ -14,13 +14,15 @@ const to = (t) => t.e ?? Infinity;
 
 /**
  * The records of `tables` that are the same table as `t`: on the same modules,
- * with no other table on that floor between one and the next.
+ * at other times, with no other table on that floor between one and the next.
  * @returns {object[]} in the order of `tables`, `t` among them
  */
 export function standOf(tables, t) {
   const place = corners(t);
   const floor = modulesOf(t);
-  const same = tables.filter((u) => corners(u) === place).sort((a, b) => from(a) - from(b));
+  // Never two that stand at the same time: those are two tables, one on the other.
+  const apart = (u) => u === t || to(u) <= from(t) || to(t) <= from(u);
+  const same = tables.filter((u) => corners(u) === place && apart(u)).sort((a, b) => from(a) - from(b));
   const others = tables.filter((u) => corners(u) !== place && modulesOverlap(floor, modulesOf(u)));
   const stands = [];
   let until = -Infinity;
