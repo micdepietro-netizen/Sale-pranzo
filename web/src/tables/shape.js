@@ -80,6 +80,8 @@ export function shape(t) {
 export const widthOf = (t) => shape(t).w * MODULE;
 /** Altezza del tavolo in centimetri. */
 export const heightOf = (t) => shape(t).h * MODULE;
+/** Where a table is and how it is made, group and times apart: equal keys, same table. */
+export const placeKey = (t) => JSON.stringify([t.x, t.y, t.sh, t.k, t.a, t.rot || 0, t.mir ? 1 : 0, t.h, t.in]);
 /** Rettangolo che contiene il tavolo. */
 export const rectOf = (t) => [t.x, t.y, widthOf(t), heightOf(t)];
 /** Rettangoli dei moduli. */

@@ -1,0 +1,153 @@
+// The single judge of an evening: every check at every moment. Warnings are in
+// Italian because they are shown to people.
+import { analyze } from '../checks/analyze.js';
+import { hhmm, toMinutes } from '../core/format.js';
+import { modulesOf, placeKey } from '../tables/shape.js';
+import { movesBetween, seatedAt } from './moves.js';
+import { interval, moments } from './timeline.js';
+
+/**
+ * analyze for one evening. The checks on the grid depend only on where the
+ * tables are, so they run once per layout of the room; the light checks run
+ * once per layout and seated groups. A table's texts are the light ones,
+ * followed by those only the full run adds. layouts keeps what was found for
+ * each layout, and may serve other calls with the same env.
+ * @returns {(list:object[])=>{g:object[],V:string[][],msgs:string[]}}
+ */
+function judge(env, layouts) {
+  const seatings = new Map();
+  return (list) => {
+    // analyze reads nothing else of a table, its group apart: equal keys give equal geometry.
+    const layout = list.map(placeKey).join();
+    if (!layouts.has(layout)) {
+      const free = list.map((t) => ({ ...t, p: null }));
+      const own = analyze(free, env, true).V;
+      const full = analyze(free, env);
+      layouts.set(layout, { msgs: full.msgs, more: full.V.map((v, i) => v.slice(own[i].length)) });
+    }
+    const { msgs, more } = layouts.get(layout);
+    const seating = layout + JSON.stringify(list.map((t) => t.p));
+    if (!seatings.has(seating)) seatings.set(seating, analyze(list, env, true));
+    const { g, V } = seatings.get(seating);
+    return { g, V: V.map((v, i) => [...v, ...more[i]]), msgs };
+  };
+}
+
+/** The first group, by id, among those of `list` whose table starts at minute `at`. */
+function firstStarting(list, at, groups) {
+  const ids = list.filter((t) => t.s === at && groups.has(t.p)).map((t) => t.p);
+  return groups.get(ids.sort((a, b) => a - b)[0]);
+}
+
+/** The group of the record a slide arrives in, if it has one. */
+function destination(move, after, groups) {
+  const arrival = after.find((t) => modulesOf(t).some(([x, y]) => x === move.to[0] && y === move.to[1]));
+  return groups.get(arrival.p);
+}
+
+/** A record as analyze must see it during a span: free unless its group holds it then. */
+function heldIn(t, span, groups) {
+  const time = groups.get(t.p)?.time;
+  return !time || (span.from < time.ready && time.from < span.to) ? t : { ...t, p: null };
+}
+
+/**
+ * Checks the tables of a whole evening.
+ * @param {object[]} tables table records, with optional s and e
+ * @param {{id:number,n:string,t?:string,d?:number|string,arr?:number,left?:number}[]} reservations
+ * @param {{p:object,floor:object,zones:number[][],resById:(id:number)=>object|undefined}} env as for analyze
+ * @param {{open:string,reset:number|string}} sim
+ * @param {{stock:number|null,maxMoves:number|null}} limits null means no limit
+ * @param {Map<string,object>} [layouts] the layouts already analysed, filled
+ *   here: the same one may be passed again as long as env does not change, apart
+ *   from resById
+ * @returns {{warnings:string[],general:string[],byTable:string[][],moves:{at:number,from:number[],to:number[]}[],moments:{from:number,to:number,idx:number[]}[]}}
+ *   general holds the warnings that name no table: analyze's general messages and
+ *   the stock, time and move texts. byTable holds, for each record by index, only the texts analyze gives it, without
+ *   the table name.
+ */
+export function checkEvening(tables, reservations, env, sim, limits, layouts = new Map()) {
+  const warnings = new Set();
+  const general = new Set();
+  const say = (text) => {
+    warnings.add(text);
+    general.add(text);
+  };
+  const groups = new Map(reservations.map((r) => [r.id, { name: r.n, time: interval(r, sim) }]));
+  const spans = moments(tables);
+  const standing = spans.map((span) => span.idx.map((i) => tables[i]));
+
+  const byTable = tables.map(() => new Set());
+  const analysed = judge(env, layouts);
+  let used = 0;
+  spans.forEach((span, k) => {
+    const list = standing[k].map((t) => heldIn(t, span, groups));
+    const { g, V, msgs } = analysed(list);
+    msgs.forEach(say);
+    V.forEach((v, i) =>
+      v.forEach((m) => {
+        warnings.add(`${g[i].id}: ${m}`);
+        byTable[span.idx[i]].add(m);
+      }),
+    );
+    used = Math.max(
+      used,
+      list.reduce((n, t) => n + modulesOf(t).length, 0),
+    );
+  });
+  if (limits.stock != null && used > limits.stock) {
+    say(`Servono ${used} tavoli da 80 × 80, ne avete ${limits.stock}`);
+  }
+
+  for (const t of tables) {
+    const group = groups.get(t.p);
+    if (!group?.time) continue;
+    const { from, ready } = group.time;
+    // Stated as what must hold, so that a time that is not a number fails it.
+    if (!((t.s ?? -Infinity) <= from && (t.e ?? Infinity) >= ready)) {
+      say(`${group.name}: il suo tavolo non è pronto alle ${hhmm(from)}`);
+    }
+  }
+
+  // The room is being set up until it opens or the first group sits down: nothing
+  // limits what is carried where.
+  const service = Math.min(toMinutes(sim.open), ...tables.map((t) => groups.get(t.p)?.time?.from ?? Infinity));
+  const moves = [];
+  // Slides of each group over the whole evening, and the minute they passed the limit.
+  const slides = new Map();
+  for (let k = 1; k < spans.length; k++) {
+    const at = spans[k].from;
+    const before = standing[k - 1];
+    const after = standing[k];
+    // Only what already stands can be in the way: nobody sits at a table not yet set up.
+    const occupied = seatedAt(before, at, (p) => groups.get(p)?.time, env);
+    const change = movesBetween(before, after, occupied, env);
+    moves.push(...change.moves.map((move) => ({ at, ...move })));
+    if (at < service) continue;
+    // Free tables move only to make room for a table that starts now.
+    const starting = firstStarting(after, at, groups);
+    if (change.blocked || (change.moves.length && !starting)) {
+      say(`Alle ${hhmm(at)}: un tavolo non può arrivare al suo posto`);
+    }
+    for (const move of change.moves) {
+      const group = destination(move, after, groups) ?? starting;
+      if (!group) continue;
+      const total = slides.get(group) ?? { n: 0 };
+      total.n++;
+      if (limits.maxMoves != null && total.n > limits.maxMoves) total.over ??= at;
+      slides.set(group, total);
+    }
+  }
+  for (const [group, { n, over }] of slides) {
+    if (over !== undefined) {
+      say(`Alle ${hhmm(over)}: servono ${n} spostamenti per ${group.name}, il limite è ${limits.maxMoves}`);
+    }
+  }
+  return {
+    warnings: [...warnings],
+    general: [...general],
+    byTable: byTable.map((texts) => [...texts]),
+    moves,
+    moments: spans,
+  };
+}

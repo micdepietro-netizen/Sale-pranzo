@@ -1,0 +1,179 @@
+// One more reservation, while the customer is on the phone: whether the group
+// fits at its time without moving anyone seated, or else which nearest times
+// would do. Tried in this order: the tables it has already, the free time of
+// another one, a new table set up before opening, free tables joined or split
+// during service, and last a new table that leaves the reserved aisle out.
+import { analyze } from '../checks/analyze.js';
+import { hhmm } from '../core/format.js';
+import { checkEvening } from '../evening/check.js';
+import { interval, moments } from '../evening/timeline.js';
+import { accessWidth, seatGap } from '../plan/rules.js';
+import { placeKey } from '../tables/shape.js';
+import { groupOf } from './chains.js';
+import { byPlace, chairCounter, onOwn, reused } from './existing.js';
+import { newWarnings, textsOf } from './judge.js';
+import { newTables } from './newtable.js';
+import { reshapeFor } from './reshape.js';
+
+// The other times offered: minutes apart, minutes from the one asked, how many.
+const STEP = 5;
+const REACH = 90;
+const ANSWERS = 2;
+// Lists checked in full for one question: an edit that changes what is asked of
+// the heads can need 20 of them. After these every list is refused.
+const CHECKS = 30;
+
+/**
+ * Whether checkEvening gives no warning for a list that the evening without the
+ * group did not have already. That evening is checked only when it is needed.
+ * With `added`, for a list with new tables, one that cuts an aisle is refused
+ * after looking at the tables of its first moment, without a full check.
+ */
+function judge(base, others, env, sim, limits) {
+  let known = null;
+  let left = CHECKS;
+  // One question has one env: a layout analysed for a list serves the later ones.
+  const layouts = new Map();
+  const check = (list, reservations) => checkEvening(list, reservations, env, sim, limits, layouts);
+  // By place: the records of a table change from one list to another.
+  const textsByPlace = (tables, byTable) => {
+    const out = new Map();
+    tables.forEach((t, i) => {
+      out.set(placeKey(t), new Set([...(out.get(placeKey(t)) ?? []), ...textsOf(byTable[i])]));
+    });
+    return out;
+  };
+  // The tables of one moment, all free, and what analyze says of the room with them.
+  const standing = (tables, { idx }) => idx.map((i) => ({ ...tables[i], p: null }));
+  const messages = (list) => analyze(list, env).msgs;
+  let usual = null;
+  // Once for each layout of the room: analyze reads nothing else of free tables.
+  const usually = () => {
+    const layouts = new Map(
+      moments(base)
+        .map((moment) => standing(base, moment))
+        .map((l) => [l.map(placeKey).join(), l]),
+    );
+    return new Set([...layouts.values()].flatMap(messages));
+  };
+  // Those messages are among the general ones of the full check: one that the
+  // evening without the group never has is enough to refuse.
+  const cuts = (tables) => {
+    const msgs = messages(standing(tables, moments(tables)[0]));
+    if (!msgs.length) return false;
+    usual ??= usually();
+    return msgs.some((m) => !usual.has(m));
+  };
+  return (tables, reservations, added) => {
+    if (!left || (added && cuts(tables))) return false;
+    left--;
+    const now = check(tables, reservations);
+    if (!now.warnings.length) return true;
+    if (!known) {
+      const before = check(base, others);
+      known = { before, places: textsByPlace(base, before.byTable) };
+    }
+    const { records, general } = newWarnings(now, known.before, (i) => known.places.get(placeKey(tables[i])));
+    return !records.length && !general;
+  };
+}
+
+/**
+ * Whether one more reservation fits. Inputs are not changed.
+ * @param {object[]} tables the records of the evening; those of the same reservation are freed first
+ * @param {{id:number,n:string,p:number,t:string}} reservation as in input.reservations
+ * @param {{reservations:object[],env:object,sim:{open:string,reset:number|string},
+ *   limits:{stock:number|null,maxMoves:number|null}}} input as for planEvening. Free tables are
+ *   joined or split (reshapeFor) once for the time asked and once for each other time tried,
+ *   except where the call would repeat one that found nothing; fixed tables and those only
+ *   this reservation had are not used for it. A question checks at most
+ *   CHECKS lists in full, the evening without the group apart, and builds at most two
+ *   Spaces, three when the side passage is wider than the gap.
+ * @returns {{tables:object[]|null,times:string[]}} the new records, or null and the nearest times that would work
+ */
+export function fitGroup(tables, reservation, input) {
+  const { sim, limits } = input;
+  const asked = groupOf(reservation, sim);
+  if (!asked) return { tables: null, times: [] };
+
+  const others = input.reservations.filter((r) => r.id !== reservation.id);
+  const byId = new Map(others.map((r) => [r.id, r]));
+  const env = { ...input.env, resById: (id) => byId.get(id) };
+  const groups = new Map(others.map((r) => [r.id, interval(r, sim)]));
+  const freed = tables.map((t) => (t.p === reservation.id ? { ...t, p: null } : t));
+  // The places where the reservation is the own group of a fixed table.
+  const fixedOwn = new Set(tables.filter((t) => t.lock && t.p === reservation.id).map(placeKey));
+  const there = { tables: freed, places: byPlace(freed), chairs: chairCounter(freed, env), groups, fixedOwn, p: env.p };
+  const accepts = judge(freed, others, env, sim, limits);
+  const before = [...byPlace(tables).values()];
+  const mine = before.filter((place) => place.some((t) => t.p === reservation.id)).map(([t]) => placeKey(t));
+  // For new tables, one that only the reservation had goes back to the stock, unless fixed.
+  const alone = new Set(
+    before.filter((place) => place.every((t) => t.p === reservation.id && !t.lock)).map(([t]) => placeKey(t)),
+  );
+  const kept = freed.filter((t) => !alone.has(placeKey(t)));
+  const counter = { n: 0 };
+  // The new tables of the time asked, and then their Space, emptied.
+  let added = null;
+  let space = null;
+  // The minutes at which reshapeFor may join tables: those where one becomes ready.
+  const held = kept.map((t) => groups.get(t.p)).filter(Boolean);
+  const first = Math.min(...held.map((time) => time.from));
+  const readyAt = [...new Set(held.map((time) => time.ready))].filter((at) => at >= first);
+  // Of the changes of the tables, reshapeFor sees those while the group is seated.
+  const changes = [...new Set(kept.flatMap((t) => [t.s, t.e]))].filter(Number.isFinite);
+  // The calls that found nothing: how many of those minutes, and which changes.
+  const failed = new Set();
+
+  /** The first list of the ways that passes the checks, for the group as booked in r. */
+  function attempt(r, group, anew) {
+    byId.set(r.id, r);
+    const all = [...others, r];
+    const firstPassing = (lists, fresh) => {
+      for (const list of lists) if (accepts(list, all, fresh)) return list;
+      return null;
+    };
+    let found = firstPassing(onOwn(there, mine, group)) ?? firstPassing(reused(there, group));
+    if (!found && anew) {
+      added = newTables(kept, group, env, limits.stock);
+      found = firstPassing(added.clear(), true);
+      // A side passage wider than the gap leaves places nobody can reach: once
+      // more with that much between all the tables.
+      const wide = accessWidth(env.p);
+      if (!found && wide > seatGap(env.p)) {
+        found = firstPassing(newTables(kept, group, env, limits.stock, wide).clear(), true);
+      }
+    }
+    const minutes = readyAt.filter((at) => at <= group.from).length;
+    const call = [minutes, ...changes.filter((at) => at >= group.from && at < group.ready)].join();
+    // Equal in both, the call is the same: what found nothing finds nothing again.
+    if (!found && minutes && !failed.has(call)) {
+      // Empty between two calls: the same one serves every time tried.
+      space ??= added.emptied();
+      const list = reshapeFor(group, kept, { env, sim, limits, space, counter });
+      if (list) found = firstPassing([list]);
+      else failed.add(call);
+    }
+    if (!found && anew) found = firstPassing(added.squeezed(), true);
+    return found;
+  }
+
+  const found = attempt(reservation, asked, true);
+  if (found) return { tables: found, times: [] };
+  // A group that is already here has no other time to be offered.
+  if (reservation.arr != null || reservation.left != null) return { tables: null, times: [] };
+  const booked = interval({ t: reservation.t }, sim).from;
+  // An opening time that cannot be read is no lower limit.
+  const open = interval({ t: sim.open }, sim)?.from ?? 0;
+  const times = [];
+  for (let d = STEP; d <= REACH && times.length < ANSWERS; d += STEP) {
+    // The later of two equally near times first.
+    for (const at of [booked + d, booked - d]) {
+      if (at < open || times.length === ANSWERS) continue;
+      const r = { ...reservation, t: hhmm(at) };
+      // New tables are not tried again: they would go to the same places.
+      if (attempt(r, groupOf(r, sim), false)) times.push(r.t);
+    }
+  }
+  return { tables: null, times };
+}
