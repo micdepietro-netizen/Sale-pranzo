@@ -4,7 +4,7 @@
 // messages and the numbers.
 
 const assert = require('node:assert/strict');
-const { idle } = require('../browser.cjs');
+const { giveStock, idle, keepPlan } = require('../browser.cjs');
 
 const USER5 =
   'Colombo;20:30;28;120;;A;\nAzzini;20:30;35;120;;A;\nBallo;20:30;14;120;;A;\nSara;20:30;23;120;;A;\nVoluntas;20:30;50;120;;A;';
@@ -70,7 +70,12 @@ async function press(p, name) {
   await idle(p);
 }
 
-const pack = (p) => press(p, 'Disponi i tavoli');
+/** A table for each group, by the engine, which needs the number of tables. */
+async function pack(p) {
+  await giveStock(p);
+  await press(p, 'Disponi i tavoli');
+  await keepPlan(p);
+}
 
 /** The tables of the plan, in the order of the list of tables. */
 async function planTables(p) {
@@ -264,6 +269,18 @@ async function evening(p) {
   return { stats, bars: [hours.join(' '), ...bars] };
 }
 
+/**
+ * A plan with times has a record for each use of a table, and the plan draws only
+ * those of one minute: the records are read as saved, the rest as the person sees it.
+ */
+async function timed(p) {
+  const { tables } = await saved(p);
+  const layout = tables.map((t) => ({ ...t, id: undefined }));
+  const said = await messages(p);
+  const { rows, people } = await reservations(p);
+  return { layout, messages: said, people, rows, evening: await serata(p) };
+}
+
 module.exports = [
   { name: 'default-17-groups-127-people', run: async (p) => snapshot(p) },
   { name: 'default-evening', run: async (p) => evening(p) },
@@ -332,7 +349,7 @@ module.exports = [
     run: async (p) => {
       await generate(p);
       await pack(p);
-      return { layout: await snapshot(p), evening: await evening(p) };
+      return timed(p);
     },
   },
 ];

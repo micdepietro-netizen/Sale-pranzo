@@ -22,6 +22,8 @@ const two = () => ({
   tables: [{ id: 'T1', x: 1600, y: 800, k: 2, h: [1, 1], p: null }],
   res: [booking(1, 'Verdi'), booking(2, '')],
   nid: 3,
+  // "Disponi i tavoli" needs the number of tables.
+  sim: { stock: 30 },
 });
 
 async function open(size, tab = 'Prenotazioni', state = two()) {
