@@ -576,3 +576,18 @@ test('67: "Rifai da zero" is stopped by "Ferma" and by another section, leaving 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('69: the main button of the list casts no shadow for the panel to cut', async () => {
+  const { page, context } = await openApp(browser, {
+    ...PHONE,
+    ...saved([table(1600, 2, 1), table(1900, 1, null)], [group(1, 'Rossi', 2), group(2, 'Villa', 4, { cap: 'no' })], {
+      stock: 3,
+      maxMoves: 0,
+    }),
+  });
+  await arrange(page).click();
+  const shadow = await button(page, 'Cambia e aggiungi Villa').evaluate((b) => getComputedStyle(b).boxShadow);
+  // Only the shine inside, as "Arrivato" in a panel.
+  assert.match(shadow, /^[^)]*\)[^,]*inset$/);
+  await context.close();
+});
