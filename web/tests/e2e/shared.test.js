@@ -403,3 +403,35 @@ test('leaving and disconnecting', async () => {
   await says(a.page, 'Non collegato: la pianta e le serate restano su questo dispositivo.');
   await end(a);
 });
+
+test('with a sheet open on a phone the notice that stays covers no control above it', async () => {
+  // Kept on the device, so it is there again without a server.
+  const kept = [
+    { kind: 'unsent', id: '1', items: [{ name: 'Q2' }, { name: 'Q4' }], by: 'Francesca', evening: '' },
+    { kind: 'deleted', id: '2', name: 'Capodanno secondo turno', onScreen: false },
+  ];
+  for (const viewport of [
+    { width: 360, height: 740 },
+    { width: 412, height: 892 },
+  ]) {
+    const a = await openApp(browser, {
+      viewport,
+      init: [(v) => localStorage.setItem('simSaleServer:notice', v), JSON.stringify(kept)],
+    });
+    for (const id of await a.page.locator('[data-table]').evaluateAll((l) => l.map((e) => e.dataset.table))) {
+      await choose(a.page, id);
+      const covered = await a.page.evaluate(() => {
+        const notice = document.querySelector('.notice-stays').getBoundingClientRect();
+        return [...document.querySelectorAll('.rooms:not(.away), .top-row > *, .panel-head')]
+          .filter((e) => {
+            const r = e.getBoundingClientRect();
+            return r.left < notice.right && r.right > notice.left && r.top < notice.bottom && r.bottom > notice.top;
+          })
+          .map((e) => e.className);
+      });
+      assert.deepEqual(covered, [], `${viewport.width}, table ${id}`);
+      await a.page.keyboard.press('Escape');
+    }
+    await end(a);
+  }
+});

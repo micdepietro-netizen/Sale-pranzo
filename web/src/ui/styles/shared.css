@@ -146,10 +146,21 @@
   display: flex;
   margin: 0;
 }
-/* A phone sheet has its buttons down there. */
+/*
+ * A phone sheet has its buttons down there: the notice goes under the evening,
+ * the tools and the rooms bar. The one that stays takes at most six lines and
+ * the sheet stops short of it, so that its heading stays clear.
+ */
 .shell:not(.wide) .notice.over-sheet {
-  top: calc(var(--top) + 60px);
+  top: calc(var(--top) + 120px);
   bottom: auto;
+}
+.shell:not(.wide) .notice.over-sheet .notice-stays p {
+  max-height: 120px;
+  overflow-y: auto;
+}
+.shell:not(.wide):has(.notice-stays:not([hidden])) .panel {
+  max-height: calc(100% - var(--top) - 256px);
 }
 .wide .notice {
   top: calc(var(--top) + 62px);
