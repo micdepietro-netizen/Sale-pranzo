@@ -90,6 +90,30 @@ function runStart(bits, row, m) {
 }
 
 /**
+ * The rectangles with those of a row, then those of a column, that touch made one.
+ * They cover the same floor, so also the same cells within a distance, in fewer pieces.
+ */
+function joinedRects(rects) {
+  let out = rects.map(([x, y, w, h]) => [x, y, w, h]);
+  for (const [a, b] of [
+    [0, 1],
+    [1, 0],
+  ]) {
+    // a is the axis they join along, b the one on which they must agree.
+    out.sort((p, q) => p[b] - q[b] || p[b + 2] - q[b + 2] || p[a] - q[a]);
+    const next = [];
+    for (const r of out) {
+      const last = next.at(-1);
+      if (last && last[b] === r[b] && last[b + 2] === r[b + 2] && r[a] <= last[a] + last[a + 2]) {
+        last[a + 2] = Math.max(last[a + 2], r[a] + r[a + 2] - last[a]);
+      } else next.push(r);
+    }
+    out = next;
+  }
+  return out;
+}
+
+/**
  * The cells covered by rectangles [i0, j0, i1, j1], as runs along i:
  * triples (j, first i, length).
  */
@@ -192,7 +216,7 @@ export class Space {
   add(table) {
     const r = roomOfTable(table, this.merge);
     const chairs = r < 0 ? [] : chairZones(table, this.chair).filter((z) => !sumR(this.notRoomP[r], z));
-    const rects = [...modulesOf(table), ...chairs];
+    const rects = joinedRects([...modulesOf(table), ...chairs]);
     this.#count(rects, 1);
     this.placed.push({ table, key: placeKey(table), rects });
   }
