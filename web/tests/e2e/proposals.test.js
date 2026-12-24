@@ -257,7 +257,8 @@ test('"Rifai da zero" says who changes and asks first', async () => {
   assert.deepEqual(await places(page), before);
   await redo();
   await button(question, 'Rifai').click();
-  await idle(page);
+  // Applied a moment after the dialog closes.
+  await page.waitForFunction(() => !document.querySelector('button[aria-label="Annulla"]')?.disabled);
   assert.notDeepEqual(await places(page), before);
   await button(page, 'Annulla').click();
   assert.deepEqual(await places(page), before);
