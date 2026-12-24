@@ -4,8 +4,10 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { History } from '../../src/state/history.js';
 import { initialState } from '../../src/state/defaults.js';
+import { saveEvening } from '../../src/state/evenings.js';
 import { add, setField } from '../../src/ui/actions/bookings.js';
-import { ctx, rebuildFloor, refresh, rememberList, undo, undoDrops } from '../../src/ui/context.js';
+import { save, saveCopy } from '../../src/ui/actions/evenings.js';
+import { ctx, rebuildFloor, refresh, remember, rememberList, undo, undoDrops } from '../../src/ui/context.js';
 
 const res = (id, n) => ({ id, n, t: '20:30', p: 4, d: 120, r: '', sh: 'A' });
 const table = (x, p = null) => ({ x, y: 1000, sh: 'I', k: 2, a: 0, rot: 0, mir: 0, h: [1, 1], in: 1, p });
@@ -46,6 +48,35 @@ test('a reservation added or changed afterwards stays', () => {
 
 test('tables put by a step go, and those it took away come back', () => {
   step(() => (ctx.S.tables = [table(1800, 1)]));
+  undo();
+  assert.deepEqual(ctx.S.tables, [table(1600, 1)]);
+});
+
+test('after a copy is saved, "Annulla" puts on it nothing done on the original', async () => {
+  for (const copy of [() => save('Copia'), () => saveCopy('Copia', '2026-12-31')]) {
+    ctx.history = new History();
+    Object.assign(ctx.S, { name: 'A', opened: 'A', scen: {}, tables: [table(1600, 1)], res: [res(1, 'Rossi')] });
+    saveEvening(ctx.S, 'A');
+    // A table moved, and a group marked.
+    remember();
+    ctx.S.tables = [table(1800, 1)];
+    ctx.refresh();
+    step(() => (ctx.S.res[0].r = 'arrivato'));
+    await copy();
+    const made = structuredClone([ctx.S.tables, ctx.S.res]);
+    undo();
+    undo();
+    assert.equal(ctx.S.name, 'Copia');
+    assert.deepEqual([ctx.S.tables, ctx.S.res], made);
+  }
+});
+
+test('naming an evening that was saved nowhere is not a copy: "Annulla" stays', async () => {
+  ctx.S.scen = {};
+  remember();
+  ctx.S.tables = [table(1800, 1)];
+  ctx.refresh();
+  await save('Cena');
   undo();
   assert.deepEqual(ctx.S.tables, [table(1600, 1)]);
 });

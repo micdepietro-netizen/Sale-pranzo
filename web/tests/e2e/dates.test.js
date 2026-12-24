@@ -127,6 +127,13 @@ test('the date of the open evening changes; two evenings may share one', async (
   await button(card, 'Salva').click();
   await rowOf(page, 'Vigilia').getByText('sab 26/12 · 2 gruppi').waitFor();
   assert.equal((await state(page)).scen.Vigilia.date, '2026-12-26');
+  await tab(page, 'Pianta').click();
+  await button(page, 'Annulla').click();
+  assert.equal((await state(page)).sim.date, '2026-12-24', '"Annulla" takes back the date');
+  await tab(page, 'Altro').click();
+  await page.getByRole('button', { name: 'Cambia data o nome' }).click();
+  await form(page, 'Serata aperta').getByLabel('Data', { exact: true }).fill('2026-12-26');
+  await button(form(page, 'Serata aperta'), 'Salva').click();
 
   // Also from the list of Altro, and a second evening of that day under another name.
   await button(page, 'Indietro').click();
@@ -136,9 +143,9 @@ test('the date of the open evening changes; two evenings may share one', async (
   await rowOf(page, 'Pranzo').getByText('sab 26/12 · 2 gruppi').waitFor();
   await rowOf(page, 'Vigilia').getByText('sab 26/12 · 2 gruppi').waitFor();
 
+  // The copy has no step of the original to take back.
   await tab(page, 'Pianta').click();
-  await button(page, 'Annulla').click();
-  assert.equal((await state(page)).sim.date, '2026-12-24', '"Annulla" takes back the date');
+  assert.ok(await button(page, 'Annulla').isDisabled());
   assert.deepEqual(errors, []);
   await context.close();
 });
