@@ -112,3 +112,53 @@ test('errors are rejections with a message and the data stay as they are', async
   await planner.plan(input);
   assert.deepEqual(input, before);
 });
+
+test('a plan changed by the page does not reach the search', async () => {
+  const planner = createPlanner();
+  const input = inputOf(tightEvening(1), { work: 300000 });
+  const last = await planner.plan(input, {
+    onPlan: (plan) => {
+      for (const t of plan.tables) t.x += 5;
+      plan.tables.length = 0;
+      plan.missing.length = 0;
+    },
+  });
+  assert.deepEqual(bare(last), direct(input).last);
+});
+
+test('a plan cancelled from onPlan, which then throws: the error of the page is reported', async (t) => {
+  const reported = t.mock.method(console, 'error', () => {});
+  const planner = createPlanner();
+  const broke = new Error('page broke');
+  await assert.rejects(
+    planner.plan(inputOf(tightEvening(2)), {
+      onPlan: () => {
+        planner.cancel();
+        throw broke;
+      },
+    }),
+    { name: 'AbortError' },
+  );
+  assert.equal(reported.mock.calls[0].arguments[0], broke);
+});
+
+test('without a worker the questions are answered in the order asked', async (t) => {
+  const Real = globalThis.MessageChannel;
+  t.after(() => (globalThis.MessageChannel = Real));
+  let slow = true;
+  // The first turn asked for comes late: the order across channels is not promised.
+  globalThis.MessageChannel = class {
+    constructor() {
+      const { port1, port2 } = new Real();
+      this.port1 = port1;
+      const late = slow;
+      slow = false;
+      this.port2 = { postMessage: (data) => setTimeout(() => port2.postMessage(data), late ? 30 : 0) };
+    }
+  };
+  const planner = createPlanner();
+  const asked = question(inputOf(tightEvening(2)), []);
+  const order = [];
+  await Promise.all([1, 2].map((n) => planner.fit(asked).then(() => order.push(n))));
+  assert.deepEqual(order, [1, 2]);
+});

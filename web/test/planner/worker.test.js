@@ -9,7 +9,7 @@ import { direct, inputOf, question, directFit } from './inputs.js';
 
 const input = () => inputOf(tightEvening(1), { work: 300000 });
 
-function fakeWorker({ silent = false, dieAfter = Infinity } = {}) {
+function fakeWorker({ silent = false, mute = false, dieAfter = Infinity } = {}) {
   const worker = { sent: [], terminated: false };
   let replies = 0;
   const later = (data) =>
@@ -22,7 +22,7 @@ function fakeWorker({ silent = false, dieAfter = Infinity } = {}) {
   worker.postMessage = (message) => {
     worker.sent.push(message.type);
     const copy = structuredClone(message);
-    setImmediate(() => !silent && !worker.terminated && receive(copy));
+    setImmediate(() => !silent && !mute && !worker.terminated && receive(copy));
   };
   worker.terminate = () => {
     worker.terminated = true;
@@ -74,4 +74,79 @@ test('a worker that cannot start', async (t) => {
       },
     }),
   );
+});
+
+const turn = () => new Promise((done) => setImmediate(done));
+
+test('a worker silent after it said it is there: the page answers the plan and the question', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const worker = fakeWorker({ mute: true });
+  const planner = createPlanner({ startWorker: () => worker });
+  const asked = question(input(), []);
+  const both = Promise.all([check(planner), planner.fit(asked)]);
+  await turn();
+  t.mock.timers.tick(19000);
+  assert.ok(!worker.terminated);
+  t.mock.timers.tick(1000);
+  assert.ok(worker.terminated);
+  const [, answer] = await both;
+  assert.deepEqual(answer, { ...directFit(asked), version: undefined });
+});
+
+test('a worker that says it is alive is kept, and silence counts only while something waits', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const worker = fakeWorker({ mute: true });
+  const planner = createPlanner({ startWorker: () => worker });
+  await turn();
+  t.mock.timers.tick(100000);
+  const plan = check(planner);
+  for (let i = 0; i < 5; i++) {
+    t.mock.timers.tick(19000);
+    worker.onmessage({ data: { type: 'alive', id: 1 } });
+  }
+  assert.ok(!worker.terminated);
+  t.mock.timers.tick(20000);
+  assert.ok(worker.terminated);
+  await plan;
+});
+
+test('the runner says it is alive when a second goes by without a message', async () => {
+  let clock = 0;
+  const replies = [];
+  await new Promise((done) => {
+    const receive = createRunner((reply) => (replies.push(reply), reply.type === 'done' && done()), {
+      now: () => (clock += 400),
+      pause: turn,
+    });
+    receive({ type: 'plan', id: 1, kind: 'planEvening', input: input() });
+  });
+  assert.ok(replies.some((reply) => reply.type === 'alive' && reply.id === 1));
+});
+
+test('the address of the worker code is given back once it is read, or the worker given up', async (t) => {
+  const made = [];
+  const revoked = [];
+  t.mock.method(URL, 'createObjectURL', () => made[made.push(`blob:${made.length}`) - 1]);
+  t.mock.method(URL, 'revokeObjectURL', (url) => revoked.push(url));
+  const workers = [];
+  const { Worker } = globalThis;
+  globalThis.__PLANNER_WORKER__ = 'code';
+  globalThis.Worker = class {
+    constructor() {
+      workers.push(this);
+    }
+    postMessage() {}
+    terminate() {}
+  };
+  t.after(() => {
+    delete globalThis.__PLANNER_WORKER__;
+    globalThis.Worker = Worker;
+  });
+  createPlanner({ idle() {} });
+  assert.deepEqual(revoked, []);
+  workers[0].onmessage({ data: { type: 'ready' } });
+  assert.deepEqual(revoked, ['blob:0']);
+  createPlanner({ idle() {} });
+  workers[1].onerror({ preventDefault() {} });
+  assert.deepEqual(revoked, ['blob:0', 'blob:1']);
 });

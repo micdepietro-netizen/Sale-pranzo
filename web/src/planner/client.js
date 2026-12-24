@@ -9,11 +9,19 @@ import { createRunner, nextTurn } from './runner.js';
 /** Milliseconds a worker has to say that it is there. */
 export const START_TIMEOUT = 10000;
 
+/**
+ * Seconds without a message after which a worker with a question waiting is
+ * given up. They are counted and not read from a clock, so that a phone that
+ * slept does not count the sleep.
+ */
+export const SILENT = 20;
+
 /** The worker from the code build.mjs puts in the page; null where there is none. */
 function blobWorker() {
   const source = typeof __PLANNER_WORKER__ === 'string' ? __PLANNER_WORKER__ : null;
   if (!source) return null;
-  return new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+  const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+  return Object.assign(new Worker(url), { release: () => URL.revokeObjectURL(url) });
 }
 
 /** Milliseconds after opening before the page is asked when it is idle. */
@@ -30,7 +38,8 @@ const cancelled = () => Object.assign(new Error('cancelled'), { name: 'AbortErro
  * @param {{startWorker?:()=>Worker|null, startTimeout?:number, idle?:(run:()=>void)=>void}} [options]
  *   for the tests
  * Every answer carries the version passed with its question. A plan replaced or
- * cancelled is rejected with an AbortError.
+ * cancelled is rejected with an AbortError. A page makes one client: each one
+ * starts a worker, and nothing stops it.
  */
 export function createPlanner({ startWorker = blobWorker, startTimeout = START_TIMEOUT, idle = whenIdle } = {}) {
   // The questions not answered yet, by id.
@@ -39,20 +48,53 @@ export function createPlanner({ startWorker = blobWorker, startTimeout = START_T
   let worker = null;
   let timer;
   let runner = null;
+  // The questions of the page's own runner, one after the other.
+  let turn = Promise.resolve();
+  // Ticks each second while the worker owes an answer.
+  let beat;
+  let quiet = 0;
+
+  function listen() {
+    if (!worker || beat) return;
+    quiet = 0;
+    beat = setInterval(() => ++quiet >= SILENT && giveUp(), 1000);
+  }
+
+  function rest() {
+    clearInterval(beat);
+    beat = undefined;
+  }
+
+  function forget(id) {
+    asked.delete(id);
+    if (!asked.size) rest();
+  }
 
   /** Sends to the worker, or to the runner of the page on a later turn. */
   function post(message) {
     if (worker) return worker.postMessage(message);
-    runner ??= createRunner(receive);
+    // Copies both ways, as with a worker: what the page does to a plan does not
+    // reach the search that goes on.
+    runner ??= createRunner((reply) => receive(structuredClone(reply)));
     const copy = structuredClone(message);
-    nextTurn().then(() => runner(copy));
+    // One chain: the order of turns asked on different channels is not promised.
+    turn = turn
+      .then(nextTurn)
+      .then(() => runner(copy))
+      .catch((error) => console.error(error));
   }
 
-  /** The worker is gone: what it had not answered is asked again here. */
+  /**
+   * The worker is gone or silent: what it had not answered is asked again here.
+   * If it was the request that stopped the worker and it does the same to the
+   * page, there is no cure.
+   */
   function giveUp(event) {
     event?.preventDefault?.();
     if (!worker) return;
     clearTimeout(timer);
+    rest();
+    worker.release?.();
     worker.terminate();
     worker = null;
     for (const question of asked.values()) {
@@ -62,7 +104,12 @@ export function createPlanner({ startWorker = blobWorker, startTimeout = START_T
   }
 
   function receive(reply) {
-    if (reply.type === 'ready') return clearTimeout(timer);
+    quiet = 0;
+    if (reply.type === 'ready') {
+      worker?.release?.();
+      return clearTimeout(timer);
+    }
+    if (reply.type === 'alive') return;
     const question = asked.get(reply.id);
     if (!question) return;
     const { version, resolve, reject } = question;
@@ -77,17 +124,19 @@ export function createPlanner({ startWorker = blobWorker, startTimeout = START_T
       }
       return;
     }
-    asked.delete(reply.id);
+    forget(reply.id);
     if (reply.type === 'error') reject(new Error(reply.message));
     else resolve({ ...(reply.type === 'fit' ? reply.answer : reply.plan), version });
   }
 
   /** Stops a plan and rejects it. */
   function drop(id, error) {
-    const { reject } = asked.get(id);
-    asked.delete(id);
+    const question = asked.get(id);
+    // Cancelled or replaced by onPlan before it threw, and already rejected.
+    if (!question) return console.error(error);
+    forget(id);
     post({ type: 'cancel', id });
-    reject(error);
+    question.reject(error);
   }
 
   function ask(type, input, { version, onPlan, kind } = {}) {
@@ -98,6 +147,7 @@ export function createPlanner({ startWorker = blobWorker, startTimeout = START_T
       const message = structuredClone({ type, id, input, kind });
       asked.set(id, { message, version, onPlan, resolve, reject, got: 0, given: 0 });
       post(message);
+      listen();
     });
   }
 

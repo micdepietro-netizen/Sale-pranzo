@@ -8,7 +8,7 @@ import { after, before, test } from 'node:test';
 import { build } from 'esbuild';
 import { workerDefine } from '../../planner-worker.mjs';
 import { direct, directFit, evenings, inputOf, question } from '../../test/planner/inputs.js';
-import { fullEvening, tightEvening } from '../../test/evenings.js';
+import { fullEvening, reuseEvening, tightEvening } from '../../test/evenings.js';
 import browserHelpers from '../browser.cjs';
 
 const { APP, launch, openApp } = browserHelpers;
@@ -168,6 +168,58 @@ test('a worker that fails in the browser: the page takes over', async () => {
     return planner.plan(input);
   }, input);
   assert.deepEqual(last, { ...direct(input).last, version: undefined });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+/** Three sittings one after the other: a plan of more than a second. */
+const longDay = () => ({
+  reservations: ['11:00', '15:30', '20:00'].flatMap((t, k) =>
+    reuseEvening(k + 2).reservations.map((r) => ({ ...r, id: r.id + 100 * k, t })),
+  ),
+});
+
+test('a real worker busy with a long plan is not given up', async (t) => {
+  // The page counts its seconds 40 times as fast, so half a real second of
+  // silence gives the worker up; the worker's clock runs 10 times as fast, so it
+  // has to speak every tenth of a second.
+  const fast = () => {
+    const every = window.setInterval.bind(window);
+    window.setInterval = (run, ms) => every(run, ms / 40);
+  };
+  const { page, context, errors } = await open(fast);
+  const { __PLANNER_WORKER__: code } = await workerDefine();
+  const seen = await page.evaluate(
+    async ([source, input]) => {
+      const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+      let alive = 0;
+      let given = false;
+      const planner = window.createPlanner({
+        idle() {},
+        startWorker: () => {
+          const worker = new Worker(url);
+          worker.addEventListener('message', (event) => event.data.type === 'alive' && alive++);
+          const stop = worker.terminate.bind(worker);
+          worker.terminate = () => {
+            given = true;
+            stop();
+          };
+          return worker;
+        },
+      });
+      const from = performance.now();
+      await planner.plan(input);
+      return { alive, given, took: performance.now() - from };
+    },
+    [
+      'const real = performance.now.bind(performance); performance.now = () => real() * 10;' + JSON.parse(code),
+      inputOf(longDay(), { sim: { open: '11:00', reset: 20, order: 'QRS' }, work: 3e7 }),
+    ],
+  );
+  t.diagnostic(`plan ${Math.round(seen.took)} ms, ${seen.alive} times alive`);
+  assert.ok(seen.took > 1000, `the plan is too short to tell: ${seen.took} ms`);
+  assert.ok(seen.alive > 0);
+  assert.equal(seen.given, false);
   assert.deepEqual(errors, []);
   await context.close();
 });
