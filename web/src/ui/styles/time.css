@@ -153,3 +153,24 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
+/* A narrow phone: the name keeps its room beside the time. */
+@media (max-width: 389px) {
+  .plan-section .top-row:has(.name-capsule) {
+    gap: 6px;
+  }
+  .name-capsule {
+    gap: 2px;
+    padding-right: 2px;
+  }
+  .name-capsule .evening-name {
+    padding-left: 11px;
+    padding-right: 0;
+  }
+  .name-capsule .time-pill {
+    min-width: 50px;
+    padding-inline: 6px;
+  }
+  .top-row:has(.name-capsule) .undo button {
+    width: 44px;
+  }
+}

@@ -141,3 +141,19 @@ test('on a tablet the chart takes the place of the legend and the options stay',
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('on a narrow phone the name and the problems stay whole beside the time', async () => {
+  const { page, context } = await openTimed(browser, { ...PHONE, viewport: { width: 360, height: 740 } });
+  await pill(page).click();
+  await step(page, 'ArrowRight', 5);
+  await pill(page).click();
+  const cut = await planOf(page)
+    .locator('.evening-name b, .evening-state > span:last-child')
+    .evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth || e.clientHeight > 24).length);
+  assert.equal(cut, 0);
+  const [capsule, undo] = await Promise.all(
+    ['.name-capsule', '.undo'].map((s) => planOf(page).locator(s).boundingBox()),
+  );
+  assert.ok(capsule.x + capsule.width <= undo.x && undo.x + undo.width <= 360);
+  await context.close();
+});

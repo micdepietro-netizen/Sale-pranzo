@@ -184,7 +184,8 @@ function Rooms({ seats, away }) {
   );
 }
 
-function Legend({ seats, tables, modules, strip }) {
+/** seated: the people of each room at the minute shown, or null for the seats alone. */
+function Legend({ seats, seated, tables, modules, strip }) {
   const total = seats.reduce((a, b) => a + b, 0);
   return (
     <div class="legend" style={strip ? { width: strip + 'px' } : undefined}>
@@ -195,11 +196,11 @@ function Legend({ seats, tables, modules, strip }) {
           <i>, {count(modules, 'modulo', 'moduli')}</i>
         </span>
       </p>
-      <ul aria-label="Posti per sala">
+      <ul aria-label={seated ? 'Seduti e posti per sala' : 'Posti per sala'}>
         {ROOMS.map((r, i) => (
           <li key={r.k} class={CLASSES[i]}>
             <span>{r.name}</span>
-            <b>{seats[i]}</b>
+            <b>{seated ? `${seated[i]} su ${seats[i]}` : seats[i]}</b>
           </li>
         ))}
       </ul>
@@ -459,6 +460,7 @@ export function PlanSection() {
       {tablet && charted ? null : tablet ? (
         <Legend
           seats={seats}
+          seated={floor.seated}
           tables={floor.indexes.length}
           modules={floor.indexes.reduce((sum, i) => sum + shapeOf(S.tables[i]).n, 0)}
           strip={compact.value ? space?.strip : undefined}

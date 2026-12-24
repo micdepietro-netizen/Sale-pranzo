@@ -3,9 +3,11 @@
 import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { analyze } from '../../../checks/analyze.js';
 import { standOf } from '../../../evening/stand.js';
+import { seatedByRoom } from '../../../evening/states.js';
 import { select } from '../../actions/tables.js';
 import { ctx, env } from '../../context.js';
 import { drawnNow, standing } from '../../plan/atMinute.js';
+import { eveningNow, presentMinute, shownMinute } from '../../moment.js';
 import { allDistances } from '../../plan/labels.js';
 import { press } from '../../plan/pointer.js';
 
@@ -26,7 +28,13 @@ export function useFloor() {
     [geometry],
   );
   useFollowing(live);
-  return { indexes: floor, live, geometry, near };
+  return { indexes: floor, live, geometry, near, seated: live && seatedNow() };
+}
+
+/** The people at a table at the minute shown, room by room. */
+function seatedNow() {
+  const options = { at: shownMinute(), now: presentMinute(), evening: eveningNow() };
+  return seatedByRoom(ctx.S.tables, ctx.S.res, env(), ctx.S.sim, options).map((r) => r.seated);
 }
 
 /**

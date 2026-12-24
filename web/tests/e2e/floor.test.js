@@ -135,3 +135,22 @@ for (const [device, options] of [
     await context.close();
   });
 }
+
+test('on a tablet the legend says who sits of the seats, room by room, at the minute shown', async () => {
+  const { page, context, errors } = await openTimed(browser, TABLET);
+  const rows = () => planOf(page).locator('.legend li').allTextContents();
+  // At 21:10 Colombo is late and still counts, Giordano is waited for and does not.
+  assert.deepEqual(await rows(), ['Saletta6 su 6', 'Rettangolare19 su 46', 'Quadrata60 su 75']);
+  await goTo(page, '22:05');
+  assert.deepEqual(await rows(), ['Saletta3 su 6', 'Rettangolare36 su 46', 'Quadrata69 su 75']);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('on a phone the room buttons keep the seats', async () => {
+  const { page, context } = await openTimed(browser);
+  for (const name of ['Saletta 6', 'Rettangolare 46', 'Quadrata 75']) {
+    assert.equal(await page.getByRole('button', { name, exact: true }).count(), 1, name);
+  }
+  await context.close();
+});
