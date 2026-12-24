@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import { tableStates } from '../../src/evening/states.js';
 import { table } from '../helpers.js';
 import { booking } from './drawn.kit.js';
-import { env, SIM } from './moves.kit.js';
+import { env, listOf, SIM } from './moves.kit.js';
+
+const at = (x, fields = {}) => table({ x, y: 200, ...fields });
 
 test('bug 40: a table counts the people of the reservation, not those it was planned for', () => {
   const tables = [table({ x: 1100, y: 200, k: 2, p: 1, pp: 8 })];
@@ -16,4 +18,14 @@ test('bug 40: a table counts the people of the reservation, not those it was pla
     tableStates(two, [booking(1, 'Rossi', '20:00', 90, p)], env, SIM, { at: 1220, now: null }).map((s) => s.who.people);
   assert.deepEqual(counts(8), [5, 3]);
   assert.deepEqual(counts(6), [3, 3]);
+});
+
+test('bug 41: "Fatto" before its time names who still sits at the tables to move', () => {
+  const reservations = [booking(2, 'Colombo', '20:45', 90, 4, { arr: 1245 })];
+  const tables = [at(1100, { k: 2, e: 1300 }), at(1360, { p: 2, e: 1300 }), at(1100, { k: 3, s: 1300 })];
+  const [entry] = listOf(tables, reservations, 1270);
+  assert.deepEqual(
+    entry.occupied.map((o) => o.name),
+    ['Colombo'],
+  );
 });

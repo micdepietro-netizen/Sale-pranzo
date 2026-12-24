@@ -19,10 +19,12 @@ function about({ groups, modules }) {
 export function Warnings({ entry }) {
   if (entry.done) return null;
   const { note, occupied, blocked } = entry;
+  // Before its time a group at the table is no problem yet.
+  const early = entry.in > 0;
   return (
     <>
       {note && (
-        <p class="move-note">
+        <p class={early ? 'move-note early' : 'move-note'}>
           {note} Con «Fatto» {occupied.length === 1 ? 'risulta andato via.' : 'risultano andati via.'}
         </p>
       )}

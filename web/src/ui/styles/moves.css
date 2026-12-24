@@ -96,6 +96,9 @@
   font-weight: 600;
   color: var(--problem-text);
 }
+.move-note.early {
+  color: var(--text-2);
+}
 .move-done,
 .move-undo {
   display: flex;
