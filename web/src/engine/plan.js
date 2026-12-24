@@ -10,6 +10,7 @@ import { accessWidth, seatGap } from '../plan/rules.js';
 import { ARRIVAL_WORK, builtByArrival } from './arrival.js';
 import { throughDone } from './done.js';
 import { fromNow } from './live.js';
+import { againstWall } from './last.js';
 import { proven } from './prove.js';
 import { Search } from './search.js';
 import { Space } from './space.js';
@@ -73,10 +74,22 @@ export function* planEvening(input) {
 /** planEvening on records without moves marked as done to read (done.js). */
 function* planned(input) {
   if (input.now != null) return yield* fromNow(input, planEvening);
-  return yield* fromNothing(input);
+  const asked = copyOf(input);
+  return yield* againstWall(asked, yield* fromNothing(input));
 }
 
-/** planEvening with no present minute. */
+/** What the wall reads once the search is over: the panel changes the input during the pauses. */
+function copyOf({ reservations, env, sim, limits, ...rest }) {
+  return {
+    ...rest,
+    reservations: reservations.map((r) => ({ ...r })),
+    env: { ...env, p: { ...env.p }, zones: (env.zones || []).map((z) => [...z]) },
+    sim: { ...sim },
+    limits: { ...limits },
+  };
+}
+
+/** planEvening before the wall. */
 function* fromNothing(input) {
   const search = new Search(input);
   const { places } = search;

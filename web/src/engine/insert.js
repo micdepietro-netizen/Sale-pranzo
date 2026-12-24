@@ -20,6 +20,7 @@ import { LEAN } from './lean.js';
 import { newTables } from './newtable.js';
 import { reshapeFor } from './reshape.js';
 import { Space } from './space.js';
+import { wallTables } from './wall.js';
 
 // The other times offered: minutes apart, minutes from the one asked, how many.
 const STEP = 5;
@@ -207,6 +208,18 @@ function fitted(tables, reservation, input, { own, times: other = true, ways = '
     return found;
   }
 
+  /** A table against the wall: a new one before opening, else free ones slid there. */
+  function onWall() {
+    if (seated) return null;
+    byId.set(reservation.id, reservation);
+    const all = [...others, reservation];
+    if (!serving) {
+      for (const list of wallTables(asked, kept, env, limits.stock)) if (accepts(list, all, true)) return list;
+    }
+    const list = reshapeFor(asked, kept, { ...ctx, space: space ?? new Space(env, LEAN), wall: true });
+    return list && accepts(list, all) ? list : null;
+  }
+
   const answer = (found, times = [], wall = false) => ({
     tables: found,
     times,
@@ -221,6 +234,10 @@ function fitted(tables, reservation, input, { own, times: other = true, ways = '
   if (ways !== 'wall') {
     const found = attempt(reservation, asked, true);
     if (found) return answer(found);
+  }
+  if (ways !== 'plain') {
+    const found = onWall();
+    if (found) return answer(found, [], true);
   }
   // A group that is already here has no other time to be offered.
   if (!other || seated || reservation.arr != null || reservation.left != null) return answer(null);

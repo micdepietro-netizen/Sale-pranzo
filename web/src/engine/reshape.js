@@ -23,6 +23,7 @@ import {
   turnsBySize,
 } from './places.js';
 import { settle } from './settle.js';
+import { wallCheck, wallTurns } from './wall.js';
 
 /** Places checked in full at one minute before it is given up. */
 const TRIES = 8;
@@ -130,7 +131,8 @@ export function reshapeFor(group, tables, ctx) {
     .sort((a, b) => b - a);
   if (!minutes.length) return null;
 
-  const sizes = turnsBySize(group, env);
+  const sizes = ctx.wall ? wallTurns(group, env) : turnsBySize(group, env);
+  if (!sizes.length) return null;
   const rooms = fillOrder(env.order, ROOMS).filter(
     (r) => group.room < 0 || roomGroup(r, env.p) === roomGroup(group.room, env.p),
   );
@@ -142,6 +144,7 @@ export function reshapeFor(group, tables, ctx) {
   // minute screens what passed at the later one.
   const seen = new Map();
   const held = new Set();
+  if (ctx.wall) state.wall = wallCheck(group, env, held);
   try {
     for (const t of minutes) {
       counter.n += COST.minute;

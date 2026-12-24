@@ -203,7 +203,7 @@ export function screen(place, turns, moment, state) {
   if (!rooms.includes(roomAt(place.x + w / 2, place.y + h / 2, env.p.merge))) return null;
   probe.x = place.x;
   probe.y = place.y;
-  if (!space.fits(probe, counter)) return null;
+  if (!(state.wall ? state.wall(probe, counter) : space.fits(probe, counter))) return null;
   counter.n += COST.sources * rest.length;
   const options = sourcesFor(rest, used, moment.free);
   if (!options || pair(options.map((o) => o.map(([, i]) => i))).size < rest.length) return null;
