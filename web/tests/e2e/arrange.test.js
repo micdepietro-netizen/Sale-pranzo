@@ -658,8 +658,9 @@ async function cutShort() {
   // The arrangement waits on short timers: here they never come.
   await page.addInitScript(() => {
     const real = window.setTimeout;
-    if (!sessionStorage.getItem('cut')) window.setTimeout = (fn, ms, ...a) => (ms ? real(fn, ms, ...a) : 0);
-    sessionStorage.setItem('cut', '1');
+    // The session storage may reach a reloaded page late on a slow computer.
+    const again = performance.getEntriesByType('navigation')[0]?.type === 'reload';
+    if (!again) window.setTimeout = (fn, ms, ...a) => (ms ? real(fn, ms, ...a) : 0);
   });
   await page.goto('file://' + APP);
   await page.waitForFunction(() => document.documentElement.hasAttribute('data-busy'));
