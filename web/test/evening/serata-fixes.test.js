@@ -29,3 +29,11 @@ test('bug 41: "Fatto" before its time names who still sits at the tables to move
     ['Colombo'],
   );
 });
+
+test('bug 42: a set-up that makes no table is not a move to mark as done', () => {
+  const tables = [at(1100, { e: 1300 }), at(1600)];
+  assert.deepEqual(
+    listOf(tables, [], 1270).map((e) => e.kind),
+    ['setup'],
+  );
+});

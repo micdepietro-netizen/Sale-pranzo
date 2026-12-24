@@ -194,6 +194,8 @@ export function movesList(tables, reservations, env, sim, { now, moves }) {
         tables,
       ).map((set) => entryOf(set, at, context)),
     )
+    // A set-up that makes no table has nothing "Fatto" could be written on.
+    .filter((entry) => entry.records.length > 0)
     .sort(inOrder);
   // What the check moves before service is part of preparing the room.
   return tables.length ? [preparation(service, sim, now), ...entries] : entries;
