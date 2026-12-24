@@ -114,7 +114,8 @@ async function messages(p) {
       ),
     ),
   );
-  await p.keyboard.press('Escape');
+  // Not Escape: the list takes the focus only after it is drawn.
+  await list.getByRole('button', { name: 'Chiudi', exact: true }).click();
   await list.waitFor({ state: 'detached' });
   return out;
 }
