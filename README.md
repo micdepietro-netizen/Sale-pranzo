@@ -53,6 +53,7 @@ Serve Node.js (ultima versione). Prima volta: `npm ci`.
 - `npm run test:ui`: test della pagina nel browser (Playwright), compresa la prova di due dispositivi con il server vero (serve Go).
 - `npm run coverage:ui`: come sopra, misurando la copertura dell'interfaccia (minimo 95%).
 - Nella CI i test del browser sono divisi in 8 parti, secondo i secondi di ogni file in `web/tests/times.json`; per riscriverlo dai tempi di un run: `gh run view <id> --log >run.log && node web/tests/times.mjs run.log`.
+- Nella CI i test dei moduli girano in 3 parti e un job unisce la copertura con monocart (`npm run coverage:unit:part`), che conta come coperta solo una riga eseguita per intero: la sua percentuale è più bassa di quella di `test:unit`.
 - `npm run test:golden`: usa la pagina come farebbe una persona e confronta quello che mostra con i risultati registrati sui casi reali (127, 150 e 92 persone, festa, capienza, serata). Dura alcuni minuti.
 
 Per usare un Chromium già installato: `CHROMIUM_PATH=/percorso/chromium`.

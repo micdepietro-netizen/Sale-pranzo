@@ -88,8 +88,32 @@ jobs:
       - name: ESLint, Prettier, HTML
         run: npm run lint
 
+  # The module tests in parts, then one job that joins what they covered.
+  web-unit-part:
+    name: Web · test dei moduli ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1/3", "2/3", "3/3"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: latest
+          cache: npm
+      - run: npm ci
+      - name: Test dei moduli
+        run: npm run coverage:unit:part -- --part ${{ matrix.part }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-unit-part-${{ strategy.job-index }}
+          path: coverage/unit/raw
+          retention-days: 1
+
   web-unit:
     name: Web · test e copertura
+    needs: [web-unit-part]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -98,8 +122,12 @@ jobs:
           node-version: latest
           cache: npm
       - run: npm ci
-      - name: Test dei moduli, copertura minima 95%
-        run: npm run test:unit
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: web-unit-part-*
+          path: coverage/parts
+      - name: Copertura minima 95%
+        run: npm run coverage:unit:part -- --join coverage/parts
 
   # The longest check: its files are divided among machines working together,
   # each running two files at a time.

@@ -10,6 +10,7 @@
     "test:ui": "npm run build && node --test --test-concurrency=1 \"web/tests/e2e/*.test.js\"",
     "coverage:ui": "node web/tests/ui-coverage.mjs 95",
     "coverage:ui:part": "node web/tests/ui-coverage.mjs",
+    "coverage:unit:part": "node web/tests/unit-coverage.mjs",
     "test:golden": "npm run build && node web/tests/golden/golden.cjs web/dist/index.html",
     "lint": "eslint . && prettier --check \"web/**/*.{js,jsx,mjs,cjs,css,html}\" \"server/internal/web/assets/*.html\" \"*.{js,json,md}\" && npm run build && html-validate web/dist/index.html server/internal/web/assets/landing.html",
     "format": "prettier --write \"web/**/*.{js,jsx,mjs,cjs,css,html}\" \"server/internal/web/assets/*.html\" \"*.{js,json,md}\""
