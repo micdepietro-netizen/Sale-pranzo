@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { nowOf } from '../../src/evening/now.js';
+import { nowOf } from '../../src/evening/clock.js';
 
 const clock = (y, m, d, h, min) => new Date(y, m - 1, d, h, min);
 const now = (date, ...at) => nowOf(date, '19:30', clock(...at));
