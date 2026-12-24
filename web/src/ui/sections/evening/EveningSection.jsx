@@ -220,7 +220,9 @@ function Evening({ size }) {
   const shown = tablet && chosen === 'plan' ? 'tables' : chosen;
   const moment = momentAt(data, tNow);
   const onSim = (key, value) => {
-    S.sim[key] = value;
+    // The time between two groups has a limit: more would count as missing.
+    const long = key === 'reset' && !(+value >= 0 && +value <= 240);
+    S.sim[key] = long ? String(Math.min(240, Math.max(0, +value || 0))) : value;
     ctx.refresh();
   };
   const content =

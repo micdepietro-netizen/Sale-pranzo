@@ -32,7 +32,8 @@ test('save, list, load and delete evenings', () => {
   s.p.party = false;
   s.nid = 1;
   assert.equal(loadEvening(s, '31/12'), true);
-  assert.deepEqual(s.tables, [{ x: 1, y: 2, k: 1, h: [1, 1] }]);
+  // Completed as those of a saved state.
+  assert.deepEqual(s.tables, [{ x: 1, y: 2, k: 1, h: [1, 1], rot: 0, sh: 'I', a: 0, mir: 0, in: 1 }]);
   assert.deepEqual([s.p.doors, s.p.party, s.p.merge], [true, true, false]);
   assert.equal(s.nid, 18, 'next id after the loaded reservations');
   assert.equal(loadEvening(s, 'missing'), false);

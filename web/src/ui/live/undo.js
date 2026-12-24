@@ -112,8 +112,6 @@ export function takeBackStep(now, changes, settings) {
   let { zones } = now;
   for (const change of of('z')) zones = revertZones(zones, change);
   const m = { ...now.m };
-  for (const { before, after } of of('m')) {
-    for (const key of settings) if (m[key] === after[key]) m[key] = before[key];
-  }
+  for (const { id, before, after } of of('m')) if (settings.includes(id) && m[id] === after) m[id] = before;
   return { tables, res, zones, m };
 }
