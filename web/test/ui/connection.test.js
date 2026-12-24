@@ -7,6 +7,7 @@ import { analyze } from '../../src/checks/analyze.js';
 import { canUndo, ctx, env, rebuildFloor, remember, rememberZones, undo, undoDrops } from '../../src/ui/context.js';
 import { replace, setField } from '../../src/ui/actions/bookings.js';
 import * as actions from '../../src/ui/actions/evenings.js';
+import { autoArrange, fillCapacity } from '../../src/ui/actions/arrange.js';
 import {
   connect,
   disconnect,
@@ -20,7 +21,7 @@ import {
 } from '../../src/ui/live/connection.js';
 import { live, othersOnEvening, sharing } from '../../src/ui/live/state.js';
 import { dismiss, lastingText } from '../../src/ui/live/words.js';
-import { lasting, notice } from '../../src/ui/view.js';
+import { busy, lasting, notice } from '../../src/ui/view.js';
 import { FakeServer } from '../sync/fakeserver.js';
 
 const items = new Map();
@@ -569,3 +570,65 @@ test('a change of another never heard of: a notice that stays says what to check
     /^Controlla [SRQ]\d+: la tua modifica può aver coperto quella di un altro dispositivo$/,
   );
 });
+
+/** What another device does while connected, heard here at once. */
+async function theyDo(ops) {
+  await api.ops({ name: '31/12', ops, client: 'other#1' });
+  for (const m of server.queue('page').splice(0)) stream.onmessage({ data: JSON.stringify(m) });
+}
+const CHANGED = 'La serata è cambiata mentre disponevo i tavoli. Riprova.';
+const fixed = (x) => ({ ...table('a', x), lock: true });
+
+/**
+ * Runs during() at the waits of a calculation that count() picks: the first
+ * wait comes before anything is read.
+ */
+function atWaits(t, count, during) {
+  const { setTimeout: real } = globalThis;
+  let n = 0;
+  t.mock.method(globalThis, 'setTimeout', (fn, ms, ...rest) =>
+    real(
+      async () => {
+        if (!ms && busy.value && count(++n)) await during();
+        fn();
+      },
+      ms,
+      ...rest,
+    ),
+  );
+}
+
+for (const [what, arrange] of [
+  ['arranging', autoArrange],
+  ['the most seats', fillCapacity],
+]) {
+  test(`a fixed table moved by another during ${what}: calculated once more from there`, async (t) => {
+    await theyDo([{ k: 't', id: 'a', v: fixed(1500) }]);
+    atWaits(
+      t,
+      (n) => n === 2,
+      () => theyDo([{ k: 't', id: 'a', v: fixed(1525) }]),
+    );
+    assert.equal(await arrange(), true);
+    await wait();
+    assert.equal(notice.value, '');
+    assert.equal(busy.value, null);
+    if (arrange === autoArrange) assert.equal(xOf('31/12', 'a'), 1525);
+  });
+
+  test(`changed again during the second ${what}: nothing is applied`, async (t) => {
+    await theyDo([{ k: 't', id: 'a', v: fixed(1500) }]);
+    let x = 1500;
+    atWaits(
+      t,
+      (n) => n > 1,
+      () => theyDo([{ k: 't', id: 'a', v: fixed((x += 25)) }]),
+    );
+    assert.equal(await arrange(), false);
+    assert.equal(notice.value, CHANGED);
+    assert.equal(busy.value, null);
+    assert.equal(xOf('31/12', 'a'), x, 'what they did stays');
+    assert.equal(ctx.S.tables.find((u) => u.id === 'a').x, x);
+    assert.ok(ctx.S.tables.some((u) => u.id === 'b'));
+  });
+}
