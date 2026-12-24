@@ -251,7 +251,7 @@ test('who has a table keeps it, and a change is applied only once confirmed', as
     assert.match(await list.innerText(), /Rossi[\s\S]*Q1[\s\S]*Q2[\s\S]*Villa/);
     assert.deepEqual(await places(page), before);
     for (const leave of [
-      () => button(list, 'Annulla, lascia tutto com’è').click(),
+      () => button(list, 'Annulla').click(),
       () => button(list, 'Chiudi').click(),
       () => page.keyboard.press('Escape'),
     ]) {

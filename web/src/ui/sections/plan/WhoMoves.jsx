@@ -143,7 +143,7 @@ export function WhoMoves({ proposal, given = [], onConfirm, onCancel }) {
           {who ? `Cambia e aggiungi ${who}` : 'Cambia tavolo'}
         </button>
         <button type="button" class="second" onClick={onCancel}>
-          Annulla, lascia tutto com’è
+          Annulla
         </button>
       </div>
     </Panel>
