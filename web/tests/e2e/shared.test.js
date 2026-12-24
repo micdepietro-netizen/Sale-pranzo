@@ -558,12 +558,15 @@ test('the notice that stays covers no heading with any sheet, and closing it mov
 test('an evening loading says so once, and "Disponi i tavoli" only waits', async () => {
   const a = await open();
   await connect(a.page, 'Anna', 'Tablet');
-  await share(a.page, 'lenta');
-  await share(a.page, 'altra');
+  await share(a.page, 'attesa lenta');
+  await share(a.page, 'attesa altra');
   let answer;
-  await a.page.route('**/api/serata?name=lenta', (route) => (answer = () => route.continue()));
+  await a.page.route(
+    (url) => url.pathname === '/api/serata' && url.searchParams.get('name') === 'attesa lenta',
+    (route) => (answer = () => route.continue()),
+  );
   await evenings(a.page);
-  await row(a.page, 'lenta').getByRole('button', { name: 'Apri', exact: true }).click();
+  await row(a.page, 'attesa lenta').getByRole('button', { name: 'Apri', exact: true }).click();
   await tab(a.page, 'Pianta');
   await a.page.getByText('Apro la serata…').waitFor();
   assert.equal(await a.page.getByText('Apro la serata…').count(), 1);
