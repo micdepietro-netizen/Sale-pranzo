@@ -180,7 +180,7 @@ const card = (more) => {
 export function stop() {
   if (proposals.peek()?.searching) {
     thePlanner().cancel();
-    card({ searching: false });
+    card({ searching: false, stopped: true });
   }
 }
 

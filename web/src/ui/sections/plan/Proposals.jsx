@@ -91,7 +91,8 @@ function title({ list, shown, searching, update }) {
   return update ? 'Tavoli assegnati' : `Proposta ${shown + 1} di ${list.length}`;
 }
 
-function subtitle({ list, shown, update }) {
+function subtitle({ list, shown, update, stopped }) {
+  if (stopped) return 'Ricerca fermata';
   if (update) return 'Chi aveva un tavolo lo tiene';
   return list.length === 1 ? 'La più completa, non ce ne sono di diverse' : kindOf(list[shown], list[0], shown);
 }
@@ -133,9 +134,13 @@ function Card({ state }) {
 }
 
 function Side({ state }) {
-  const { list, shown, searching, update } = state;
+  const { list, shown, searching, update, stopped } = state;
   return (
-    <Panel title="Proposte" subtitle={searching ? undefined : `La ${shown + 1} è sulla pianta`} docked>
+    <Panel
+      title="Proposte"
+      subtitle={searching ? undefined : stopped ? 'Ricerca fermata' : `La ${shown + 1} è sulla pianta`}
+      docked
+    >
       <div class="panel-content proposal-list">
         {searching && (
           <div role="status">

@@ -426,3 +426,15 @@ test('58: a change from another device while searching keeps the proposals, and 
   assert.equal(await button(page, 'Annulla').isDisabled(), true);
   await close();
 });
+
+test('59: a stopped search says so', async () => {
+  const { page, context } = await openApp(browser, {
+    ...PHONE,
+    ...saved([], fullEvening(1).reservations, { stock: 60 }),
+  });
+  await arrange(page).click();
+  await button(region(page), 'Ferma').click();
+  assert.match(await region(page).innerText(), /Ricerca fermata/);
+  assert.doesNotMatch(await region(page).innerText(), /non ce ne sono/);
+  await context.close();
+});
