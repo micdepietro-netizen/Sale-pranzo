@@ -10,7 +10,7 @@ import { lexLess } from '../../src/layout/specs.js';
 import { DEFAULT_ZONES } from '../../src/state/defaults.js';
 import { geometry, modulesOverlap } from '../../src/tables/geom.js';
 import { modulesOf } from '../../src/tables/shape.js';
-import { joinEvening, tightEvening } from '../evenings.js';
+import { joinEvening, reuseEvening, tightEvening } from '../evenings.js';
 import { makeEnv, table } from '../helpers.js';
 
 const SIM = { open: '19:30', reset: 20 };
@@ -205,4 +205,15 @@ test('no step of a build passes 50000 units of work', (t) => {
   });
   solve(inputFor(reservations, { stock, maxMoves: 4 }, { work: undefined }));
   assert.ok(longest <= 50000, `${longest}`);
+});
+
+// Seed 28: after the build the rounds still find a seat that neither had found.
+test('after the build the rounds go on from where they were', () => {
+  const { reservations } = reuseEvening(28);
+  const env = makeEnv({ zones: DEFAULT_ZONES }, reservations);
+  const input = inputFor(reservations, { stock: null, maxMoves: 4 }, { env, work: undefined });
+  const { best } = solve(input);
+  assert.deepEqual(checkEvening(best.tables, reservations, env, SIM, input.limits).warnings, []);
+  const out = reservations.reduce((s, r) => s + r.p, 0) - best.people;
+  assert.ok(out <= 2, `${out} people out`);
 });

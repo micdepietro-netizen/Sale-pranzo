@@ -40,8 +40,9 @@ const EMPTY_ROUNDS = 8;
  * A second first plan, room by room, follows when something is left to improve.
  * The search ends after IDLE_WORK without a better arrangement. When it leaves
  * a group out, and tables can be used again, the evening is also built by
- * arrival, with at most ARRIVAL_WORK of the same work, and the search waits only
- * IDLE_BEFORE_BUILD; a plan is better with
+ * arrival, with at most ARRIVAL_WORK of the same work. That build comes early,
+ * after only IDLE_BEFORE_BUILD without a better arrangement; if it still leaves
+ * someone out, the rounds then go on until IDLE_WORK in all. A plan is better with
  * more people, then fewer moves, fewer divided groups and fewer empty seats.
  * @param {{reservations:object[],tables:object[],env:object,sim:{open:string,reset:number|string},
  *   limits:{stock:number|null,maxMoves:number|null},work:number,seed:number}} input
@@ -88,20 +89,32 @@ export function* planEvening(input) {
   // Where tables can be used again, a part of the work is kept for building by arrival.
   const kept = !search.everyone(base.score) && search.reuses() ? Math.min(ARRIVAL_WORK, search.work / 2) : 0;
   places.budget -= kept;
+  // The rounds, until `patience` units have gone by without a better arrangement.
+  // What they have done and waited stays: a second call goes on from there.
   let empty = 0;
   let better = places.work;
-  // A build is to follow while someone is out and work was kept for it.
-  const patience = () => (kept && !search.everyone(best.score) ? IDLE_BEFORE_BUILD : IDLE_WORK);
-  for (let i = 1; !places.spent && !search.complete(base.score) && empty < EMPTY_ROUNDS; i++) {
-    if (places.work - better >= patience()) break;
-    const was = base;
-    empty = (yield* search.round(i)) ? 0 : empty + 1;
-    yield* places.breathe();
-    yield* keep();
-    if (base !== was) better = places.work;
+  let i = 1;
+  function* rounds(patience) {
+    for (; !places.spent && !search.complete(base.score) && empty < EMPTY_ROUNDS; i++) {
+      if (places.work - better >= patience()) break;
+      const was = base;
+      empty = (yield* search.round(i)) ? 0 : empty + 1;
+      yield* places.breathe();
+      yield* keep();
+      if (base !== was) better = places.work;
+    }
   }
+  // A build is to follow while someone is out and work was kept for it.
+  const toBuild = () => kept > 0 && !search.everyone(best.score);
+  yield* rounds(() => (toBuild() ? IDLE_BEFORE_BUILD : IDLE_WORK));
   places.budget += kept;
-  if (kept && !places.spent && !search.everyone(best.score)) yield* builtByArrival(search, best.score, offer);
+  if (toBuild() && !places.spent) {
+    const at = places.work;
+    yield* builtByArrival(search, best.score, offer);
+    // The work of the build is not time the rounds have waited.
+    better += places.work - at;
+    if (!search.everyone(best.score)) yield* rounds(() => IDLE_WORK);
+  }
   return { ...clone(best.plan), work: places.work };
 }
 
