@@ -177,6 +177,13 @@ test('on a tablet who changes table has the X of the booking, which leaves every
   await button(panel(page), 'Vedi chi cambia tavolo').click();
   await panel(page).getByText('Cambiano tavolo 2 gruppi').waitFor();
   assert.deepEqual(await cross(), { ...brother, clear: true });
+  // On two lines, the number stays with its word.
+  assert.equal(
+    await panel(page)
+      .getByText('2 gruppi', { exact: true })
+      .evaluate((e) => e.getClientRects().length),
+    1,
+  );
   await close(page);
   await button(panel(page), 'Vedi chi cambia tavolo').waitFor();
   assert.deepEqual((await state(page)).tables, tables);

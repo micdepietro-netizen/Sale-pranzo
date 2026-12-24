@@ -125,7 +125,14 @@ export function WhoMoves({ proposal, given = [], onConfirm, onCancel }) {
     ...moved.map((r) => ({ r, from: was.get(r.id) ?? [], to: will.get(r.id) ?? [] })),
     ...entering.map((r) => ({ r, to: will.get(r.id) })),
   ];
-  const title = moved.length === 1 ? 'Cambia tavolo 1 gruppo' : `Cambiano tavolo ${moved.length} gruppi`;
+  const [verb, groups] =
+    moved.length === 1 ? ['Cambia tavolo', '1 gruppo'] : ['Cambiano tavolo', `${moved.length} gruppi`];
+  // Beside the X the title may take two lines: the number stays with its word.
+  const heading = (
+    <h2>
+      {verb} <span class="whole">{groups}</span>
+    </h2>
+  );
   const got = given.map(resById).filter(Boolean);
   const [first] = entering;
   const now = presentMinute();
@@ -137,7 +144,7 @@ export function WhoMoves({ proposal, given = [], onConfirm, onCancel }) {
       ? `Per far posto a ${first.n}, ${people(first)}`
       : `Per far posto a ${entering.map((r) => r.n).join(', ')}`;
   return (
-    <Panel title={title} subtitle={reason} onClose={onCancel} focus={focus}>
+    <Panel title={`${verb} ${groups}`} heading={heading} subtitle={reason} onClose={onCancel} focus={focus}>
       <div class="panel-content who-moves">
         <Movers rows={rows} />
         <p class="who-note">
