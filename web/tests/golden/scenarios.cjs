@@ -242,7 +242,6 @@ async function snapshot(p) {
   const layout = JSON.parse(
     await p.getByRole('textbox', { name: 'Copia o carica la disposizione', exact: true }).inputValue(),
   );
-  await button(p, 'Indietro').click();
   await go(p, 'Pianta');
   return { layout, kpis, messages: said, assigned };
 }
