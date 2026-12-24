@@ -165,6 +165,7 @@ function show(at, plan) {
   try {
     apply(plan, at);
   } finally {
+    at.shown = contents(ctx.S.tables);
     at.key = evening();
     at.applying = false;
   }
@@ -284,7 +285,8 @@ async function search(at, done) {
 }
 
 /** Asks the engine for plans of the evening on screen. */
-function start(done, { again = 0, pushed = false, why = '' } = {}) {
+/** `before`: the tables to plan from, when not those on screen. */
+function start(done, { again = 0, pushed = false, why = '', before = ctx.S.tables, had } = {}) {
   thePlanner().cancel();
   select(-1);
   mode.value = null;
@@ -293,13 +295,16 @@ function start(done, { again = 0, pushed = false, why = '' } = {}) {
   notice.value = '';
   proposals.value = null;
   busy.value = { progress: null };
-  const kind = underWay() || seatedNow().size ? 'updateEvening' : 'planEvening';
+  had ??= seatedNow();
+  const kind = underWay() || had.size ? 'updateEvening' : 'planEvening';
   // Who had a table when the button was pressed: the others may get one and lose it
   // again from one proposal to another.
   run = {
-    had: seatedNow(),
+    had,
     kind,
-    input: question(),
+    input: question({ tables: before }),
+    // Kept as they are, whatever is done to the plan.
+    before: structuredClone(before),
     S: ctx.S,
     name: ctx.S.name,
     undos,
@@ -336,10 +341,14 @@ function askAgain(at) {
   // Asked again, the old search says no more: its answer is the new one's.
   const again = searching && !over && at.again < AGAIN;
   if (again) at.replaced = true;
+  // Only our own proposal is on the page: the question starts again from the
+  // tables of before, and stays one step of "Annulla".
+  const ours = at.pushed && contents(ctx.S.tables) === at.shown;
+  const from = ours ? { before: at.before, had: at.had, pushed: true } : {};
   queueMicrotask(() => {
     if (searching) thePlanner().cancel();
     proposals.value = null;
-    if (again) return start(at.done, { again: at.again + 1 });
+    if (again) return start(at.done, { again: at.again + 1, ...from });
     if (searching && !over) notice.value = CHANGED;
     busy.value = null;
     at.done(false);

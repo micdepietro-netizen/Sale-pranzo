@@ -409,3 +409,20 @@ test('57: another device changes the evening before the first plan, the page sti
   await page.getByRole('tab', { name: 'Pianta', selected: true }).waitFor({ timeout: 15000 });
   await close();
 });
+
+test('58: a change from another device while searching keeps the proposals, and one "Annulla"', async () => {
+  const { page, change, close } = await together(
+    between((data, send) => setTimeout(() => send(data), data.type === 'done' ? 3000 : 0)),
+  );
+  await tab(page, 'Pianta');
+  await arrange(page).click();
+  await region(page).waitFor();
+  await change();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('simSale2')).sim.stock === 9);
+  await searched(page);
+  await button(region(page), 'Tieni questa').click();
+  await button(page, 'Annulla').click();
+  assert.deepEqual(await places(page), []);
+  assert.equal(await button(page, 'Annulla').isDisabled(), true);
+  await close();
+});
