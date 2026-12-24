@@ -26,18 +26,25 @@ function Confirm({ title, text, action, main, onAnswer }) {
   );
 }
 
+/** The question on screen: there is one at a time. */
+let shown = null;
+
 /**
  * Resolves to true for the action, false for "Annulla" or Escape. main: the
- * action destroys nothing, and has the color of the main action.
+ * action destroys nothing, and has the color of the main action. A question
+ * asked while another is open waits for its answer.
  */
 export function ask(question) {
-  return new Promise((resolve) => {
+  if (shown) return shown.then(() => ask(question));
+  shown = new Promise((resolve) => {
     const host = document.body.appendChild(document.createElement('div'));
     const onAnswer = (yes) => {
       render(null, host);
       host.remove();
+      shown = null;
       resolve(yes);
     };
     render(<Confirm {...question} onAnswer={onAnswer} />, host);
   });
+  return shown;
 }

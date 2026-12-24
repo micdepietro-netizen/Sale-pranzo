@@ -509,6 +509,10 @@ test('the app of v3.0.1, showing this page from the server, is offered the new o
   await message.getByRole('button', { name: 'Annulla' }).click();
   await tab(page, 'Altro');
   await says(page, 'C’è un’app nuova da installare.');
+  // The sentence does not touch the card below it.
+  const hint = await page.getByText('C’è un’app nuova da installare.').boundingBox();
+  const row = await button(page, 'Aggiorna l’app').boundingBox();
+  assert.ok(row.y - (hint.y + hint.height) >= 8);
   await button(page, 'Aggiorna l’app').click();
   const wanted = page.waitForRequest((r) => r.url().endsWith('/simulatore-sale.apk'));
   await message.getByRole('button', { name: 'Scarica' }).click();
@@ -551,11 +555,20 @@ test('a connected page with nothing to send learns that it is refused', async ()
   await page.getByLabel('Codice di accesso').fill(PIN);
   await button(page, 'Collega').click();
   await connected(page);
+  // A question of the page is open while the server is updated.
+  await tab(page, 'Pianta');
+  await button(page, 'Svuota la pianta').click();
+  const question = page.getByRole('dialog', { name: 'Svuotare la pianta?' });
+  await question.waitFor();
   // The server is updated: it restarts and refuses.
   await refusing(page);
   await spare.stop();
   const again = await startServer(build, spare.addr);
-  await page.getByRole('dialog', { name: 'Versione non aggiornata' }).waitFor({ timeout: 30000 });
+  const message = page.getByRole('dialog', { name: 'Versione non aggiornata' });
+  await page.waitForTimeout(8000);
+  assert.equal(await message.count(), 0, 'the question is answered first');
+  await question.getByRole('button', { name: 'Annulla' }).click();
+  await message.waitFor({ timeout: 30000 });
   await again.stop();
   assert.deepEqual(errors, []);
   await context.close();
