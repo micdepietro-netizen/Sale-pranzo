@@ -15,7 +15,8 @@ export function usePlay(from, to, get, set) {
     const timer = setInterval(
       () => {
         if (held.current) return;
-        const next = Math.min(to, time.current.get() + 5);
+        // A minute before the start of the chart goes on from the start.
+        const next = Math.min(to, Math.max(from, time.current.get() + 5));
         time.current.set(next);
         if (next >= to) setPlaying(false);
       },
@@ -27,7 +28,7 @@ export function usePlay(from, to, get, set) {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', hidden);
     };
-  }, [playing, to]);
+  }, [playing, from, to]);
   const toggle = () => {
     if (!playing && get() >= to) set(from);
     setPlaying(!playing);

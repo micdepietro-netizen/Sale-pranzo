@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { initialState } from '../../src/state/defaults.js';
 import { ctx, env, rebuildFloor, refresh } from '../../src/ui/context.js';
+import { press } from '../../src/ui/plan/pointer.js';
 import { choose, eveningNow, isTimed, pickedMinute, presentMinute, shownMinute } from '../../src/ui/moment.js';
 
 const at = (date, hours, minutes) => new Date(date.getFullYear(), date.getMonth(), date.getDate(), hours, minutes);
@@ -80,4 +81,14 @@ test('a table used twice has its name of the evening, not its place in the list'
     ctx.A.g.map((g) => g.id),
     ['Q1', 'Q1'],
   );
+});
+
+test('the minute shown does not move under a dragged table', () => {
+  start({ sim: { date: '2001-01-01', open: '19:30' } });
+  choose(1300);
+  press.value = 'drag';
+  choose(1400);
+  assert.equal(shownMinute(), 1300);
+  press.value = null;
+  assert.equal(shownMinute(), 1400);
 });

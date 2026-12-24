@@ -154,3 +154,42 @@ test('on a phone the room buttons keep the seats', async () => {
   }
   await context.close();
 });
+
+test('a minute that passes under a dragged table waits for the drop, which lets go of a table gone', async () => {
+  const { page, context, errors } = await openTimed(browser, TABLET);
+  const box = await table(page, 'Q2').boundingBox();
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 20, y, { steps: 5 });
+  await page.waitForTimeout(200);
+  // Ferri's record ends at 21:50, when Neri's takes its place.
+  await page.clock.setSystemTime(new Date('2026-12-24T21:55:00+01:00'));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.mouse.move(x + 30, y, { steps: 3 });
+  await page.waitForTimeout(200);
+  assert.equal(await planOf(page).locator('.time-pill b').textContent(), '21:10');
+  await page.mouse.up();
+  await page.waitForFunction(() => document.querySelector('#section-plan .time-pill b').textContent === '21:55');
+  // The record standing there now is the one touched.
+  assert.ok(await page.getByRole('heading', { name: 'Neri' }).isVisible());
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('Stampa prints the tables standing at the minute shown, with that time', async () => {
+  const { page, context, errors } = await openTimed(browser, TABLET);
+  await goTo(page, '22:05');
+  await page.evaluate(() => (window.print = () => {}));
+  await page.getByRole('button', { name: 'Stampa' }).click();
+  const view = page.locator('#printView');
+  assert.equal(await view.locator('h1').first().textContent(), 'Disposizione 24/12 alle 22:05');
+  assert.equal(await view.locator('.table').count(), 17);
+  const rows = await view.locator('tbody tr').allTextContents();
+  assert.equal(rows.length, 17);
+  // Neri's record stands now, Ferri's is gone, and nothing is said to overlap.
+  assert.ok(rows.some((r) => r.startsWith('Q2') && r.includes('Neri')));
+  assert.ok(!rows.some((r) => r.includes('Ferri') || r.includes('Sovrapposto')));
+  assert.deepEqual(errors, []);
+  await context.close();
+});

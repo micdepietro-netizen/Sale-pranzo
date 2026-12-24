@@ -1,8 +1,13 @@
 // Printing the layout: the plan, then the table of the tables.
 import { render } from 'preact';
+import { analyze } from '../../checks/analyze.js';
+import { hhmm } from '../../core/format.js';
+import { renamed } from '../../evening/check.js';
 import { ROOMS } from '../../plan/rooms.js';
 import { shape } from '../../tables/shape.js';
-import { ctx, resById } from '../context.js';
+import { ctx, env, resById } from '../context.js';
+import { shownMinute } from '../moment.js';
+import { standing } from '../plan/atMinute.js';
 import { problems, tableProblems } from '../plan/labels.js';
 import { Plan } from '../plan/Plan.jsx';
 import { busy, notice } from '../view.js';
@@ -18,13 +23,30 @@ const tablesAndSeats = (list) => {
   return [count(list.length, 'tavolo', 'tavoli'), count(seats, 'posto', 'posti')];
 };
 
-function Head({ name }) {
+/**
+ * What goes on paper: every table, or for an evening with times those standing
+ * at the minute shown, judged among themselves, with that time.
+ */
+function paperNow() {
   const { S, A } = ctx;
+  const indexes = standing();
+  if (!indexes) return { tables: S.tables, A, time: null };
+  const tables = indexes.map((i) => S.tables[i]);
+  const names = indexes.map((i) => A.g[i].id);
+  const found = analyze(tables, env());
+  const g = found.g.map((x, k) => ({ ...x, id: names[k] }));
+  const V = found.V.map((v) => v.map((line) => renamed(line, found.g, names)));
+  return { tables, A: { g, V, msgs: found.msgs }, time: hhmm(shownMinute()) };
+}
+
+function Head({ name, paper }) {
+  const { S } = ctx;
+  const { A, time } = paper;
   const rooms = ROOMS.map((room, k) => `${room.name}: ${tablesAndSeats(A.g.filter((g) => g.r === k)).join(', ')}`);
   const booked = S.res.reduce((sum, r) => sum + (+r.p || 0), 0);
   return (
     <>
-      <h1>{['Disposizione', name].filter(Boolean).join(' ')}</h1>
+      <h1>{['Disposizione', name, time && 'alle ' + time].filter(Boolean).join(' ')}</h1>
       <p>
         {[...tablesAndSeats(A.g), count(booked, 'persona prenotata', 'persone prenotate'), ...rooms].join(' · ')}
         {' · stampata il ' + today()}
@@ -33,12 +55,11 @@ function Head({ name }) {
   );
 }
 
-function Rows() {
-  const { S, A } = ctx;
+function Rows({ paper: { tables, A } }) {
   const g = A.g;
-  const order = S.tables.map((_, i) => i).sort((a, b) => g[a].r - g[b].r || +g[a].id.slice(1) - +g[b].id.slice(1));
+  const order = tables.map((_, i) => i).sort((a, b) => g[a].r - g[b].r || +g[a].id.slice(1) - +g[b].id.slice(1));
   return order.map((i) => {
-    const t = S.tables[i];
+    const t = tables[i];
     const res = t.p != null && resById(t.p);
     const modules = shape(t).n;
     return (
@@ -60,15 +81,17 @@ function Rows() {
 
 /** The whole print view. Nothing of what is touched on screen goes in. */
 function PrintPage({ name }) {
-  const { S, A, unplaced, autoSplit } = ctx;
-  const marked = tableProblems(problems({ S, A, unplaced, autoSplit }), S.tables.length);
+  const { S, unplaced, autoSplit } = ctx;
+  const paper = paperNow();
+  const { tables, A } = paper;
+  const marked = tableProblems(problems({ S: { ...S, tables }, A, unplaced, autoSplit }), tables.length);
   return (
     <>
       <div class="first">
-        <Head name={name} />
+        <Head name={name} paper={paper} />
         <Plan
           print={S.p}
-          tables={S.tables}
+          tables={tables}
           geometry={A.g}
           resById={resById}
           zones={S.zones}
@@ -77,7 +100,7 @@ function PrintPage({ name }) {
         />
       </div>
       <div>
-        <Head name={name} />
+        <Head name={name} paper={paper} />
         <table>
           <thead>
             <tr>
@@ -87,7 +110,7 @@ function PrintPage({ name }) {
             </tr>
           </thead>
           <tbody>
-            <Rows />
+            <Rows paper={paper} />
           </tbody>
         </table>
       </div>

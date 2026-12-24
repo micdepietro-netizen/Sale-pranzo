@@ -52,6 +52,7 @@ function useSeated(timed) {
  */
 function useFollowing(live) {
   const lost = !!live && ctx.sel >= 0 && !live[ctx.sel];
+  const dragging = press.value === 'drag';
   const touched = useRef(null);
   if (!lost) touched.current = ctx.S.tables[ctx.sel] ?? null;
   useLayoutEffect(() => {
@@ -60,7 +61,7 @@ function useFollowing(live) {
     if (!lost || press.peek() || !t) return;
     const next = standOf(ctx.S.tables, t).find((u) => live[ctx.S.tables.indexOf(u)]);
     select(next ? ctx.S.tables.indexOf(next) : -1);
-  }, [lost, ctx.sel]);
+  }, [lost, ctx.sel, dragging]);
 }
 
 /**
