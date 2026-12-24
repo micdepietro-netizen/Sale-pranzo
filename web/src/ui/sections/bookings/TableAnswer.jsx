@@ -8,6 +8,7 @@ import {
   askable,
   askFit,
   askTimes,
+  evening,
   hasTable,
   markFull,
   moving,
@@ -110,7 +111,7 @@ export function TableAnswer({ booking: r, onTime }) {
     };
   }, [stuck, sig]);
 
-  const proposed = stuck && change?.sig === sig ? change : null;
+  const proposed = stuck && change?.sig === evening(id) ? change : null;
   const said = (list) =>
     list.map((w) => (
       <p key={w} class="answer-warning">

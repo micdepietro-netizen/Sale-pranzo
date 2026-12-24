@@ -2,6 +2,7 @@
 // what is written on the plan from the answer.
 import { signal } from '@preact/signals';
 import { checkEvening } from '../../evening/check.js';
+import { presence } from '../../evening/now.js';
 import { tableNames } from '../../evening/names.js';
 import { readTime } from '../../reservations/model.js';
 import { placeKey } from '../../tables/shape.js';
@@ -19,6 +20,16 @@ export const moving = signal(null);
 
 /** Equal as long as nothing the engine reads has changed. */
 export const signature = (id) => JSON.stringify([id, question()]);
+
+/** As signature, but the time that passes is no change. */
+export const evening = (id) => JSON.stringify([id, question({ now: null })]);
+
+/** Whether a change waiting to be confirmed can still be made. */
+export function stillHolds({ id, sig, proposal }) {
+  const now = presentMinute();
+  const sitting = (other) => now !== null && other !== id && presence(resById(other), ctx.S.sim, now) === 'here';
+  return evening(id) === sig && !proposal.changes.some((c) => sitting(c.id));
+}
 
 /** Whether a question about this booking makes sense. */
 export const askable = (r) => !!r && r.left == null && !!readTime(r.t);
@@ -125,7 +136,7 @@ export async function save(id) {
  * by moving others, or null when there is none to propose.
  */
 export async function proposeMoves(id) {
-  const sig = signature(id);
+  const sig = evening(id);
   const { tables, res } = ctx.S;
   // Only this booking is looking for a table: the others without one stay so.
   const input = question({

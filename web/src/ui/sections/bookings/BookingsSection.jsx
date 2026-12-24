@@ -24,7 +24,7 @@ import { TextPage } from '../../controls/TextPage.jsx';
 import { ctx, rev } from '../../context.js';
 import { newReservationId } from '../../live/connection.js';
 import { statesNow } from '../../actions/presence.js';
-import { answerOf, moving, signature, write } from '../../actions/seating.js';
+import { answerOf, moving, stillHolds, write } from '../../actions/seating.js';
 import { isTimed } from '../../moment.js';
 import { busy, panel, section, wide } from '../../view.js';
 import { ArrangePanel } from '../plan/ArrangePanel.jsx';
@@ -379,9 +379,10 @@ export function BookingsSection() {
   const change = moving.value;
   const confirmMoves = () => {
     moving.value = null;
-    // Changed since it was asked: the booking is opened again, and asks again.
-    if (signature(change.id) === change.sig) write(change.proposal.tables);
-    else openBooking(change.id);
+    if (stillHolds(change)) return write(change.proposal.tables);
+    // The booking is opened again, and asks again.
+    setMessage('La serata è cambiata: guarda di nuovo chi cambia tavolo');
+    openBooking(change.id);
   };
   return (
     <div class="bookings" ref={root}>

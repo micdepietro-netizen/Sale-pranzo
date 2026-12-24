@@ -81,3 +81,23 @@ test('bug 34: a booking that no longer fits its table still says so once closed'
   await seen(panel(page).getByText('il suo tavolo non va più bene'));
   await finish(app);
 });
+
+test('bug 35: a minute that passes does not stop "Cambia i tavoli"', async () => {
+  const app = await open(pair('22:00', { date: '2026-12-24' }), { now: '2026-12-24T18:00:00+01:00' });
+  const { page } = app;
+  await page.evaluate(() => dispatchEvent(new Event('focus')));
+  await row(page, 'Bassi').click();
+  await more(page, 4);
+  await button(panel(page), 'Vedi chi cambia tavolo').click();
+  await page.clock.fastForward(61000);
+  await page.waitForTimeout(500);
+  await button(panel(page), 'Cambia i tavoli')
+    .click()
+    .catch(() => button(panel(page), 'Cambia tavolo').click());
+  await page.waitForFunction(
+    () => JSON.parse(localStorage.getItem('simSale2')).tables.find((t) => t.p === 1)?.x === 600,
+    null,
+    { timeout: 8000 },
+  );
+  await finish(app);
+});
