@@ -7,6 +7,7 @@ import { buildFloor } from '../plan/floor.js';
 import { simulate } from '../sim/evening.js';
 import { ENTRY_KEYS, readEntries, writeEntries } from '../state/entries.js';
 import { History } from '../state/history.js';
+import { diff } from '../sync/doc.js';
 import { geometry } from '../tables/geom.js';
 import { roomOfTable } from '../tables/place.js';
 import { live } from './live/state.js';
@@ -63,11 +64,14 @@ export const roomOf = (t) => roomOfTable(t, ctx.S.p.merge);
  * carries changes. offline: what recorded the shared evening when it was made.
  */
 const steps = [];
+/** The step whose fields are noted at the next recalculation: {entry, before}. */
+let unsettled = null;
 /** The last step is waiting for its change to be sent. */
 let waiting = false;
 let stepsOf = null;
 
 function push(step, kinds, settings = []) {
+  settle();
   ctx.history.push(step);
   steps.push({ changes: null, kinds, settings, offline: live.offline });
   if (steps.length > ctx.history.limit) steps.shift();
@@ -117,12 +121,56 @@ function listStep(step) {
 }
 
 /**
- * Remembers the list and the tables for «Annulla», before another list takes
- * their place.
+ * A table that is not shared has no id: it is known by what a step that marks or
+ * seats it leaves as it is.
  */
-export function rememberList() {
+function identified(tables) {
+  const seen = new Map();
+  return tables.map((t) => {
+    if (t.id !== undefined) return t;
+    const look = JSON.stringify([t.x, t.y, t.k, t.rot, t.h, t.sh, t.a, t.mir, t.in, t.s]);
+    seen.set(look, (seen.get(look) ?? 0) + 1);
+    return { ...t, id: `${look}#${seen.get(look)}`, unnamed: true };
+  });
+}
+
+function unnamed(t) {
+  if (!t.unnamed) return t;
+  const rest = { ...t };
+  delete rest.id;
+  delete rest.unnamed;
+  return rest;
+}
+
+/** The tables and the list as a document, to tell what changed between two. */
+const asDoc = ({ tables, res }) => ({
+  t: Object.fromEntries(identified(tables).map((t) => [String(t.id), t])),
+  r: Object.fromEntries(res.map((r) => [String(r.id), r])),
+  ro: res.map((r) => String(r.id)),
+  z: [],
+  m: {},
+});
+
+/** Notes on the step of rememberList what it changed, now that it is written. */
+function settle() {
+  if (!unsettled) return;
+  const { entry, before } = unsettled;
+  unsettled = null;
+  const a = asDoc(before);
+  // Copied: what is written later must not change what the step is known to have done.
+  entry.fields = structuredClone(changesOf(a, diff(a, asDoc(ctx.S))));
+}
+
+/**
+ * Remembers the list and the tables for «Annulla», before they are written:
+ * what the writing changes, up to the next recalculation, is what goes back.
+ * whole: another list takes their place, and it is the old one that comes back.
+ */
+export function rememberList(whole) {
   const { tables, res } = ctx.S;
-  return listStep({ tables, res, notes: [ctx.unplaced, ctx.autoSplit] });
+  const done = listStep({ tables, res, notes: [ctx.unplaced, ctx.autoSplit] });
+  if (!whole) unsettled = { entry: steps.at(-1), before: structuredClone({ tables, res }) };
+  return done;
 }
 
 /**
@@ -149,8 +197,8 @@ export function rememberDate(next) {
  * evening, with its name, or a list; null when nothing would be lost.
  */
 export function undoDrops() {
-  // Taken back field by field, a shared step drops nothing.
-  if (steps.at(-1)?.changes) return null;
+  // Taken back field by field, a step drops nothing.
+  if (steps.at(-1)?.changes || steps.at(-1)?.fields) return null;
   const top = ctx.history.peek();
   if (top?.list === undefined || top.list === JSON.stringify(ctx.S.res)) return null;
   const { name } = top.step;
@@ -161,12 +209,14 @@ export function undoDrops() {
 export function forgetHistory() {
   ctx.history.clear();
   steps.length = 0;
+  unsettled = null;
   waiting = false;
   canUndo.value = false;
 }
 
 /** Drops the last step without going back to it. */
 export function forget() {
+  unsettled = null;
   ctx.history.pop();
   steps.pop();
   canUndo.value = !ctx.history.empty;
@@ -236,12 +286,25 @@ function takeBack(step, { changes, settings }) {
   return true;
 }
 
+/** The same without a server: what the step wrote goes back, if it is still there. */
+function takeBackFields(step, fields) {
+  const { tables, res, zones } = ctx.S;
+  const now = { tables: identified(tables), res, zones, m: {} };
+  const next = takeBackStep(now, fields, []);
+  if (JSON.stringify(next) === JSON.stringify(now)) return false;
+  ctx.S.tables = next.tables.map(unnamed);
+  ctx.S.res = next.res;
+  if (step.notes) [ctx.unplaced, ctx.autoSplit] = step.notes;
+  return true;
+}
+
 /**
  * Takes back the last step. In a shared evening, what others changed since is
  * left alone and said; a step with nothing left to take back is passed over.
  */
 export function undo() {
   if (ctx.history.empty) return;
+  settle();
   undos++;
   while (!ctx.history.empty) {
     const step = ctx.history.pop();
@@ -253,6 +316,10 @@ export function undo() {
       if (ctx.S.sim.date !== set) continue;
       writeEntries(ctx.S, { date: was }, ['date']);
       break;
+    }
+    if (!entry.changes && entry.fields) {
+      if (takeBackFields(step, entry.fields)) break;
+      continue;
     }
     if (!entry.changes) {
       goBack(step);
@@ -312,6 +379,7 @@ function nameForEvening(geometry, light) {
 export function refresh(light = false) {
   // A group is without room only while it exists and has no table.
   ctx.unplaced = ctx.unplaced.filter((id) => resById(id) && !ctx.S.tables.some((t) => t.p === id));
+  if (!light) settle();
   ctx.version++;
   ctx.A = analysis(light);
   nameForEvening(ctx.A.g, light);

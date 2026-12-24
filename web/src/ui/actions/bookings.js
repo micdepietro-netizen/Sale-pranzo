@@ -188,7 +188,7 @@ export function remove(id) {
 /** Puts a new list in place of the old one, whose tables become free. */
 export function replace(list) {
   if (busy.peek()) return;
-  const replaced = rememberList();
+  const replaced = rememberList(true);
   ctx.S.res = list;
   replaced();
   ctx.S.tables.forEach((t) => (t.p = null));
@@ -198,7 +198,7 @@ export function replace(list) {
 
 export function listFromPlan() {
   if (!ctx.S.tables.length || busy.peek()) return;
-  const replaced = rememberList();
+  const replaced = rememberList(true);
   ctx.S.res = reservationsFromPlan(ctx.S.tables, ctx.A.g, ctx.S.res, newReservationId);
   replaced();
   forgetArrangement();
