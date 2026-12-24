@@ -109,7 +109,7 @@ function Zones({ zones, paper, still }) {
 }
 
 /** A chair drawn inside its zone, facing the table. */
-function chair([x, y, w, h, side]) {
+export function chair([x, y, w, h, side]) {
   if (side === 0) return [x + 20, y + h - 36, 40, 28];
   if (side === 2) return [x + 20, y + 8, 40, 28];
   if (side === 3) return [x + w - 36, y + 20, 28, 40];
