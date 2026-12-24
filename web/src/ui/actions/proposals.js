@@ -70,13 +70,24 @@ panel.subscribe((open) => {
 /** The groups with a table who must still have one after a plan. */
 const seatedNow = () => new Set(ctx.S.tables.map((t) => t.p).filter((p) => p != null && resById(p)));
 
-/** Whether all of `had` still have a table, those gone apart. */
-function keepsEveryone(tables, had = seatedNow()) {
+/** Those of `had` left without a table, the gone apart. */
+function without(tables, had) {
   const seated = new Set(tables.map((t) => t.p));
   const now = presentMinute();
-  return [...had].every(
-    (id) => !resById(id) || seated.has(id) || (now !== null && presence(resById(id), ctx.S.sim, now) === 'gone'),
-  );
+  return [...had]
+    .filter((id) => !seated.has(id))
+    .map(resById)
+    .filter((r) => r && !(now !== null && presence(r, ctx.S.sim, now) === 'gone'));
+}
+
+const keepsEveryone = (tables, had = seatedNow()) => !without(tables, had).length;
+
+/** Why a plan cannot go on the page, in a sentence; '' when that is not the reason. */
+function refusal(tables, had) {
+  const lost = without(tables, had);
+  if (!lost.length) return '';
+  const who = lost.map((r) => r.n).join(', ');
+  return `${who} ${lost.length > 1 ? 'resterebbero' : 'resterebbe'} senza tavolo: non applico la proposta.`;
 }
 
 /** The records of a plan as the evening takes them: copies, each id once. */
@@ -200,6 +211,7 @@ export function showProposal(i) {
   const sat = seatedSince(list[i].tables, run.input.now);
   if (sat.length) recompute(sat);
   else if (show(run, list[i])) card({ shown: i });
+  else notice.value = refusal(list[i].tables, run.had);
 }
 
 /** The changes of tables of an update, confirmed. */
@@ -207,7 +219,7 @@ export function confirmMoves() {
   const { proposal } = proposals.peek();
   const sat = seatedSince(proposal.tables, run.input.now);
   if (sat.length) return recompute(sat);
-  show(run, proposal);
+  if (!show(run, proposal)) notice.value = refusal(proposal.tables, run.had);
   keep();
 }
 
@@ -251,7 +263,7 @@ async function search(at, done) {
     if (!proposals.peek()) {
       // No plan could go on the page.
       if (evening() !== at.key) return askAgain(at);
-      notice.value = FAILED;
+      notice.value = refusal(last.tables, at.had) || FAILED;
       return first(false);
     }
     if (kind === 'updateEvening') {
@@ -268,6 +280,7 @@ async function search(at, done) {
       }
       return;
     }
+    at.others = true;
     // A list comes back as an object with its places as keys.
     const answer = await planner.plan({ ...input, plan: last }, { kind: 'alternatives' });
     if (at !== run) return;
@@ -281,7 +294,8 @@ async function search(at, done) {
     if (at.replaced) return;
     if (error.name !== 'AbortError') {
       console.error(error);
-      notice.value = FAILED;
+      // With a plan on the page, only the search for others has failed.
+      notice.value = at.others ? 'Non ho trovato altre proposte.' : FAILED;
     }
     if (at === run && proposals.peek()) card({ searching: false });
     first(false);

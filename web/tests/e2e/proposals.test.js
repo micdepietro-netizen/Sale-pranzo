@@ -470,3 +470,40 @@ test('61: the card says what a group left out is missing', async () => {
     await context.close();
   }
 });
+
+test('62: a failed search for others, and a proposal that cannot be applied, say so', async () => {
+  const others = await openApp(browser, {
+    ...PHONE,
+    ...saved([], GROUPS, { stock: 30 }),
+    routes: (p) =>
+      p.addInitScript(() => {
+        const send = Worker.prototype.postMessage;
+        // No engine knows this kind: the question for the others fails.
+        Worker.prototype.postMessage = function (m) {
+          send.call(this, m.kind === 'alternatives' ? { ...m, kind: 'none' } : m);
+        };
+      }),
+  });
+  await arrange(others.page).click();
+  await others.page.locator('.notice').getByText('Non ho trovato altre proposte.').waitFor({ timeout: 10000 });
+  assert.equal(await region(others.page).count(), 1);
+  await others.context.close();
+
+  // A list that would leave Rossi out.
+  const { page, context } = await openApp(browser, {
+    ...PHONE,
+    ...saved([table(1600, 2, 1), table(1900, 1, null)], [group(1, 'Rossi', 2), group(2, 'Villa', 4, { cap: 'no' })], {
+      stock: 3,
+      maxMoves: 0,
+    }),
+    ...between((data, send) => {
+      const proposal = data.type === 'done' && data.plan.proposal;
+      if (proposal) proposal.tables = proposal.tables.filter((t) => t.p !== 1);
+      send(data);
+    }),
+  });
+  await arrange(page).click();
+  await button(page, 'Cambia e aggiungi Villa').click();
+  await page.locator('.notice').getByText('Rossi resterebbe senza tavolo').waitFor({ timeout: 5000 });
+  await context.close();
+});
