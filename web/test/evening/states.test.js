@@ -121,33 +121,29 @@ test('a divided group counts where its people sit', () => {
   );
 });
 
-test('the chart ends when the last group at a table goes away', () => {
-  const sim = { open: '19:30', last: '22:30', close: '23:30', reset: 20 };
+test('the chart ends at the closing time, or when the last group at a table goes away', () => {
+  const sim = { open: '19:30', close: '23:30', reset: 20 };
   const early = { id: 1, n: 'Rossi', t: '19:30', d: 90, p: 4 };
   const late = { id: 2, n: 'Neri', t: '22:15', d: 120, p: 4 };
   const end = (res, now = null, times = sim) => {
     const tables = [table({ x: 1100, y: 200, p: 1 }), table({ x: 1400, y: 200, p: 2 })];
     return chartEnd(eveningOf(tables, res, makeEnv({}, res), times), times, now);
   };
-  // After the closing time and before it.
   assert.equal(end([early, late]), 24 * 60 + 15);
-  assert.equal(end([early]), 21 * 60);
-  // A group without a table is not in the chart.
-  assert.equal(end([early, { ...late, id: 3 }]), 21 * 60);
-  // Arrived and not marked gone: still there.
-  assert.equal(end([{ ...early, arr: 1170 }], 1300), 1300);
-  // Everybody gone: the present minute stays on the chart, up to the closing time.
-  assert.equal(end([early], 1300), 1300);
-  assert.equal(end([early], 1500), 1410);
-  // Nobody at a table: the closing time, also after midnight.
+  assert.equal(end([early]), 1410);
   assert.equal(end([]), 1410);
-  assert.equal(end([], null, { ...sim, close: '00:30' }), 1470);
-  assert.equal(end([], null, { ...sim, last: '23:30' }), 1440);
-  assert.equal(end([{ ...early, d: 15 }]), 20 * 60 + 30);
+  assert.equal(end([early], null, { ...sim, close: '00:30' }), 1470);
+  // A group without a table is not in the chart.
+  assert.equal(end([early, { ...late, id: 3 }]), 1410);
+  // Arrived and not marked gone: still there. With everybody gone the chart does not go on.
+  assert.equal(end([{ ...early, arr: 1170 }], 1430), 1430);
+  assert.equal(end([{ ...early, arr: 1170, left: 1260 }], 1430), 1410);
+  // An hour at least.
+  assert.equal(end([], null, { ...sim, close: '19:45' }), 1230);
   // A wrong duration: a day at most, and whole minutes.
   assert.equal(end([{ ...early, d: 1e9 }]), 1170 + 1440);
-  assert.equal(end([{ ...early, d: 'abc' }]), 21 * 60);
+  assert.equal(end([{ ...early, d: 'abc' }]), 1410);
   assert.equal(end([{ ...early, d: Infinity }, late]), 24 * 60 + 15);
   assert.equal(end([{ ...early, d: Infinity }]), 1410);
-  assert.equal(end([{ ...early, d: 100.4 }]), 1271);
+  assert.equal(end([{ ...late, d: 100.4 }]), 1436);
 });

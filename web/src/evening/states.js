@@ -1,6 +1,6 @@
 // What the plan shows at a minute of the evening: what each table is doing, and
 // how many people sit in each room.
-import { eveningMinutes, toMinutes } from '../core/format.js';
+import { toMinutes } from '../core/format.js';
 import { ROOMS } from '../plan/rooms.js';
 import { geometry } from '../tables/geom.js';
 import { roomOfTable } from '../tables/place.js';
@@ -86,13 +86,13 @@ export function seatedByRoom(tables, reservations, env, sim, { at, now, evening 
 }
 
 /**
- * The last minute of the chart: when the last group at a table goes away. With
- * everybody gone it follows the present minute until the closing time, which is
- * also its end while nobody has a table. A whole minute, from an hour to a day
- * after the opening, whatever duration a reservation says.
+ * The last minute of the chart: the closing time, or when the last group at a
+ * table goes away if that is later. A whole minute, from an hour to a day after
+ * the opening, whatever duration a reservation says.
  * @param {object} evening of eveningOf
- * @param {{open:string,last:string,close:string,reset:number|string}} sim
- * @param {number|null} now the present minute, or null on another day
+ * @param {{open:string,close:string,reset:number|string}} sim
+ * @param {number|null} now the present minute, or null on another day: a group
+ *   arrived and not marked gone is still there
  */
 export function chartEnd({ reservations, own, env }, sim, now) {
   const open = toMinutes(sim.open) || 0;
@@ -101,10 +101,7 @@ export function chartEnd({ reservations, own, env }, sim, now) {
     .filter((r) => own(r.id).some((t) => roomOfTable(t, env.p.merge) >= 0))
     .map((r) => interval(r, { ...sim, now })?.to)
     .filter(Number.isFinite);
-  const end = gone.length
-    ? Math.max(...gone, Math.min(now ?? 0, close))
-    : Math.max(close, (eveningMinutes(sim.last, open) || 0) + 30);
-  return Math.min(open + 1440, Math.max(open + 60, Math.ceil(end)));
+  return Math.min(open + 1440, Math.max(open + 60, close, Math.ceil(Math.max(...gone))));
 }
 
 /**
