@@ -5,6 +5,7 @@ import { useGlass } from '../../controls/glass.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { Panel } from '../../controls/Panel.jsx';
 import { resById, rev } from '../../context.js';
+import { presentMinute } from '../../moment.js';
 import { wide } from '../../view.js';
 import { WhoMoves } from './WhoMoves.jsx';
 
@@ -14,11 +15,17 @@ const about = (plan) => {
   return notes.get(plan);
 };
 
+/** The tables still to be carried: in service those past are done. */
+function toCarry(plan) {
+  const now = presentMinute();
+  return plan.moves.filter((m) => now === null || m.at >= now).length;
+}
+
 /** What tells a proposal from the best one. */
 function kindOf(plan, best, i) {
   if (!i) return 'La più completa';
   if (plan.unlimited) return 'Oltre il limite di spostamenti';
-  if (plan.moves.length < best.moves.length) return 'Meno tavoli da spostare';
+  if (toCarry(plan) < toCarry(best)) return 'Meno tavoli da spostare';
   if (plan.missing.length < best.missing.length) return 'Meno gruppi senza tavolo';
   return 'Un’altra disposizione';
 }
@@ -47,7 +54,7 @@ function Numbers({ plan, searching }) {
           <b>{without}</b> <small>senza tavolo</small>
         </span>
         <span>
-          <b>{plan.moves.length}</b> <small>da spostare</small>
+          <b>{toCarry(plan)}</b> <small>da spostare</small>
         </span>
       </span>
       {[outOf(plan), over].filter(Boolean).map((line) => (

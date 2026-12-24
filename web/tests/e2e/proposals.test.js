@@ -349,3 +349,23 @@ test('55: the list is withdrawn when one of its groups sits down', async () => {
   await dialog.waitFor({ state: 'detached', timeout: 5000 });
   await context.close();
 });
+
+test('56: only the tables still to be carried are counted', async () => {
+  const { page, context } = await openApp(browser, {
+    ...PHONE,
+    ...saved([], GROUPS, { stock: 30, date: '2026-12-24' }),
+    routes: async (p) => {
+      await p.clock.setFixedTime(at('20:00'));
+      // A table carried at 19:00, already past, in every plan.
+      await between((data, send) => {
+        const past = { at: 1140, from: [0, 0], to: [80, 0] };
+        if (data.plan?.tables) data.plan.moves = [...data.plan.moves, past];
+        send(data);
+      }).routes(p);
+    },
+  });
+  await arrange(page).click();
+  await region(page).waitFor();
+  assert.match(await region(page).innerText(), /(^|\n)0\s+da spostare/);
+  await context.close();
+});
