@@ -46,7 +46,7 @@ async function open({ width, height, screen }, tab = 'plan') {
   const opened = await openApp(browser, {
     viewport: { width, height },
     device: { hasTouch: true, isMobile: true, locale: 'en-US', screen: { width, height: screen } },
-    init: [([saved]) => localStorage.setItem('simSale2', saved), [JSON.stringify({ ...example, tab })]],
+    init: [([saved]) => localStorage.setItem('simSale2', saved), [JSON.stringify({ ...example, section: tab })]],
   });
   await opened.page.evaluate(`(${ANDROID_TIME})(); document.dispatchEvent(new Event('DOMContentLoaded'))`);
   return opened;

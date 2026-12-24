@@ -23,7 +23,7 @@ before(async () => {
   example.res = generateReservations(DEFAULT_GEN, () => id++);
   example.nid = id;
   example.tables.forEach((t) => (t.p = null));
-  example.tab = 'evening';
+  example.section = 'evening';
 });
 after(async () => {
   await browser.close();
@@ -550,7 +550,7 @@ test('a group after midnight is at the end of the evening, with its own time', a
 });
 
 test('pan, pinch and double tap on Serata leave the view of Pianta alone', async () => {
-  const { page, context, errors, section } = await openEvening({ state: { ...example, tab: 'plan' } });
+  const { page, context, errors, section } = await openEvening({ state: { ...example, section: 'plan' } });
   const pianta = () => page.locator('.plan-section .plan > g').getAttribute('style');
   const before = await pianta();
   await page.getByRole('tab', { name: 'Serata', exact: true }).click();
