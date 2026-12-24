@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
 
-const { fingers, idle, launch, openApp } = browserHelpers;
+const { APP, fingers, idle, launch, openApp } = browserHelpers;
 
 const PHONE = { viewport: { width: 412, height: 892 }, device: { hasTouch: true, isMobile: true } };
 const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: true, isMobile: true } };
@@ -652,6 +652,59 @@ test('undo of a table step leaves the zones alone', async () => {
   const kept = await page.evaluate(() => window.live().zones);
   await button(page, 'Annulla').click();
   assert.deepEqual(await zones(page), kept);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+/** A first opening closed while the tables are being placed: the next load is free to end it. */
+async function cutShort() {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  // The arrangement waits on short timers: here they never come.
+  await page.addInitScript(() => {
+    const real = window.setTimeout;
+    if (!sessionStorage.getItem('cut')) window.setTimeout = (fn, ms, ...a) => (ms ? real(fn, ms, ...a) : 0);
+    sessionStorage.setItem('cut', '1');
+  });
+  await page.goto('file://' + APP);
+  await page.waitForFunction(() => document.documentElement.hasAttribute('data-busy'));
+  assert.equal((await state(page)).tables.length, 0);
+  return { page, context, errors };
+}
+
+test('a first opening whose arrangement never ended places the tables the next time', async () => {
+  const { page, context, errors } = await cutShort();
+  await page.reload();
+  await idle(page);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('simSale2')).fresh);
+  assert.ok((await tables(page)) > 0);
+  // Once done it is not a first opening any more: emptied by the person, it stays empty.
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('simSale2'));
+    localStorage.setItem('simSale2', JSON.stringify({ ...s, tables: [] }));
+  });
+  await page.reload();
+  await idle(page);
+  assert.equal(await tables(page), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a first opening cut short and then changed by the person is left as it is', async () => {
+  const { page, context, errors } = await cutShort();
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('simSale2'));
+    s.res[0].n = 'Rossi';
+    localStorage.setItem('simSale2', JSON.stringify(s));
+  });
+  await page.reload();
+  await idle(page);
+  await page.waitForTimeout(500);
+  await idle(page);
+  assert.equal((await state(page)).tables.length, 0);
+  assert.equal((await state(page)).res[0].n, 'Rossi');
   assert.deepEqual(errors, []);
   await context.close();
 });

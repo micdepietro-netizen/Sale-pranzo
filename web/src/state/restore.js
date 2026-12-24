@@ -91,6 +91,8 @@ export function snapshot(s, tab) {
     // The evening saved or opened in this app, and the plan of the first start.
     ...(s.opened && { opened: s.opened }),
     ...(s.fresh && { fresh: s.fresh }),
+    // Set while the first arrangement has not ended.
+    ...(s.unarranged && { unarranged: s.unarranged }),
     p: s.p,
     sim: s.sim,
     gen: s.gen,

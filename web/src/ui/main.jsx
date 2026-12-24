@@ -32,6 +32,33 @@ function tellOthers() {
   sendPresence();
 }
 
+/** All that a saved evening keeps, but the tables. */
+const rest = () => fingerprint({ ...ctx.S, tables: [] });
+
+/**
+ * First opening: the sample groups take their places. It stays a first opening
+ * until that has ended, as the page may be closed before, unless the person has
+ * changed or saved something meanwhile.
+ */
+function firstArrangement(first) {
+  if (first) ctx.S.unarranged = rest();
+  const atStart = ctx.S.unarranged;
+  if (atStart === undefined) return;
+  if (ctx.S.tables.length || rest() !== atStart || Object.keys(ctx.S.scen).length) {
+    delete ctx.S.unarranged;
+    save();
+    return;
+  }
+  save();
+  autoArrange().then(() => {
+    delete ctx.S.unarranged;
+    // Remembered, so that leaving it untouched loses nothing. Not when something
+    // arrived meanwhile: it would count as untouched.
+    if (rest() === atStart) ctx.S.fresh = fingerprint(ctx.S);
+    save();
+  });
+}
+
 function start(data) {
   const saved = data && data.tables ? data : load();
   ctx.S = restore(saved);
@@ -47,19 +74,7 @@ function start(data) {
   });
   watchScreen();
   render(<App />, document.getElementById('app'));
-  // First opening: the sample groups take their places.
-  // Remembered, so that leaving it untouched loses nothing.
-  if (!saved) {
-    // All that a saved evening keeps, but the tables.
-    const rest = () => fingerprint({ ...ctx.S, tables: [] });
-    const atStart = rest();
-    autoArrange().then(() => {
-      // Not when something arrived meanwhile: it would count as untouched.
-      if (rest() !== atStart) return;
-      ctx.S.fresh = fingerprint(ctx.S);
-      save();
-    });
-  }
+  firstArrangement(!saved);
   window.claude?.hot?.snapshot?.(currentSnapshot);
   ctx.changed = localChanged;
   startServer();
