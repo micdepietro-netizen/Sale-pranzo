@@ -887,6 +887,42 @@ test('the lines of a room start under its name, not under the dot', async () => 
   }
 });
 
+test('the words of a space keep off the lines as in the other rows, and a row of one line stays 52 high', async () => {
+  const small = { ...PHONE, viewport: { width: 360, height: 740 } };
+  for (const options of [small, PHONE, TABLET]) {
+    const { page, context } = await openMore(browser, options, /^Spazi minimi/);
+    await page.getByRole('switch', { name: /^Regole da festa/ }).click();
+    const { above, rows } = await page.locator('.spaces').evaluate((spaces) => ({
+      above: parseFloat(getComputedStyle(spaces.querySelector('.room-size .row')).paddingTop),
+      rows: [...spaces.querySelectorAll('.space')].map((row) => {
+        const range = document.createRange();
+        range.selectNodeContents(row.querySelector('.row-text'));
+        const words = range.getBoundingClientRect();
+        const box = row.getBoundingClientRect();
+        const top = box.top + parseFloat(getComputedStyle(row).borderTopWidth);
+        return {
+          top: words.top - top,
+          bottom: box.bottom - words.bottom,
+          height: box.bottom - top,
+          words: words.height,
+        };
+      }),
+    }));
+    assert.equal(rows.length, 7);
+    if (options === small)
+      assert.ok(
+        rows.some((r) => r.words > 45),
+        'no row on three lines',
+      );
+    for (const r of rows) {
+      // The box of the letters can stand 1 px over its line.
+      assert.ok(Math.min(r.top, r.bottom) >= above - 1, JSON.stringify({ above, ...r }));
+      if (r.words < 25) assert.ok(Math.abs(r.height - 52) < 0.1, JSON.stringify(r));
+    }
+    await context.close();
+  }
+});
+
 test('a name typed as soon as the page opens is not written over', async () => {
   // Frames that come late, as on a busy device.
   const late = () => {

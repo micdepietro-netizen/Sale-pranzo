@@ -353,6 +353,9 @@
 .space.marked {
   background: var(--marked-row);
 }
+.space .row-text {
+  padding-block: 7px;
+}
 .more .card > * + *,
 .space-list > * + * {
   border-top: 1px solid var(--fill);
