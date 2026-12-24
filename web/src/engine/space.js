@@ -4,7 +4,8 @@
 // Per spec, orientation and room the positions valid against walls, zones and
 // aisles are listed line by line (a row, or a column), as far as the scans get.
 // A count grid tells the cells closer than the seat gap to a placed table: a
-// position is free when its footprint covers only zeros.
+// position is free when its footprint covers only zeros. The cells with a count
+// are also kept as bits, by row and by column, to test a span 32 cells at a time.
 import { G, H, N, W, prefix, sumR, sumXYWH } from '../core/grid.js';
 import { reserveAisles } from '../layout/aisles.js';
 import { rowsY } from '../layout/rows.js';
@@ -18,9 +19,14 @@ import { MODULE, chairZones, heightOf, modulesOf, placeKey, widthOf } from '../t
 /** Bit of a module position: the module itself is valid. Bit 2 << d: so is its chair on side d. */
 const MODULE_OK = 1;
 
+/** 32 bit words of a row and of a column. */
+const WORDS = [W / 32, H / 32];
+
 /** Where the places of a line are gathered before they are copied. */
 const SCRATCH = new Int32Array(W);
 const NONE = new Int32Array(0);
+/** Cells a table takes, one bit each by row: zero outside #count. */
+const STAMP = new Int32Array(H * WORDS[0]);
 
 /** A chair zone of the module at (x, y) on side d, as chairZones() makes it. */
 function chairOf(x, y, d, chair) {
@@ -38,11 +44,56 @@ function moduleOf([x, y, w, h, d]) {
   return [x + w, y];
 }
 
+// The next four read the line of bits that starts at word `row`. In x & -x only
+// the lowest set bit of x is left, and 31 - clz32 is the number of the highest.
+
+/** The first bit set from lo to hi, or -1. */
+function firstSet(bits, row, lo, hi) {
+  const last = hi >> 5;
+  let w = lo >> 5;
+  let x = bits[row + w] & (-1 << (lo & 31));
+  while (w < last && !x) x = bits[row + ++w];
+  if (w === last) x &= -1 >>> (31 - (hi & 31));
+  return x ? w * 32 + 31 - Math.clz32(x & -x) : -1;
+}
+
+/** The last bit set from lo to hi, or -1. */
+function lastSet(bits, row, lo, hi) {
+  const first = lo >> 5;
+  let w = hi >> 5;
+  let x = bits[row + w] & (-1 >>> (31 - (hi & 31)));
+  while (w > first && !x) x = bits[row + --w];
+  if (w === first) x &= -1 << (lo & 31);
+  return x ? w * 32 + 31 - Math.clz32(x) : -1;
+}
+
+/** The last of the bits set one after the other from bit m on. */
+function runEnd(bits, row, m, words) {
+  let w = m >> 5;
+  let x = ~bits[row + w] & (-1 << (m & 31));
+  while (!x) {
+    if (++w === words) return words * 32 - 1;
+    x = ~bits[row + w];
+  }
+  return w * 32 + 30 - Math.clz32(x & -x);
+}
+
+/** The first of the bits set one after the other up to bit m. */
+function runStart(bits, row, m) {
+  let w = m >> 5;
+  let x = ~bits[row + w] & (-1 >>> (31 - (m & 31)));
+  while (!x) {
+    if (--w < 0) return 0;
+    x = ~bits[row + w];
+  }
+  return w * 32 + 32 - Math.clz32(x);
+}
+
 /**
  * The cells covered by rectangles [i0, j0, i1, j1], as runs along i:
- * triples (offset of the first cell, first i, length).
+ * triples (j, first i, length).
  */
-function spans(boxes, strideI, strideJ) {
+function spans(boxes) {
   const lines = new Map();
   for (const [i0, j0, i1, j1] of boxes) {
     for (let j = j0; j < j1; j++) {
@@ -54,7 +105,7 @@ function spans(boxes, strideI, strideJ) {
   for (const [j, runs] of lines) {
     runs.sort((a, b) => a[0] - b[0]);
     let [from, to] = runs[0];
-    const push = () => out.push(j * strideJ + from * strideI, from, to - from);
+    const push = () => out.push(j, from, to - from);
     for (const [a, b] of runs) {
       if (a > to) {
         push();
@@ -80,8 +131,6 @@ export class Space {
     this.grids = new Map();
     this.shapes = new Map();
     this.placed = [];
-    this.mark = new Int32Array(N);
-    this.serial = 0;
     // A rectangle is clear when it touches neither the cells outside the room nor these.
     const zones = zoneMask(env.zones);
     if (lean !== null) reserveAisles(env, lean).forEach((v, c) => (zones[c] |= v));
@@ -94,12 +143,15 @@ export class Space {
       const ox = R.x % G;
       const oy = R.y % G;
       const phase = `${ox},${oy}`;
-      if (!this.grids.has(phase)) this.grids.set(phase, { ox, oy, count: new Uint16Array(N) });
+      if (!this.grids.has(phase)) {
+        const bits = [new Int32Array(H * WORDS[0]), new Int32Array(W * WORDS[1])];
+        this.grids.set(phase, { ox, oy, count: new Uint16Array(N), bits });
+      }
       const ok = this.#valid(r, ox, oy);
       // First cell of the room.
       const x0 = Math.floor(R.x / G);
       const y0 = Math.floor(R.y / G);
-      return { R, ok, others: new Map(), ox, oy, x0, y0, count: this.grids.get(phase).count };
+      return { R, ok, others: new Map(), ox, oy, x0, y0, bits: this.grids.get(phase).bits };
     });
   }
 
@@ -198,7 +250,7 @@ export class Space {
       if (!room.others.has(phase)) room.others.set(phase, this.#valid(r, ox, oy));
       ok = room.others.get(phase);
     }
-    const { count } = grid;
+    const bits = grid.bits[0];
     const i = (table.x - ox) / G;
     const j = (table.y - oy) / G;
     const base = j * W + i;
@@ -208,30 +260,66 @@ export class Space {
     counter.n++;
     const runs = spans[0];
     for (let s = 0; s < runs.length; s += 3) {
-      for (let t = 0; t < runs[s + 2]; t++) if (count[base + runs[s] + t]) return false;
+      const lo = i + runs[s + 1];
+      if (firstSet(bits, (j + runs[s]) * WORDS[0], lo, lo + runs[s + 2] - 1) >= 0) return false;
     }
     return true;
   }
 
   /** Adds delta, once per table, to every cell closer than the seat gap to the rectangles. */
   #count(rects, delta) {
-    const { gap, mark } = this;
-    for (const { ox, oy, count } of this.grids.values()) {
-      const serial = ++this.serial;
+    const { gap } = this;
+    const wordsInRow = WORDS[0];
+    for (const { ox, oy, count, bits } of this.grids.values()) {
+      const [rows, columns] = bits;
+      // The cells are first gathered as bits in STAMP, so that each one is met once.
+      let top = H;
+      let bottom = 0;
+      let left = wordsInRow;
+      let right = 0;
       for (const [x, y, w, h] of rects) {
         const j1 = Math.min(H, Math.ceil((y + h + gap - oy) / G));
         for (let j = Math.max(0, Math.floor((y - gap - oy) / G)); j < j1; j++) {
-          const top = j * G + oy;
-          const dy = Math.max(0, y - top - G, top - y - h);
+          const edge = j * G + oy;
+          const dy = Math.max(0, y - edge - G, edge - y - h);
           if (dy >= gap) continue;
           const reach = Math.sqrt(gap * gap - dy * dy);
-          const i1 = Math.min(W, Math.ceil((x + w + reach - ox) / G));
-          for (let i = Math.max(0, Math.floor((x - reach - ox) / G)); i < i1; i++) {
-            const c = j * W + i;
-            if (mark[c] === serial) continue;
-            mark[c] = serial;
-            count[c] += delta;
+          const lo = Math.max(0, Math.floor((x - reach - ox) / G));
+          const hi = Math.min(W, Math.ceil((x + w + reach - ox) / G)) - 1;
+          if (hi < lo) continue;
+          if (j < top) top = j;
+          if (j >= bottom) bottom = j + 1;
+          if (lo >> 5 < left) left = lo >> 5;
+          if (hi >> 5 >= right) right = (hi >> 5) + 1;
+          for (let v = lo >> 5; v <= hi >> 5; v++) {
+            let run = -1;
+            if (v === lo >> 5) run = -1 << (lo & 31);
+            if (v === hi >> 5) run &= -1 >>> (31 - (hi & 31));
+            STAMP[j * wordsInRow + v] |= run;
           }
+        }
+      }
+      // The count at which the bit of a cell changes: it leaves 0 or goes back to it.
+      const edge = delta > 0 ? 0 : 1;
+      for (let j = top; j < bottom; j++) {
+        for (let v = left; v < right; v++) {
+          const at = j * wordsInRow + v;
+          let todo = STAMP[at];
+          if (!todo) continue;
+          STAMP[at] = 0;
+          let flip = 0;
+          for (; todo; todo &= todo - 1) {
+            const bit = todo & -todo;
+            const i = v * 32 + 31 - Math.clz32(bit);
+            const c = j * W + i;
+            const was = count[c];
+            count[c] = was + delta;
+            if (was === edge) {
+              flip |= bit;
+              columns[i * WORDS[1] + (j >> 5)] ^= 1 << (j & 31);
+            }
+          }
+          rows[at] ^= flip;
         }
       }
     }
@@ -263,14 +351,7 @@ export class Space {
       h: heightOf(origin),
       // Pairs: cell offset of a module, bits it needs there.
       need: Int32Array.from([...need].flat()),
-      spans: [
-        spans(boxes, 1, W),
-        spans(
-          boxes.map(([i0, j0, i1, j1]) => [j0, i0, j1, i1]),
-          W,
-          1,
-        ),
-      ],
+      spans: [spans(boxes), spans(boxes.map(([i0, j0, i1, j1]) => [j0, i0, j1, i1]))],
       rooms: [null, null, null],
     };
     this.shapes.set(key, shape);
@@ -310,11 +391,11 @@ export class Space {
    * A covered cell rules out the next positions of the same line too: they are skipped.
    */
   #scan(shape, room, area, columns, back, only, counter) {
-    const { count, ox, oy } = room;
+    const { ox, oy } = room;
+    const bits = room.bits[columns];
+    const words = WORDS[columns];
     const lines = area.lines[columns];
     const runs = shape.spans[columns];
-    const stride = columns ? W : 1;
-    const end = columns ? H : W;
     const step = back ? -1 : 1;
     const total = only ? only.length : lines.length;
     for (let q = 0; q < total; q++) {
@@ -325,26 +406,20 @@ export class Space {
       let k = back ? places.length - 1 : 0;
       next: while (k >= 0 && k < places.length) {
         const place = places[k];
-        const base = columns ? place * W + line : line * W + place;
         counter.n++;
         for (let s = 0; s < runs.length; s += 3) {
-          const start = base + runs[s];
+          const row = (line + runs[s]) * words;
           const from = runs[s + 1];
           const length = runs[s + 2];
+          const lo = place + from;
           // The covered cell farthest along the scan allows the longest skip.
-          for (let t = back ? 0 : length - 1; t >= 0 && t < length; t -= step) {
-            let c = start + t * stride;
-            if (!count[c]) continue;
-            let m = place + from + t;
-            while (m + step >= 0 && m + step < end && count[c + step * stride]) {
-              m += step;
-              c += step * stride;
-            }
-            const last = back ? m - from - length + 1 : m - from;
-            do k += step;
-            while (k >= 0 && k < places.length && (back ? places[k] >= last : places[k] <= last));
-            continue next;
-          }
+          let m = back ? firstSet(bits, row, lo, lo + length - 1) : lastSet(bits, row, lo, lo + length - 1);
+          if (m < 0) continue;
+          m = back ? runStart(bits, row, m) : runEnd(bits, row, m, words);
+          const last = back ? m - from - length + 1 : m - from;
+          do k += step;
+          while (k >= 0 && k < places.length && (back ? places[k] >= last : places[k] <= last));
+          continue next;
         }
         const [i, j] = columns ? [line, place] : [place, line];
         return [i * G + ox, j * G + oy];
