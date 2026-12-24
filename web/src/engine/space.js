@@ -142,6 +142,13 @@ function spans(boxes) {
   return Int32Array.from(out);
 }
 
+/**
+ * What walls, zones and aisles allowed the last Space built: they cost more than
+ * the rest of it, and a plan builds several alike. One entry, taken again only
+ * for the same floor object and equal settings, zones and lean; nothing writes it.
+ */
+let last = null;
+
 export class Space {
   /** lean: how far the aisles are kept from the walls; null reserves no aisle. */
   constructor(env, lean) {
@@ -155,11 +162,15 @@ export class Space {
     this.grids = new Map();
     this.shapes = new Map();
     this.placed = [];
-    // A rectangle is clear when it touches neither the cells outside the room nor these.
-    const zones = zoneMask(env.zones);
-    if (lean !== null) reserveAisles(env, lean).forEach((v, c) => (zones[c] |= v));
+    const key = JSON.stringify([p, env.zones, lean]);
+    if (last?.floor !== floor || last.key !== key) {
+      // A rectangle is clear when it touches neither the cells outside the room nor these.
+      const zones = zoneMask(env.zones);
+      if (lean !== null) reserveAisles(env, lean).forEach((v, c) => (zones[c] |= v));
+      last = { floor, key, taken: prefix(zones), ok: [] };
+    }
     // What valid positions depend on, kept for the alignments asked for later.
-    this.taken = prefix(zones);
+    this.taken = last.taken;
     this.clearance = wallClearance(p);
     this.floor = floor;
     this.rooms = ROOMS.map((R, r) => {
@@ -171,7 +182,7 @@ export class Space {
         const bits = [new Int32Array(H * WORDS[0]), new Int32Array(W * WORDS[1])];
         this.grids.set(phase, { ox, oy, count: new Uint16Array(N), bits });
       }
-      const ok = this.#valid(r, ox, oy);
+      const ok = (last.ok[r] ||= this.#valid(r, ox, oy));
       // First cell of the room.
       const x0 = Math.floor(R.x / G);
       const y0 = Math.floor(R.y / G);

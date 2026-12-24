@@ -332,3 +332,26 @@ test('fits takes a multiple of 5 in a room whose own grid ends in 2', () => {
   assert.ok(!space.fits({ ...at, x: 1832 }, { n: 0 }), 'within the gap, on the other grid');
   assert.ok(space.fits({ ...at, x: 1915 }, { n: 0 }));
 });
+
+test('a Space built after a change of settings or zones follows it, on the same env', () => {
+  const env = makeEnv();
+  const sp = { ...table({}), rot: 0, mir: 0 };
+  const all = (e, lean) => {
+    const space = new Space(e, lean);
+    const found = [];
+    for (let r = 0; r < 3; r++) {
+      for (let t = space.find(sp, r, 0, { n: 0 }); t; t = space.find(sp, r, 0, { n: 0 })) {
+        space.add(t);
+        found.push([r, ...at(t)]);
+      }
+    }
+    return found;
+  };
+  const before = all(env, LEAN);
+  for (const change of [() => (env.p.wallc = 0), () => (env.p.chair = 60), () => env.zones.push([75, 75, 900, 440])]) {
+    change();
+    const fresh = makeEnv({ ...env.p, zones: env.zones.map((z) => [...z]) });
+    assert.deepEqual(all(env, LEAN), all(fresh, LEAN));
+    assert.notDeepEqual(all(env, LEAN), before);
+  }
+});
