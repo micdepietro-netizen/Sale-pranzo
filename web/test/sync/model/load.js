@@ -27,7 +27,7 @@ const STUBS = {
   'draw/overlay.js': "export const passageImage = () => '';",
 };
 
-/** Records what reconcile refuses. */
+/** Notes in the log of a run what reconcile refuses. */
 const stubs = {
   name: 'stubs',
   setup(build) {
@@ -41,6 +41,7 @@ const stubs = {
     build.onLoad({ filter: /.*/, namespace: 'spy' }, () => ({
       contents: `
         import { reconcile as real } from './sync/merge.js';
+        export * from './sync/merge.js';
         export function reconcile(doc, ops) {
           const out = real(doc, ops);
           __refused(out.conflicts);

@@ -171,10 +171,16 @@ function evening(world, tab) {
   const r = random();
   const name = random() < 0.65 ? 'A' : 'B';
   const open = app.sharing() ? app.live.session.name : null;
-  if (r < 0.55) act(`opens evening ${name}`, () => app.openEvening(name));
-  else if (r < 0.75 && open && app.ctx.S.name === open) act(`saves ${open} again`, () => app.saveEvening(open));
+  if (r < 0.55) {
+    // The opening takes the screen: what follows is no longer for a saving.
+    act(`opens evening ${name}`, () => app.openEvening(name).then(() => tab.saving && (tab.saving.open = false)));
+  } else if (r < 0.75 && open && app.ctx.S.name === open) act(`saves ${open} again`, () => app.saveEvening(open));
   else if (r < 0.88) act('deletes evening B', () => app.deleteEvening('B'));
-  else if (!world.server.serate.has('B')) act('saves evening B', () => app.saveEvening('B'));
+  else if (!world.server.serate.has('B')) {
+    world.note(`${world.label(tab)} saves evening B`);
+    app.ctx.sel = -1;
+    world.save(tab, 'B');
+  }
 }
 
 async function run(seed) {
