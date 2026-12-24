@@ -174,8 +174,8 @@ export class Session {
       server: this.server,
       name: this.name,
       base: accepted.reduce((d, b) => applyOps(d, b.ops), this.confirmed),
-      ops: waiting.flatMap((b) => b.ops),
-      n: waiting.reduce((n, b) => n + b.n, 0),
+      ops: opsOf(waiting),
+      n: actions(waiting),
     });
   }
 
@@ -513,7 +513,7 @@ export class Session {
     const last = this.pending.at(-1);
     const merge = (this.stale || !this.api) && last && unsentYet(last) && !last.closed && !last.ops.some((o) => o.s);
     if (!merge) {
-      this.pending.push({ ops, n: 1, sent: false, ack: null });
+      this.pending.push(...held(ops));
       return;
     }
     last.n++;
@@ -655,12 +655,7 @@ export class Session {
   }
 
   #merge(batches) {
-    const merged = {
-      ops: batches.flatMap((b) => b.ops),
-      n: batches.reduce((n, b) => n + b.n, 0),
-      sent: false,
-      ack: null,
-    };
+    const [merged] = held(opsOf(batches), actions(batches));
     const first = this.pending.indexOf(batches[0]);
     this.pending = this.pending.filter((b) => !batches.includes(b));
     this.pending.splice(first, 0, merged);
@@ -717,7 +712,7 @@ export class Session {
     if (!this.api || !this.open || this.unsent) return;
     const ops = freed(this.view());
     if (!ops.length) return;
-    this.pending.push({ ops, n: 0, sent: false, ack: null });
+    this.pending.push(...held(ops, 0));
     this.#keep();
     this.onChange(this.view(), touched(ops));
     this.#flush();
