@@ -10,7 +10,7 @@ import { reconcile } from '../../sync/merge.js';
 import { MAX_RETRY_MS, serverKey, Session } from '../../sync/session.js';
 import { Updates } from '../../sync/update.js';
 import { ctx, forgetArrangement, forgetSteps, noteStep, rebuildFloor, rev } from '../context.js';
-import { press } from '../plan/pointer.js';
+import { press, dragged } from '../plan/pointer.js';
 import { sharedId } from './ids.js';
 import { pendingStore } from './pending.js';
 import { live, sharing, usingCopy } from './state.js';
@@ -149,13 +149,19 @@ function showRemote(view, what) {
   const selected = ctx.S.tables[ctx.sel]?.id;
   // A table being dragged stays under the finger: where it is goes at the end.
   const held = press.peek() === 'drag' ? ctx.S.tables[ctx.sel] : null;
+  // So do the other records of the same table, which move with it.
+  const carried = new Set(dragged().map((t) => t.id));
+  const places = new Map(ctx.S.tables.filter((t) => carried.has(t.id)).map((t) => [t.id, { x: t.x, y: t.y }]));
   const before = new Map(ctx.S.tables.map((t) => [t.id, canonical(t)]));
   const settings = applyView(ctx.S, view, what);
   const now = held && ctx.S.tables.find((t) => t.id === held.id);
   // Changed by others, also when the message that says by whom was lost.
   const after = new Map(ctx.S.tables.map((t) => [t.id, canonical(t)]));
   for (const [id, was] of before) if (after.get(id) !== was && !ctx.editors.has(id)) ctx.editors.set(id, '');
-  if (now) Object.assign(now, { x: held.x, y: held.y });
+  if (now) {
+    Object.assign(now, { x: held.x, y: held.y });
+    for (const t of ctx.S.tables) Object.assign(t, places.get(t.id));
+  }
   if (settings || !what) rebuildFloor();
   ctx.sel = selected ? ctx.S.tables.findIndex((t) => t.id === selected) : -1;
   receiving = true;
@@ -620,9 +626,11 @@ export function localChanged() {
   const doc = toDoc(ctx.S, newTableId);
   const before = session.view();
   // Where a table passes during a drag is not sent: only where it is left.
-  const held = press.peek() === 'drag' ? ctx.S.tables[ctx.sel] : null;
-  const known = held && before.t[held.id];
-  if (known) Object.assign(doc.t[held.id], { x: known.x, y: known.y });
+  const held = press.peek() === 'drag' ? [ctx.S.tables[ctx.sel], ...dragged()] : [];
+  for (const id of new Set(held.map((t) => t?.id))) {
+    const known = before.t[id];
+    if (known && doc.t[id]) Object.assign(doc.t[id], { x: known.x, y: known.y });
+  }
   const ops = session.change(doc);
   if (!receiving) noteStep(before, ops);
 }
