@@ -46,9 +46,10 @@ const people = (r) => `${r.p} persone${r.t ? ` alle ${r.t}` : ''}`;
 
 /**
  * @param {{proposal:{tables:object[],changes:{id:number}[]},onConfirm:()=>void,onCancel:()=>void}} props
- *   proposal: as updateEvening returns it
+ *   proposal: as updateEvening returns it; given: the groups who got a table
+ *   at once, before the list, and keep it whatever is chosen
  */
-export function WhoMoves({ proposal, onConfirm, onCancel }) {
+export function WhoMoves({ proposal, given = [], onConfirm, onCancel }) {
   // Redraw when ctx changes.
   void rev.value;
   const [focus] = useState({});
@@ -60,6 +61,7 @@ export function WhoMoves({ proposal, onConfirm, onCancel }) {
     .map(resById)
     .filter(Boolean);
   const title = moved.length === 1 ? 'Cambia tavolo 1 gruppo' : `Cambiano tavolo ${moved.length} gruppi`;
+  const got = given.map(resById).filter(Boolean);
   const [first] = entering;
   const now = presentMinute();
   const seated = now !== null && moved.some((r) => presence(r, ctx.S.sim, now) === 'here');
@@ -99,6 +101,11 @@ export function WhoMoves({ proposal, onConfirm, onCancel }) {
           {seated ? '' : 'Nessuno di loro è già seduto. '}
           {standStill(ctx.S.tables, proposal.tables) ? 'I tavoli restano dove sono.' : 'Alcuni tavoli vanno spostati.'}
         </p>
+        {got.length > 0 && (
+          <p class="who-note">
+            {got.map((r) => r.n).join(', ')} {got.length > 1 ? 'hanno' : 'ha'} già avuto un tavolo.
+          </p>
+        )}
         <button type="button" class="pri" onClick={onConfirm}>
           {who ? `Cambia e aggiungi ${who}` : 'Cambia tavolo'}
         </button>

@@ -175,6 +175,7 @@ export function Proposals() {
   void rev.value;
   const state = proposals.value;
   if (!state) return null;
-  if (state.proposal) return <WhoMoves proposal={state.proposal} onConfirm={confirmMoves} onCancel={keep} />;
+  if (state.proposal)
+    return <WhoMoves proposal={state.proposal} given={state.given} onConfirm={confirmMoves} onCancel={keep} />;
   return wide.value ? <Side state={state} /> : <Card state={state} />;
 }

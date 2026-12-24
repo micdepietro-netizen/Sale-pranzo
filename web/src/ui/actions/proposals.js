@@ -261,7 +261,11 @@ async function search(at, done) {
         notice.value = at.why || 'Tutti hanno già un tavolo.';
         run = null;
         proposals.value = null;
-      } else card({ list: [last], searching: false, proposal: last.proposal ?? undefined });
+      } else {
+        // Those who got a table at once, without being asked about.
+        const given = [...seatedNow()].filter((id) => !at.had.has(id));
+        card({ list: [last], searching: false, proposal: last.proposal ?? undefined, given });
+      }
       return;
     }
     // A list comes back as an object with its places as keys.

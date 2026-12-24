@@ -438,3 +438,19 @@ test('59: a stopped search says so', async () => {
   assert.doesNotMatch(await region(page).innerText(), /non ce ne sono/);
   await context.close();
 });
+
+test('60: the list of who changes table names who got one at once', async () => {
+  const { page, context } = await openApp(browser, {
+    ...PHONE,
+    ...saved(
+      [table(1600, 3, 1), table(2000, 1, null)],
+      [group(1, 'Rossi', 2), group(2, 'Villa', 4), group(3, 'Neri', 2)],
+      { stock: 4 },
+    ),
+  });
+  await arrange(page).click();
+  const dialog = page.getByRole('dialog', { name: /Cambia tavolo/ });
+  await dialog.waitFor();
+  assert.match(await dialog.innerText(), /Neri ha già avuto un tavolo/);
+  await context.close();
+});
