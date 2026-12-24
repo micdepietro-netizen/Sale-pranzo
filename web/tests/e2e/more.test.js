@@ -559,7 +559,7 @@ test('on a tablet Escape closes the layout page, and the focus goes back to its 
   await page.keyboard.press('Escape');
   await layoutText(page).waitFor({ state: 'hidden' });
   // The page goes away first, then the focus comes back.
-  await page.waitForFunction(() => /^Copia o carica/.test(document.activeElement.textContent));
+  await page.waitForFunction(() => /^Copia o carica/.test(document.activeElement.textContent.trim()));
   assert.ok(await isFocused(more(page).getByRole('button', { name: /^Copia o carica/ })));
   assert.deepEqual(errors, []);
   await context.close();
@@ -724,6 +724,8 @@ test('the title of each section is in one place, and so is the title of each inn
 /** The box of a field, with the letters written in it, and its ring with the focus of the keyboard. */
 async function fieldLook(field) {
   await field.page().keyboard.press('Shift');
+  // A card just opened takes the focus a frame later.
+  await field.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   await field.focus();
   return field.evaluate((e) => {
     const box = e.closest('.pill, .evening-date') ?? e;
@@ -1153,7 +1155,8 @@ test('the lines of a room start under its name, not under the dot', async () => 
 });
 
 test('the words of a space keep off the lines as in the other rows, and a row of one line stays 52 high', async () => {
-  const small = { ...PHONE, viewport: { width: 360, height: 740 } };
+  // Narrow enough for words on three lines.
+  const small = { ...PHONE, viewport: { width: 340, height: 740 } };
   for (const options of [small, PHONE, TABLET]) {
     const { page, context } = await openMore(browser, options, /^Spazi minimi/);
     await page.getByRole('switch', { name: /^Regole da festa/ }).click();
