@@ -134,13 +134,52 @@ test('new tables that cut an aisle are refused before the evening is checked in 
   assert.equal(count.reads, 1);
 });
 
-test('the checks of the evening in full have a ceiling for each question', () => {
+test('a time that sees other changes of the tables is not taken for a call that found nothing', () => {
+  // The evening of the later slide in reshape.test.js: at 22:30 joining finds
+  // nothing, at 22:45 it does, ready at the same minute but with fewer changes ahead.
+  const booked = [
+    [4, '19:30'],
+    [4, '19:30'],
+    [6, '22:30'],
+    [4, '22:00', 120],
+    [4, '22:40'],
+  ].map(([p, t, d = 60], i) => group(i + 1, p, t, { d, r: 'S' }));
+  const side = { rot: 1, h: [0, 0], lock: true };
+  const tables = [
+    table({ x: 500, y: 350, p: 1 }),
+    table({ x: 700, y: 350, p: 2 }),
+    ...[40, 120].map((y) => table({ x: 500, y, h: [0, 0], p: 4, lock: true })),
+    table({ x: 400, y: 150, ...side, e: 1360 }),
+    table({ x: 600, y: 150, ...side, p: 5, s: 1360 }),
+  ];
+  const input = inputFor(booked, { env: makeEnv({}, booked), limits: { stock: 5, maxMoves: null } });
+  assert.deepEqual(fitGroup(tables, booked[2], input), { tables: null, times: ['22:45', '22:50'] });
+});
+
+test('the checks a question costs have a ceiling, also for new tables', () => {
+  const readsFor = (tables, r, stock) => {
+    const { count, limits } = counted(stock);
+    assert.equal(fitGroup(tables, r, inputFor([], { limits })).tables, null);
+    return count.reads;
+  };
   // Forty free tables and a stock that changes at every read: every list is refused.
-  const tables = Array.from({ length: 40 }, (_, i) =>
+  const forty = Array.from({ length: 40 }, (_, i) =>
     table({ x: 1500 + (i % 8) * 100, y: 700 + Math.floor(i / 8) * 150 }),
   );
-  const { count, limits } = counted((n) => -n);
-  assert.equal(fitGroup(tables, group(1, 2, '21:00'), inputFor([], { limits })).tables, null);
+  const reads = readsFor(forty, group(1, 2, '21:00'), (n) => -n);
   // Three reads for each of 30 lists and the evening without the group, one for the new tables.
-  assert.ok(count.reads <= 3 * 31 + 1, `${count.reads} reads`);
+  assert.ok(reads <= 3 * 31 + 1, `${reads} reads`);
+  // On an empty floor there are places everywhere and every one is refused: the
+  // first read of the stock sizes the new tables, the later ones find none. Three
+  // reads for each refused list, two for the evening without the group.
+  const checksFor = (r) => (readsFor([], r, (n) => (n ? 0 : null)) - 3) / 3;
+  // 8 with the aisles free and 12 without the reserved one.
+  const couple = checksFor(group(1, 2, '20:30'));
+  assert.ok(couple > 12 && couple <= 20, `${couple} checks`);
+  // Two tables: only with the aisles free, and there are more than 8 ways.
+  assert.equal(checksFor(group(1, 8, '20:30', { tv: 2 })), 8);
+  // Here the marker's chairs do not fit and hide nothing: without its smaller
+  // second mark the same place would come back without end.
+  const four = checksFor(group(1, 4, '20:30', { r: 'R' }));
+  assert.ok(four > 8 && four <= 20, `${four} checks`);
 });

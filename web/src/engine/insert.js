@@ -162,7 +162,9 @@ export function fitGroup(tables, reservation, input) {
   if (found) return { tables: found, times: [] };
   // A group that is already here has no other time to be offered.
   if (reservation.arr != null || reservation.left != null) return { tables: null, times: [] };
-  const [booked, open] = [reservation.t, sim.open].map((t) => interval({ t }, sim).from);
+  const booked = interval({ t: reservation.t }, sim).from;
+  // An opening time that cannot be read is no lower limit.
+  const open = interval({ t: sim.open }, sim)?.from ?? 0;
   const times = [];
   for (let d = STEP; d <= REACH && times.length < ANSWERS; d += STEP) {
     // The later of two equally near times first.

@@ -40,6 +40,8 @@ const EMPTY_ROUNDS = 8;
  * The records without lock must be passed too: without them shared tables look
  * like tables set up during service, and many people lose their place. A stock
  * warning caused only by widening is accepted: those tables were in the input.
+ * Planning again may leave out a group that had a table in the input: it is then
+ * in missing with 'room'. The page must compare before applying such a plan.
  * The aisles may run along the walls only when the groups are large (leanFor).
  * The first plan is always finished; only then does the limit of work apply.
  * When the side passage is wider than the gap, a first plan with that much between

@@ -81,17 +81,37 @@ test('a setup time that is not a number is not ready', () => {
 
 test('more modules than the restaurant owns give one line, with the highest count', () => {
   const growing = [at(1600, 800), at(1900, 800), at(1600, 1100, { s: 1250 })];
-  const { warnings } = check(growing, { stock: 1, maxMoves: null });
-  assert.deepEqual(
-    warnings.filter((w) => w.startsWith('Servono')),
-    ['Servono 3 tavoli da 80 × 80, ne avete 1'],
-  );
+  const owned = (stock) => check(growing, { stock, maxMoves: null }).warnings.filter((w) => w.startsWith('Servono'));
+  assert.deepEqual(owned(1), ['Servono 3 tavoli da 80 × 80, ne avete 1']);
+  assert.deepEqual(owned(3), []);
 });
 
-test('more modules standing than the restaurant owns', () => {
-  const tables = [at(1600, 800), at(1900, 800)];
-  assert.deepEqual(check(tables, { stock: 1, maxMoves: null }).warnings, ['Servono 2 tavoli da 80 × 80, ne avete 1']);
-  assert.deepEqual(check(tables, { stock: 2, maxMoves: null }).warnings, []);
+/** The same answer with the layouts of an earlier evening as with none. */
+function assertShares(earlier, tables) {
+  const env = makeEnv({}, RES);
+  const layouts = new Map();
+  checkEvening(earlier, RES, env, SIM, NONE, layouts);
+  const out = checkEvening(tables, RES, env, SIM, NONE, layouts);
+  assert.deepEqual(out, checkEvening(tables, RES, env, SIM, NONE));
+  return out;
+}
+
+test('a shared layout is not taken for one that differs only in the heads', () => {
+  // Nine tables in three rows: with head chairs some of them are shut in.
+  const block = (h) => [1600, 1735, 1870].flatMap((x) => [700, 825, 950].map((y) => at(x, y, { h: [h, h] })));
+  const unreached = (out) => out.byTable.flat().filter((m) => m.startsWith('Non raggiungibile')).length;
+  assert.equal(unreached(assertShares(block(1), block(0))), 0);
+  assert.equal(unreached(assertShares(block(0), block(1))), 2);
+});
+
+test('a shared layout is not taken for the same tables in another order', () => {
+  // Eight tables around the ninth: only the full run says that nobody reaches it.
+  const ring = [1600, 1725, 1850].flatMap((x) =>
+    [800, 935, 1070].map((y) => at(x, y, { h: x === 1725 ? [0, 0] : [1, 1] })),
+  );
+  const middle = ring.splice(4, 1)[0];
+  const { byTable } = assertShares([...ring, middle], [middle, ...ring]);
+  assert.ok(byTable[0].includes('Non raggiungibile con un passaggio da 35 cm'));
 });
 
 test('moves of a group are limited', () => {

@@ -18,7 +18,7 @@ const TRIES = 12;
 const STRIDE = 40;
 
 /** The tables in a Space. */
-export function spaceOf(tables, env, lean) {
+function spaceOf(tables, env, lean) {
   const space = new Space(env, lean);
   tables.forEach((t) => space.add(t));
   return space;

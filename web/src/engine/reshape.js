@@ -1,7 +1,8 @@
 // Joining and splitting during service: free tables near each other slide and
 // are put together, or apart, for a group that found no table. The number of
-// 80 x 80 modules standing never changes. It is called inside the search, so
-// the places tried are few and those checked in full have a cap.
+// 80 x 80 modules standing never changes. The build by arrival and one more
+// reservation call it many times, so the places tried are few and those checked
+// in full have a cap.
 import { flood, obstacles, seatedAt } from '../evening/moves.js';
 import { interval, standsAt } from '../evening/timeline.js';
 import { ROOMS } from '../plan/rooms.js';
@@ -29,7 +30,7 @@ const TRIES = 8;
  * Places checked against the modules that can slide in one call: those refused
  * there do not count as tries and come back at every earlier minute.
  */
-export const SETTLE_CALLS = 200;
+const SETTLE_CALLS = 200;
 
 /** What a minute offers: the free modules and, built only if a place gets that far, who is seated. */
 function momentOf(t, state) {
@@ -101,15 +102,14 @@ function atMinute(moment, sizes, seen, state) {
  * @param {import('./chains.js').Group} group
  * @param {object[]} tables the records of the evening; they are not changed
  * @param {{env:object,sim:{open:string,reset:number|string},limits:{maxMoves:number|null},
- *   space:import('./space.js').Space,counter:{n:number},maxPerTable?:number}} ctx space
- *   is empty and is left empty; env.resById gives the groups on the tables;
- *   maxPerTable is the largest group that one table takes, MAX_PER_TABLE if not given
+ *   space:import('./space.js').Space,counter:{n:number}}} ctx space is empty and is
+ *   left empty; env.resById gives the groups on the tables
  * @returns {object[]|null} the new records, those not involved being the same objects
  */
 export function reshapeFor(group, tables, ctx) {
-  const { env, sim, limits, space, counter, maxPerTable = MAX_PER_TABLE } = ctx;
+  const { env, sim, limits, space, counter } = ctx;
   // One table only: a group divided over several is not reshaped.
-  if (group.tv > 1 || !(group.p <= maxPerTable)) return null;
+  if (group.tv > 1 || !(group.p <= MAX_PER_TABLE)) return null;
   const times = new Map();
   const timeOf = (p) => {
     if (!times.has(p)) {

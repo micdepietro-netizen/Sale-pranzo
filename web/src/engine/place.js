@@ -150,7 +150,7 @@ export class Places {
 
   /**
    * Places the n tables of a chain, all in one room group, within the stock.
-   * @returns {object[]|null} the tables, added to the spaces; null and nothing added when they do not fit
+   * @returns {object[]|null} the tables, added to the space; null and nothing added when they do not fit
    */
   *#place(chain, n, order, roomSets) {
     // Fixed tables taken by the units are in the stock already.

@@ -18,7 +18,7 @@ import { scoreOf, single, tableRange } from './unit.js';
 /** The most work of the search that all the builds together may take. */
 export const ARRIVAL_WORK = 1000000;
 /** Builds after the first one. */
-export const REBUILDS = 24;
+const REBUILDS = 24;
 
 // The ways a group is offered a table, in the order they are tried: a ready table
 // of its size, tables joined or split, a new one, a ready table that is larger.

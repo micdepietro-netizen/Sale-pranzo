@@ -21,11 +21,11 @@ const at = (x, y, fields) => table({ x, y, ...fields });
 const two = (fields = {}) => [at(150, 150, { p: 1, ...fields }), at(365, 150, { p: 2, ...fields })];
 
 /** reshapeFor for the group of reservation id, on an empty space that must stay empty. */
-function reshape(res, id, tables, { limits = NONE, settings = {}, counter = { n: 0 }, maxPerTable } = {}) {
+function reshape(res, id, tables, { limits = NONE, settings = {}, counter = { n: 0 } } = {}) {
   const env = makeEnv(settings, res);
   const space = new Space(env, 4);
   const input = structuredClone(tables);
-  const out = reshapeFor(groupOf(res[id - 1], SIM), tables, { env, sim: SIM, limits, space, counter, maxPerTable });
+  const out = reshapeFor(groupOf(res[id - 1], SIM), tables, { env, sim: SIM, limits, space, counter });
   assert.equal(space.placed.length, 0, 'the space is left empty');
   assert.deepEqual(tables, input, 'the records are not changed');
   return out;
@@ -243,11 +243,6 @@ for (const [r, x, y] of [
   });
 }
 
-test('a group larger than one table takes is not reshaped', () => {
-  assert.equal(reshape(JOIN, 3, two(), { maxPerTable: 5 }), null);
-  assert.ok(reshape(JOIN, 3, two(), { maxPerTable: 6 }));
-});
-
 test('the work is counted also when nothing fits', () => {
   const counter = { n: 0 };
   const far = [at(150, 150, { p: 1 }), at(700, 150, { p: 2 })];
@@ -256,13 +251,13 @@ test('the work is counted also when nothing fits', () => {
   assert.ok(counter.n > 200, `counted ${counter.n}`);
 });
 
-test('without a limit given, one table takes at most 26', () => {
-  const tried = (p, maxPerTable) => {
+test('a group larger than one table takes is not reshaped', () => {
+  const tried = (p) => {
     const counter = { n: 0 };
-    reshape(groups([4, '19:30'], [p, '21:00']), 2, [at(150, 150, { p: 1 })], { counter, maxPerTable });
+    reshape(groups([4, '19:30'], [p, '21:00']), 2, [at(150, 150, { p: 1 })], { counter });
     return counter.n > 0;
   };
-  assert.deepEqual([tried(26), tried(27), tried(27, 40)], [true, false, true]);
+  assert.deepEqual([tried(26), tried(27)], [true, false]);
 });
 
 test('a later slide that the new table would block is not allowed to', () => {
@@ -355,7 +350,8 @@ test('random evenings with the doors open: no new warning, no module more or les
   const rnd = seeded(7);
   const settings = { doors: true };
   let found = 0;
-  for (let round = 0; round < 40; round++) {
+  // Enough for every number of tables with both move limits.
+  for (let round = 0; round < 16; round++) {
     const env = makeEnv(settings);
     const space = new Space(env, 4);
     const tables = [];
@@ -384,7 +380,7 @@ test('random evenings with the doors open: no new warning, no module more or les
       assert.equal(modulesAt(out, minute), modulesAt(tables, minute), `round ${round} at ${minute}`);
     }
   }
-  assert.ok(found > 15, `only ${found} found`);
+  assert.ok(found > 12, `only ${found} found`);
 });
 
 /** Calls of the parts charged `cost`: each charge is made large enough to be read off the counter. */

@@ -23,7 +23,8 @@ import {
 test('a refused first place does not end the search', () => {
   // Every table of the Quadrata is held, and the first place found there is refused.
   const { reservations, tables } = fullQuadrata();
-  // reshape comes after the new tables with the aisles free: they must be enough.
+  // The new tables with the aisles free must be enough: no list without the
+  // reserved aisle is asked for.
   let reads = 0;
   const limits = {
     // Read once for the new tables and once by every check of the evening.
@@ -33,7 +34,7 @@ test('a refused first place does not end the search', () => {
     },
     maxMoves: 4,
   };
-  const input = comfortable(reservations, { limits, reshape: () => assert.fail('reshape called') });
+  const input = comfortable(reservations, { limits });
   assert.ok(fitGroup(tables, group(6, 4, '20:30'), input).tables);
   assert.ok(reads <= 4, `${reads} reads`);
 });
@@ -52,7 +53,7 @@ test('a place only another scan order gives is found', () => {
   ].map(([x, y, k, rot], i) => table({ x, y, k, rot, h: [0, 0], p: i + 1 }));
   tables.push(table({ x: 1832, y: 685, sh: 'L', k: 2, a: 1, rot: 2, mir: 1, h: [0, 0], p: 10 }));
   const reservations = tables.map((t) => group(t.p, 1, '20:30'));
-  const input = comfortable(reservations, { reshape: () => assert.fail('reshape called') });
+  const input = comfortable(reservations);
   assert.ok(fitGroup(tables, group(11, 6, '20:30', { r: 'R' }), input).tables);
 });
 
@@ -119,6 +120,14 @@ test('a group already seated keeps its table and is offered no other time', () =
     const late = group(2, 4, '20:00', fields);
     assert.deepEqual(fitGroup([four({ p: 1 })], late, inputFor([ROSSI], stocked(2))), NOWHERE);
   }
+});
+
+test('an opening time that cannot be read sets no lower limit to the other times', () => {
+  const full = (open) => {
+    const input = inputFor(SEVENTEEN, { sim: { open, reset: 20 }, ...stocked(1) });
+    return fitGroup(planned(), group(18, 4, '21:45'), input).times;
+  };
+  for (const open of ['', undefined, 'x']) assert.deepEqual(full(open), full('19:30'), `${open}`);
 });
 
 test('a refusal costs a few checks of the evening at most', () => {
@@ -198,30 +207,4 @@ test('a group edited to more tables than it has gets them, to fewer keeps them',
   const two = [four({ p: 1 }), four({ y: 1200, p: 1 })];
   const kept = fitGroup(two, one, inputFor([{ ...one, tv: 2 }], stocked(8))).tables;
   assert.deepEqual(sorted(kept), sorted(two));
-});
-
-test('the checks that new tables cost a question have a ceiling', () => {
-  // On an empty floor there are places everywhere and every one is refused: the
-  // first read of the stock sizes the new tables, the later ones find none.
-  const checksFor = (r) => {
-    let reads = 0;
-    const limits = {
-      get stock() {
-        return reads++ ? 0 : null;
-      },
-      maxMoves: 4,
-    };
-    assert.equal(fitGroup([], r, inputFor([], { limits })).tables, null);
-    // Three reads for each refused list, two for the evening without the group.
-    return (reads - 3) / 3;
-  };
-  // 8 with the aisles free and 12 without the reserved one.
-  const couple = checksFor(group(1, 2, '20:30'));
-  assert.ok(couple > 12 && couple <= 20, `${couple} checks`);
-  // Two tables: only with the aisles free, and there are more than 8 ways.
-  assert.equal(checksFor(group(1, 8, '20:30', { tv: 2 })), 8);
-  // Here the marker's chairs do not fit and hide nothing: without its smaller
-  // second mark the same place would come back without end.
-  const four = checksFor(group(1, 4, '20:30', { r: 'R' }));
-  assert.ok(four > 8 && four <= 20, `${four} checks`);
 });
