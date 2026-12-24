@@ -394,7 +394,6 @@
   /* The frame is around the line, clear of the one under it. */
   outline-offset: calc(-1px - var(--beyond));
 }
-.booking-time,
 .booking-select select,
 .example-page input {
   min-height: 44px;
@@ -409,24 +408,19 @@
 }
 .example-page input {
   width: 6em;
+  padding: 0 14px;
+  border-radius: 22px;
   background: var(--fill);
-  padding: 0 10px;
+  font-weight: 650;
 }
-.booking-time {
-  /* As in Riepilogo: Android's own width is far larger. */
-  width: 6.75em;
-}
-/* With large text the time goes under its label, which is never broken. */
-label.row:has(.booking-time) {
+/* With large text the value goes under its label, which is never broken. */
+label.row:has(.pill, .booking-select) {
   flex-wrap: wrap;
   justify-content: flex-end;
 }
-label.row:has(.booking-time) .stepper-name {
+label.row:has(.pill, .booking-select) .stepper-name {
   flex: 1 0 auto;
   max-width: 100%;
-}
-.booking-time::-webkit-calendar-picker-indicator {
-  display: none;
 }
 .booking-select {
   display: flex;

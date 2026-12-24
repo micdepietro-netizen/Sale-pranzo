@@ -58,6 +58,7 @@
   border: 0;
   border-radius: 22px;
   background: var(--fill);
+  font-size: 1rem;
   font-weight: 650;
 }
 .evening-date {
@@ -65,7 +66,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 14px 0 16px;
+  padding: 0 14px;
   white-space: nowrap;
 }
 .evening-date:focus-within {
@@ -83,9 +84,10 @@
 .evening-field > input {
   width: 190px;
   min-width: 0;
-  padding: 0 16px;
+  padding: 0 14px;
   color: inherit;
   font: inherit;
+  font-size: 1rem;
   font-weight: 650;
   text-align: right;
 }

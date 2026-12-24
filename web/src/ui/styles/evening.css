@@ -444,6 +444,7 @@
   padding: 0 14px;
   border-radius: 22px;
   background: var(--fill);
+  font-size: 1rem;
   font-weight: 650;
 }
 .pill input {
@@ -482,6 +483,12 @@
 }
 .pill input[type='time'] {
   width: 6.75em;
+  outline: 0;
+}
+/* The focus ring goes around the pill, not around the narrower field. */
+.pill:has(input[type='time']:focus-visible) {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
 }
 .narrow .evening-side {
   padding: 10px;

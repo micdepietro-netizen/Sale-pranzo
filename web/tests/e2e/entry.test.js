@@ -23,6 +23,7 @@ const wordsOf = (labels) => labels.map((l) => l.firstChild.textContent.trim());
 const edgeOf = async (locator) =>
   (await look(locator, ['boxShadow'])).boxShadow.match(/rgba?\([^)]*\) 0px 0px 0px 1px inset/)?.[0];
 const COLORS = ['backgroundColor', 'color', 'fontFamily'];
+const FIELD = [...COLORS, 'height', 'borderTopLeftRadius', 'fontSize', 'paddingLeft'];
 
 /** The app itself, to compare with. */
 async function appLook(colorScheme) {
@@ -33,7 +34,7 @@ async function appLook(colorScheme) {
   const body = await look(page.locator('body'), COLORS);
   await tab(page, 'Altro');
   await button(page, 'Impostazioni collegamento').click();
-  const field = await look(page.getByLabel('Indirizzo del server'), COLORS);
+  const field = await look(page.getByLabel('Indirizzo del server'), FIELD);
   const questions = await page.locator('.server-form label').evaluateAll(wordsOf);
   const card = await look(page.locator('.server-form'), ['backgroundColor', 'borderTopLeftRadius']);
   await context.close();
@@ -60,12 +61,7 @@ for (const colorScheme of ['light', 'dark']) {
     // The same questions, by the same names and in the same order.
     assert.deepEqual(await setup.page.locator('label').evaluateAll(wordsOf), app.questions);
     for (const input of await setup.page.locator('input').all()) {
-      assert.deepEqual(await look(input, COLORS), app.field);
-      assert.deepEqual(await look(input, ['height', 'borderTopLeftRadius', 'fontSize']), {
-        height: '44px',
-        borderTopLeftRadius: '22px',
-        fontSize: '16px',
-      });
+      assert.deepEqual(await look(input, FIELD), app.field);
     }
     await setup.close();
 

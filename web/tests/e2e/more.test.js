@@ -622,6 +622,83 @@ test('on a tablet every full page is one column of 640 in the middle, in Altro a
   }
 });
 
+/** The box of a field, with the letters written in it, and its ring with the focus of the keyboard. */
+async function fieldLook(field) {
+  await field.page().keyboard.press('Shift');
+  await field.focus();
+  return field.evaluate((e) => {
+    const box = e.closest('.pill, .evening-date') ?? e;
+    // The date is written beside its field, which lies unseen over the box.
+    const { color, fontSize } = getComputedStyle(e.type === 'date' ? box : e);
+    const { backgroundColor, borderRadius, height } = getComputedStyle(box);
+    // Around the box, or around the field where it fills the box.
+    const ringed = [box, e].find((el) => getComputedStyle(el).outlineStyle === 'solid');
+    const ring = ringed && [getComputedStyle(ringed).borderRadius, ringed.offsetWidth === box.offsetWidth];
+    return { backgroundColor, borderRadius, height, color, fontSize, ring };
+  });
+}
+const FIELD_LOOK = { height: '44px', borderRadius: '22px', fontSize: '16px', ring: ['22px', true] };
+const FIELDS = {
+  'Tabella ogni 30 minuti': ['Apertura', 'Ultimo ingresso', 'Chiusura', 'Riassetto del tavolo, minuti'],
+  'Genera un esempio': ['Gruppi', '% coppie', 'Variante casuale'],
+  'Impostazioni collegamento': ['Indirizzo del server', 'Il tuo nome', 'Dispositivo', 'Codice di accesso'],
+  'Serate salvate': ['Data', 'Nome'],
+};
+
+test('the fields to fill in look the same on every page', async () => {
+  for (const options of [PHONE, TABLET])
+    for (const colorScheme of ['light', 'dark']) {
+      const device = { ...options.device, colorScheme };
+      const { page, context, errors } = await openApp(browser, { ...options, device });
+      let first;
+      const same = async (label) => {
+        const shown = await fieldLook(page.getByLabel(label, { exact: true }));
+        first ??= shown;
+        assert.deepEqual(shown, first, `${label}, ${colorScheme}`);
+      };
+      for (const [title, labels] of Object.entries(FIELDS)) {
+        await INNER[title](page);
+        await heading(page, title).waitFor();
+        // The fields of Riepilogo are under its table.
+        if (title.startsWith('Tabella')) await button(page, 'Indietro').click();
+        if (title === 'Serate salvate') await button(page, 'Nuova serata').click();
+        for (const label of labels) await same(label);
+        if (await button(page, 'Indietro').isVisible()) await button(page, 'Indietro').click();
+      }
+      const { height, borderRadius, fontSize, ring } = first;
+      assert.deepEqual({ height, borderRadius, fontSize, ring }, FIELD_LOOK);
+      await tab(page, 'Prenotazioni').click();
+      await page.locator('.booking-row').first().click();
+      await same('Ora di arrivo');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+});
+
+test('on a small phone with large text no value lies over its label, nor out of its row', async () => {
+  const { page, context, errors } = await openApp(browser, { ...PHONE, viewport: { width: 360, height: 740 } });
+  await page.evaluate(() => (document.documentElement.style.fontSize = '130%'));
+  const wrong = () =>
+    page.locator('label.row').evaluateAll((rows) =>
+      rows
+        .filter((row) => {
+          const [name, value] = [...row.children].map((e) => e.getBoundingClientRect());
+          const beside = name.bottom > value.top && value.bottom > name.top;
+          return (beside && name.right > value.left) || value.right > row.getBoundingClientRect().right + 0.5;
+        })
+        .map((row) => row.textContent),
+    );
+  await INNER['Genera un esempio'](page);
+  assert.equal(await page.locator('label.row').count(), 7);
+  assert.deepEqual(await wrong(), []);
+  await button(page, 'Indietro').click();
+  await page.locator('.booking-row').first().click();
+  assert.equal(await page.locator('label.row').count(), 3);
+  assert.deepEqual(await wrong(), []);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('an evening of the old app with the same name is not the open one', async () => {
   const state0 = { tables: [at(1600, 800)], res: [], scen: { '31/12': evening(1e12, [at(700, 700), at(1600, 800)]) } };
   const { page, context, errors } = await openMore(browser, saved(state0));
