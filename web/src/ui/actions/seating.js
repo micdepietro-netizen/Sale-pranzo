@@ -9,6 +9,7 @@ import { ctx, env, rememberList, resById } from '../context.js';
 import { presentMinute } from '../moment.js';
 import { question, stockGiven, thePlanner } from '../planning.js';
 import { busy } from '../view.js';
+import { recordsOf } from './records.js';
 
 /** The bookings whose people, time or wishes were written since their last save. */
 export const written = new Set();
@@ -61,7 +62,7 @@ export function newWarnings(tables) {
 export function write(tables) {
   if (busy.peek() || sameRecords(ctx.S.tables, tables) || losers(ctx.S.tables, tables).length) return;
   const done = rememberList();
-  ctx.S.tables = structuredClone(tables);
+  ctx.S.tables = recordsOf(tables);
   ctx.sel = -1;
   done();
   ctx.refresh();
