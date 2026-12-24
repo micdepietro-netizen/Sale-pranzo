@@ -63,7 +63,8 @@ export function* planEvening(input) {
     if (!found) return;
     base = found;
     const [people, divided, empty] = found.score;
-    yield* offer(found.plan, [people, 0, divided, empty]);
+    // Fixed tables may move during service by themselves: those moves count too.
+    yield* offer(found.plan, [people, found.plan.moves.length, divided, empty]);
   }
   // A second first plan, room by room: the search goes on from the better of the two.
   function* again() {

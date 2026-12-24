@@ -50,7 +50,10 @@ export function* proven(search, accepted) {
       places.charge(CHECK_COST);
       const verdict = judge.accepts(search.units, plan.tables);
       yield* places.breathe();
-      if (verdict.ok) return { plan: { ...plan, work: places.work }, score: search.score(), units: [...search.units] };
+      if (verdict.ok) {
+        const { moves } = verdict;
+        return { plan: { ...plan, moves, work: places.work }, score: search.score(), units: [...search.units] };
+      }
       bad = verdict.bad;
     }
     if (!bad.length) {

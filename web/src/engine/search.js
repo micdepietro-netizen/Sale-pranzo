@@ -171,7 +171,7 @@ export class Search {
     return { tables, missing, people, moves, work: this.places.work };
   }
 
-  /** The plan of the units as they are, records fixed first. */
+  /** The plan of the units as they are, records fixed first; the judge says what moves. */
   plan() {
     const { fixed, guests } = tile(this.fixed, this.units);
     const tables = [...fixed, ...this.units.flatMap((u) => guests.get(u) ?? records(u))];

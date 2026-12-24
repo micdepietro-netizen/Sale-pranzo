@@ -100,15 +100,15 @@ export class Judge {
 
   /**
    * verdict on the plan of the units.
-   * @returns {{ok:boolean,bad:object[]}} bad: the units whose records have texts;
-   *   empty when a refusal names none
+   * @returns {{ok:boolean,bad:object[],moves:object[]}} bad: the units whose records
+   *   have texts; empty when a refusal names none
    */
   accepts(units, plan) {
     const n = this.fixed.length;
-    const { ok, wrong } = this.verdict(plan);
+    const { ok, wrong, moves } = this.verdict(plan);
     const owners = units.flatMap((unit) => records(unit).map(() => unit));
     const bad = new Set(wrong.filter((i) => i >= n).map((i) => owners[i - n]));
-    return { ok, bad: [...bad] };
+    return { ok, bad: [...bad], moves };
   }
 
   /**

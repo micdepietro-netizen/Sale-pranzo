@@ -534,6 +534,22 @@ test('a search that finds nothing better ends long before the default work', () 
   }
 });
 
+test('a plan says which fixed tables move during service', () => {
+  // Three groups of 4, then 8 on two of their tables joined.
+  const reservations = [1, 2, 3].map((id) => group(id, 4, { t: '19:30', d: 60 }));
+  reservations.push(group(4, 8, { t: '21:00', d: 60 }));
+  const limits = { stock: 3, maxMoves: 4 };
+  const made = solve(inputFor(reservations, { limits })).best;
+  assert.equal(made.moves.length, 2);
+  const tables = made.tables.map((t) => ({ ...t, lock: true }));
+  const input = inputFor(reservations, { tables, limits });
+  const { first, best } = solve(input);
+  for (const plan of [first, best]) {
+    assert.deepEqual([plan.missing, plan.moves.length], [[], 2]);
+    assert.deepEqual(plan.moves, check(plan, input).moves);
+  }
+});
+
 test('one aisle is kept for the whole room: no table of any plan stands on it', () => {
   const input = inputFor(fullEvening(3).reservations, { work: DEFAULT_WORK });
   const aisle = prefix(reserveAisles(input.env, LEAN));
