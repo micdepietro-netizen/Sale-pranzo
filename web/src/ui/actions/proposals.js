@@ -272,6 +272,7 @@ async function search(at, done) {
       // No plan could go on the page.
       if (evening() !== at.key) return askAgain(at);
       notice.value = refusal(last.tables, at.had) || FAILED;
+      run = null;
       return first(false);
     }
     if (kind === 'updateEvening') {
@@ -305,7 +306,11 @@ async function search(at, done) {
       // With a plan on the page, only the search for others has failed.
       notice.value = at.others ? 'Non ho trovato altre proposte.' : FAILED;
     }
-    if (at === run && proposals.peek()) card({ searching: false });
+    if (at === run) {
+      if (proposals.peek()) card({ searching: false });
+      // With nothing on screen, a later change asks nothing.
+      else run = null;
+    }
     first(false);
   }
 }

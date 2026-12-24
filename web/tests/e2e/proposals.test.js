@@ -620,3 +620,27 @@ test('77: a group arrived while searching is asked about with the table it sits 
   assert.ok(await page.evaluate(() => window.asked[1].some((t) => t.p === 1)));
   await context.close();
 });
+
+test('79: after a failed search a later change does not arrange by itself', async () => {
+  const { page, context } = await openApp(browser, {
+    ...PHONE,
+    ...saved([], GROUPS, { stock: 30 }),
+    routes: (p) =>
+      p.addInitScript(() => {
+        const send = Worker.prototype.postMessage;
+        // The first question fails: no engine knows this kind.
+        Worker.prototype.postMessage = function (m) {
+          const fail = m.kind && !window.failed && (window.failed = true);
+          send.call(this, fail ? { ...m, kind: 'none' } : m);
+        };
+      }),
+  });
+  await arrange(page).click();
+  await page.locator('.notice').getByText('Non sono riuscito a disporre i tavoli.').waitFor();
+  await button(page, 'Opzioni per disporre').click();
+  await button(page, 'Un tavolo in più').click();
+  await page.waitForTimeout(1500);
+  assert.equal((await state(page)).tables.length, 0);
+  assert.equal(await region(page).count(), 0);
+  await context.close();
+});
