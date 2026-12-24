@@ -286,6 +286,8 @@
   right: var(--right);
   min-height: 52px;
   border-radius: var(--radius-capsule);
+  /* The gray ground of the other strips, over the glass. */
+  background-image: linear-gradient(var(--fill), var(--fill));
   display: flex;
   padding: 4px;
   overflow-x: auto;
@@ -317,8 +319,9 @@
   color: var(--on-room);
 }
 .rooms .all[aria-pressed='true'] {
-  background: var(--text);
-  color: var(--ground);
+  background: var(--segment-on);
+  color: var(--text);
+  box-shadow: 0 1px 4px var(--glass-shadow);
 }
 
 .legend {

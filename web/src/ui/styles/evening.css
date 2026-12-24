@@ -39,30 +39,22 @@
   color: var(--problem-text);
 }
 
-/* The view switch of a phone: the chosen one in the color of the text. */
+/* The view switch of a phone: its gray ground fills the glass. */
 .evening-views {
   top: calc(var(--top) + 3.75rem);
   left: var(--left);
   right: var(--right);
-  padding: 4px;
   border-radius: var(--radius-capsule);
 }
 .evening-views .segmented {
-  min-height: 44px;
-  padding: 0;
-  border-radius: 22px;
-  background: none;
+  min-height: 52px;
+  border-radius: inherit;
 }
 .evening-views .segmented button {
   min-height: 44px;
   border-radius: 22px;
   /* Three words side by side, also with large text. */
   font-size: min(0.84375rem, 5.6vw);
-}
-.evening-views .segmented [aria-checked='true'] {
-  background: var(--text);
-  color: var(--ground);
-  box-shadow: none;
 }
 
 .evening-chart {
@@ -595,9 +587,4 @@
   color: var(--on-room);
   box-shadow: inset 0 0 0 1px var(--action-edge);
   font-weight: 650;
-}
-
-/* Two views of the same side panel, not a choice that changes the evening. */
-.evening-side .segmented [aria-checked='true'] {
-  color: var(--text);
 }

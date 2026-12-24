@@ -95,6 +95,52 @@ test('the theme chosen by the host wins over the device one', async () => {
   await context.close();
 });
 
+test('the chosen one of every strip has one look, on a phone and on a tablet', async () => {
+  const table = { id: 'a', x: 1600, y: 800, k: 2, h: [0, 0], p: 1 };
+  const group = { id: 1, n: 'Rossi', p: 4, t: '20:30', d: 120, r: '' };
+  for (const colorScheme of ['light', 'dark']) {
+    for (const viewport of SIZES.slice(0, 2)) {
+      const { page, context, errors } = await openApp(browser, {
+        viewport,
+        device: { colorScheme },
+        init: [(s) => localStorage.setItem('simSale2', s), JSON.stringify({ tables: [table], res: [group] })],
+      });
+      const phone = viewport.width < 900;
+      const strip = (name) => page.getByRole('radiogroup', { name, exact: true });
+      /** The gray under the strip, then the look of the chosen one. */
+      const look = (group) =>
+        group.evaluate((e) => {
+          const on = getComputedStyle(e.querySelector('[aria-checked="true"], [aria-pressed="true"]'));
+          const { backgroundColor, backgroundImage } = getComputedStyle(e);
+          // The rooms have their gray over the glass.
+          const ground = /rgba?\([^)]*\)/.exec(backgroundImage)?.[0] ?? backgroundColor;
+          return [ground, on.backgroundColor, on.color, on.boxShadow];
+        });
+      const looks = {};
+      if (phone) {
+        await page.getByRole('button', { name: 'Tutte', exact: true }).click();
+        looks.rooms = await look(page.getByRole('group', { name: 'Sale', exact: true }));
+        await page.getByRole('button', { name: 'Opzioni per disporre' }).click();
+      }
+      const heads = await look(strip('Capotavola'));
+      if (phone) await page.keyboard.press('Escape');
+      await page.locator('[data-table]').focus();
+      await page.keyboard.press('Enter');
+      looks.shape = await look(strip('Forma'));
+      await page.keyboard.press('Escape');
+      await tab(page, 'Serata').click();
+      looks.views = await look(strip('Vista'));
+      const text = await page.evaluate(() => getComputedStyle(document.body).color);
+      assert.equal(heads[2], text);
+      assert.notEqual(heads[0], heads[1]);
+      for (const [name, found] of Object.entries(looks))
+        assert.deepEqual(found, heads, `${name}, ${colorScheme}, ${viewport.width}`);
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+  }
+});
+
 test('the font is inside the page', async () => {
   const { page, context } = await openApp(browser);
   assert.ok(await page.evaluate(() => document.fonts.ready.then(() => document.fonts.check('16px Inter'))));

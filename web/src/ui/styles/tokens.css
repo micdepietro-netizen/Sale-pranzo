@@ -46,6 +46,9 @@
   --on: var(--quadrata);
   --on-text: light-dark(#007a5c, #b8f3e4);
   --segment-on: light-dark(#ffffff, #5a686e);
+  /* A problem on that ground: small text, and large bold numbers. */
+  --segment-problem: light-dark(#b3202f, #ffdfe1);
+  --segment-problem-large: light-dark(#b3202f, #ffb0b6);
   --switch-off: light-dark(#b4bdc0, #5d696e);
   /* The edge of a switch that is off, which alone stands out from its card. */
   --switch-edge: light-dark(#727c80, #95a1a6);

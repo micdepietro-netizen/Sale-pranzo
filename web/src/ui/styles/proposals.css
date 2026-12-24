@@ -189,15 +189,20 @@
 .proposal-box {
   flex: none;
   display: block;
-  padding: 10px 12px;
-  border: 2px solid transparent;
+  padding: 14px;
   border-radius: 20px;
   background: var(--fill);
   text-align: left;
 }
 .proposal-box[aria-pressed='true'] {
-  border-color: var(--text);
-  background: transparent;
+  /* On the lighter ground of the dark theme the gray and the red are too dim. */
+  --text-2: var(--text);
+  --problem-text: var(--segment-problem);
+  background: var(--segment-on);
+  box-shadow: 0 1px 4px var(--glass-shadow);
+}
+.proposal-box[aria-pressed='true'] .bad b {
+  color: var(--segment-problem-large);
 }
 .proposal-box .proposal-numbers {
   text-align: center;
@@ -260,9 +265,6 @@
 }
 .proposal-box .proposal-numbers {
   margin-top: 4px;
-}
-.proposal-list > .proposal-box {
-  padding-block: 12px;
 }
 /* The number that must be given: its box blinks red until it is. */
 .limit input[aria-invalid] {

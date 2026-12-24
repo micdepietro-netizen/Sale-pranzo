@@ -5,6 +5,7 @@ import { after, before, test } from 'node:test';
 import { fullEvening, tightEvening } from '../../test/evenings.js';
 import browserHelpers from '../browser.cjs';
 import serverHelpers from '../server.cjs';
+import { faint } from './a11y.kit.mjs';
 import sharing from './sharing.cjs';
 
 const { idle, launch, openApp } = browserHelpers;
@@ -198,6 +199,36 @@ test('a tablet lists the proposals in the right panel', async () => {
   assert.deepEqual(await places(page), []);
   assert.deepEqual(errors, []);
   await context.close();
+});
+
+test('the chosen proposal looks like the chosen one of a strip, and is read in light and dark', async () => {
+  const { reservations: res, stock } = tightEvening(3);
+  for (const colorScheme of ['light', 'dark']) {
+    const { page, context, errors } = await openApp(browser, {
+      ...TABLET,
+      device: { ...TABLET.device, colorScheme },
+      ...saved([], res, { stock, maxMoves: 1 }),
+    });
+    const look = (locator) =>
+      locator.evaluate((e) => {
+        const { backgroundColor, color, boxShadow } = getComputedStyle(e);
+        return [backgroundColor, color, boxShadow];
+      });
+    const strip = await look(
+      page.getByRole('radiogroup', { name: 'Capotavola' }).getByRole('radio', { checked: true }),
+    );
+    await arrange(page).click();
+    await searched(page);
+    const box = (pressed) => region(page).locator(`.proposal-box[aria-pressed="${pressed}"]`).first();
+    assert.deepEqual(await look(box(true)), strip);
+    assert.notEqual((await look(box(false)))[0], strip[0]);
+    assert.equal(await box(true).evaluate((e) => getComputedStyle(e).borderTopWidth), '0px');
+    assert.equal(await box(true).locator('.icon').count(), 1);
+    assert.ok(await box(true).locator('.bad b').count(), 'someone has no table');
+    assert.deepEqual(await faint(page), [], colorScheme);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
 });
 
 test('who has a table keeps it, and a change is applied only once confirmed', async () => {
