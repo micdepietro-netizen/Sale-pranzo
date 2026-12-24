@@ -66,6 +66,19 @@ class UpdateFlowTest {
     assertEquals(Return.WAIT, flow.resumed(), "every return waits");
   }
 
+  /** As reproduced on a device: the window, screen off, screen on, then "Update". */
+  @Test
+  void answeredAfterTheScreenWasOffItIsNotAskedTwice() {
+    flow.resumed();
+    commit(7);
+    assertEquals(Confirm.OPEN, flow.pending(7));
+    flow.paused();
+    // The app is stopped with the screen, and is not resumed while the window is over it.
+    assertEquals(Return.WAIT, flow.resumed());
+    assertEquals(State.INSTALLING, status.state());
+    assertTrue(flow.succeeded(7));
+  }
+
   @Test
   void theResultsOfOtherSessionsAreIgnored() {
     commit(8);
