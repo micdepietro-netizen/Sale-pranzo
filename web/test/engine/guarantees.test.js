@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fit, fitGroup } from '../../src/engine/insert.js';
 import { redoEvening, updateEvening } from '../../src/engine/keep.js';
+import { seeded } from '../../src/reservations/generate.js';
 import { groupOf } from '../../src/engine/chains.js';
 import { differs } from '../../src/engine/other.js';
 import { CHANGES, PAIR_CHANGES } from '../../src/engine/swap.js';
@@ -130,4 +131,52 @@ test('starting again drops nobody whom the planner cannot seat', () => {
   const tables = [table({ x: ROOMS[0].x + 300, y: ROOMS[0].y + 150, p: 1 })];
   const input = inputFor(reservations, { env, tables, limits: { stock: 1, maxMoves: 4 }, work: 100000 });
   for (const plan of all(redoEvening(input)).seen) assert.ok(own(plan.tables, 1).length, 'group 1 lost its table');
+});
+
+test('starting again keeps the table of a group it cannot read', () => {
+  for (const fields of [{ t: '' }, { p: 0 }]) {
+    for (const now of [null, 1100, 1200]) {
+      const reservations = [group(1, 2, '20:30', fields), group(2, 4, '20:30'), group(3, 4, '20:30')];
+      const tables = [table({ x: 1600, y: 800, p: 1 }), table({ x: 1900, y: 800, p: 2 })];
+      const input = inputFor(reservations, { tables, limits: { stock: 2, maxMoves: 4 }, now, work: 100000 });
+      for (const plan of all(redoEvening(input)).seen) {
+        assert.ok(own(plan.tables, 1).length, `group 1 lost its table, ${JSON.stringify(fields)} at ${now}`);
+      }
+    }
+  }
+});
+
+/** Tables given one at a time until few are left, then three groups more. */
+function tightRedo(seed) {
+  const rnd = seeded(seed);
+  const limits = { stock: 4 + Math.floor(rnd() * 5), maxMoves: 4 };
+  const reservations = [];
+  let tables = [];
+  const make = () => {
+    const p = 2 + Math.floor(rnd() * 7);
+    const t = ['19:30', '20:00', '20:30', '21:00', '21:30', '22:00'][Math.floor(rnd() * 6)];
+    return group(reservations.length + 1, p, t, { d: 60 + 15 * Math.floor(rnd() * 4) });
+  };
+  for (let i = 0; i < 14; i++) {
+    const r = make();
+    const out = fitGroup(tables, r, inputFor([...reservations, r], { tables, limits }));
+    if (!out.tables) continue;
+    tables = out.tables;
+    reservations.push(r);
+  }
+  for (let i = 0; i < 3; i++) reservations.push(make());
+  return inputFor(reservations, { tables, limits, work: 200000 });
+}
+
+test('starting again seats more when the search knows who must keep a table', () => {
+  assert.equal(all(redoEvening(tightRedo(44))).out.people, 29);
+});
+
+test('the work of the input bounds the search for a change', () => {
+  const couples = [1, 2, 3, 4, 5, 6].map((id) => group(id, 2, '20:30'));
+  const out4 = [7, 8, 9, 10].map((id) => group(id, 8, '20:30'));
+  const tables = couples.map((g, i) => table({ x: 1520 + 150 * (i % 3), y: 800 + 250 * Math.floor(i / 3), p: g.id }));
+  const input = inputFor([...couples, ...out4], { tables, limits: { stock: 6, maxMoves: 4 }, work: 1 });
+  // Two ways of entering for each group out, then the one change that uses up the work.
+  assert.ok(all(updateEvening(input)).pauses <= 2 * out4.length + 1);
 });

@@ -5,6 +5,7 @@ import { opening, presence } from '../evening/now.js';
 import { placeKey } from '../tables/shape.js';
 import { throughDone } from './done.js';
 import { fit } from './insert.js';
+import { capacity } from './place.js';
 import { planEvening } from './plan.js';
 import { DEFAULT_WORK } from './search.js';
 import { OUT_TRIED, changeTables, giveWay } from './swap.js';
@@ -115,7 +116,9 @@ function* update(input) {
     );
     proposal = { ...plan, ...(still.length && { wall: still }), changes };
   }
-  const out = (proposal ?? kept).missing.some((m) => m.why === 'room');
+  // A group too large for any table is not one that planning again could seat.
+  const most = capacity(evening.env, -1);
+  const out = (proposal ?? kept).missing.some((m) => m.why === 'room' && +evening.byId.get(m.id).p <= most);
   const redo = out && replannable(input.tables, evening, now);
   return clone({ ...kept, proposal, work, ...(redo && { redo }) });
 }
@@ -124,10 +127,11 @@ function* update(input) {
  * "Rifai da zero": the present plan is the first answer. A plan wins only when it
  * seats every group that had a table, adds no warning and is better: more people,
  * then fewer moves, fewer divided groups, fewer empty seats. Fixed tables and
- * groups at their table are not touched. Tried in turn: the present tables with
- * the others entering, then planEvening once, told who must keep a table; when
- * its last plan leaves some of those out, groups without a table give way to
- * them (swap.js), at most for OUT_TRIED.
+ * groups at their table are not touched. Tried in turn: planEvening once, told
+ * who must keep a table; when its last plan leaves some of those out, groups
+ * without a table give way to them (swap.js), at most for OUT_TRIED. Then, only
+ * if someone is still out for lack of room, the present tables with the others
+ * entering.
  * @param {object} input as for planEvening; work is at most REDO_WORK
  * @returns {Generator<object|null,object>} the present plan first, then each better one
  */
@@ -158,9 +162,11 @@ function* redo(input) {
     return { tables: out, wall };
   }
 
-  /** Takes these tables when they are better; they keep everyone who had one. */
+  /** Takes these tables when they keep everyone who had one and are better. */
   function* take(tables, wall) {
     const found = evening.plan(tables);
+    // missing leaves out those already gone.
+    if (found.plan.missing.some((m) => had.has(m.id))) return;
     if (!found.clean || !evening.better(found.plan, best)) return;
     best = { ...found.plan, ...(wall.length && { wall }) };
     yield clone({ ...best, work });
@@ -178,8 +184,6 @@ function* redo(input) {
     yield* take(run.tables, [...wall, ...made.wall, ...run.wall]);
   }
 
-  const held = yield* enterAll(input.tables);
-  yield* take(held.tables, held.wall);
   const most = Number.isFinite(input.work) ? Math.min(input.work, REDO_WORK) : REDO_WORK;
   const run = planEvening({ ...input, work: most, must: had });
   for (let step = run.next(); ; step = run.next()) {
@@ -187,6 +191,11 @@ function* redo(input) {
     if (done) {
       work += value.work;
       yield* offer(value, true);
+      // The present tables with the others entering, only when someone is still out.
+      if (best.missing.some((m) => m.why === 'room')) {
+        const held = yield* enterAll(input.tables);
+        yield* take(held.tables, held.wall);
+      }
       return clone({ ...best, work });
     }
     if (value) yield* offer(value, false);
