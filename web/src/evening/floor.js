@@ -12,8 +12,12 @@ function change(floor, cut, { evening, holderOf }) {
     // The group was there before, at a record that was to be gone by now.
     return present(h?.status) && evening.own(h.id).some((u) => (u.e ?? Infinity) <= cut && evening.near(old).has(u));
   };
+  // What the staff say has happened, has happened: "Fatto", or its group arrived.
+  const said = (made) => made.done || evening.byId.get(made.p)?.arr != null;
   const units = evening.unitsAt(cut);
-  const off = new Set(units.filter((u) => u.olds.some((t) => !floor.has(t)) || (u.changes && u.olds.some(held))));
+  const off = new Set(
+    units.filter((u) => u.olds.some((t) => !floor.has(t)) || (u.changes && !u.news.some(said) && u.olds.some(held))),
+  );
   const clash = (made, kept) => {
     const name = evening.nameOf(made);
     return kept.some((f) => evening.near(made).has(f) || (name !== '?' && evening.nameOf(f) === name));

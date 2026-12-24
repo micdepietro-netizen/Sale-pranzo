@@ -107,3 +107,34 @@ test('the chart is the people of each minute, from one evening built once', () =
     minutes.map((at) => seatedByRoom(e.tables, e.reservations, e.env, e.sim, { at, now: 1270 }).map((r) => r.seated)),
   );
 });
+
+// R2, where Colombo still sits, is carried to the end of R1 for Rossi.
+function joined(rossi = {}, pressed = false) {
+  return {
+    reservations: [colombo, booking(2, 'Rossi', '21:45', 90, 8, rossi)],
+    tables: [
+      table({ x: 1100, y: 200, k: 2, e: 1300 }),
+      table({ x: 1360, y: 200, p: 1, e: 1300 }),
+      table({ x: 1100, y: 200, k: 3, s: 1300, p: 2, done: pressed }),
+    ],
+  };
+}
+
+for (const [name, evening, state, people] of [
+  ['"Fatto" pressed', joined({}, true), 'expected', 0],
+  ['the waiting group marked arrived', joined({ arr: 1308 }), 'seated', 8],
+]) {
+  test(`${name}: the set-up has happened, whatever the other marks say`, () => {
+    const { tables, reservations } = evening;
+    const minute = { at: 1310, now: 1310 };
+    const got = tableStates(tables, reservations, env, SIM, minute);
+    assert.deepEqual(
+      got.map((s) => s.i),
+      [2],
+    );
+    assert.deepEqual([got[0].who.name, got[0].state], ['Rossi', state]);
+    const room = seatedByRoom(tables, reservations, env, SIM, minute)[1];
+    assert.equal(room.seated, people);
+    assert.ok(room.seats >= room.seated, `${room.seated} su ${room.seats}`);
+  });
+}
