@@ -30,7 +30,7 @@ class UpdateFlowTest {
     flow.paused();
     assertEquals(Return.WAIT, flow.resumed());
     assertEquals(State.INSTALLING, status.state());
-    flow.waited(7);
+    flow.lateness().run();
     assertEquals(State.FAILED, status.state());
     assertFalse(json().contains("non è stata aggiornata"), "nothing is known for sure");
     assertTrue(UpdateFlow.ANSWER_MS >= 60_000);
@@ -38,8 +38,11 @@ class UpdateFlowTest {
 
   @Test
   void theWaitOfAnOlderSessionSaysNothing() {
+    commit(7);
+    Runnable late = flow.lateness();
+    status.fail("x");
     commit(8);
-    flow.waited(7);
+    late.run();
     assertEquals(State.INSTALLING, status.state());
   }
 
@@ -52,15 +55,15 @@ class UpdateFlowTest {
   }
 
   @Test
-  void aConfirmationLeftBehindIsOpenedAgain() {
+  void aConfirmationOnceShownIsNeverOpenedAgain() {
     flow.resumed();
     commit(7);
     flow.pending(7);
+    // Screen off, a call, an installer that fills the screen: the app is stopped.
     flow.paused();
-    flow.stopped();
-    assertEquals(Return.OPEN_CONFIRM, flow.resumed());
+    assertEquals(Return.WAIT, flow.resumed());
     flow.paused();
-    assertEquals(Return.WAIT, flow.resumed(), "answered this time");
+    assertEquals(Return.WAIT, flow.resumed(), "every return waits");
   }
 
   @Test

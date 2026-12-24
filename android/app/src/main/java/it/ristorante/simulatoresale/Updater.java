@@ -1,6 +1,7 @@
 package it.ristorante.simulatoresale;
 
 import android.annotation.SuppressLint;
+import android.app.Activity;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
@@ -15,6 +16,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.ref.WeakReference;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -33,6 +35,8 @@ final class Updater {
   static final UpdateFlow flow = new UpdateFlow(status);
   /** The confirmation Android asked for, to open it again. */
   static Intent confirmation;
+  /** The activity while it is on screen, which opens that confirmation. */
+  static WeakReference<Activity> screen = new WeakReference<>(null);
 
   private Updater() {}
 

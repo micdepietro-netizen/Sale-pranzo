@@ -39,6 +39,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import java.lang.ref.WeakReference;
 import java.security.SecureRandom;
 
 /**
@@ -74,8 +75,8 @@ public class MainActivity extends ComponentActivity {
   private final SendFirst sendFirst = new SendFirst();
   /** Android's settings were opened to allow installing from this app. */
   private boolean askingPermission;
-  /** The installation that was answered for has had its time. */
-  private final Runnable lateInstall = () -> Updater.flow.waited(Updater.flow.session());
+  /** Says that the installation is late, of the one waited for when posted. */
+  private Runnable lateInstall = () -> {};
 
   @Override
   protected void onCreate(Bundle state) {
@@ -121,6 +122,7 @@ public class MainActivity extends ComponentActivity {
 
   private void startUpdate() {
     if (!canSelfUpdate() || !Updater.status.start()) return;
+    main.removeCallbacks(lateInstall);
     if (mayInstall()) Updater.run(this, config.apkUrl());
     else Updater.status.to(UpdateStatus.State.PERMISSION);
   }
@@ -142,6 +144,7 @@ public class MainActivity extends ComponentActivity {
   @Override
   protected void onResume() {
     super.onResume();
+    Updater.screen = new WeakReference<>(this);
     UpdateFlow.Return next = Updater.flow.resumed();
     if (askingPermission) {
       askingPermission = false;
@@ -151,6 +154,7 @@ public class MainActivity extends ComponentActivity {
       UpdateReceiver.openConfirmation(this);
     } else if (next == UpdateFlow.Return.WAIT) {
       main.removeCallbacks(lateInstall);
+      lateInstall = Updater.flow.lateness();
       main.postDelayed(lateInstall, UpdateFlow.ANSWER_MS);
     }
   }
@@ -158,13 +162,8 @@ public class MainActivity extends ComponentActivity {
   @Override
   protected void onPause() {
     Updater.flow.paused();
+    Updater.screen.clear();
     super.onPause();
-  }
-
-  @Override
-  protected void onStop() {
-    Updater.flow.stopped();
-    super.onStop();
   }
 
   /** The test app works without a server: it needs no settings to start. */

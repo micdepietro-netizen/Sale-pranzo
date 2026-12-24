@@ -1,5 +1,6 @@
 package it.ristorante.simulatoresale;
 
+import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -31,16 +32,21 @@ public final class UpdateReceiver extends BroadcastReceiver {
       }
       UpdateFlow.Confirm next = Updater.flow.pending(id);
       if (next == UpdateFlow.Confirm.IGNORE) return;
-      Updater.confirmation = confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-      if (next == UpdateFlow.Confirm.OPEN) openConfirmation(context);
+      Updater.confirmation = confirm;
+      Activity screen = Updater.screen.get();
+      if (next == UpdateFlow.Confirm.OPEN && screen != null) openConfirmation(screen);
     } else if (Updater.flow.failed(id, UpdateRules.failure(status))) {
       Updater.prefs(context).edit().remove("reopen").apply();
     }
   }
 
-  static void openConfirmation(Context context) {
+  /**
+   * From the activity and in its task, so that the confirmation stays on top of
+   * the app until it is answered.
+   */
+  static void openConfirmation(Activity activity) {
     try {
-      context.startActivity(Updater.confirmation);
+      activity.startActivity(Updater.confirmation);
     } catch (ActivityNotFoundException e) {
       Updater.status.fail(UpdateRules.failure(PackageInstaller.STATUS_FAILURE));
     }

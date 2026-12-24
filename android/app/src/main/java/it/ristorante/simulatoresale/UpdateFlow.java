@@ -19,7 +19,6 @@ final class UpdateFlow {
   private int session = NONE;
   private boolean onScreen;
   private boolean shown;
-  private boolean left;
 
   UpdateFlow(UpdateStatus status) {
     this.status = status;
@@ -33,7 +32,6 @@ final class UpdateFlow {
   synchronized void committed(int id) {
     session = id;
     shown = false;
-    left = false;
     status.to(UpdateStatus.State.INSTALLING);
   }
 
@@ -66,29 +64,32 @@ final class UpdateFlow {
     onScreen = false;
   }
 
-  /** Android's confirmation only pauses the app: a stop means the person went elsewhere. */
-  synchronized void stopped() {
-    if (status.state() == UpdateStatus.State.CONFIRM && shown) left = true;
-  }
-
   /**
-   * Back on screen. After a confirmation that was answered Android is at work:
-   * that it did not install is not known.
+   * Back on screen. A confirmation is opened by the app only if it never came to
+   * the screen. Once shown, it stays on top of the app's own task: every return
+   * waits, as what Android is doing is not known.
    */
   synchronized Return resumed() {
     onScreen = true;
-    if (status.state() != UpdateStatus.State.CONFIRM) return Return.NOTHING;
-    if (!shown || left) {
-      shown = true;
-      left = false;
-      return Return.OPEN_CONFIRM;
+    UpdateStatus.State state = status.state();
+    if (state == UpdateStatus.State.CONFIRM) {
+      if (!shown) {
+        shown = true;
+        return Return.OPEN_CONFIRM;
+      }
+      status.to(UpdateStatus.State.INSTALLING);
+      return Return.WAIT;
     }
-    status.to(UpdateStatus.State.INSTALLING);
-    return Return.WAIT;
+    return state == UpdateStatus.State.INSTALLING && shown ? Return.WAIT : Return.NOTHING;
   }
 
-  /** The time given to an installation has passed. */
-  synchronized void waited(int id) {
+  /** To run when the time given to the installation of now has passed. */
+  synchronized Runnable lateness() {
+    int id = session;
+    return () -> waited(id);
+  }
+
+  private synchronized void waited(int id) {
     if (id == session && status.state() == UpdateStatus.State.INSTALLING) {
       status.fail("L’installazione non è ancora finita: se l’app non si chiude da sola, riprova.");
     }
