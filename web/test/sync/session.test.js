@@ -742,6 +742,53 @@ test('a request given up that lands later does not take back a newer change made
   assert.equal(a.session.view().t.t1.x, 150);
 });
 
+test('what was to be put back is dropped once another has written it, although it ends as it was', async () => {
+  const { server, a } = await withGroup();
+  const other = server.api('C');
+  const set = (x) => other.ops({ name: '31/12', client: 'C', ops: [{ k: 't', id: 't1', v: table('t1', x) }] });
+  const land = late(server, a);
+  a.edit((d) => (d.t.t1.x = 111));
+  await settle();
+  a.retries.shift()[0]();
+  await settle();
+  await set(200);
+  await land();
+  // Heard of both, with the read before putting 200 back failing.
+  server.offline = true;
+  server.deliver('A', a.session);
+  await settle();
+  server.offline = false;
+  await set(300);
+  await set(111);
+  server.deliver('A', a.session);
+  a.retries.splice(0).forEach(([retry]) => retry());
+  await settle();
+  await settle();
+  assert.equal(server.serate.get('31/12').doc.t.t1.x, 111);
+});
+
+test('a repair queued while not up to date is not sent once the group is back', async () => {
+  const { server, a } = await withGroup();
+  const other = server.api('C');
+  const ops = (...list) => other.ops({ name: '31/12', client: 'C', ops: list });
+  const group = { k: 'r', id: '8', v: { id: 8, n: 'Verdi' } };
+  // A seat in a group that is not there, seen with no read possible: repaired.
+  await ops({ k: 't', id: 't1', v: { ...table('t1', 100), p: 8 } });
+  server.offline = true;
+  a.session.hold();
+  server.deliver('A', a.session);
+  await settle();
+  const [{ ops: queued }] = a.session.pending;
+  assert.deepEqual([queued[0].mend, queued[0].s], [true, undefined], 'the repair waits, never sent');
+  server.offline = false;
+  await ops(group);
+  server.deliver('A', a.session);
+  a.retries.splice(0).forEach(([retry]) => retry());
+  await settle();
+  await settle();
+  assert.equal(server.serate.get('31/12').doc.t.t1.p, 8);
+});
+
 test('a server that lost an accepted change gets it again', async () => {
   const { server, a } = await withGroup();
   const before = structuredClone(server.serate.get('31/12'));
