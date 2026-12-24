@@ -1,6 +1,6 @@
 // Collegamento al server: verifica del codice, canale degli aggiornamenti,
 // presenza e serata aperta.
-import { serverApi } from '../../sync/api.js';
+import { onServerAge, serverApi } from '../../sync/api.js';
 import { applyView, nextReservationId } from '../../sync/apply.js';
 import { analyze } from '../../checks/analyze.js';
 import { buildFloor } from '../../plan/floor.js';
@@ -15,6 +15,11 @@ import { sharedId } from './ids.js';
 import { pendingStore } from './pending.js';
 import { live, sharing, usingCopy } from './state.js';
 import { deleted, keep, recall } from './words.js';
+
+onServerAge((older) => {
+  live.serverOld = older;
+  live.render();
+});
 
 /** Ogni quanto il dispositivo dice al server che è ancora collegato. */
 export const PRESENCE_MS = 30000;
@@ -58,6 +63,8 @@ let sweepAgain = false;
 let heardAt = 0;
 const listening = () => Date.now() - heardAt < SILENT_MS;
 let watching = false;
+/** The person stopped sharing on this tab, and has opened no evening since. */
+let stopped = false;
 /**
  * Under this goes what this tab sends: another tab of the same browser is the
  * same device to the others, but what one changes the other must show.
@@ -238,6 +245,7 @@ function onStatus(status, detail) {
   if (status === 'missing') {
     if (toReopen() === detail) leftShared();
   } else if (status === 'open') {
+    stopped = false;
     lastOpen.set(detail, live.session.server);
     live.message = '';
     live.offline = null;
@@ -264,7 +272,7 @@ export function leftShared() {
 async function reopen() {
   // What this tab was recording, also when another tab has moved on since.
   const last = toReopen();
-  if (!last || sharing() || opening) return;
+  if (!last || stopped || sharing() || opening) return;
   if (ctx.S.name !== last) return leftShared();
   // What is done while it is being read, or if it cannot be read, must not be lost.
   if (!live.offline) record(live.config, last);
@@ -385,6 +393,9 @@ function openEvents() {
   heardAt = 0;
   // A read asked before this may be older than what the channel missed.
   live.session?.hold();
+  // The server may not be the one of before when the channel opens again.
+  // Connecting has just asked it; a channel that replaces another has not.
+  if (live.events) live.api.doubt();
   const es = new EventSource(live.api.eventsUrl(live.config.client));
   live.events = es;
   es.onmessage = (e) => {
@@ -396,6 +407,9 @@ function openEvents() {
   };
   es.onerror = () => {
     if (live.events !== es) return;
+    // The channel cannot read the status: a request says whether this page is refused.
+    live.api.doubt();
+    live.api.list().catch(() => {});
     heardAt = 0;
     live.connected = false;
     live.lost = true;
@@ -436,6 +450,15 @@ function watchPage() {
     });
   }
   window.addEventListener?.('online', listenAgain);
+  // Another tab has opened again the evening that the plan here has the name
+  // of: what is done here from now on is for it.
+  window.addEventListener?.('storage', (e) => {
+    if (e.key !== OPEN_KEY || stopped || !live.session || sharing() || live.offline) return;
+    if (toReopen() !== ctx.S.name) return;
+    // At once: it cannot be reopened while another evening is being opened.
+    record(live.config, ctx.S.name);
+    reopen();
+  });
 }
 
 function everyPresence() {
@@ -464,6 +487,8 @@ export async function connect(config) {
   if (!complete(c)) return { status: -1, message: 'Servono indirizzo, nome e codice di 6 cifre.' };
   const api = serverApi(c.server, c.pin);
   try {
+    // An older server may take what a newer page sends: asked before anything.
+    await api.current();
     await api.auth();
   } catch (e) {
     return e;
@@ -711,6 +736,8 @@ function carry(job, view, by) {
 
 /** The open evening is no longer shared: the plan stays on this device. */
 function detach() {
+  // This tab left on purpose: it does not come back by itself.
+  stopped = true;
   leftShared();
   live.message = '';
   sendPresence();

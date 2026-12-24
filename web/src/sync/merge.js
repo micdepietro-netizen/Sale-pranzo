@@ -6,17 +6,22 @@
 // stays theirs.
 import { clone } from '../core/clone.js';
 import { applyOps, canonical, diff } from './doc.js';
+import { unsaid } from './settings.js';
 
 /** Fields that only make sense together. */
 export const TOGETHER = [
   ['x', 'y'],
+  // Set up and taken down: one time from each of two people may never stand.
+  // done says that the setting up at s was carried out: it goes with s.
+  ['s', 'e', 'done'],
   ['p', 'pp'],
 ];
 
 const same = (a, b) => canonical(a) === canonical(b);
 
 /** The thing an op writes. */
-export const thing = ({ k, id }) => (k === 't' || k === 'r' ? `${k}:${id}` : k);
+export const thing = ({ k, id, v }) =>
+  k === 'mf' ? `mf:${Object.keys(v).join()}` : id === undefined ? k : `${k}:${id}`;
 
 /** The values the server may hold although no answer said so. */
 const possible = ({ v, s, h }) => [...(h ?? []), ...(s ? [v] : [])];
@@ -48,9 +53,10 @@ const marks = ({ c = [] }) => Object.fromEntries(c.flatMap((key) => key.split(',
  * although they ended where they started.
  */
 export function changedGroups({ k, w, v, c = [] }) {
+  if (k === 'm') return same(w, v) ? c : ['v'];
   if (!w || !v) return c;
   if (k === 'ro') return same(w, v) ? c : ['ro'];
-  if (k === 'z') return c;
+  if (k === 'z' || k === 'mf') return c;
   const groups = fieldGroups(w, v).filter((group) => !same(pick(w, group), pick(v, group)));
   return [...new Set([...c, ...groups.map((group) => group.join())])];
 }
@@ -271,11 +277,14 @@ function order(theirs, steps, placedBefore) {
   });
 }
 
-/** The steps of each thing that the person meant, not those the page sent by itself. */
-function meantByThing(ops) {
+/**
+ * The steps of each thing that the person meant, not those the page sent by
+ * itself; with fills, also the settings it put back.
+ */
+function meantByThing(ops, fills = false) {
   const steps = new Map();
   for (const o of ops) steps.set(thing(o), [...(steps.get(thing(o)) ?? []), o]);
-  return [...steps.values()].filter((list) => !list.every((o) => o.f));
+  return [...steps.values()].filter((list) => !list.every((o) => o.f && !(fills && o.fill)));
 }
 
 /**
@@ -284,7 +293,7 @@ function meantByThing(ops) {
  */
 export function replacing(ops) {
   return meantByThing(ops)
-    .filter(([first, ...rest]) => first.k !== 'ro' && first.w && (rest.at(-1) ?? first).v)
+    .filter(([first, ...rest]) => first.k !== 'ro' && first.k !== 'm' && first.w && (rest.at(-1) ?? first).v)
     .map((list) => ({ k: list[0].k, id: list[0].id, value: list.at(-1).v }));
 }
 
@@ -296,7 +305,7 @@ export function replacing(ops) {
 export function overwritten(before, ops) {
   const back = [];
   const unsure = [];
-  for (const list of meantByThing(ops)) {
+  for (const list of meantByThing(ops, true)) {
     const { k, id } = list[0];
     const value = list.at(-1).v;
     if (k === 'z') {
@@ -304,8 +313,9 @@ export function overwritten(before, ops) {
       if (!same(meant, value)) back.push({ k, v: meant, w: value, f: true });
       continue;
     }
-    if (k === 'ro' || !list[0].w || !value) continue;
-    const there = k === 'm' ? before.m : before[k][id];
+    // A setting is written by itself: nothing else was written over with it.
+    if (k === 'ro' || k === 'm' || !list[0].w || !value) continue;
+    const there = before[k][id];
     if (!there) {
       unsure.push({ k, id, value });
       continue;
@@ -363,7 +373,7 @@ export function reconcile(doc, ops) {
   const send = (k, id, w, v) => {
     const list = steps.get(thing({ k, id }));
     // Not "gone": kept, it would let a later comparison add back what others deleted.
-    const held = list?.flatMap(possible).filter((value) => value !== null) ?? [];
+    const held = list?.flatMap(possible).filter((value) => k === 'm' || value !== null) ?? [];
     const group = groupName(list, v?.p);
     const op = {
       k,
@@ -374,13 +384,14 @@ export function reconcile(doc, ops) {
       ...(group && { g: group }),
       ...(list?.some((o) => o.c) && { c: [...new Set(list.flatMap((o) => o.c ?? []))] }),
       ...(list?.every((o) => o.f) && { f: true }),
+      ...(list?.every((o) => o.fill) && { fill: true }),
     };
     out.push(op);
     result = applyOps(result, [op]);
   };
   const refuse = (k, id, mine, theirs) => {
     const known = conflicts.find((c) => c.k === k && c.id === id);
-    if (!known) conflicts.push({ k, id, gone: theirs === null, mine, theirs });
+    if (!known) conflicts.push({ k, id, gone: k !== 'm' && theirs === null, mine, theirs });
     // A later table may bring the name the first one had not.
     else known.mine ??= mine;
   };
@@ -467,17 +478,31 @@ export function reconcile(doc, ops) {
     if (!same(next, doc.z)) send('z', undefined, doc.z, next);
   }
 
-  if (of('m').length) {
-    // Each setting is a thing of its own.
-    const next = { ...doc.m };
-    const settings = of('m')[0];
-    for (const field of touchedFields(settings)) {
-      const merged = onTop(doc.m, [field]);
-      const [key] = field.group;
-      if (!merged) refuse('m', key, field.target[0], doc.m[key]);
-      else next[key] = merged[key];
+  // Only what was filled in gives way: it goes where none of it is there.
+  for (const list of of('mf')) {
+    const op = list.at(-1);
+    if (Object.keys(op.v).some((key) => key in result.m)) continue;
+    out.push(op);
+    result = applyOps(result, [op]);
+  }
+
+  // Each setting is a thing of its own.
+  const box = (value) => ({ v: value ?? null });
+  for (const list of of('m')) {
+    const { id } = list[0];
+    const theirs = doc.m[id] ?? null;
+    const mine = list.at(-1).v;
+    // As of a table: two tabs may have chosen two values without knowing.
+    const { kept: chosen, apart } = chain(
+      list.map((o) => ({ ...o, w: box(o.w), v: box(o.v), ...(o.h && { h: o.h.map(box) }) })),
+    );
+    if (apart) refuse('m', id, mine, theirs);
+    for (const field of touchedFields(chosen)) {
+      const held = unsaid(doc.m, id) ? [...field.held, [null]] : field.held;
+      const merged = onTop(box(theirs), [{ ...field, held }]);
+      if (!merged) refuse('m', id, mine, theirs);
+      else if (!same(merged.v ?? null, theirs)) send('m', id, theirs, merged.v ?? null);
     }
-    if (!same(next, doc.m)) send('m', undefined, doc.m, next);
   }
   return { ops: out, conflicts };
 }

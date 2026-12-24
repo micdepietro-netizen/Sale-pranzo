@@ -2,6 +2,9 @@
 import { computed, signal } from '@preact/signals';
 import { START } from './plan/home.js';
 
+/** How the update of the app is going: stays until it says something else. */
+export const progress = signal('');
+
 export const section = signal('plan');
 /**
  * null, {kind:'table'}, {kind:'arrange'}, {kind:'checks'} or {kind:'booking', id}.

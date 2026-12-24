@@ -3,6 +3,8 @@
 //
 // The checks excuse only what a page cannot know without the server's help.
 // Every excuse is one of EXEMPT, and the runs that used it are counted.
+import { DATA_FORMAT } from '../../../src/sync/api.js';
+import { ENTRY_KEYS, complete } from '../../../src/state/entries.js';
 import { loadTab } from './load.js';
 import { NONE, Server, fields, sameOrder, valueOf, written } from './server.js';
 
@@ -218,6 +220,13 @@ export class World {
     const world = this;
     const { device } = tab;
     const { storage } = device;
+    // As a browser: the other tabs hear of what one of them writes, after it has.
+    const tell = (key) =>
+      queueMicrotask(() => {
+        for (const other of device.tabs.filter((t) => t && t !== tab && t.alive)) {
+          for (const fn of other.listeners.get('storage') ?? []) fn({ key });
+        }
+      });
     const localStorage = {
       get length() {
         return storage.size;
@@ -225,10 +234,12 @@ export class World {
       key: (i) => [...storage.keys()][i] ?? null,
       getItem: (k) => storage.get(k) ?? null,
       setItem: (k, v) => {
+        if (storage.get(k) !== String(v)) tell(k);
         storage.set(k, String(v));
         if (k === 'simSale2') device.screenKnown = new Map(tab.known);
       },
       removeItem: (k) => {
+        if (storage.has(k)) tell(k);
         storage.delete(k);
       },
     };
@@ -328,6 +339,18 @@ export class World {
         for (const c of list) world.note(`${world.label(tab)} refuses ${c.k} ${c.id ?? ''}`);
       },
     };
+  }
+
+  /** Leaves on the server the evenings as they were saved before the entries. */
+  forgetEntries() {
+    for (const { doc } of this.server.serate.values()) for (const key of ENTRY_KEYS) delete doc.m[key];
+    for (const at of [...this.history.keys()]) {
+      if (ENTRY_KEYS.some((k) => at.endsWith(` m ${k}|on`))) this.history.delete(at);
+    }
+    for (const at of [...this.writer.keys()]) {
+      if (ENTRY_KEYS.some((k) => at.endsWith(` m ${k}|on`))) this.writer.delete(at);
+    }
+    this.note('the evenings have no entries');
   }
 
   // ---- update channel
@@ -480,7 +503,11 @@ export class World {
     const data = body && JSON.parse(body);
     const name = searchParams.get('name') ?? data?.name;
     const what = `${method} ${pathname}${name && pathname !== '/api/presence' ? ` ${name}` : ''}`;
-    const quiet = pathname === '/api/presence' || pathname === '/api/auth' || pathname === '/api/update';
+    const quiet =
+      pathname === '/api/presence' ||
+      pathname === '/api/auth' ||
+      pathname === '/api/update' ||
+      pathname === '/api/ping';
     const issued = ++this.uniq;
     const sent = { known: new Map(tab.known), behind: this.behind(tab, name) };
     // What is sent for an evening that is not the open one gets no messages:
@@ -527,7 +554,9 @@ export class World {
         this.late.push(late);
         return;
       }
-      // Refused by something on the way, before or after the server did it.
+      // Refused by something on the way, before or after the server did it. After
+      // is also a write of the server that fails: done in memory, sent to the
+      // others, and answered 503.
       const error = fault === 'error' || fault === 'errorAfter';
       let status = 200;
       let value = { ok: true };
@@ -552,8 +581,10 @@ export class World {
       } else if (pathname === '/api/ops') value = this.server.ops(data, this.#onWrite(tab, sent));
       else if (pathname === '/api/list') value = this.server.list();
       else if (pathname === '/api/presence') this.server.setPresence(data);
+      // A page asks the format before it writes again.
+      else if (pathname === '/api/ping') value = { app: 'sale-pranzo', format: DATA_FORMAT };
       if (error) {
-        status = 502;
+        status = fault === 'errorAfter' && method !== 'GET' ? 503 : 502;
         value = { error: 'Errore dal server.' };
       } else if (value === null) {
         status = 404;
@@ -691,7 +722,8 @@ export class World {
           this.#overwrite({ tab, sent, evening, key, from, to, gone, last, mine, stamp, seq, before });
         }
         // A value only carried along, which nobody here chose, is not work of this device.
-        if (mine.some((e) => e.key === key && e.value === to)) {
+        // Over what this same device wrote, its own it stays.
+        if (mine.some((e) => e.key === key && e.value === to) || this.writer.get(at)?.device === device) {
           this.writer.set(at, { device, stamp, value: to });
         }
         if (!this.history.has(at)) this.history.set(at, [{ step: 0, value: from, stamp: 0 }]);
@@ -716,8 +748,8 @@ export class World {
     const own = mine.filter((e) => e.slot === tab.slot);
     const chosen = (list) => list.findLast((e) => e.key === key && equals(e.value, to));
     const edit = chosen(own) ?? chosen(mine);
-    // The person had their change in front of them.
-    if (edit && edit.known >= last.stamp) return;
+    // The person had their change in front of them, at any of the times they chose it.
+    if (mine.some((e) => e.key === key && equals(e.value, to) && e.known >= last.stamp)) return;
     const prefix = `${key.split('|')[0]}|`;
     const asSeen =
       gone &&
@@ -737,7 +769,8 @@ export class World {
     // Putting back what a request given up wrote over brings back what was
     // there, also a value that another request had only carried along.
     const carriedInFlight = (d) => d.kind === 'flight' && d.evening === evening && d.key === key && d.to === to;
-    if (!edit && this.duties.some(carriedInFlight)) {
+    // Never of a setting: each travels by itself.
+    if (!edit && !key.startsWith('m ') && this.duties.some(carriedInFlight)) {
       this.exempt.add('in-flight');
       return;
     }
@@ -773,7 +806,7 @@ export class World {
       if (this.edits.some((e) => e.step >= d.step && e.evening === d.evening && e.key === d.key && e.value === d.to)) {
         continue;
       }
-      if (d.kind === 'flight') {
+      if (d.kind === 'flight' && !d.key.startsWith('m ')) {
         this.exempt.add('in-flight');
         continue;
       }
@@ -1018,8 +1051,14 @@ export class World {
       }
       const screen = fields(tab.app.toDoc(tab.app.ctx.S, tab.app.newTableId));
       const theirs = fields(serata.doc);
+      // A setting that an evening saved before them does not say yet stays as
+      // each device has it.
+      // So does a number of tables not given yet, on any evening.
+      const unsaid = (k) =>
+        ENTRY_KEYS.some((e) => k === `m ${e}|on` && serata.doc.m[e] === undefined) &&
+        (!complete(serata.doc.m) || k === 'm stock|on');
       const keys = [...new Set([...screen.keys(), ...theirs.keys()])].filter(
-        (k) => valueOf(screen, k) !== valueOf(theirs, k),
+        (k) => valueOf(screen, k) !== valueOf(theirs, k) && !unsaid(k),
       );
       if (keys.length) {
         out.push(
@@ -1082,6 +1121,11 @@ export class World {
       this.signal(tab, 'visibilitychange');
     }
     await this.settle(20, 500);
+    // With nobody doing anything, nothing more may be written.
+    const written = () => JSON.stringify([...this.server.serate.values()].map((s) => [s.name, s.seq]));
+    const quiet = written();
+    await this.settle(20, 5000);
+    if (written() !== quiet) this.problems.push(`restless: ${quiet} became ${written()}`);
     const problems = [
       ...this.problems,
       ...this.#differences(),

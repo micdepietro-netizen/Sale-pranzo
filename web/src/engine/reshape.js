@@ -4,6 +4,7 @@
 // reservation call it many times, so the places tried are few and those checked
 // in full have a cap.
 import { flood, obstacles, seatedAt } from '../evening/moves.js';
+import { opening } from '../evening/now.js';
 import { interval, standsAt } from '../evening/timeline.js';
 import { ROOMS } from '../plan/rooms.js';
 import { MAX_PER_TABLE, fillOrder, roomGroup } from '../plan/rules.js';
@@ -22,6 +23,7 @@ import {
   turnsBySize,
 } from './places.js';
 import { settle } from './settle.js';
+import { wallCheck, wallTurns } from './wall.js';
 
 /** Places checked in full at one minute before it is given up. */
 const TRIES = 8;
@@ -101,9 +103,11 @@ function atMinute(moment, sizes, seen, state) {
  * out of a larger block of joined modules.
  * @param {import('./chains.js').Group} group
  * @param {object[]} tables the records of the evening; they are not changed
- * @param {{env:object,sim:{open:string,reset:number|string},limits:{maxMoves:number|null},
- *   space:import('./space.js').Space,counter:{n:number}}} ctx space is empty and is
- *   left empty; env.resById gives the groups on the tables
+ * @param {{env:object,sim:{open:string,reset:number|string,now?:number|null},limits:{maxMoves:number|null},
+ *   space:import('./space.js').Space,counter:{n:number},wall?:boolean}} ctx space is empty and is
+ *   left empty; env.resById gives the groups on the tables. With sim.now no table
+ *   moves at a minute already past, and from the opening on they may also move
+ *   now. With wall the new table has one side against the wall (wall.js)
  * @returns {object[]|null} the new records, those not involved being the same objects
  */
 export function reshapeFor(group, tables, ctx) {
@@ -120,12 +124,15 @@ export function reshapeFor(group, tables, ctx) {
   };
   const known = tables.map((u) => timeOf(u.p)).filter(Boolean);
   const first = Math.min(...known.map((at) => at.from));
-  const minutes = [...new Set(known.map((at) => at.ready))]
-    .filter((t) => first <= t && t <= group.from)
+  const now = sim.now ?? -Infinity;
+  const serving = now >= opening(sim);
+  const minutes = [...new Set([...known.map((at) => at.ready), ...(serving ? [now] : [])])]
+    .filter((t) => now <= t && t <= group.from && (first <= t || serving))
     .sort((a, b) => b - a);
   if (!minutes.length) return null;
 
-  const sizes = turnsBySize(group, env);
+  const sizes = ctx.wall ? wallTurns(group, env) : turnsBySize(group, env);
+  if (!sizes.length) return null;
   const rooms = fillOrder(env.order, ROOMS).filter(
     (r) => group.room < 0 || roomGroup(r, env.p) === roomGroup(group.room, env.p),
   );
@@ -137,6 +144,7 @@ export function reshapeFor(group, tables, ctx) {
   // minute screens what passed at the later one.
   const seen = new Map();
   const held = new Set();
+  if (ctx.wall) state.wall = wallCheck(group, env, held);
   try {
     for (const t of minutes) {
       counter.n += COST.minute;
