@@ -2,11 +2,11 @@
 import { effect } from '@preact/signals';
 import { render } from 'preact';
 import { fingerprint } from '../state/evenings.js';
-import { restore, sectionOf } from '../state/restore.js';
+import { restore, savedSection } from '../state/restore.js';
 import { autoArrange } from './actions/layout.js';
 import { select } from './actions/tables.js';
 import { App } from './App.jsx';
-import { localChanged, sendPresence, startServer } from './live/connection.js';
+import { localChanged, sendPresence, sharedName, startServer } from './live/connection.js';
 import { ctx, rebuildFloor, refresh, rev } from './context.js';
 import { watchScreen } from './screen.js';
 import { currentSnapshot, load, save } from './storage.js';
@@ -35,8 +35,10 @@ function tellOthers() {
 function start(data) {
   const saved = data && data.tables ? data : load();
   ctx.S = restore(saved);
+  // v3.0.1 did not save the name: without it the evening it shared would be left.
+  if (saved && !saved.name) ctx.S.name = sharedName() ?? ctx.S.name;
   rebuildFloor();
-  section.value = sectionOf(saved?.tab);
+  section.value = savedSection(saved);
   refresh();
   // Saves again when the section changes.
   effect(save);

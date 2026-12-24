@@ -1,11 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decimal, esc, eveningMinutes, hhmm, shortDateTime, toMinutes } from '../../src/core/format.js';
-
-test('esc escapes HTML', () => {
-  assert.equal(esc(`<a href="x">'&'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
-  assert.equal(esc(42), '42');
-});
+import { decimal, eveningMinutes, hhmm, shortDateTime, toMinutes } from '../../src/core/format.js';
 
 test('time conversions', () => {
   assert.equal(toMinutes('20:30'), 1230);

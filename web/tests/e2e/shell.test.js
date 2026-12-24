@@ -56,7 +56,8 @@ test('after a reload the same section is open', async () => {
   await tab(page, 'Prenotazioni').click();
   await page.reload();
   await assertOpen(page, 'Prenotazioni');
-  assert.equal((await saved(page)).tab, 'bookings');
+  const { section, tab: old } = await saved(page);
+  assert.deepEqual([section, old], ['bookings', 'layout']);
   assert.deepEqual(errors, []);
   await context.close();
 });

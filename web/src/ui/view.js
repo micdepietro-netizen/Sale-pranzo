@@ -33,7 +33,7 @@ export const busy = signal(null);
 export const notice = signal('');
 /** What stays said until closed: see live/words.js. */
 export const lasting = signal([]);
-/** Page open in Altro: null, 'evenings', 'spaces', 'shared', 'layout' or 'updates'. */
+/** Page open in Altro: null, 'evenings', 'spaces', 'shared' or 'layout'. */
 export const page = signal(null);
 
 /** View of Serata: 'plan', 'tables' or 'summary'. A tablet shows the plan always. */

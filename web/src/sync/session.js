@@ -499,21 +499,19 @@ export class Session {
   }
 
   /**
-   * Salva doc come serata name (sostituendola, o lasciandola com'è con keep)
-   * e la apre. Restituisce lo stato da mostrare: con keep e serata già
-   * esistente è quello del server.
+   * Salva doc come serata name (sostituendola) e la apre. Restituisce lo stato
+   * da mostrare.
    */
-  async saveAs(name, doc, keep = false) {
+  async saveAs(name, doc) {
     // The open evening is saved as it changes. Replacing it whole would take back
     // what others did meanwhile, and lose what is done here while it goes.
-    if (this.name === name && !keep) {
+    if (this.name === name) {
       this.change(doc);
       return this.view();
     }
     const was = this.#expect(name);
     doc = applyOps(doc, freed(doc));
-    const r = await this.api.put({ name, by: this.by, client: this.sender, doc, keep });
-    if (r.kept) return this.openSerata(name);
+    const r = await this.api.put({ name, by: this.by, client: this.sender, doc });
     // Replaced for everyone: what waited for it has no meaning any more.
     this.store?.write(null, this.server, name);
     this.#bind(name, { doc, seq: r.seq }, was);
