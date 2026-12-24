@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { bbox } from '../../../core/geometry.js';
 import { ROOMS } from '../../../plan/rooms.js';
 import { modulesOf, shape as shapeOf } from '../../../tables/shape.js';
+import { proposals } from '../../actions/proposals.js';
 import { ArrangeButton } from '../../controls/ArrangeButton.jsx';
 import { useGlass } from '../../controls/glass.js';
 import { ctx, resById, rev } from '../../context.js';
@@ -21,6 +22,7 @@ import { ArrangePanel } from './ArrangePanel.jsx';
 import { ChecksPanel } from './ChecksPanel.jsx';
 import { EveningCapsule } from './EveningCapsule.jsx';
 import { PlanTime } from './PlanTime.jsx';
+import { Proposals } from './Proposals.jsx';
 import { TablePanel } from './TablePanel.jsx';
 import { useFloor, useFloorPassages } from './useFloor.js';
 import { Tools, Undo } from './Tools.jsx';
@@ -33,6 +35,8 @@ const MARGIN = 12;
 const PHONE = { top: 124, right: 0, bottom: 140, left: 0 };
 /** The bottom when the chart of the time stands where the tools are. */
 const PHONE_CHART = 264;
+/** And when the card of the proposals does. */
+const PHONE_CARD = 318;
 /** What a touched table must not lie under on a phone, besides the sheet. */
 const CONTROLS = '.top-row > *, .rooms:not(.away), .dock .tools, .dock .split, .hint span';
 
@@ -60,9 +64,9 @@ export function useSize() {
 }
 
 /** The screen and the space the controls take on it. */
-function areaOf({ w, h, safeTop, safeBottom }, charted) {
+function areaOf({ w, h, safeTop, safeBottom }, under) {
   const clear = (controls, safe) => controls + Math.max(MARGIN, safe);
-  const bottom = charted ? PHONE_CHART : PHONE.bottom;
+  const bottom = under ?? PHONE.bottom;
   return { w, h, ...PHONE, top: clear(PHONE.top, safeTop), bottom: clear(bottom, safeBottom) };
 }
 
@@ -244,7 +248,10 @@ export function PlanSection() {
   const options = section.value === 'plan' && (kind === 'arrange' || (tablet && !kind));
   const space = size && tablet ? tabletSpace(size.w, size.h, { small: compact.value, narrow: narrow.value }) : null;
   const charted = timeOpen.value;
-  const base = space ? space.area : size && areaOf(size, charted);
+  // The proposals stay until another panel is opened.
+  const proposing = !kind && !!proposals.value;
+  const under = charted ? PHONE_CHART : proposing ? PHONE_CARD : undefined;
+  const base = space ? space.area : size && areaOf(size, under);
   // On a tablet every room is on screen at once. The sheet does not change the
   // scale of the view.
   const roomView = () => (space ? space.view : roomCamera(room.peek(), base));
@@ -450,7 +457,7 @@ export function PlanSection() {
         />
         <Undo />
       </div>
-      {(tablet || !charted) && (
+      {(tablet || (!charted && !proposing)) && (
         <Tools>
           <ArrangeButton docked={tablet && options} />
         </Tools>
@@ -467,7 +474,8 @@ export function PlanSection() {
       ) : (
         <Rooms seats={seats} away={!!area?.crowded} />
       )}
-      {options && <ArrangePanel docked={tablet} />}
+      {options && !(proposing && tablet) && <ArrangePanel docked={tablet} />}
+      {proposing && <Proposals />}
       {checking && <ChecksPanel list={list} floor={floor} onShow={showTables} />}
       {touched && <TablePanel lowered={!tablet && press.value === 'drag'} onCover={setCovered} svgRef={svg} />}
     </div>

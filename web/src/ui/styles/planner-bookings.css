@@ -15,8 +15,7 @@
   background: var(--fill);
 }
 /* In a panel, which scrolls, a shadow around the button would be cut. */
-.panel .presence-main,
-.who-moves .pri {
+.panel .presence-main {
   box-shadow: inset 0 1px 0 var(--action-shine);
 }
 .presence-main .icon svg,
@@ -123,14 +122,4 @@
 }
 .answer-moves {
   margin-top: 10px;
-}
-.who-moves ul {
-  margin: 0;
-  list-style: none;
-}
-.who-moves .booking-mark {
-  min-width: 42px;
-}
-.who-moves .pri {
-  flex: none;
 }

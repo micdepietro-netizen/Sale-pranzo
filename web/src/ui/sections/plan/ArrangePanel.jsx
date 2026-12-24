@@ -1,11 +1,14 @@
 // How to arrange the tables, and the other ways to fill or empty the plan.
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ROOMS } from '../../../plan/rooms.js';
-import { autoArrange, clearPlan, fillCapacity, partyInQuadrata } from '../../actions/layout.js';
+import { shape } from '../../../tables/shape.js';
+import { autoArrange, clearPlan, fillCapacity, partyInQuadrata, redoFromZero } from '../../actions/layout.js';
+import { needed, underWay } from '../../actions/proposals.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { Panel } from '../../controls/Panel.jsx';
 import { Row } from '../../controls/Rows.jsx';
 import { Segmented } from '../../controls/Segmented.jsx';
+import { Stepper } from '../../controls/Stepper.jsx';
 import { Switch } from '../../controls/Switch.jsx';
 import { ctx, rebuildFloor, rev } from '../../context.js';
 import { busy, panel, wide } from '../../view.js';
@@ -31,6 +34,77 @@ function keep(write) {
   if (busy.peek()) return;
   write(ctx.S);
   ctx.refresh();
+}
+
+/** No limit of moves is kept as the highest number: no group has as many tables. */
+const NO_LIMIT = 99;
+/** Where a limit starts from. */
+const MOVES = 4;
+
+/** A number of the evening: typed, or a step at a time. */
+function Limit({ name, value, placeholder, less, more, onLess, onMore, onType, onEnter, input }) {
+  return (
+    <div class="row limit">
+      <span>{name}</span>
+      <Stepper
+        label={name}
+        text={value === '' ? (placeholder ?? '') : value}
+        {...{ less, more, onLess, onMore }}
+        repeat
+      >
+        <input
+          ref={input}
+          class={value === '' && placeholder === 'senza limite' ? 'unlimited' : undefined}
+          aria-label={name}
+          inputMode="numeric"
+          maxLength={3}
+          placeholder={placeholder}
+          value={value}
+          onInput={(e) => onType(e.currentTarget.value.trim())}
+          onBlur={(e) => (e.currentTarget.value = value)}
+          onKeyDown={(e) => e.key === 'Enter' && (onEnter ? onEnter() : e.currentTarget.blur())}
+        />
+      </Stepper>
+    </div>
+  );
+}
+
+function Limits({ input, onEnter }) {
+  // Redraw when ctx changes.
+  void rev.value;
+  const { sim, res, tables } = ctx.S;
+  const { stock } = sim;
+  const moves = sim.maxMoves ?? NO_LIMIT;
+  const setStock = (n) => keep((S) => (S.sim.stock = Math.min(999, Math.max(1, n))));
+  const setMoves = (n) => keep((S) => (S.sim.maxMoves = Math.min(NO_LIMIT, Math.max(0, n))));
+  // Without a number, the first step gives the tables now on the plan.
+  const start = () => Math.max(1, tables.reduce((n, t) => n + shape(t).n, 0) || res.length);
+  return (
+    <div class="card">
+      <Limit
+        name="Tavoli disponibili"
+        input={input}
+        onEnter={onEnter}
+        value={stock ?? ''}
+        placeholder="?"
+        less="Un tavolo in meno"
+        more="Un tavolo in più"
+        onLess={stock > 1 ? () => setStock(ctx.S.sim.stock - 1) : undefined}
+        onMore={() => setStock(ctx.S.sim.stock == null ? start() : ctx.S.sim.stock + 1)}
+        onType={(text) => /^\d+$/.test(text) && +text > 0 && setStock(+text)}
+      />
+      <Limit
+        name="Spostamenti per gruppo"
+        value={moves >= NO_LIMIT ? '' : moves}
+        placeholder="senza limite"
+        less="Uno spostamento in meno"
+        more="Uno spostamento in più"
+        onLess={moves > 0 ? () => setMoves(moves >= NO_LIMIT ? MOVES : moves - 1) : undefined}
+        onMore={moves < NO_LIMIT ? () => setMoves(moves + 1) : undefined}
+        onType={(text) => /^\d*$/.test(text) && setMoves(text === '' ? NO_LIMIT : +text)}
+      />
+    </div>
+  );
 }
 
 /** The order is the one of the evening too, which is simulated again. */
@@ -72,14 +146,25 @@ export function ArrangePanel({ docked }) {
     refocus.current = false;
     body.current.querySelector(choosing ? 'button' : '.order').focus();
   }, [choosing]);
+  // "Tavoli disponibili" is asked before anything is arranged.
+  const asking = needed.value;
+  const stockInput = useRef(null);
+  useEffect(() => {
+    if (asking) stockInput.current?.focus();
+  }, [asking]);
+  const confirm = () => {
+    const { answer } = asking;
+    answer(true);
+    if (!docked) panel.value = null;
+  };
   const show = (on) => {
     refocus.current = body.current.contains(document.activeElement);
     setChoosing(on);
   };
   // A sheet closes to show the plan; the options of a tablet stay.
-  const close = () => {
+  function close() {
     if (!docked) panel.value = null;
-  };
+  }
   // Closed by hand, what was under the options may come back.
   const dismiss = () => (panel.value?.close ? panel.value.close() : close());
   const onArranged = panel.value?.onArranged;
@@ -125,6 +210,12 @@ export function ArrangePanel({ docked }) {
                 onChange={(v) => keep((S) => (S.p.comfort = v))}
               />
             </div>
+            {asking && (
+              <p class="limit-why" role="alert">
+                Scrivi quanti tavoli 80 × 80 avete: senza questo numero non posso disporre.
+              </p>
+            )}
+            <Limits input={stockInput} onEnter={asking && ctx.S.sim.stock != null ? confirm : undefined} />
             <div class="card">
               <button type="button" class="row order" onClick={() => show(true)}>
                 <span class="row-text">Riempi in ordine</span>
@@ -145,10 +236,22 @@ export function ArrangePanel({ docked }) {
               <Switch label="Porte della Quadrata aperte" checked={!!p.doors} onChange={(on) => rebuild('doors', on)} />
             </div>
             {/* A tablet has the button on screen beside its options. */}
-            {!wide.value && (
-              <button type="button" class="pri" onClick={() => run(autoArrange)}>
-                <Icon name="layout-grid" />
-                Disponi i tavoli
+            {asking ? (
+              <button type="button" class="pri" disabled={ctx.S.sim.stock == null} onClick={confirm}>
+                Conferma
+              </button>
+            ) : (
+              !wide.value && (
+                <button type="button" class="pri" onClick={() => run(autoArrange)}>
+                  <Icon name="layout-grid" />
+                  Disponi i tavoli
+                </button>
+              )
+            )}
+            {!asking && !underWay() && (
+              <button type="button" class="second" onClick={() => run(redoFromZero)}>
+                <Icon name="rotate-ccw" />
+                Rifai da zero
               </button>
             )}
             <div class="others">

@@ -1,53 +1,105 @@
-// Who changes table, to be confirmed before anything moves. Minimal version:
-// the one of the arrangement takes its place, with the same props.
+// Who changes table to make room, before it is done. Used by "Disponi i tavoli"
+// and by "Prenotazioni": it reads the evening on screen, which the proposal is
+// about, and changes nothing by itself.
+import { useState } from 'preact/hooks';
 import { tableNames } from '../../../evening/names.js';
+import { ROOMS } from '../../../plan/rooms.js';
+import { modulesOf } from '../../../tables/shape.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { Panel } from '../../controls/Panel.jsx';
-import { ctx, env, resById, rev, roomOf } from '../../context.js';
-import { groupName } from '../../plan/labels.js';
-import { placeKey } from '../../../tables/shape.js';
+import { ctx, env, resById, rev } from '../../context.js';
+import { wide } from '../../view.js';
 
-const ROOM_CLASSES = ['saletta', 'rettangolare', 'quadrata'];
+const CLASSES = { S: 'saletta', R: 'rettangolare', Q: 'quadrata' };
+const roomClass = (name) => CLASSES[ROOMS.find((r) => name.startsWith(r.k))?.k];
 
+/** The names of the tables of each group, without repeats. */
+function namesByGroup(tables) {
+  const names = tableNames(tables, env());
+  const out = new Map();
+  tables.forEach((t, i) => {
+    if (t.p != null) out.set(t.p, (out.get(t.p) ?? new Set()).add(names[i]));
+  });
+  return out;
+}
+
+/** Whether every table of 80 x 80 of the proposal already stands where it is wanted. */
+const standStill = (now, then) => {
+  const corners = (tables) => tables.flatMap((t) => modulesOf(t).map(([x, y]) => `${x},${y}`));
+  const places = new Set(corners(now));
+  return corners(then).every((c) => places.has(c));
+};
+
+const chips = (names) => (
+  <span class="who-tables">
+    {[...names].map((n) => (
+      <i key={n} class={roomClass(n)}>
+        {n}
+      </i>
+    ))}
+  </span>
+);
+
+const people = (r) => `${r.p} persone${r.t ? ` alle ${r.t}` : ''}`;
+
+/**
+ * @param {{proposal:{tables:object[],changes:{id:number}[]},onConfirm:()=>void,onCancel:()=>void}} props
+ *   proposal: as updateEvening returns it
+ */
 export function WhoMoves({ proposal, onConfirm, onCancel }) {
-  // The evening may change while the props stay the same.
+  // Redraw when ctx changes.
   void rev.value;
-  const marks = (records, tables) => {
-    const names = tableNames(tables, env());
-    const at = new Map(tables.map((t, i) => [placeKey(t), names[i]]));
-    return records.map((t) => (
-      <span key={placeKey(t)} class={'booking-mark ' + (ROOM_CLASSES[roomOf(t)] ?? 'outside')}>
-        {at.get(placeKey(t))}
-      </span>
-    ));
-  };
-  const n = proposal.changes.length;
+  const [focus] = useState({});
+  const was = namesByGroup(ctx.S.tables);
+  const will = namesByGroup(proposal.tables);
+  const moved = proposal.changes.map((c) => resById(c.id)).filter(Boolean);
+  const entering = [...will.keys()]
+    .filter((id) => !was.has(id))
+    .map(resById)
+    .filter(Boolean);
+  const title = moved.length === 1 ? 'Cambia tavolo 1 gruppo' : `Cambiano tavolo ${moved.length} gruppi`;
+  const [first] = entering;
+  const who = !first ? '' : entering.length === 1 ? first.n : `${entering.length} gruppi`;
+  const reason = !first
+    ? undefined
+    : entering.length === 1
+      ? `Per far posto a ${first.n}, ${people(first)}`
+      : `Per far posto a ${entering.map((r) => r.n).join(', ')}`;
   return (
-    <Panel title={n === 1 ? 'Cambia tavolo 1 gruppo' : `Cambiano tavolo ${n} gruppi`} focus={{}} onClose={onCancel}>
+    <Panel title={title} subtitle={reason} docked={wide.value} onClose={onCancel} focus={focus}>
       <div class="panel-content who-moves">
         <ul class="card">
-          {proposal.changes.map(({ id, from, to }) => {
-            const r = resById(id);
-            return (
-              <li key={id} class="row">
-                <span class="row-text">
-                  {groupName(r?.n)}
-                  <small>
-                    {r?.p} persone alle {r?.t}
-                  </small>
-                </span>
-                {marks(from, ctx.S.tables)}
-                <Icon name="chevron-right" />
-                {marks(to, proposal.tables)}
-              </li>
-            );
-          })}
+          {moved.map((r) => (
+            <li key={r.id}>
+              <span class="who-name">
+                <b>{r.n}</b>
+                <small>{people(r)}</small>
+              </span>
+              {chips(was.get(r.id) ?? [])}
+              <Icon name="arrow-right" />
+              <span class="sr-only">va a</span>
+              {chips(will.get(r.id) ?? [])}
+            </li>
+          ))}
+          {entering.map((r) => (
+            <li key={r.id}>
+              <span class="who-name">
+                <b>{r.n}</b>
+                <small>finora senza tavolo</small>
+              </span>
+              {chips(will.get(r.id))}
+            </li>
+          ))}
         </ul>
+        <p class="who-note">
+          Nessuno di loro è già seduto.{' '}
+          {standStill(ctx.S.tables, proposal.tables) ? 'I tavoli restano dove sono.' : 'Alcuni tavoli vanno spostati.'}
+        </p>
         <button type="button" class="pri" onClick={onConfirm}>
-          Cambia i tavoli
+          {who ? `Cambia e aggiungi ${who}` : 'Cambia tavolo'}
         </button>
-        <button type="button" class="presence-other" onClick={onCancel}>
-          Annulla, lascia tutto com'è
+        <button type="button" class="second" onClick={onCancel}>
+          Annulla, lascia tutto com’è
         </button>
       </div>
     </Panel>

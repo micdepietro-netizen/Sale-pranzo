@@ -1,14 +1,17 @@
 // Arranging the tables.
+import { MAX_SLIDE } from '../../evening/moves.js';
 import { partyRows } from '../../layout/rows.js';
 import { QUADRATA } from '../../plan/rooms.js';
 import { layoutFromText } from '../../state/layouttext.js';
+import { modulesOf } from '../../tables/shape.js';
 import { ask } from '../controls/Confirm.jsx';
 import { ctx, forgetArrangement, remember, roomOf } from '../context.js';
 import { busy, notice } from '../view.js';
 import { checkpoint, fail, place } from './arrange.js';
 import { select } from './tables.js';
 
-export { autoArrange, fillCapacity } from './arrange.js';
+export { fillCapacity, firstArrange } from './arrange.js';
+export { autoArrange, redoFromZero } from './proposals.js';
 
 const NOT_CLEARED = 'Non sono riuscito a svuotare la pianta. Riprova.';
 
@@ -25,10 +28,40 @@ function redraw(change, message) {
   }
 }
 
+const within = (a, b, far) =>
+  modulesOf(a).some(([x, y]) => modulesOf(b).some(([u, v]) => far(Math.abs(x - u), Math.abs(y - v))));
+const overlaps = (a, b) => within(a, b, (dx, dy) => dx < 80 && dy < 80);
+const reaches = (a, b) => within(a, b, (dx, dy) => Math.hypot(dx, dy) <= MAX_SLIDE);
+
+/**
+ * With the doors open a table of another room may be made of modules that come
+ * from Quadrata, or go there: when those records go, so does that time, unless
+ * another record that stays uses the place then.
+ */
+function untied(kept, gone) {
+  return kept.map((t) => {
+    const alone = (other) => !kept.some((v) => v !== t && overlaps(v, t) && other(v));
+    const from = gone.some((u) => u.e !== undefined && u.e === t.s && reaches(t, u));
+    const to = gone.some((u) => u.s !== undefined && u.s === t.e && reaches(t, u));
+    const start = from && alone((v) => (v.s ?? -Infinity) < t.s);
+    const end = to && alone((v) => (v.e ?? Infinity) > t.e);
+    if (!start && !end) return t;
+    const out = { ...t };
+    if (start) {
+      delete out.s;
+      delete out.done;
+    }
+    if (end) delete out.e;
+    return out;
+  });
+}
+
 /** The long rows of a party in Quadrata; the other rooms stay. */
 export function partyInQuadrata() {
   if (busy.peek()) return false;
-  const kept = ctx.S.tables.filter((t) => roomOf(t) !== QUADRATA);
+  const others = ctx.S.tables.filter((t) => roomOf(t) !== QUADRATA);
+  const gone = ctx.S.tables.filter((t) => roomOf(t) === QUADRATA);
+  const kept = ctx.S.p.doors ? untied(others, gone) : others;
   return redraw(() => {
     place(kept.concat(partyRows(ctx.S.p)), [], { party: !!ctx.S.p.party });
     ctx.S.p.party = true;

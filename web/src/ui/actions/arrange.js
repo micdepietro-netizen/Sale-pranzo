@@ -91,8 +91,11 @@ async function calculate(progress, work) {
   }
 }
 
-/** A table for each group, in the best places found. */
-export function autoArrange() {
+/**
+ * The arrangement of the sample evening at the first opening, still by the old
+ * search: no number of tables has been given yet, which the new engine needs.
+ */
+export function firstArrange() {
   return calculate(0, async () => {
     const progress = (f) => (busy.value = { progress: f });
     const best = await packParties(ctx.S.res, ctx.S.tables, env(), { pause, progress });
