@@ -308,12 +308,16 @@ export class World {
         for (const { k, id, v, w } of ops) {
           if (w === undefined) continue;
           // What the change writes and the server already had.
-          if (id === undefined) continue;
           const [from, to] = [structuredClone(doc), structuredClone(doc)];
-          from[k][id] = w;
-          to[k][id] = v;
-          if (!v) delete to[k][id];
-          if (!w) delete from[k][id];
+          if (id === undefined) {
+            from[k] = w;
+            to[k] = v;
+          } else {
+            from[k][id] = w;
+            to[k][id] = v;
+            if (!v) delete to[k][id];
+            if (!w) delete from[k][id];
+          }
           for (const c of written(from, to)) {
             if (valueOf(there, c.key) === c.to)
               world.already.push({ device: device.name, key: c.key, value: c.to, read: tab.lastRead });
@@ -954,6 +958,10 @@ export class World {
       const told = (step) =>
         this.notices.some(
           (n) => n.device === e.device && n.step >= step && n.text.includes(e.evening) && /eliminat/.test(n.text),
+        ) ||
+        // Said again with the same words: a new entry of the notice that stays.
+        this.told.some(
+          (n) => n.device === e.device && n.step >= step && n.entry.kind === 'deleted' && n.entry.name === e.evening,
         );
       // Also a late word of an earlier deletion, after the evening was made again.
       if (this.deleted.some((d) => d.name === e.evening) && told(e.step)) return;

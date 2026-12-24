@@ -346,14 +346,20 @@ export class Session {
     this.pending = this.pending
       .map((b) => (unsentYet(b) ? { ...b, ops: b.ops.filter((o) => !owes(o)) } : b))
       .filter((b) => b.ops.length);
-    const { ops, conflicts } = takenBack(before, mine, request.done, applyOps(before, owed));
+    // What still waits for a thing lands over it: until then it may stand.
+    const waiting = new Set(opsOf(this.pending.filter(unsentYet)).map(thing));
+    const done = new Set([...request.done.keys()].filter((key) => !waiting.has(key)));
+    // Owed only where nothing has changed since it was worked out.
+    const meant = applyOps(before, reconcile(before, owed).ops);
+    const { ops, conflicts } = takenBack(before, mine, done, meant);
     // What flies or waits lands over it: nothing they build on is removed.
     const flying = new Set(opsOf(this.#flying(msg.seq)).map(thing));
-    const waiting = new Set(opsOf(this.pending.filter(unsentYet)).map(thing));
-    let back = ops.filter((o) => !flying.has(thing(o)) && !(o.v === null && waiting.has(thing(o))));
+    let back = ops.filter((o) => !flying.has(thing(o)));
     // A read has gone past it: only what nobody has touched since goes back.
     if (msg.seq < this.seq) back = reconcile(this.confirmed, back).ops;
     this.#queue(held(back, 0, true));
+    // What waits was made without knowing of this: compared before it goes.
+    if (back.length || [...things].some((key) => waiting.has(key))) this.hold();
     // Of what was not compared yet the person has heard nothing.
     this.#tell(
       conflicts.filter((c) => !request.done.has(thing(c))),

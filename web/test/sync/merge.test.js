@@ -170,3 +170,12 @@ test('a group added and one deleted with a new order: the added one is listed on
   ]);
   assert.deepEqual(applyOps(theirs, r.ops).ro, ['3', '2']);
 });
+
+test('a zone added in one tab and removed in another is removed, in whatever order they are gathered', () => {
+  const zone = [1, 0, 10, 10];
+  const r = reconcile(doc({ z: [zone] }), [
+    { k: 'z', w: [zone], v: [] },
+    { k: 'z', w: [], v: [zone], s: true },
+  ]);
+  assert.deepEqual(sent(r), [[]]);
+});

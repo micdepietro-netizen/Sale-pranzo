@@ -183,7 +183,10 @@ function entity(theirs, all) {
 /** Zones are only added and removed: both are done to theirs. */
 function zones(theirs, steps) {
   let out = theirs;
-  for (const { w, v } of steps) {
+  // Gathered from two tabs, what had already left is what the others were made on.
+  const sent = steps.findIndex((o, i) => i > 0 && o.s && !same(o.w, o.v) && same(o.v, steps[0].w));
+  const ordered = sent < 0 ? steps : [steps[sent], ...steps.slice(0, sent), ...steps.slice(sent + 1)];
+  for (const { w, v } of ordered) {
     const has = (list, zone) => list.some((z) => same(z, zone));
     out = out.filter((z) => !has(w, z) || has(v, z));
     out = [...out, ...v.filter((z) => !has(w, z) && !has(out, z))];
