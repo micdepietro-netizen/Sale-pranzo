@@ -75,6 +75,27 @@ function push(step, kinds, settings = []) {
   canUndo.value = true;
 }
 
+/** Grows at every "Annulla". */
+export let undos = 0;
+
+/** What is sent next belongs to the last step too: the same change made better. */
+export function amend() {
+  if (steps.length) waiting = true;
+}
+
+/** The changes of a step followed by later ones of the same step. */
+function joined(first, later) {
+  const out = new Map(first.map((c) => [`${c.k} ${c.id}`, c]));
+  for (const c of later) {
+    const key = `${c.k} ${c.id}`;
+    const before = out.has(key) ? out.get(key).before : c.before;
+    // Made and unmade within the step: nothing to take back.
+    if (before === null && c.after === null) out.delete(key);
+    else out.set(key, { ...c, before });
+  }
+  return [...out.values()];
+}
+
 /** Ricorda i tavoli attuali per «Annulla». rules: settings that the step brings back too. */
 export function remember(tables = ctx.S.tables, rules) {
   if (rules) push({ tables, rules }, ['t', 'm'], Object.keys(rules));
@@ -150,7 +171,8 @@ export function noteStep(view, ops) {
   if (!waiting) return;
   const step = steps.at(-1);
   const own = ops.filter((o) => step.kinds.includes(o.k));
-  step.changes = changesOf(view, own).map((c) => (c.k === 't' ? { ...c, label: labelOf(c.id) } : c));
+  const made = changesOf(view, own).map((c) => (c.k === 't' ? { ...c, label: labelOf(c.id) } : c));
+  step.changes = step.changes ? joined(step.changes, made) : made;
   waiting = false;
 }
 
@@ -212,6 +234,7 @@ function takeBack(step, { changes, settings }) {
  */
 export function undo() {
   if (ctx.history.empty) return;
+  undos++;
   while (!ctx.history.empty) {
     const step = ctx.history.pop();
     const entry = steps.pop();

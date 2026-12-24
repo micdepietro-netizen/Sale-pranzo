@@ -4,7 +4,7 @@
 import { useState } from 'preact/hooks';
 import { tableNames } from '../../../evening/names.js';
 import { ROOMS } from '../../../plan/rooms.js';
-import { placeKey } from '../../../tables/shape.js';
+import { modulesOf } from '../../../tables/shape.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { Panel } from '../../controls/Panel.jsx';
 import { ctx, env, resById } from '../../context.js';
@@ -23,10 +23,11 @@ function namesByGroup(tables) {
   return out;
 }
 
-/** Whether every table of the proposal is already where it is wanted. */
+/** Whether every table of 80 x 80 of the proposal already stands where it is wanted. */
 const standStill = (now, then) => {
-  const places = new Set(now.map(placeKey));
-  return then.every((t) => places.has(placeKey(t)));
+  const corners = (tables) => tables.flatMap((t) => modulesOf(t).map(([x, y]) => `${x},${y}`));
+  const places = new Set(corners(now));
+  return corners(then).every((c) => places.has(c));
 };
 
 const chips = (names) => (

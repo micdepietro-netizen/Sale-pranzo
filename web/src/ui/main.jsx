@@ -3,7 +3,7 @@ import { effect } from '@preact/signals';
 import { render } from 'preact';
 import { fingerprint } from '../state/evenings.js';
 import { restore, savedSection } from '../state/restore.js';
-import { autoArrange } from './actions/layout.js';
+import { firstArrange } from './actions/layout.js';
 import { select } from './actions/tables.js';
 import { App } from './App.jsx';
 import { goOnWhenSent } from './live/atstart.js';
@@ -53,7 +53,7 @@ function firstArrangement(first) {
     return;
   }
   save();
-  autoArrange().then((done) => {
+  firstArrange().then((done) => {
     // Where the person starts from: nothing for "Annulla" to take back.
     if (done) forget();
     delete ctx.S.unarranged;

@@ -1,0 +1,170 @@
+// The proposals of "Disponi i tavoli": a card at the bottom of a phone, the
+// right panel of a tablet, or the list of who changes table.
+import { useMemo } from 'preact/hooks';
+import { confirmMoves, keep, proposals, said, showProposal, stop } from '../../actions/proposals.js';
+import { useGlass } from '../../controls/glass.js';
+import { Icon } from '../../controls/Icon.jsx';
+import { Panel } from '../../controls/Panel.jsx';
+import { resById } from '../../context.js';
+import { wide } from '../../view.js';
+import { WhoMoves } from './WhoMoves.jsx';
+
+const notes = new WeakMap();
+const about = (plan) => {
+  if (!notes.has(plan)) notes.set(plan, said(plan));
+  return notes.get(plan);
+};
+
+/** What tells a proposal from the best one. */
+function kindOf(plan, best, i) {
+  if (!i) return 'La più completa';
+  if (plan.unlimited) return 'Oltre il limite di spostamenti';
+  if (plan.moves.length < best.moves.length) return 'Meno tavoli da spostare';
+  if (plan.missing.length < best.missing.length) return 'Meno gruppi senza tavolo';
+  return 'Un’altra disposizione';
+}
+
+function outOf(plan) {
+  const [first, ...rest] = plan.missing.map((m) => resById(m.id)).filter(Boolean);
+  if (!first) return '';
+  const who = `${first.n}, ${first.p} persone${first.t ? ` alle ${first.t}` : ''}`;
+  return `Fuori: ${who}${rest.length ? ` e altri ${rest.length}` : ''}`;
+}
+
+/** The numbers of a plan and what is wrong with it. */
+function Numbers({ plan }) {
+  const total = plan.missing.reduce((sum, m) => sum + (+resById(m.id)?.p || 0), plan.people);
+  const without = plan.missing.length;
+  const { over, others } = about(plan);
+  return (
+    <>
+      <span class="proposal-numbers">
+        <span>
+          <b>{plan.people}</b> <small>seduti su {total}</small>
+        </span>
+        <span class={without ? 'bad' : undefined}>
+          <b>{without}</b> <small>senza tavolo</small>
+        </span>
+        <span>
+          <b>{plan.moves.length}</b> <small>da spostare</small>
+        </span>
+      </span>
+      {[outOf(plan), over].filter(Boolean).map((line) => (
+        <span key={line} class="proposal-line">
+          {line}
+        </span>
+      ))}
+      {others.length > 0 && (
+        <span class="proposal-line bad">
+          {others[0]}
+          {others.length > 1 && ` e altri ${others.length - 1} avvisi`}
+        </span>
+      )}
+    </>
+  );
+}
+
+function Searching() {
+  return (
+    <>
+      <p class="proposal-search">
+        Cerco altre proposte…
+        <button type="button" onClick={stop}>
+          Ferma
+        </button>
+      </p>
+      <div class="proposal-bar" aria-hidden="true" />
+    </>
+  );
+}
+
+function title({ list, shown, searching, update }) {
+  if (searching) return 'Prima proposta';
+  return update ? 'Tavoli assegnati' : `Proposta ${shown + 1} di ${list.length}`;
+}
+
+function subtitle({ list, shown, update }) {
+  if (update) return 'Chi aveva un tavolo lo tiene';
+  return list.length === 1 ? 'La più completa, non ce ne sono di diverse' : kindOf(list[shown], list[0], shown);
+}
+
+function Card({ state }) {
+  const glass = useGlass();
+  const { list, shown, searching } = state;
+  const arrow = (step, icon, label) => (
+    <button
+      type="button"
+      class="round"
+      // An update has no other plan to go to.
+      style={state.update && !searching ? { visibility: 'hidden' } : undefined}
+      aria-label={label}
+      disabled={!list[shown + step]}
+      onClick={() => showProposal(shown + step)}
+    >
+      <Icon name={icon} />
+    </button>
+  );
+  return (
+    <div class="glass proposal-card" role="region" aria-label="Proposte" ref={glass}>
+      <div class="proposal-head">
+        {arrow(-1, 'chevron-left', 'Proposta precedente')}
+        <div>
+          <h2 role="status">{title(state)}</h2>
+          {searching ? <Searching /> : <p>{subtitle(state)}</p>}
+        </div>
+        {arrow(1, 'chevron-right', 'Proposta successiva')}
+      </div>
+      <p class="proposal-body">
+        <Numbers plan={list[shown]} />
+      </p>
+      <button type="button" class="pri" onClick={keep}>
+        Tieni questa
+      </button>
+    </div>
+  );
+}
+
+function Side({ state }) {
+  const { list, shown, searching, update } = state;
+  return (
+    <Panel title="Proposte" subtitle={searching ? undefined : `La ${shown + 1} è sulla pianta`} docked>
+      <div class="panel-content proposal-list">
+        {searching && (
+          <div role="status">
+            <Searching />
+          </div>
+        )}
+        {list.map((plan, i) => (
+          <button
+            key={i}
+            type="button"
+            class="proposal-box"
+            aria-pressed={i === shown ? 'true' : 'false'}
+            onClick={() => showProposal(i)}
+          >
+            <span class="proposal-name">
+              {searching ? 'Prima proposta' : update ? 'Tavoli assegnati' : `Proposta ${i + 1}`}
+              {i === shown && <Icon name="check" />}
+            </span>
+            <Numbers plan={plan} />
+          </button>
+        ))}
+        <button type="button" class="pri" onClick={keep}>
+          {searching || update ? 'Tieni questa' : `Tieni la proposta ${shown + 1}`}
+        </button>
+      </div>
+    </Panel>
+  );
+}
+
+export function Proposals() {
+  const state = proposals.value;
+  const proposal = state?.proposal;
+  const asked = useMemo(
+    () => proposal && <WhoMoves proposal={proposal} onConfirm={confirmMoves} onCancel={keep} />,
+    [proposal, wide.value],
+  );
+  if (!state) return null;
+  if (proposal) return asked;
+  return wide.value ? <Side state={state} /> : <Card state={state} />;
+}

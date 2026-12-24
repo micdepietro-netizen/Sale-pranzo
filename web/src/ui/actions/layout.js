@@ -8,7 +8,8 @@ import { busy, notice } from '../view.js';
 import { checkpoint, fail, place } from './arrange.js';
 import { select } from './tables.js';
 
-export { autoArrange, fillCapacity } from './arrange.js';
+export { fillCapacity, firstArrange } from './arrange.js';
+export { autoArrange, redoFromZero } from './proposals.js';
 
 const NOT_CLEARED = 'Non sono riuscito a svuotare la pianta. Riprova.';
 
