@@ -548,3 +548,31 @@ test('63: better plans reach the plan at most every half second, the last one al
   assert.ok(gaps.slice(0, -1).every((g) => g >= 450) && gaps.length <= 3, `gaps ${gaps}`);
   await context.close();
 });
+
+test('67: "Rifai da zero" is stopped by "Ferma" and by another section, leaving all as it is', async () => {
+  const { page, context, errors } = await openApp(browser, {
+    ...PHONE,
+    // A table far larger than the couple needs: there is a better plan, 2 s away.
+    ...saved([table(1600, 3, 1)], [group(1, 'Rossi', 2)], { stock: 30 }),
+    ...between((data, send) => setTimeout(() => send(data), data.type === 'done' ? 2000 : 0)),
+  });
+  const before = await places(page);
+  const redo = async () => {
+    await button(page, 'Opzioni per disporre').click();
+    await button(page.getByRole('dialog', { name: 'Come disporli' }), 'Rifai da zero').click();
+  };
+  for (const leave of [
+    () => button(page, 'Ferma').click({ timeout: 5000 }),
+    () => page.getByRole('tab', { name: 'Serata' }).click(),
+  ]) {
+    await redo();
+    await leave();
+    assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-busy')), false);
+    await page.waitForTimeout(2500);
+    assert.equal(await page.getByRole('dialog').count(), 0);
+    assert.equal(await page.locator('.notice').innerText(), '');
+    assert.deepEqual(await places(page), before);
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+});

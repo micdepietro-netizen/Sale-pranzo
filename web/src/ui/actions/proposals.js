@@ -457,12 +457,30 @@ export async function redoFromZero() {
   select(-1);
   notice.value = '';
   let sat = [];
+  // Given up by "Ferma" or by going to another section: nothing changes.
+  let stopped = false;
+  let leave = () => {};
+  const giveUp = () => {
+    stopped = true;
+    leave();
+    busy.value = null;
+    thePlanner().cancel();
+  };
+  const waiting = { progress: null, text: 'Rifaccio la disposizione…', giveUp, action: 'Ferma' };
   try {
     for (let attempt = 0; attempt <= AGAIN; attempt++) {
       const from = evening();
       const input = question();
-      busy.value = { progress: null };
+      busy.value = waiting;
+      let first = true;
+      leave = section.subscribe(() => {
+        // Called once at once, with the section of now.
+        if (!first) giveUp();
+        first = false;
+      });
       const plan = await thePlanner().plan(input, { kind: 'redoEvening' });
+      if (stopped) return false;
+      leave();
       busy.value = null;
       if (evening() !== from) continue;
       if (contents(recordsOf(plan.tables)) === contents(ctx.S.tables) || !keepsEveryone(plan.tables)) {
@@ -482,6 +500,8 @@ export async function redoFromZero() {
     }
     notice.value = CHANGED;
   } catch (error) {
+    if (stopped) return false;
+    leave();
     busy.value = null;
     if (error.name !== 'AbortError') {
       console.error(error);
