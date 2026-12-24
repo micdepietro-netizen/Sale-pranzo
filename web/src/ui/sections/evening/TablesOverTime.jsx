@@ -22,7 +22,8 @@ export function TablesOverTime({ rows, from, to, now }) {
   const hours = [];
   const step = ((w - LABEL) * 60) / span < CLEAR * text ? 120 : 60;
   for (let t = Math.ceil(from / 60) * 60; t <= to; t += step)
-    if (Math.abs(x(t) - chosen) >= CLEAR * text) hours.push(t);
+    // An hour at the very end would be cut.
+    if (Math.abs(x(t) - chosen) >= CLEAR * text && x(t) <= w - (CLEAR / 2) * text) hours.push(t);
   return (
     <div class="times" ref={ref} style={{ '--label': LABEL + 'px', '--at': part(now) }}>
       <div class="times-axis" aria-hidden="true">
@@ -44,7 +45,7 @@ export function TablesOverTime({ rows, from, to, now }) {
                   const state = now >= bar.to ? 'past' : now < bar.from ? 'next' : 'now';
                   return (
                     <span
-                      key={bar.from}
+                      key={bar.id ?? bar.from}
                       class={'bar ' + state}
                       title={`${bar.name} · ${peopleText(bar.people)}, ${when}`}
                       style={{

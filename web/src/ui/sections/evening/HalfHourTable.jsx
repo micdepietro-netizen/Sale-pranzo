@@ -8,6 +8,8 @@ const TITLE = 'Tabella ogni 30 minuti';
 export function HalfHourTable({ rows, onBack }) {
   const back = useRef(null);
   useLayoutEffect(() => back.current.focus({ preventScroll: true }), []);
+  // A timed evening has no queue.
+  const queue = rows.some((row) => row.waiting !== undefined);
   return (
     <div class="half-hours" onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), onBack())}>
       <header>
@@ -26,7 +28,7 @@ export function HalfHourTable({ rows, onBack }) {
               </th>
             ))}
             <th scope="col">Persone sedute</th>
-            <th scope="col">In attesa</th>
+            {queue && <th scope="col">In attesa</th>}
           </tr>
         </thead>
         <tbody>
@@ -37,7 +39,7 @@ export function HalfHourTable({ rows, onBack }) {
                 <td key={i}>{share}</td>
               ))}
               <td>{row.seated}</td>
-              <td>{row.waiting}</td>
+              {queue && <td>{row.waiting}</td>}
             </tr>
           ))}
         </tbody>

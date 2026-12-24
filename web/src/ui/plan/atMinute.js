@@ -20,10 +20,9 @@ const underFinger = (at, now) =>
   built.records.every((t, i) => t === ctx.S.tables[i]);
 
 /** tableStates of the evening on screen at the minute shown, or null when it is not timed. */
-function statesNow() {
+function statesNow(at = shownMinute()) {
   const { S, version } = ctx;
   if (!isTimed(S)) return null;
-  const at = shownMinute();
   const now = presentMinute();
   const key = `${version} ${at} ${now}`;
   if (built?.S === S && (built.key === key || underFinger(at, now))) return built.states;
@@ -80,10 +79,11 @@ function drawn(state, g, table, divided) {
 
 /**
  * One entry for each record of the evening: null when it is not on the floor at
- * the minute shown, else what Plan draws. null when the evening is not timed.
+ * the minute, else what Plan draws. null when the evening is not timed.
+ * Serata, which keeps its time within the evening, says which minute.
  */
-export function drawnNow() {
-  const states = statesNow();
+export function drawnNow(at) {
+  const states = statesNow(at);
   if (!states) return null;
   const { S, A } = ctx;
   const live = new Array(S.tables.length).fill(null);

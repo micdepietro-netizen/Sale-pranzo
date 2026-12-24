@@ -38,8 +38,10 @@ function Field({ label, type, max, value, onChange }) {
   );
 }
 
-/** numbers: {label, value, note?, problem?}[]; sim has the five hours and times. */
-export function Summary({ numbers, sim, onSim, linkRef, onHalfHours }) {
+/** numbers: {label, value, note?, problem?}[]; sim has the hours and times. */
+export function Summary({ numbers, sim, timed, onSim, linkRef, onHalfHours }) {
+  // A timed evening has no queue, and nobody waits in it.
+  const fields = timed ? FIELDS.filter((f) => f.key !== 'wait') : FIELDS;
   return (
     <div class="summary">
       <h3>Com’è andata</h3>
@@ -56,7 +58,7 @@ export function Summary({ numbers, sim, onSim, linkRef, onHalfHours }) {
       </ul>
       <h3>Orari e tempi</h3>
       <ul class="summary-card">
-        {FIELDS.map((f) => (
+        {fields.map((f) => (
           <Field key={f.key} {...f} value={sim[f.key]} onChange={(value) => onSim(f.key, value)} />
         ))}
       </ul>
