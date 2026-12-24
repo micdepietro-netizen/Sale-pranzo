@@ -3,7 +3,7 @@ import { eveningMinutes, hhmm, toMinutes } from '../../core/format.js';
 import { ROOMS } from '../../plan/rooms.js';
 import { reservationsFromPlan } from '../../reservations/fromplan.js';
 import { generateReservations } from '../../reservations/generate.js';
-import { newReservation, sortReservations } from '../../reservations/model.js';
+import { newReservation, readTime, sortReservations } from '../../reservations/model.js';
 import { DEFAULT_SIM } from '../../state/defaults.js';
 import { ctx, forgetArrangement, rememberList, resById, rev } from '../context.js';
 import { newReservationId } from '../live/connection.js';
@@ -20,8 +20,8 @@ const peopleOf = (list) => list.reduce((sum, r) => sum + (+r.p || 0), 0);
  * be read, which an older list may hold, comes last.
  */
 const inEvening = (time, open) => {
-  const minutes = eveningMinutes(time, open);
-  return Number.isNaN(minutes) ? Number.MAX_SAFE_INTEGER : minutes;
+  const read = readTime(time);
+  return read ? eveningMinutes(read, open) : Number.MAX_SAFE_INTEGER;
 };
 
 /** The reservations of each arrival time, earliest first. */
@@ -43,18 +43,18 @@ export function bookingState(r, k, { S, A, SIM, unplaced }) {
   // On an empty plan the simulation loses everybody: nothing was tried.
   const reason = S.tables.length ? out?.lost : undefined;
   if (reason || unplaced.includes(r.id)) {
-    const note = reason ? 'senza tavolo, ' + reason : 'senza tavolo';
+    const why = reason ?? (!readTime(r.t) && 'orario non valido');
+    const note = why ? 'senza tavolo, ' + why : 'senza tavolo';
     return { mark: '!', room: -1, state: 'lost', note };
   }
-  const arrival = eveningMinutes(r.t, SIM.open);
-  const end = out?.e ?? arrival + +r.d;
-  const note = [
-    out?.s > Math.max(SIM.open, arrival) && 'al tavolo alle ' + hhmm(out.s),
-    'fino alle ' + hhmm(end),
-    ROOMS.find((R) => R.k === r.r)?.name,
-    SHAPE_NAMES[r.sh],
-    r.tv > 1 && `su ${r.tv} tavoli`,
-  ]
+  const time = readTime(r.t);
+  let when = ['orario non valido'];
+  if (time) {
+    const arrival = eveningMinutes(time, SIM.open);
+    const late = out?.s > Math.max(SIM.open, arrival) && 'al tavolo alle ' + hhmm(out.s);
+    when = [late, 'fino alle ' + hhmm(out?.e ?? arrival + +r.d)];
+  }
+  const note = [...when, ROOMS.find((R) => R.k === r.r)?.name, SHAPE_NAMES[r.sh], r.tv > 1 && `su ${r.tv} tavoli`]
     .filter(Boolean)
     .join(', ');
   if (!own.length) return { mark: '', room: -1, state: 'none', note };

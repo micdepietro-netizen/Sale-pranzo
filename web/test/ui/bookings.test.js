@@ -173,10 +173,10 @@ test('one time that fits the height of a column stays in one column', () => {
 });
 
 test('a time that cannot be read comes last and leaves the others in order', () => {
-  const list = ['21:00', '20h30', '00:30', '19:00', 'boh', '20:00'].map((t, i) => res(i, { t }));
+  const list = ['21:00', '25:00', '00:30', '19:00', 'boh', '20:00'].map((t, i) => res(i, { t }));
   assert.deepEqual(
     groupByTime(list).map((g) => g.time),
-    ['19:00', '20:00', '21:00', '00:30', '20h30', 'boh'],
+    ['19:00', '20:00', '21:00', '00:30', '25:00', 'boh'],
   );
 });
 

@@ -1,6 +1,6 @@
 // Serate salvate: pianta, elenco, zone e porte di una serata.
 import { clone } from '../core/clone.js';
-import { normalizeTable } from './restore.js';
+import { normalizeReservation, normalizeTable } from './restore.js';
 
 /** Salva la serata corrente con quel nome. */
 export function saveEvening(s, name, now = Date.now()) {
@@ -24,7 +24,7 @@ export function loadEvening(s, name) {
   if (!d) return false;
   const c = clone(d);
   s.tables = c.tables;
-  s.res = c.res;
+  s.res = c.res.map(normalizeReservation);
   s.zones = c.zones || [];
   s.p.doors = !!c.doors;
   s.p.party = !!c.party;
@@ -62,7 +62,14 @@ const stable = (value) =>
 
 /** What an evening keeps: of the state on screen, or of a saved one. */
 const contents = ({ tables, res, zones }, { doors, party, merge }) =>
-  stable([clone(tables).map(normalizeTable), res, zones || [], !!doors, !!party, !!merge]);
+  stable([
+    clone(tables).map(normalizeTable),
+    clone(res).map(normalizeReservation),
+    zones || [],
+    !!doors,
+    !!party,
+    !!merge,
+  ]);
 
 /** The plan and the list on screen, to compare them later. */
 export const fingerprint = (s) => contents(s, s.p);

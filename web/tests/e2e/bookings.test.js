@@ -584,3 +584,18 @@ test('a count is in the storage as soon as the button is pressed', async () => {
   assert.equal(p, 6);
   await finish(app);
 });
+
+test('old times are read at the start; a group whose time cannot be read says so, last', async () => {
+  const data = three();
+  data.res = [booking(1, 'Verdi', 'alle 9', 4), booking(2, 'Bassi', '19h30', 2), booking(3, 'Alti', '21.00', 6)];
+  const app = await open(PHONE, data);
+  const { page } = app;
+  assert.deepEqual(await times(page), ['19:30', '21:00', 'alle 9']);
+  assert.deepEqual(await names(page), ['Bassi', 'Alti', 'Verdi']);
+  await row(page, 'Verdi').getByText('orario non valido', { exact: true }).waitFor();
+  await row(page, 'Alti')
+    .getByText(/fino alle 23:00/)
+    .waitFor();
+  assert.equal(await section(page).getByText(/NaN/).count(), 0);
+  await finish(app);
+});
