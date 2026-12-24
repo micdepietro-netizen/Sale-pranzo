@@ -1,6 +1,6 @@
 // The saved evenings: the server's while connected, this device's otherwise.
 import { entryOf } from '../../state/entries.js';
-import { deleteEvening, eveningNames, loadEvening, saveEvening } from '../../state/evenings.js';
+import { deleteEvening, eveningNames, isOpen, loadEvening, saveEvening } from '../../state/evenings.js';
 import { toDoc } from '../../sync/doc.js';
 import { ctx, forgetArrangement, forgetHistory, rebuildFloor, rememberDate, rememberEvening } from '../context.js';
 import {
@@ -14,6 +14,9 @@ import {
 import { live } from '../live/state.js';
 import { busy } from '../view.js';
 import { select } from './tables.js';
+
+/** Old versions kept double spaces: the same name written well is not another. */
+const collapse = (name) => name.replace(/\s+/g, ' ').trim();
 
 /** Most recently saved first on this device; the server has its own order. */
 export async function list() {
@@ -35,6 +38,8 @@ export async function list() {
 /** Saves what is on screen under the name, which becomes the open evening. */
 export async function save(name) {
   if (live.api) return saveShared(name);
+  // A copy is another evening: what was done on the original is not taken back on it.
+  if (isOpen(ctx.S) && collapse(name) !== collapse(ctx.S.name)) forgetHistory();
   saveEvening(ctx.S, name);
   if (name !== ctx.S.name) leftShared();
   ctx.S.name = name;
@@ -112,6 +117,7 @@ export async function saveCopy(name, date) {
     await createEvening(name, toDoc({ ...S, tables, res, sim }, newTableId), false);
     return openShared(name);
   }
+  forgetHistory();
   leftShared();
   Object.assign(S, { tables, res, sim, name, opened: name });
   delete S.sim.sharedAs;
