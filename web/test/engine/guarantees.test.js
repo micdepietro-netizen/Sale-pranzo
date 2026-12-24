@@ -98,9 +98,9 @@ test('no time already past is offered', () => {
   const asked = group(2, 4, '20:30', { d: 60 });
   const tables = [table({ x: 1600, y: 800, k: 2, h: [0, 0], p: 1 })];
   const input = inputFor([...reservations, asked], { tables, limits: { stock: 2, maxMoves: 4 } });
-  assert.deepEqual(fitGroup(tables, asked, input).times, ['19:40', '19:35']);
-  // At 19:50 the earlier ones are past: what is left is after the other group.
-  assert.deepEqual(fitGroup(tables, asked, { ...input, now: 1190 }).times, ['23:20', '23:25']);
+  assert.deepEqual(fitGroup(tables, asked, input).times, ['19:40', '23:20']);
+  // At 19:50 the earlier one is past: what is left is after the other group.
+  assert.deepEqual(fitGroup(tables, asked, { ...input, now: 1190 }).times, ['23:20']);
 });
 
 test('plans differ when others are left out or a quarter of the groups sit elsewhere', () => {

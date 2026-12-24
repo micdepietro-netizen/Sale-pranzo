@@ -47,23 +47,23 @@ test('with the only table taken, the nearest times are offered', () => {
   const { input, tables } = onlyTable();
   const copy = structuredClone([tables, input.reservations]);
   const bianchi = group(2, 4, '21:30', { n: 'Bianchi' });
-  assert.deepEqual(fitGroup(tables, bianchi, input), { tables: null, times: ['21:50', '21:55'] });
+  assert.deepEqual(fitGroup(tables, bianchi, input), { tables: null, times: ['21:50'] });
   const out = fit(tables, { ...bianchi, t: '21:50' }, input);
   assert.deepEqual(spot(own(out, 2)[0]), spot(tables[0]));
   assert.deepEqual([own(out, 1)[0].e, own(out, 2)[0].s], [1310, 1310]);
   assert.deepEqual([tables, input.reservations], copy);
 });
 
-test('times are offered on both sides, the later first, none before opening', () => {
+test('the nearest time before and the nearest after are offered, none before opening', () => {
   const tables = [four({ p: 1 })];
   const middle = inputFor([group(1, 4, '21:00', { d: 30 })], stocked(2));
   // Held 21:00 to 21:50; a meal of 30 minutes needs 50.
-  assert.deepEqual(fitGroup(tables, group(2, 4, '21:00', { d: 30 }), middle).times, ['21:50', '20:10']);
-  assert.deepEqual(fitGroup(tables, group(2, 4, '20:45', { d: 30 }), middle).times, ['20:10', '20:05']);
+  assert.deepEqual(fitGroup(tables, group(2, 4, '21:00', { d: 30 }), middle).times, ['20:10', '21:50']);
+  assert.deepEqual(fitGroup(tables, group(2, 4, '20:45', { d: 30 }), middle).times, ['20:10', '21:50']);
   const early = inputFor([group(1, 4, '20:20', { d: 30 })], stocked(2));
   assert.deepEqual(fitGroup(tables, group(2, 4, '20:00', { d: 30 }), early).times, ['19:30', '21:10']);
-  // Nothing on the earlier side: both are later, however far.
-  assert.deepEqual(fitGroup(tables, group(2, 4, '19:40', { d: 60 }), early).times, ['21:10', '21:15']);
+  // Nothing on the earlier side: only the later one, however far.
+  assert.deepEqual(fitGroup(tables, group(2, 4, '19:40', { d: 60 }), early).times, ['21:10']);
 });
 
 test('a gap between two groups is used, and the tables of others keep their groups', () => {
@@ -124,7 +124,7 @@ test('a new table respects the stock at the busiest moment', () => {
   // The only free time is more than two hours later.
   assert.deepEqual(fitGroup(tables, bianchi, inputFor(reservations, stocked(2))), {
     tables: null,
-    times: ['21:50', '21:55'],
+    times: ['21:50'],
   });
   const out = fit(tables, bianchi, inputFor(reservations, stocked(3)));
   assert.equal(out[0], tables[0]);
@@ -209,7 +209,7 @@ test('what only joined tables can do is offered at the other times', () => {
   // The second table is free from 21:05.
   const input = bare(fours(75), stocked(2));
   const early = { ...SIX, t: '20:45' };
-  assert.deepEqual(fitGroup(apart(), early, input), { tables: null, times: ['21:05', '21:10'] });
+  assert.deepEqual(fitGroup(apart(), early, input), { tables: null, times: ['21:05'] });
   assert.equal(own(joinedFit(apart(), { ...early, t: '21:05' }, input), 3).length, 1);
 });
 

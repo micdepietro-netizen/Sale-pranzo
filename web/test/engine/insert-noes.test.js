@@ -133,7 +133,9 @@ test('an opening time that cannot be read sets no lower limit to the other times
     const input = inputFor(SEVENTEEN, { sim: { open, reset: 20 }, ...stocked(1) });
     return fitGroup(planned(), group(18, 4, '21:45'), input).times;
   };
-  for (const open of ['', undefined, 'x']) assert.deepEqual(full(open), full('19:30'), `${open}`);
+  assert.deepEqual(full('19:30'), ['22:50']);
+  // With no limit there is also a time before the usual opening.
+  for (const open of ['', undefined, 'x']) assert.deepEqual(full(open), ['18:10', '22:50'], `${open}`);
 });
 
 test('a refusal costs a few checks of the evening at most', () => {
@@ -149,7 +151,7 @@ test('a refusal costs a few checks of the evening at most', () => {
   const input = inputFor(SEVENTEEN, { limits });
   assert.equal(fitted(planned(), group(18, 4, '21:45'), input, { ways: 'plain', times: false }).tables, null);
   assert.ok(checks <= 10, `${checks} checks`);
-  assert.deepEqual(plain(planned(), group(18, 4, '21:45'), input).times, ['22:50', '22:55']);
+  assert.deepEqual(plain(planned(), group(18, 4, '21:45'), input).times, ['22:50']);
 });
 
 test('before saying no, places in the reserved aisle are checked, one after the other', () => {

@@ -105,7 +105,7 @@ test('joining tables is not tried again when the call would be the same', () => 
 
 test('a time is not skipped for one that had more tables ready', () => {
   // Joining stops after a number of places: with more tables ready it can miss what
-  // it finds with fewer. Here nothing is found at 22:40, two earlier times work.
+  // it finds with fewer. Here nothing is found at 22:40, an earlier time works.
   const reservations = [group(8, 10, '21:20', { d: 60 }), group(13, 9, '20:20', { d: 85 })];
   const tables = [
     table({ x: 1532, y: 1400, k: 4, h: [1, 1], p: 8, s: 1280 }),
@@ -114,7 +114,7 @@ test('a time is not skipped for one that had more tables ready', () => {
   ];
   const input = inputFor(reservations, { limits: { stock: 12, maxMoves: 4 } });
   const asked = group(1000, 4, '22:40', { d: 90, cap: 'no' });
-  assert.deepEqual(plain(tables, asked, input), { tables: null, times: ['22:35', '22:30'] });
+  assert.deepEqual(plain(tables, asked, input), { tables: null, times: ['22:35'] });
 });
 
 test('joined tables that the checks refuse are not taken for a call that found nothing', () => {
@@ -125,7 +125,7 @@ test('joined tables that the checks refuse are not taken for a call that found n
   const { limits } = counted((n) => (n >= 1 && n <= 3 ? 0 : 2));
   const input = inputFor(reservations, { env: makeEnv({}, reservations), limits });
   const out = fitGroup(tables, group(3, 6, '21:00', { d: 60, r: 'S' }), input);
-  assert.deepEqual(out, { tables: null, times: ['21:05', '20:55'] });
+  assert.deepEqual(out, { tables: null, times: ['20:55', '21:05'] });
 });
 
 test('new tables are not refused for an aisle warning the evening already has', () => {
@@ -162,7 +162,7 @@ test('a time that sees other changes of the tables is not taken for a call that 
     table({ x: 600, y: 150, ...side, p: 5, s: 1360 }),
   ];
   const input = inputFor(booked, { env: makeEnv({}, booked), limits: { stock: 5, maxMoves: null } });
-  assert.deepEqual(fitGroup(tables, booked[2], input), { tables: null, times: ['22:45', '22:50'] });
+  assert.deepEqual(fitGroup(tables, booked[2], input), { tables: null, times: ['21:20', '22:45'] });
 });
 
 test('the checks a question costs have a ceiling, also for new tables', () => {
