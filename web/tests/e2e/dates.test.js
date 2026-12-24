@@ -51,10 +51,10 @@ const rowOf = (page, name) => page.getByRole('listitem').filter({ has: page.getB
 const form = (page, name) => page.getByRole('form', { name });
 const nameOf = (scope) => scope.getByRole('textbox', { name: 'Nome' });
 
-async function start(options = PHONE) {
+async function start(options = PHONE, data = DATA) {
   const app = await openApp(browser, {
     ...options,
-    init: [(s) => localStorage.getItem('simSale2') ?? localStorage.setItem('simSale2', s), JSON.stringify(DATA)],
+    init: [(s) => localStorage.getItem('simSale2') ?? localStorage.setItem('simSale2', s), JSON.stringify(data)],
   });
   await app.page.clock.setFixedTime(new Date('2026-12-24T21:10:00+01:00'));
   await tab(app.page, 'Altro').click();
@@ -251,4 +251,26 @@ test('on the server too the date of a copy stays in the copy', async () => {
   } finally {
     await server.stop();
   }
+});
+
+test('a copy with another date does not take what happened on its day', async () => {
+  const marked = structuredClone(DATA);
+  for (const part of [marked, marked.scen.Vigilia]) {
+    part.res = [{ ...party(1), arr: 1230, left: 1300 }, party(2)];
+    part.tables = [{ ...table, p: 1, s: 1200, e: 1300, done: true }];
+  }
+  const { page, context, errors } = await start(PHONE, marked);
+  const card = await cardOf(page);
+  await card.getByLabel('Data', { exact: true }).fill('2026-12-26');
+  await nameOf(card).fill('Pranzo');
+  await button(card, 'Salva').click();
+  await rowOf(page, 'Pranzo').getByText('aperta').waitFor();
+  const s = await state(page);
+  for (const copy of [s, s.scen.Pranzo]) {
+    assert.deepEqual([copy.res[0].arr, copy.res[0].left, copy.tables[0].done], [undefined, undefined, undefined]);
+    assert.deepEqual([copy.tables[0].p, copy.tables[0].s, copy.tables[0].e], [1, 1200, 1300]);
+  }
+  assert.deepEqual([s.scen.Vigilia.res[0].arr, s.scen.Vigilia.tables[0].done], [1230, true]);
+  assert.deepEqual(errors, []);
+  await context.close();
 });
