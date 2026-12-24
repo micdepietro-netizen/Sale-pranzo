@@ -101,6 +101,8 @@ export function TimeChart({ series, from, to, now, onChange, onHold }) {
         onPointerMove={move}
         onLostPointerCapture={() => onHold?.(false)}
         onKeyDown={key}
+        // A quick drag would be taken for a fling, which swallows the next tap.
+        onTouchMove={(e) => e.preventDefault()}
       >
         {w > 0 && (
           <svg width={w} height={h} aria-hidden="true">

@@ -313,8 +313,13 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
   // A tap ends with a click on whatever is then under the finger, which may be a
   // button of the sheet the tap has just opened.
   const touchend = (e) => e.preventDefault();
+  // Left to itself, the browser takes a quick drag for a fling, even with
+  // touch-action none, and then swallows the next tap. Pointer events, which pan
+  // and pinch, go on all the same.
+  const touchmove = (e) => e.preventDefault();
 
   const listeners = {
+    touchmove,
     touchend,
     pointerdown: down,
     pointermove: move,

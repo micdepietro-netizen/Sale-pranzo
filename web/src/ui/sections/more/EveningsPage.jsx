@@ -57,6 +57,11 @@ function Evening({ evening, current, changed, revealed, onReveal, onOpen, onDele
     start.current = null;
     setDrag(null);
   };
+  // A quick swipe would be taken for a fling, which swallows the next tap, on
+  // "Elimina". The pointer move comes first and has said it is a swipe.
+  const onTouchMove = (e) => {
+    if (start.current?.moved) e.preventDefault();
+  };
   const onKeyDown = (e) => {
     if (e.key !== 'Escape' || !revealed) return;
     onReveal(false);
@@ -81,6 +86,7 @@ function Evening({ evening, current, changed, revealed, onReveal, onOpen, onDele
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
+        onTouchMove={onTouchMove}
       >
         <span class="row-text">
           <span class="evening-name-text">{name}</span>
