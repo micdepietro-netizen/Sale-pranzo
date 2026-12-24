@@ -1,7 +1,7 @@
 // Changes kept while the server did not answer, checked against what it has now.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { emptyDoc } from '../../src/sync/doc.js';
+import { applyOps, emptyDoc } from '../../src/sync/doc.js';
 import { reconcile } from '../../src/sync/merge.js';
 
 const table = (more = {}) => ({ id: 'a', x: 0, y: 0, k: 1, p: null, ...more });
@@ -130,4 +130,43 @@ test('the order of the list', () => {
   ]);
   assert.deepEqual(added.ops.at(-1).v, ['9', '2', '1', '3']);
   assert.deepEqual(added.conflicts, []);
+});
+
+test('a table added here and seated in a group deleted there is added, free, and both are told', () => {
+  const added = table({ p: 1, pp: 2 });
+  const r = reconcile(doc(), [t(null, added)]);
+  assert.deepEqual(sent(r), [table()]);
+  assert.deepEqual(
+    r.conflicts.map((c) => [c.k, c.id, !!c.freed]),
+    [
+      ['r', '1', false],
+      ['t', 'a', true],
+    ],
+  );
+});
+
+test('a change merged with the one taking it back still counts against theirs', () => {
+  const there = table({ p: 7, pp: 9 });
+  const r = reconcile(doc({ t: { a: there }, r: { 7: group({ id: 7 }) }, ro: ['7'] }), [
+    { k: 't', id: 'a', w: table(), v: table(), c: ['p,pp'] },
+  ]);
+  assert.deepEqual([r.ops, refused(r)], [[], [['t', 'a', false]]]);
+});
+
+test('a group added here that the server already has stays where it was moved', () => {
+  const r = reconcile(doc({ r: { 1: group(), 2: group({ id: 2 }), 3: group({ id: 3 }) }, ro: ['1', '3', '2'] }), [
+    { k: 'ro', w: ['1', '2'], v: ['1', '2', '3'], s: true },
+  ]);
+  assert.deepEqual(r.ops, []);
+});
+
+test('a group added and one deleted with a new order: the added one is listed once', () => {
+  const [one, three] = [group(), group({ id: 3 })];
+  const theirs = doc({ r: { 1: one, 2: group({ id: 2 }) }, ro: ['1', '2'] });
+  const r = reconcile(theirs, [
+    { k: 'r', id: '1', w: one, v: null },
+    { k: 'r', id: '3', w: null, v: three },
+    { k: 'ro', w: ['2', '3'], v: ['3', '2'] },
+  ]);
+  assert.deepEqual(applyOps(theirs, r.ops).ro, ['3', '2']);
 });

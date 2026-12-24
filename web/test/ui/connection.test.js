@@ -17,7 +17,7 @@ import {
   waitingCount,
 } from '../../src/ui/live/connection.js';
 import { live, othersOnEvening, sharing } from '../../src/ui/live/state.js';
-import { lastingText } from '../../src/ui/live/words.js';
+import { dismiss, lastingText } from '../../src/ui/live/words.js';
 import { lasting, notice } from '../../src/ui/view.js';
 import { FakeServer } from '../sync/fakeserver.js';
 
@@ -326,4 +326,77 @@ test('Annulla does not blame others for what was changed here', async () => {
   undo();
   assert.equal(ctx.S.tables.find((u) => u.id === 'b').x, 1850);
   assert.equal(notice.value, '');
+});
+
+test('work done while the evening is saved under a new name is in the new evening', async () => {
+  const put = api.put;
+  let release;
+  api.put = async (body) => {
+    await new Promise((r) => (release = r));
+    return put(body);
+  };
+  const saving = saveEvening('1/1');
+  await wait();
+  move('a', 1525);
+  release();
+  await saving;
+  await wait();
+  assert.equal(ctx.S.name, '1/1');
+  assert.equal(ctx.S.tables.find((t) => t.id === 'a').x, 1525);
+  assert.equal(xOf('1/1', 'a'), 1525);
+  assert.equal(xOf('31/12', 'a'), 1500, 'the evening left behind is as it was');
+});
+
+test('work done while a save fails stays on the evening still on screen', async () => {
+  let release;
+  api.put = async () => {
+    await new Promise((r) => (release = r));
+    throw Object.assign(new Error('x'), { status: 500 });
+  };
+  const saving = saveEvening('1/1');
+  await wait();
+  move('a', 1525);
+  release();
+  await assert.rejects(saving);
+  await wait();
+  assert.equal(ctx.S.name, '31/12');
+  assert.equal(xOf('31/12', 'a'), 1525);
+});
+
+test('a notice that stays is there again after a reload, until it is closed', async () => {
+  lose();
+  move('a', 1525);
+  await elsewhere('31/12', (d) => (d.t.a.x = 1700));
+  await back();
+  const said = lastingText(lasting.value);
+  assert.ok(said);
+  closePage();
+  lasting.value = [];
+  await startServer(later);
+  assert.equal(lastingText(lasting.value), said);
+  dismiss();
+  closePage();
+  lasting.value = [];
+  await startServer(later);
+  assert.equal(lastingText(lasting.value), '');
+});
+
+test('a channel that never answers is opened again, waiting longer each time', async (t) => {
+  closePage();
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  await startServer(later);
+  const opened = [stream];
+  const after = (ms) => {
+    t.mock.timers.tick(ms);
+    if (opened.at(-1) !== stream) opened.push(stream);
+    return opened.length;
+  };
+  assert.equal(after(4999), 1);
+  assert.equal(after(1), 2);
+  assert.equal(after(9999), 2);
+  assert.equal(after(1), 3);
+  stream.onmessage({ data: JSON.stringify({ type: 'hello', list: [] }) });
+  assert.equal(after(20000), 3);
+  disconnect();
+  t.mock.timers.reset();
 });

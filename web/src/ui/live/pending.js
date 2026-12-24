@@ -105,7 +105,7 @@ export function pendingStore({ storage, channel, tab, later = setTimeout, now = 
     },
     /**
      * What was kept for the evening of that server, now held by this tab:
-     * {server, name, base, ops, n} or null.
+     * {server, name, base, ops, n, at} or null.
      */
     async take(name, server) {
       const found = await free();
@@ -117,7 +117,9 @@ export function pendingStore({ storage, channel, tab, later = setTimeout, now = 
         const { base } = taken[taken.length - 1];
         const ops = taken.flatMap((r) => r.ops);
         const n = taken.reduce((total, r) => total + (r.ops.length ? (r.n ?? 1) : 0), 0);
-        const kept = { server, name, base, ops, n };
+        // When the newest of them was recorded.
+        const at = Math.max(...taken.map((r) => r.at));
+        const kept = { server, name, base, ops, n, at };
         write(kept);
         return kept;
       } catch {

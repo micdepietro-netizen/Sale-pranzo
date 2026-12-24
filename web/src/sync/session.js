@@ -9,13 +9,20 @@
 // Connected, the last change to reach the server wins. After a silence (stale),
 // and for as long as the update channel is not listening, nothing is sent
 // before the server has been read again: what someone else changed meanwhile is
-// not overwritten (see merge.js).
+// not overwritten (see merge.js). The same holds for what waits to be sent when
+// the message of someone else arrives.
 import { normalizeBase } from './api.js';
 import { applyOps, canonical, diff, normalizeDoc, touched } from './doc.js';
-import { reconcile } from './merge.js';
+import { changedGroups, reconcile, takenBack, thing } from './merge.js';
 
 /** Attesa massima tra due tentativi di invio, in millisecondi. */
 export const MAX_RETRY_MS = 10000;
+
+/**
+ * A server that crashes loses what it accepted just before. What was accepted
+ * this long before the silence is sent again if the server no longer has it.
+ */
+const RECENT_MS = 5000;
 
 /** A server as kept records name it: its address alone. */
 export const serverKey = (address) => normalizeBase(String(address || '').replace(/[?#].*$/, ''));
@@ -29,8 +36,24 @@ function replaced(view, { k, id }) {
   return view[k];
 }
 
-/** Changes not accepted, as they were kept: one batch. */
-const held = (ops, n = 1) => (ops.length ? [{ ops, n, sent: false, ack: null }] : []);
+/** Changes not accepted: one batch. closed: nothing more is merged into it. */
+const held = (ops, n = 1, closed = false) => (ops.length ? [{ ops, n, closed, sent: false, ack: null }] : []);
+
+const unsentYet = (b) => !b.sent && b.ack === null;
+const opsOf = (batches) => batches.flatMap((b) => b.ops);
+const actions = (batches) => batches.reduce((total, b) => total + b.n, 0);
+
+/** What of a conflict concerns only what the page sends by itself. */
+function told(conflicts, ops) {
+  const own = new Set(ops.filter((o) => !o.f).map(thing));
+  const itself = new Set(
+    ops
+      .filter((o) => o.f)
+      .map(thing)
+      .filter((key) => !own.has(key)),
+  );
+  return conflicts.filter((c) => c.freed || !itself.has(thing(c)));
+}
 
 export class Session {
   /**
@@ -70,10 +93,17 @@ export class Session {
     this.confirmed = null;
     this.seq = 0;
     this.pending = [];
+    /** Requests with no answer: the server may still take them. */
+    this.lost = [];
+    /** Requests accepted a moment ago, for a server that loses them. */
+    this.recent = [];
+    this.silentAt = 0;
     this.sending = false;
     this.stale = false;
     /** Grows at every hold: a read asked before it does not clear stale. */
     this.holds = 0;
+    /** Grows with what arrives while stale under a number already seen. */
+    this.missed = 0;
     /** The evenings being opened, one entry for each request: {name, holds, missed}. */
     this.opening = new Set();
     this.retrying = false;
@@ -94,6 +124,10 @@ export class Session {
     if (this.name === name && serata.seq < this.seq) was.missed = true;
     // Of the evening left behind, only what waits is worth keeping.
     if (this.open && this.name !== name && !this.unsent) this.store?.write(null, this.server, this.name);
+    if (this.name !== name) {
+      this.lost = [];
+      this.recent = [];
+    }
     this.name = name;
     this.confirmed = normalizeDoc(serata.doc);
     this.seq = serata.seq;
@@ -145,6 +179,7 @@ export class Session {
 
   /** The server may have moved on: read it before sending anything. */
   hold() {
+    if (!this.stale) this.silentAt = Date.now();
     this.stale = true;
     this.holds++;
   }
@@ -162,7 +197,7 @@ export class Session {
     this.name = name;
     this.confirmed = normalizeDoc(base);
     this.seq = 0;
-    this.pending = held(ops, n);
+    this.pending = held(ops, n, true);
     this.hold();
   }
 
@@ -175,14 +210,47 @@ export class Session {
     const left = await this.store?.left?.(name, this.server);
     if (!left?.ops.length || this.name !== name) return false;
     this.hold();
-    const i = this.pending.findIndex((b) => !b.sent && b.ack === null);
-    this.pending.splice(i < 0 ? this.pending.length : i, 0, ...held(left.ops, left.n));
+    this.#queue(held(left.ops, left.n, true));
     this.#keep();
     left.drop();
     // Shown at once, or the next change made here would take it back.
     this.onChange(this.view(), null);
     this.#flush();
     return true;
+  }
+
+  /** Keeps for a moment what the server has said it took, under number seq. */
+  #accepted({ ops, n }, seq) {
+    const now = Date.now();
+    if (!this.stale) this.recent = this.recent.filter((b) => b.at >= now - RECENT_MS);
+    if (!this.recent.some((b) => b.ack === seq)) {
+      this.recent.push({ ops: ops.filter((o) => !o.mend), n, ack: seq, at: now });
+    }
+  }
+
+  /** Puts batches before what has not left yet. */
+  #queue(batches) {
+    const i = this.pending.findIndex(unsentYet);
+    this.pending.splice(i < 0 ? this.pending.length : i, 0, ...batches);
+  }
+
+  /** The newest number of the evening this page has been told of. */
+  #top() {
+    return Math.max(this.seq, ...this.pending.map((b) => b.ack ?? 0), ...this.recent.map((b) => b.ack));
+  }
+
+  /**
+   * A read older than what the server had said it has: it lost changes. Takes
+   * them out of what was accepted and returns, to be compared and sent again,
+   * those of this page.
+   */
+  #gone(serata, top) {
+    if (serata.seq >= top) return [];
+    const lost = this.recent.filter((b) => b.ack > serata.seq && b.at >= this.silentAt - RECENT_MS);
+    this.recent = this.recent.filter((b) => b.ack <= serata.seq);
+    this.pending = this.pending.filter((b) => !(b.ack > serata.seq));
+    this.seq = Math.min(this.seq, serata.seq);
+    return held(opsOf(lost), actions(lost), true);
   }
 
   /**
@@ -195,17 +263,94 @@ export class Session {
     // Accepted after the evening was read: the server has them too.
     const since = this.pending.filter((b) => b.ack !== null && b.ack > serata.seq);
     const theirs = since.reduce((d, b) => applyOps(d, b.ops), normalizeDoc(serata.doc));
-    const { ops, conflicts } = reconcile(
-      theirs,
-      waiting.flatMap((b) => b.ops),
-    );
+    const mine = opsOf(waiting).filter((o) => !o.mend);
+    const { ops, conflicts } = reconcile(theirs, mine);
     this.confirmed = normalizeDoc(serata.doc);
     this.seq = serata.seq;
-    const n = waiting.reduce((total, b) => total + b.n, 0);
-    this.pending = [...since, ...held(ops, Math.min(n, ops.length))];
+    this.pending = [...since, ...held(ops, Math.min(actions(waiting), ops.length))];
     this.stale = false;
     this.#keep();
-    if (conflicts.length) this.onConflicts(conflicts, { name: this.name, by: serata.by || '', before, theirs });
+    this.#tell(told(conflicts, mine), { by: serata.by || '', before, theirs });
+  }
+
+  #tell(conflicts, about) {
+    if (!conflicts.length) return;
+    this.#dealt(conflicts);
+    this.onConflicts(conflicts, { name: this.name, ...about });
+  }
+
+  /**
+   * These things were dealt with again, on the evening as it was at seq: what a
+   * request given up carried of them no longer counts if it lands after that.
+   */
+  #dealt(ops, seq = this.seq) {
+    for (const { done } of this.lost) for (const o of ops) done.set(thing(o), Math.max(seq, done.get(thing(o)) ?? 0));
+  }
+
+  /** Requests sent that the server takes after the message numbered seq. */
+  #flying(seq) {
+    return this.pending.filter((b) => b.sent && (b.ack === null || b.ack > seq));
+  }
+
+  /**
+   * Each request without a message of its own yet keeps the evening as the
+   * messages have left it since it was sent, also when a read has gone past
+   * them: from that it is known what it was applied on. Advances them with msg
+   * and returns what they had before it.
+   */
+  #follow(msg) {
+    const before = new Map();
+    for (const { at } of [...this.pending, ...this.lost]) {
+      if (!at || before.has(at) || msg.seq !== at.seq + 1) continue;
+      before.set(at, at.doc);
+      at.seq = msg.seq;
+      at.doc = applyOps(at.doc, msg.ops);
+    }
+    return before;
+  }
+
+  /** Someone else's change has arrived: what waits is compared before it goes. */
+  #theirs({ from, ops }, view) {
+    const flying = opsOf(this.#flying(this.seq));
+    const queued = this.pending.filter(unsentYet);
+    let next = queued;
+    // While stale the read that precedes any sending compares.
+    if (queued.length && !this.stale) {
+      const theirs = applyOps(this.confirmed, flying);
+      const mine = opsOf(queued).filter((o) => !o.mend);
+      const result = reconcile(theirs, mine);
+      next = held(result.ops, Math.min(actions(queued), result.ops.length));
+      this.#tell(told(result.conflicts, mine), { from, by: '', before: view, theirs });
+    }
+    this.pending = [...this.pending.filter((b) => !queued.includes(b)), ...next];
+    return [...ops, ...opsOf(queued)];
+  }
+
+  /**
+   * A request given up turns out to have been taken, on top of before. What of
+   * it wrote over others since it was made is put back.
+   */
+  #landed(msg, followed, confirmed, view) {
+    const text = canonical(msg.ops.map(bare));
+    const i = this.lost.findIndex((r) => r.text === text);
+    if (i < 0) return [];
+    const [request] = this.lost.splice(i, 1);
+    const before = followed.get(request.at) ?? confirmed;
+    if (!before) return [];
+    // Taken before it was last dealt with: that took it into account.
+    const mine = request.ops.filter((o) => !(request.done.get(thing(o)) >= msg.seq));
+    const later = new Set(opsOf(this.#flying(msg.seq)).map(thing));
+    const { ops, conflicts } = takenBack(before, mine, request.done);
+    let back = ops.filter((o) => !later.has(thing(o)));
+    // A read has gone past it: only what nobody has touched since goes back.
+    if (msg.seq < this.seq) back = reconcile(this.confirmed, back).ops;
+    this.#queue(held(back, 0, true));
+    // Of what was not compared yet the person has heard nothing.
+    this.#tell(
+      conflicts.filter((c) => !request.done.has(thing(c))),
+      { by: '', before: view, theirs: before },
+    );
+    return back;
   }
 
   /**
@@ -215,6 +360,8 @@ export class Session {
    */
   async openSerata(name, wanted = () => true) {
     const was = this.#expect(name);
+    const asked = Date.now();
+    const top = this.name === name ? this.#top() : 0;
     let serata;
     try {
       serata = await this.api.get(name);
@@ -233,10 +380,14 @@ export class Session {
       this.opening.delete(was);
       return null;
     }
-    if (kept?.ops.length) {
-      this.#bind(name, { doc: kept.base, seq: serata.seq }, was);
-      this.pending = held(kept.ops, kept.n);
-      this.#rebase(serata);
+    const gone = this.name === name ? this.#gone(serata, top) : [];
+    if (kept?.ops.length || gone.length) {
+      this.#bind(name, { doc: kept?.base ?? serata.doc, seq: serata.seq }, was);
+      this.pending = [...gone, ...held(kept?.ops ?? [], kept?.n, true)];
+      // Something happened since this read, or a change was recorded after it
+      // was asked: the one that follows compares.
+      if (kept?.at > asked) was.missed = true;
+      if (!was.missed && this.holds === was.holds) this.#rebase(serata);
     } else {
       this.#bind(name, serata, was);
       this.#keep();
@@ -306,11 +457,57 @@ export class Session {
     const ops = diff(view, doc);
     if (ops.length) {
       this.#checkTaken();
-      this.pending.push({ ops: ops.map((o) => ({ ...o, w: replaced(view, o) })), n: 1, sent: false, ack: null });
+      this.#dealt(ops);
+      const after = applyOps(view, ops);
+      this.#add(
+        ops.map((o) => {
+          const w = replaced(view, o);
+          const group = o.k === 't' && o.v?.p !== w?.p ? after.r[o.v?.p]?.n : undefined;
+          return { ...o, w, ...(group && { g: group }) };
+        }),
+      );
       this.#keep();
       this.#flush();
     }
     return ops;
+  }
+
+  /**
+   * One person's action. While nothing can leave, changes of the same thing
+   * become one, made on the value of the first.
+   */
+  #add(ops) {
+    const last = this.pending.at(-1);
+    const merge = (this.stale || !this.api) && last && unsentYet(last) && !last.closed && !last.ops.some((o) => o.s);
+    if (!merge) {
+      this.pending.push({ ops, n: 1, sent: false, ack: null });
+      return;
+    }
+    last.n++;
+    for (const op of ops) {
+      const i = last.ops.findLastIndex((o) => thing(o) === thing(op));
+      // An order without a group no longer says where that group had been put.
+      if (i < 0 || (op.k === 'ro' && last.ops[i].v.some((id) => !op.v.includes(id)))) {
+        last.ops.push(op);
+        continue;
+      }
+      const one = { ...last.ops[i], v: op.v };
+      const changed = changedGroups(last.ops[i]);
+      // Changed and changed back is still a change of that thing.
+      if (changed.length) one.c = changed;
+      delete one.f;
+      delete one.mend;
+      // The group's name goes with the seat.
+      if (op.v?.p !== last.ops[i].v?.p) {
+        delete one.g;
+        if (op.g) one.g = op.g;
+      }
+      // Where the server applies an addition, a removal or an order matters.
+      if (op.k === 'ro' || one.v === null || last.ops[i].v === null) {
+        last.ops.splice(i, 1);
+        last.ops.push(one);
+      } else last.ops[i] = one;
+    }
   }
 
   /** Some change has not reached the server: leaving the page would lose it. */
@@ -351,6 +548,7 @@ export class Session {
     this.sending = true;
     if (this.#behind) {
       const { holds, seq } = this;
+      const top = this.#top();
       let serata;
       try {
         serata = await this.api.get(name);
@@ -363,6 +561,7 @@ export class Session {
         this.sending = false;
         return this.#flush();
       }
+      this.#queue(this.#gone(serata, top));
       this.#rebase(serata);
       this.onChange(this.view(), null);
       // Silent again since the read was asked: it may be old already.
@@ -372,13 +571,19 @@ export class Session {
         if (this.unsent) return this.#flush();
         this.retryMs = 500;
         this.onStatus('saved');
+        this.mend();
         return;
       }
     }
     // Le modifiche accumulate partono insieme: il server le applica in ordine.
     const queued = this.pending.filter((b) => !b.sent);
+    if (!queued.length) {
+      this.sending = false;
+      return;
+    }
     const batch = queued.length === 1 ? queued[0] : this.#merge(queued);
     batch.sent = true;
+    batch.at = { seq: this.seq, doc: this.confirmed };
     // What the server can show of this request: the last value of each thing.
     const last = new Map(batch.ops.map((o) => [`${o.k}:${o.id}`, o]));
     for (const o of last.values()) o.s = true;
@@ -389,12 +594,19 @@ export class Session {
     } catch (e) {
       this.sending = false;
       batch.sent = false;
+      // No answer, or one of something on the way: the server may have it.
+      if (this.name === name && !(e?.status >= 400 && e.status < 500)) {
+        const request = { text: canonical(batch.ops.map(bare)), ops: batch.ops, at: batch.at, done: new Map() };
+        this.lost = [...this.lost.slice(-19), request];
+      }
       // Of an evening left meanwhile: its record is sent later.
       return this.name === name ? this.#failed(e, name) : this.#flush();
     }
     this.sending = false;
     batch.ack = r.seq;
     if (this.name === name) {
+      this.#dealt(batch.ops, r.seq);
+      this.#accepted(batch, r.seq);
       // The evening was opened again meanwhile: a copy of this request waits,
       // and must be compared before it goes.
       if (!this.pending.includes(batch)) this.hold();
@@ -426,7 +638,8 @@ export class Session {
   async resync() {
     if (!this.open) return;
     const name = this.name;
-    const { holds, seq } = this;
+    const { holds, seq, missed } = this;
+    const top = this.#top();
     let s;
     try {
       s = await this.api.get(name);
@@ -436,6 +649,7 @@ export class Session {
     }
     // Older than what has arrived meanwhile.
     if (this.name !== name || (this.seq !== seq && s.seq < this.seq)) return;
+    this.#queue(this.#gone(s, top));
     this.pending = this.pending.filter((b) => !(b.ack !== null && b.ack <= s.seq));
     // What is being sent is checked, if need be, once its answer is known.
     if (this.#behind && this.unsent && !this.sending) {
@@ -450,6 +664,8 @@ export class Session {
     this.onChange(this.view(), null);
     this.#flush();
     this.mend();
+    // Something arrived while reading that this read may not have.
+    if (this.missed > missed && !this.sending) this.resync();
   }
 
   /** Il canale degli aggiornamenti si è (ri)aperto: qualcosa può essere andato perso. */
@@ -472,10 +688,10 @@ export class Session {
       .map(([id, t]) => {
         const v = { ...t, p: null };
         delete v.pp;
-        return { k: 't', id, v, w: t };
+        return { k: 't', id, v, w: t, f: true, mend: true };
       });
     if (!ops.length) return;
-    this.pending.push({ ops, n: 1, sent: false, ack: null });
+    this.pending.push({ ops, n: 0, sent: false, ack: null });
     this.#keep();
     this.onChange(this.view(), touched(ops));
     this.#flush();
@@ -498,29 +714,51 @@ export class Session {
       return;
     }
     if (msg.type !== 'ops') return;
-    const own = msg.from === this.sender;
-    if (msg.seq <= this.seq) {
-      // Già compresa nello stato confermato: se è nostra, non è più in attesa.
-      // Only by its number: a later change still on its way looks no different.
-      if (own) {
-        this.#dropBehind(this.pending.find((b) => b.ack === msg.seq));
-        this.#keep();
-        this.mend();
-      }
-      return;
-    }
-    if (msg.seq !== this.seq + 1) {
+    if (msg.seq > this.seq + 1) {
       // Something was lost on the way.
       this.hold();
       this.resync();
       return;
     }
+    const own = msg.from === this.sender;
+    const followed = this.#follow(msg);
+    const view = this.view();
+    if (msg.seq <= this.seq) {
+      // Già compresa nello stato confermato: se è nostra, non è più in attesa.
+      // Only by its number: a later change still on its way looks no different.
+      if (own) {
+        const batch = this.#ownBatch(msg);
+        this.#dropBehind(batch);
+        if (!batch?.sent && this.#landed(msg, followed, null, view).length) this.onChange(this.view(), null);
+      } else {
+        // A server that lost changes gives their numbers again.
+        if (this.stale) {
+          this.holds++;
+          this.missed++;
+        }
+      }
+      this.#keep();
+      this.mend();
+      this.#flush();
+      return;
+    }
+    const { confirmed } = this;
     this.seq = msg.seq;
-    this.confirmed = applyOps(this.confirmed, msg.ops);
-    if (own) this.#drop(this.#ownBatch(msg));
+    this.confirmed = applyOps(confirmed, msg.ops);
+    let shown = null;
+    if (own) {
+      const batch = this.#ownBatch(msg);
+      if (batch) {
+        this.#accepted(batch, msg.seq);
+        this.#drop(batch);
+      }
+      // Given up: by the time this message came nothing was waiting for it.
+      if (!batch?.sent) shown = [...msg.ops, ...this.#landed(msg, followed, confirmed, view)];
+    } else shown = this.#theirs(msg, view);
     this.#keep();
-    if (!own) this.onChange(this.view(), touched(msg.ops));
+    if (shown) this.onChange(this.view(), touched(shown));
     this.mend();
+    this.#flush();
   }
 
   /** La modifica inviata che il server ha numerato seq, even if its answer was lost. */

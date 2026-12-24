@@ -1,7 +1,7 @@
 // Short messages above the tools. One goes by itself; what must not be missed
 // stays until it is closed.
 import { useEffect } from 'preact/hooks';
-import { lastingText } from '../live/words.js';
+import { dismiss, lastingText } from '../live/words.js';
 import { lasting, notice, sheet } from '../view.js';
 import { Icon } from './Icon.jsx';
 
@@ -21,7 +21,7 @@ export function Notice() {
     <div class={sheet.value ? 'notice over-sheet' : 'notice'}>
       <div class="notice-stays" hidden={!stays}>
         <p role="status">{stays && <span>{stays}</span>}</p>
-        <button type="button" aria-label="Chiudi l’avviso" onClick={() => (lasting.value = [])}>
+        <button type="button" aria-label="Chiudi l’avviso" onClick={dismiss}>
           <Icon name="x" />
         </button>
       </div>

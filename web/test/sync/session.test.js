@@ -627,3 +627,176 @@ test('a change queued behind a request is checked when its record was taken mean
   await later();
   assert.equal(onServer(server).t.t2.x, 999);
 });
+
+const seat = (d, id, p) => Object.assign(d.t[id], { p, pp: 1 });
+
+/** Two devices on an evening with a group to seat. */
+async function withGroup() {
+  const server = new FakeServer();
+  const a = device(server, 'A');
+  const b = device(server, 'B');
+  a.conflicts = [];
+  a.session.onConflicts = (list) => a.conflicts.push(...list);
+  await a.session.saveAs('31/12', {
+    ...docWith(table('t1', 100), table('t2', 200)),
+    r: { 7: { id: 7, n: 'Rossi' } },
+    ro: ['7'],
+  });
+  await b.session.openSerata('31/12');
+  server.queue('A').length = 0;
+  server.queue('B').length = 0;
+  return { server, a, b };
+}
+
+test('a change queued behind a request keeps what another device did meanwhile to the same table', async () => {
+  const { server, a, b } = await withGroup();
+  b.edit((d) => seat(d, 't1', 7));
+  await settle();
+  a.edit((d) => (d.t.t2.x = 222));
+  a.edit((d) => (d.t.t1.x = 111));
+  // Theirs arrives before the answer to the first request.
+  server.deliver('A', a.session, 1);
+  await settle();
+  await settle();
+  const { t1, t2 } = server.serate.get('31/12').doc.t;
+  assert.deepEqual([t1.x, t1.p, t2.x], [111, 7, 222]);
+  assert.deepEqual(a.conflicts, []);
+});
+
+test('a change queued behind a request is not sent over the same thing changed by another device', async () => {
+  const { server, a, b } = await withGroup();
+  b.edit((d) => (d.t.t1.x = 999));
+  await settle();
+  a.edit((d) => (d.t.t2.x = 222));
+  a.edit((d) => (d.t.t1.x = 111));
+  server.deliver('A', a.session, 1);
+  await settle();
+  await settle();
+  assert.equal(server.serate.get('31/12').doc.t.t1.x, 999);
+  assert.equal(a.session.view().t.t1.x, 999);
+  assert.equal(a.shown.t.t1.x, 999);
+  assert.deepEqual(
+    a.conflicts.map((c) => c.id),
+    ['t1'],
+  );
+});
+
+/** The first request of ops is given up; land() makes the server take it after all. */
+function late(server, d) {
+  const api = d.session.api;
+  let body;
+  d.session.api = {
+    ...api,
+    ops: async (b) => {
+      d.session.api = api;
+      body = b;
+      throw Object.assign(new Error('timeout'), { status: 0 });
+    },
+  };
+  return () => api.ops(body);
+}
+
+test('a request given up that lands later is known by its content and takes nothing back', async () => {
+  const { server, a, b } = await withGroup();
+  const land = late(server, a);
+  a.edit((d) => (d.t.t1.x = 111));
+  await settle();
+  a.retries.shift()[0]();
+  await settle();
+  server.deliver('A', a.session);
+  server.deliver('B', b.session);
+  b.edit((d) => (d.t.t1.x = 999));
+  await settle();
+  server.deliver('A', a.session);
+  await land();
+  server.deliver('A', a.session);
+  await settle();
+  server.deliver('A', a.session);
+  assert.equal(server.serate.get('31/12').doc.t.t1.x, 999);
+  assert.equal(a.session.view().t.t1.x, 999);
+  assert.equal(a.session.waiting, 0);
+});
+
+test('a request given up that lands later does not take back a newer change made here', async () => {
+  const { server, a } = await withGroup();
+  const land = late(server, a);
+  a.edit((d) => (d.t.t1.x = 111));
+  await settle();
+  a.retries.shift()[0]();
+  await settle();
+  a.edit((d) => (d.t.t1.x = 150));
+  await settle();
+  server.deliver('A', a.session);
+  await land();
+  server.deliver('A', a.session);
+  await settle();
+  assert.equal(server.serate.get('31/12').doc.t.t1.x, 150);
+  assert.equal(a.session.view().t.t1.x, 150);
+});
+
+test('a server that lost an accepted change gets it again', async () => {
+  const { server, a } = await withGroup();
+  const before = structuredClone(server.serate.get('31/12'));
+  a.edit((d) => (d.t.t1.x = 111));
+  await settle();
+  server.deliver('A', a.session);
+  server.serate.set('31/12', before);
+  await a.session.reconnected();
+  await settle();
+  assert.equal(server.serate.get('31/12').doc.t.t1.x, 111);
+  assert.equal(a.session.view().t.t1.x, 111);
+});
+
+test('many changes without the server are kept as one for each thing, counted one by one', async () => {
+  const server = new FakeServer();
+  const store = memory();
+  const a = keeping(server, 'A', store);
+  await a.session.saveAs('31/12', docWith(table('t1', 100), table('t2', 200)));
+  server.offline = true;
+  a.edit((d) => (d.t.t1.x = 0));
+  await settle();
+  for (let i = 1; i < 200; i++) a.edit((d) => (d.t[i % 2 ? 't2' : 't1'].x = i));
+  assert.equal(store.kept.n, 200);
+  // The first one had left already; then one for each table.
+  assert.equal(store.kept.ops.length, 3);
+  assert.equal(store.kept.ops[1].w.x, 200, 'the base of the first is kept');
+});
+
+test('what is kept is not compared with a read older than what has happened since', async () => {
+  const server = new FakeServer();
+  const store = memory();
+  const a = keeping(server, 'A', store);
+  const b = device(server, 'B');
+  await a.session.saveAs('31/12', docWith(table('t1', 100)));
+  await b.session.openSerata('31/12');
+  a.session.close();
+  // Kept: the person moved the table back to 100, having seen it at 111.
+  store.kept = {
+    server: 'http://a',
+    name: '31/12',
+    base: docWith(table('t1', 111)),
+    ops: [{ k: 't', id: 't1', v: table('t1', 100), w: table('t1', 111) }],
+    n: 1,
+  };
+  const api = a.session.api;
+  let release;
+  a.session.api = {
+    ...api,
+    get: async (name) => {
+      const old = await api.get(name);
+      await new Promise((r) => (release = r));
+      a.session.api = api;
+      return old;
+    },
+  };
+  const opening = a.session.openSerata('31/12');
+  await settle();
+  b.edit((d) => (d.t.t1.x = 111));
+  await settle();
+  a.session.receive(server.queue('A').at(-1));
+  release();
+  await opening;
+  await settle();
+  await settle();
+  assert.equal(server.serate.get('31/12').doc.t.t1.x, 100);
+});

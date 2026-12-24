@@ -50,8 +50,10 @@ test('requests carry the code and JSON', async () => {
     ],
   );
   assert.deepEqual(f.calls[9].body, { action: 'check' });
-  assert.ok(f.calls[8].signal instanceof AbortSignal && f.calls[9].signal, 'the update requests have a time limit');
-  assert.equal(f.calls[0].signal, undefined);
+  assert.ok(
+    f.calls.every((c) => c.signal instanceof AbortSignal),
+    'every request has a time limit',
+  );
   assert.equal(f.calls[0].headers['x-pin'], '123456');
   assert.deepEqual(f.calls[5].body, { pin: '123456' });
   assert.equal(f.calls[1].body, undefined);
@@ -80,5 +82,26 @@ test('the default fetch is the global one', async () => {
     assert.deepEqual(await serverApi('h', '1').ping(), { ok: true });
   } finally {
     globalThis.fetch = saved;
+  }
+});
+
+test('a request not answered in time is given up', async () => {
+  let aborted;
+  const api = serverApi(
+    'x',
+    '1',
+    (url, { signal }) =>
+      new Promise((resolve, reject) =>
+        signal.addEventListener('abort', () => {
+          aborted = true;
+          reject(new Error('aborted'));
+        }),
+      ),
+    5,
+  );
+  for (const call of [() => api.ops({}), () => api.get('a'), () => api.put({})]) {
+    aborted = false;
+    await assert.rejects(call(), (e) => e instanceof ServerError && e.status === 0);
+    assert.ok(aborted);
   }
 });

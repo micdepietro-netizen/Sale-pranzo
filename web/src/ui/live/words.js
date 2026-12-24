@@ -1,6 +1,42 @@
 // What the notices of shared editing say.
 import { lasting, notice } from '../view.js';
 
+/** Where the notices not yet closed are kept, for the next time the page opens. */
+const KEPT_KEY = 'simSaleServer:notice';
+let made = 0;
+
+function kept() {
+  try {
+    const list = JSON.parse(localStorage.getItem(KEPT_KEY));
+    return Array.isArray(list) ? list.filter((e) => e?.kind === 'deleted' || Array.isArray(e?.items)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function record(list) {
+  try {
+    if (list.length) localStorage.setItem(KEPT_KEY, JSON.stringify(list));
+    else localStorage.removeItem(KEPT_KEY);
+  } catch {
+    // Storage full or off: the notice lasts as long as the page.
+  }
+}
+
+/** Shows again what was not closed. */
+export function recall() {
+  const shown = new Set(lasting.peek().map((e) => e.id));
+  const more = kept().filter((e) => !shown.has(e.id));
+  if (more.length) lasting.value = [...more, ...lasting.peek()];
+}
+
+/** Closed by the person: not shown again. */
+export function dismiss() {
+  const shown = new Set(lasting.peek().map((e) => e.id));
+  record(kept().filter((e) => !shown.has(e.id)));
+  lasting.value = [];
+}
+
 /** Shown after what is already there, so that none takes the place of another. */
 export function tell(text) {
   const shown = notice.peek();
@@ -20,6 +56,10 @@ function what(items, by, where = '') {
   const names = items.map((i) => i.name);
   return `${subject(names, where)} ${many ? 'sono stati' : 'è stato'} ${verb}${many ? 'i' : 'o'} ${who}`;
 }
+
+/** Tables added with no group, the one they were seated in having been deleted. */
+const addedFree = ([first, ...rest], where) =>
+  `${subject([first, ...rest], where)} ${rest.length ? 'sono stati aggiunti liberi' : 'è stato aggiunto libero'}`;
 
 /** Changes not sent; evening only when it is not the one on screen. */
 const notSent = (items, by, evening) =>
@@ -49,10 +89,10 @@ export const deleted = (name, onScreen) => deletions([{ name, onScreen }]);
 
 /** Says something that stays: {kind: 'unsent', items, by, evening} or {kind: 'deleted', name, onScreen}. */
 export function keep(entry) {
-  const others = lasting
-    .peek()
-    .filter((e) => !(entry.kind === 'deleted' && e.kind === 'deleted' && e.name === entry.name));
-  lasting.value = [...others, entry];
+  const another = (e) => !(entry.kind === 'deleted' && e.kind === 'deleted' && e.name === entry.name);
+  const added = { ...entry, id: `${Date.now().toString(36)}-${(made++).toString(36)}-${Math.random()}` };
+  record([...kept().filter(another), added]);
+  lasting.value = [...lasting.peek().filter(another), added];
 }
 
 /** The one value of all, or otherwise. */
@@ -73,7 +113,11 @@ export function lastingText(entries) {
       unsent.map((e) => e.by),
       null,
     );
-    out.push(notSent([...items.values()], by, where));
+    const all = [...items.values()];
+    const refused = all.filter((i) => !i.freed);
+    const free = all.filter((i) => i.freed).map((i) => i.name);
+    if (refused.length) out.push(notSent(refused, by, where));
+    if (free.length) out.push(addedFree(free, refused.length ? '' : where));
   }
   const gone = entries.filter((e) => e.kind === 'deleted');
   if (gone.length) out.push(deletions(gone));

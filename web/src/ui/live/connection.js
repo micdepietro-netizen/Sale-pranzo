@@ -5,19 +5,23 @@ import { applyView, nextReservationId } from '../../sync/apply.js';
 import { analyze } from '../../checks/analyze.js';
 import { buildFloor } from '../../plan/floor.js';
 import { CONFIG_KEY, complete, loadConfig, newClientId, saveConfig } from '../../sync/config.js';
-import { canonical, tablesOf, toDoc } from '../../sync/doc.js';
-import { serverKey, Session } from '../../sync/session.js';
+import { applyOps, canonical, diff, tablesOf, toDoc } from '../../sync/doc.js';
+import { reconcile } from '../../sync/merge.js';
+import { MAX_RETRY_MS, serverKey, Session } from '../../sync/session.js';
 import { Updates } from '../../sync/update.js';
 import { ctx, forgetSteps, noteStep, rebuildFloor, rev } from '../context.js';
 import { press } from '../plan/pointer.js';
 import { sharedId } from './ids.js';
 import { pendingStore } from './pending.js';
 import { live, sharing } from './state.js';
-import { deleted, keep } from './words.js';
+import { deleted, keep, recall } from './words.js';
 
 /** Ogni quanto il dispositivo dice al server che è ancora collegato. */
 export const PRESENCE_MS = 30000;
-/** Dopo quanto riprovare se il canale degli aggiornamenti si chiude. */
+/**
+ * A channel that says nothing for this long is opened again; the wait doubles,
+ * up to MAX_RETRY_MS.
+ */
 export const RECONNECT_MS = 5000;
 /** Dopo quanto riprovare a collegarsi se all'avvio il server non risponde. */
 export const RETRY_START_MS = 15000;
@@ -31,6 +35,9 @@ export const SILENT_MS = PRESENCE_MS + 10000;
 const OPEN_KEY = CONFIG_KEY + ':open';
 let presenceTimer = null;
 let reconnectTimer = null;
+let reconnectMs = RECONNECT_MS;
+/** The saving under another name under way: {was, sent, last}, or null. */
+let saving = null;
 let retryTimer = null;
 let tableCounter = 0;
 let pending = null;
@@ -145,15 +152,23 @@ function labels(doc) {
 }
 
 /** The changes not sent because someone else changed the same things. */
-function onConflicts(conflicts, { name, by, before, theirs }) {
+function onConflicts(conflicts, { name, by, from, before, theirs }) {
   const onScreen = sharing() && live.session.name === name && ctx.S.name === name;
   // The name kept by the server is of whoever changed the evening last.
-  const who = by === live.config.name ? '' : by;
+  const person = from ? live.people.find((p) => p.client === from.split('#')[0])?.name : by;
+  const who = !person || person === live.config.name ? '' : person;
   const kept = labels(before);
-  const label = (id) => (onScreen && ctx.A.g[ctx.S.tables.findIndex((t) => t.id === id)]?.id) || kept.get(id);
-  const items = conflicts.map(({ k, id, gone, mine, theirs: there }) => {
-    if (k === 't') return { gone, name: label(id) ?? 'Un tavolo' };
-    if (k === 'r') return { gone, name: there?.n || mine?.n || before.r[id]?.n || 'Una prenotazione' };
+  // A table deleted here is only in theirs, and one deleted on both sides only
+  // in the change that was refused.
+  let there;
+  const label = (id, was) =>
+    (onScreen && ctx.A.g[ctx.S.tables.findIndex((t) => t.id === id)]?.id) ||
+    kept.get(id) ||
+    (there ??= labels(theirs)).get(id) ||
+    (was && labels({ ...theirs, t: { ...theirs.t, [id]: was } }).get(id));
+  const items = conflicts.map(({ k, id, gone, freed, mine, theirs: other }) => {
+    if (k === 't') return { gone, ...(freed && { freed }), name: label(id, mine) || 'Un tavolo' };
+    if (k === 'r') return { gone, name: other?.n || mine?.n || before.r[id]?.n || 'Una prenotazione' };
     return { gone, name: k === 'ro' ? 'L’ordine delle prenotazioni' : 'L’assetto delle sale' };
   });
   if (onScreen) {
@@ -266,6 +281,9 @@ async function sendWaiting() {
 
 function onMessage(msg) {
   heardAt = Date.now();
+  clearTimeout(reconnectTimer);
+  reconnectTimer = null;
+  reconnectMs = RECONNECT_MS;
   if (msg.type === 'hello') {
     live.list = msg.list || [];
     live.connected = true;
@@ -311,6 +329,8 @@ function noteEditor(msg) {
 
 function openEvents() {
   live.events?.close();
+  clearTimeout(reconnectTimer);
+  reconnectTimer = null;
   heardAt = 0;
   // A read asked before this may be older than what the channel missed.
   live.session?.hold();
@@ -331,12 +351,20 @@ function openEvents() {
     // Others may change things before the channel is back.
     live.session?.hold();
     say('Collegamento al server interrotto: riprovo…');
-    // Il browser riprova da solo; se ha rinunciato (ad esempio codice cambiato) riproviamo noi.
-    if (es.readyState === EventSource.CLOSED) {
-      clearTimeout(reconnectTimer);
-      reconnectTimer = setTimeout(() => live.api && openEvents(), RECONNECT_MS);
-    }
+    // The browser retries by itself, unless it gave up or its retry hangs.
+    expectMessage();
   };
+  expectMessage();
+}
+
+/** Opens the channel again if nothing comes from it for a while. */
+function expectMessage() {
+  if (reconnectTimer) return;
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    reconnectMs = Math.min(MAX_RETRY_MS, reconnectMs * 2);
+    if (live.api) openEvents();
+  }, reconnectMs);
 }
 
 /**
@@ -399,7 +427,9 @@ export async function connect(config) {
     client: c.client,
     sender: senderOf(c),
     by: c.name,
-    onChange: showRemote,
+    // While the evening is saved under another name, what the others do to the
+    // one left behind is not for the screen.
+    onChange: (view, what) => saving || showRemote(view, what),
     onStatus,
     onConflicts,
     store: store(),
@@ -420,6 +450,8 @@ export function disconnect() {
   live.events?.close();
   clearInterval(presenceTimer);
   clearTimeout(reconnectTimer);
+  reconnectTimer = null;
+  reconnectMs = RECONNECT_MS;
   clearTimeout(retryTimer);
   delivering?.session.close();
   live.session?.close();
@@ -481,6 +513,14 @@ function recorder() {
 
 /** La pianta è cambiata qui: manda le differenze agli altri. */
 export function localChanged() {
+  if (saving) {
+    // It belongs to the evening that will be on screen: sent once it is there.
+    if (ctx.S.name === saving.was) {
+      saving.last = toDoc(ctx.S, newTableId);
+      return;
+    }
+    saving = null;
+  }
   const session = recorder();
   if (!session) return;
   const doc = toDoc(ctx.S, newTableId);
@@ -503,6 +543,8 @@ export async function openEvening(name, wanted) {
     await settled(name);
     const view = await live.session.openSerata(name, wanted);
     if (!view) return;
+    // Another evening takes the screen: the saving has nothing more to carry.
+    saving = null;
     nameShared(name);
     showRemote(view, null);
     live.session.mend();
@@ -522,11 +564,74 @@ function nameShared(name) {
 /** Salva la pianta come serata del server e la apre per modificarla insieme. */
 export async function saveEvening(name) {
   await settled(name);
-  const view = await live.session.saveAs(name, toDoc(ctx.S, newTableId));
-  nameShared(name);
-  showRemote(view, null);
+  const { session, config } = live;
+  const sent = toDoc(ctx.S, newTableId);
+  // Open, recorded while it waits to be opened again, or being opened again.
+  const shown = ctx.S.name === lastOpen.get(session.server) ? ctx.S.name : null;
+  const from = session.name ?? live.offline?.name ?? shown;
+  // Saving the open evening again only sends the changes: there is no wait.
+  if (from === name) {
+    await session.saveAs(name, sent);
+    sendPresence();
+    sendWaiting();
+    return;
+  }
+  const job = { was: ctx.S.name, sent, last: sent };
+  saving = job;
+  // A page closed now keeps the work in its plan, and does not replace it with
+  // the evening it is leaving.
+  if (from !== null) lastOpen.set(null);
+  let view;
+  try {
+    view = await session.saveAs(name, sent);
+  } catch (e) {
+    if (saving === job) saving = null;
+    // What was done meanwhile is for the evening it was done on.
+    if (from !== null && live.session === session) {
+      if (session.name === from || live.offline?.name === from) lastOpen.set(from, session.server);
+      if (session.name === from) {
+        if (ctx.S.name === job.was) carry(job, session.view(), config.name);
+      } else if (live.offline?.name !== from) keepFor(from, job);
+      else if (ctx.S.name === job.was) localChanged();
+    }
+    throw e;
+  }
+  if (saving === job) saving = null;
+  // Still the plan that was saved, or the saved evening opened meanwhile.
+  if (ctx.S.name === job.was || ctx.S.name === name) {
+    nameShared(name);
+    carry(job, session.view() ?? view, config.name);
+    lastOpen.set(name, session.server);
+  } else {
+    // A plan of this device took the screen: the saved evening gets its changes.
+    session.change(applyOps(view, made(job)));
+    session.close();
+    leftShared();
+  }
   sendPresence();
   sendWaiting();
+}
+
+/** What was done on the plan while its saving was under way. */
+const made = ({ sent, last }) =>
+  diff(sent, last).map((o) => ({ ...o, w: o.id === undefined ? sent[o.k] : (sent[o.k][o.id] ?? null) }));
+
+/** Records it for an evening that is not the open one, to be sent from there. */
+function keepFor(name, job) {
+  const ops = made(job);
+  if (!ops.length) return;
+  store().write({ server: live.session.server, name, base: job.sent, ops, n: 1 });
+  sendWaiting();
+}
+
+/**
+ * Shows view with what was done while waiting on top of it, which is then sent
+ * like any other change: not where view has something else by now.
+ */
+function carry(job, view, by) {
+  const { ops, conflicts } = reconcile(view, made(job));
+  if (conflicts.length) onConflicts(conflicts, { name: ctx.S.name, by, before: job.last, theirs: view });
+  showRemote(applyOps(view, ops), null);
 }
 
 /** The open evening is no longer shared: the plan stays on this device. */
@@ -588,6 +693,7 @@ export async function startServer(later = (fn, ms) => setTimeout(fn, ms)) {
   const c = loadConfig({ android: window.AndroidApp, storage: window.localStorage, location: window.location });
   live.config = c;
   live.render();
+  recall();
   if (!(c.server && c.name && c.pin)) return;
   await takeUp(c);
   const attempt = async () => {

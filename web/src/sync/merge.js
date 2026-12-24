@@ -1,9 +1,11 @@
 // Changes made while the server did not answer, checked against what it has
 // now. Each one carries the value it was made on (w) besides the new one (v),
 // and s when a request carried that value: the server may have it, although the
-// answer was lost. What someone else changed or deleted stays theirs.
+// answer was lost. h keeps such values once the change has been compared, and f
+// marks what the page sends by itself. What someone else changed or deleted
+// stays theirs.
 import { clone } from '../core/clone.js';
-import { applyOps, canonical } from './doc.js';
+import { applyOps, canonical, diff } from './doc.js';
 
 /** Fields that only make sense together. */
 export const TOGETHER = [
@@ -12,6 +14,12 @@ export const TOGETHER = [
 ];
 
 const same = (a, b) => canonical(a) === canonical(b);
+
+/** The thing an op writes. */
+export const thing = ({ k, id }) => (k === 't' || k === 'r' ? `${k}:${id}` : k);
+
+/** The values the server may hold although no answer said so. */
+const possible = ({ v, s, h }) => [...(h ?? []), ...(s ? [v] : [])];
 
 /** The keys of the objects, those that go together as one group. */
 export function fieldGroups(...objects) {
@@ -27,6 +35,24 @@ function put(object, group, values) {
     if (values[i] === null) delete object[k];
     else object[k] = clone(values[i]);
   });
+}
+
+/** The name of the group the steps seated a table in, as last seen. */
+const groupName = (steps, group) => steps?.findLast((o) => o.g && String(o.v?.p) === String(group))?.g;
+
+/** The fields of c, so that their groups are looked at although no value has them. */
+const marks = ({ c = [] }) => Object.fromEntries(c.flatMap((key) => key.split(',')).map((key) => [key, null]));
+
+/**
+ * The field groups a step changed, c keeping those of changes merged into it
+ * although they ended where they started.
+ */
+export function changedGroups({ k, w, v, c = [] }) {
+  if (!w || !v) return c;
+  if (k === 'ro') return same(w, v) ? c : ['ro'];
+  if (k === 'z') return c;
+  const groups = fieldGroups(w, v).filter((group) => !same(pick(w, group), pick(v, group)));
+  return [...new Set([...c, ...groups.map((group) => group.join())])];
 }
 
 /**
@@ -68,10 +94,10 @@ function chain(steps) {
     const next = clone(now);
     // What this step found where it changed something.
     const found = clone(now);
-    for (const group of fieldGroups(w, v)) {
+    for (const group of fieldGroups(w, v, marks(step))) {
       const key = group.join();
       const [before, after, here] = [w, v, now].map((o) => pick(o, group));
-      if (same(before, after)) continue;
+      if (same(before, after) && !step.c?.includes(key)) continue;
       if (changed.has(key) && !same(before, here) && !same(after, here)) apart = true;
       else {
         put(found, group, before);
@@ -92,22 +118,23 @@ function chain(steps) {
 function touchedFields(steps) {
   const fields = new Map();
   let last;
-  for (const { w, v, s } of steps) {
+  for (const step of steps) {
+    const { w, v } = step;
     if (!v) continue;
     const before = w ?? last;
     last = v;
     if (!before) continue;
-    for (const group of fieldGroups(before, v)) {
+    for (const group of fieldGroups(before, v, marks(step))) {
       const key = group.join();
       let field = fields.get(key);
       // A step says nothing of what it did not change.
-      const changes = !same(pick(before, group), pick(v, group));
+      const changes = !same(pick(before, group), pick(v, group)) || !!step.c?.includes(key);
       if (!field) {
         if (!changes) continue;
         fields.set(key, (field = { group, held: [pick(before, group)] }));
       }
       if (changes) field.target = pick(v, group);
-      if (s) field.held.push(pick(v, group));
+      for (const value of possible(step)) if (value) field.held.push(pick(value, group));
     }
   }
   return [...fields.values()];
@@ -136,7 +163,7 @@ function entity(theirs, all) {
   // Gathered from two tabs, a later step may tell of an older value.
   const first = steps[0].w && clone(steps[0].w);
   if (first) for (const { group, held } of touchedFields(steps)) put(first, group, held[0]);
-  const held = steps.filter((o) => o.s).map((o) => o.v);
+  const held = steps.flatMap(possible);
   const known = (value) => held.some((h) => same(h, value));
   const result = () => {
     if (!last) {
@@ -191,8 +218,8 @@ function meant(steps) {
   let out = steps[0].w;
   let moved = false;
   let apart = false;
-  for (const { w, v } of steps) {
-    const moves = !alike(w, v);
+  for (const { w, v, c } of steps) {
+    const moves = !alike(w, v) || !!c?.length;
     if (moves && moved && !alike(w, out) && !alike(v, out)) {
       apart = true;
       continue;
@@ -207,16 +234,17 @@ function meant(steps) {
 }
 
 /** The order of the list: {send} or {refused, send}, new groups placed anyway. */
-function order(theirs, steps) {
+function order(theirs, steps, placedBefore) {
   const first = steps[0].w;
   const { last, moved, apart } = meant(steps);
-  const added = last.filter((id) => !first.includes(id) && theirs.includes(id));
+  // One the server has already stays where it is: someone may have moved it.
+  const added = last.filter((id) => !first.includes(id) && theirs.includes(id) && !placedBefore.includes(id));
   const placed = insert(theirs, last, added);
   const done = (out) => (apart ? { ...out, refused: true } : out);
   // Moved and moved back is still refused when theirs differs: what was last
   // meant here is not what the server has.
   if (!moved || alike(theirs, last)) return done({ send: placed });
-  const held = [first, ...steps.filter((o) => o.s).map((o) => o.v)];
+  const held = [first, ...steps.flatMap(possible)];
   if (!held.some((list) => alike(list, theirs))) return { refused: true, send: placed };
   const kept = last.filter((id) => theirs.includes(id));
   return done({
@@ -229,6 +257,25 @@ function order(theirs, steps) {
 }
 
 /**
+ * A request given up has reached the server after all, on top of before. It
+ * stands only where nobody had touched the thing since it was made; ops put the
+ * rest back, and conflicts say where.
+ *
+ * @param {Set<string>} done things dealt with since: nothing of it stands there
+ */
+export function takenBack(before, ops, done) {
+  const landed = applyOps(before, ops);
+  const stands = ops.filter((o) => !done.has(thing(o))).map(({ k, id, v, w }) => ({ k, id, v, w }));
+  const { ops: meant, conflicts } = reconcile(before, stands);
+  const back = diff(landed, applyOps(before, meant)).map((o) => ({
+    ...o,
+    w: o.id === undefined ? landed[o.k] : (landed[o.k][o.id] ?? null),
+    f: true,
+  }));
+  return { ops: back, conflicts };
+}
+
+/**
  * @param {object} doc what the server has
  * @param {{k: string, id?: string, v: any, w: any, s?: boolean}[]} ops in the order made
  * @returns {{ops: object[], conflicts: {k: string, id?: string, gone: boolean, mine: any, theirs: any}[]}}
@@ -236,7 +283,7 @@ function order(theirs, steps) {
 export function reconcile(doc, ops) {
   const steps = new Map();
   for (const o of ops) {
-    const key = o.id === undefined ? o.k : `${o.k}:${o.id}`;
+    const key = thing(o);
     if (!steps.has(key)) steps.set(key, []);
     steps.get(key).push({ ...o, w: o.w ?? null, v: o.v ?? null });
   }
@@ -245,7 +292,19 @@ export function reconcile(doc, ops) {
   const conflicts = [];
   let result = doc;
   const send = (k, id, w, v) => {
-    const op = { k, ...(id !== undefined && { id }), v, w };
+    const list = steps.get(thing({ k, id }));
+    const held = list?.flatMap(possible) ?? [];
+    const group = groupName(list, v?.p);
+    const op = {
+      k,
+      ...(id !== undefined && { id }),
+      v,
+      w,
+      ...(held.length && { h: held.slice(-8) }),
+      ...(group && { g: group }),
+      ...(list?.some((o) => o.c) && { c: [...new Set(list.flatMap((o) => o.c ?? []))] }),
+      ...(list?.every((o) => o.f) && { f: true }),
+    };
     out.push(op);
     result = applyOps(result, [op]);
   };
@@ -299,12 +358,18 @@ export function reconcile(doc, ops) {
       const lost = group != null && group !== theirs?.p && !(String(group) in result.r);
       if (!lost) send('t', id, theirs, r.send);
       else {
-        refuse('r', String(group), null, null);
+        // Gone before this page compared: its name is only on the change.
+        const name = groupName(list, group);
+        refuse('r', String(group), name ? { n: name } : null, null);
         // The rest of what was done to the table goes all the same.
         const rest = { ...r.send, p: theirs?.p ?? null };
         if (theirs?.pp === undefined) delete rest.pp;
         else rest.pp = theirs.pp;
-        if (theirs && !same(rest, theirs)) send('t', id, theirs, rest);
+        if (!theirs) {
+          // Added here: it is added all the same, with no group, and said.
+          send('t', id, null, rest);
+          conflicts.push({ k: 't', id, gone: false, freed: true, mine: rest, theirs: null });
+        } else if (!same(rest, theirs)) send('t', id, theirs, rest);
       }
     }
   }
@@ -313,11 +378,14 @@ export function reconcile(doc, ops) {
     // The groups deleted here keep their place, and the order goes before their
     // deletion: it may yet be refused when the server is read again.
     const full = [...doc.ro, ...result.ro.filter((id) => !doc.ro.includes(id))];
-    const r = order(full, of('ro')[0]);
+    const r = order(full, of('ro')[0], doc.ro);
     if (r.refused) refuse('ro', undefined, null, result.ro);
     if (!same(r.send, full)) {
-      const at = out.findIndex((o) => o.k === 'r' && !o.v);
-      out.splice(at < 0 ? out.length : at, 0, { k: 'ro', v: r.send, w: full });
+      // After the additions, or the server would list an added group twice.
+      const deletes = (o) => o.k === 'r' && !o.v;
+      const at = out.findIndex(deletes);
+      const rest = at < 0 ? [] : out.splice(at);
+      out.push(...rest.filter((o) => !deletes(o)), { k: 'ro', v: r.send, w: full }, ...rest.filter(deletes));
     }
   }
 
