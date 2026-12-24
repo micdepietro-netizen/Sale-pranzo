@@ -20,12 +20,13 @@ export async function save(name) {
 export async function open(name) {
   if (busy.peek() || !ctx.S.scen[name]) return;
   select(-1);
-  rememberEvening();
+  const opened = rememberEvening();
   loadEvening(ctx.S, name);
   ctx.S.name = name;
   ctx.S.opened = name;
   forgetArrangement();
   rebuildFloor();
+  opened();
   ctx.refresh();
 }
 

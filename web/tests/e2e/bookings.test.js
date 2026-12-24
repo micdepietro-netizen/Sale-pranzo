@@ -351,6 +351,46 @@ test('list from the plan and random example ask first', async () => {
   await finish(app);
 });
 
+test('"Annulla" after a new list asks only if the list changed since', async () => {
+  const app = await open(PHONE, three());
+  const { page } = app;
+  const paste = async () => {
+    await page.getByRole('tab', { name: 'Prenotazioni', exact: true }).click();
+    await item(page, 'Altre azioni', 'Incolla prenotazioni');
+    await panel(page).getByRole('textbox').fill('Rosa;20:00;3');
+    await button(panel(page), 'Carica dal testo').click();
+    await answer(page, 'Sostituisci');
+    await panel(page).waitFor({ state: 'detached' });
+  };
+  const undo = async () => {
+    await page.getByRole('tab', { name: 'Pianta', exact: true }).click();
+    await button(page, 'Annulla').click();
+  };
+  const question = page.locator('dialog.confirm');
+
+  await paste();
+  await undo();
+  assert.equal(await question.count(), 0);
+  assert.equal((await state(page)).res.length, 3);
+
+  await paste();
+  await row(page, 'Rosa').click();
+  await button(panel(page).getByRole('group', { name: 'Persone', exact: true }), 'Una persona in più').click();
+  await button(panel(page), 'Chiudi').click();
+  await panel(page).waitFor({ state: 'detached' });
+  await undo();
+  assert.equal(await question.getByRole('heading').textContent(), 'Torni all’elenco di prima?');
+  assert.ok(await question.getByText('Le modifiche alle prenotazioni fatte dopo si perdono.').isVisible());
+  // The back button of Android answers no.
+  assert.equal(await page.evaluate(() => window.appBack()), true);
+  await question.waitFor({ state: 'detached' });
+  assert.equal((await state(page)).res[0].p, 4);
+  await button(page, 'Annulla').click();
+  await answer(page, 'Torna indietro');
+  assert.equal((await state(page)).res.length, 3);
+  await finish(app);
+});
+
 test('with no tables the list cannot come from the plan', async () => {
   const app = await open(PHONE, { tables: [], res: three().res });
   const { page } = app;

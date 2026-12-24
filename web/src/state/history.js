@@ -13,8 +13,19 @@ export class History {
 
   /** Ricorda i tavoli prima di una modifica (o il loro testo già pronto). */
   push(tables) {
-    this.#stack.push(typeof tables === 'string' ? tables : JSON.stringify(tables));
+    this.#stack.push({ step: typeof tables === 'string' ? tables : JSON.stringify(tables) });
     if (this.#stack.length > this.limit) this.#stack.shift();
+  }
+
+  /** Notes on the newest step the list of reservations that it left on screen. */
+  keep(list) {
+    this.#stack.at(-1).list = list;
+  }
+
+  /** The newest step and the list noted on it, without taking it out. */
+  peek() {
+    const top = this.#stack.at(-1);
+    return top ? { step: JSON.parse(top.step), list: top.list } : null;
   }
 
   clear() {
@@ -23,7 +34,7 @@ export class History {
 
   /** Tavoli dell'ultima versione ricordata, o null. */
   pop() {
-    const s = this.#stack.pop();
-    return s === undefined ? null : JSON.parse(s);
+    const top = this.#stack.pop();
+    return top ? JSON.parse(top.step) : null;
   }
 }

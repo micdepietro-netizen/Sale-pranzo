@@ -58,13 +58,22 @@ export function rememberZones() {
 }
 
 /**
+ * A step that brings a list back. Returns what to call once the other list is on
+ * screen, so that later changes to it can be told.
+ */
+function listStep(step) {
+  ctx.history.push(step);
+  canUndo.value = true;
+  return () => ctx.history.keep(JSON.stringify(ctx.S.res));
+}
+
+/**
  * Remembers the list and the tables for «Annulla», before another list takes
  * their place.
  */
 export function rememberList() {
   const { tables, res } = ctx.S;
-  ctx.history.push({ tables, res, notes: [ctx.unplaced, ctx.autoSplit] });
-  canUndo.value = true;
+  return listStep({ tables, res, notes: [ctx.unplaced, ctx.autoSplit] });
 }
 
 /**
@@ -74,8 +83,18 @@ export function rememberList() {
 export function rememberEvening() {
   const { tables, res, zones, p, name, opened } = ctx.S;
   const notes = [ctx.unplaced, ctx.autoSplit];
-  ctx.history.push({ tables, res, zones, rules: p, name, opened: opened ?? null, notes });
-  canUndo.value = true;
+  return listStep({ tables, res, zones, rules: p, name, opened: opened ?? null, notes });
+}
+
+/**
+ * What "Annulla" would now drop changes of the reservations to bring back: an
+ * evening, with its name, or a list; null when nothing would be lost.
+ */
+export function undoDrops() {
+  const top = ctx.history.peek();
+  if (top?.list === undefined || top.list === JSON.stringify(ctx.S.res)) return null;
+  const { name } = top.step;
+  return name === undefined ? {} : { name };
 }
 
 /** Empties «Annulla». */

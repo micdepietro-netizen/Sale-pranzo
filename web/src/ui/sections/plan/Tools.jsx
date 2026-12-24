@@ -2,7 +2,8 @@
 import { useGlass } from '../../controls/glass.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { printLayout } from '../../actions/print.jsx';
-import { canUndo, rev, undo } from '../../context.js';
+import { ask } from '../../controls/Confirm.jsx';
+import { canUndo, rev, undo, undoDrops } from '../../context.js';
 import { busy, mode, road, sheet } from '../../view.js';
 
 function Tool({ icon, label, ...rest }) {
@@ -13,12 +14,23 @@ function Tool({ icon, label, ...rest }) {
   );
 }
 
+/** "Annulla", which asks first when it would drop changes to the reservations. */
+async function goBack() {
+  const lost = undoDrops();
+  if (lost) {
+    const title = lost.name === undefined ? 'Torni all’elenco di prima?' : `Torni alla serata «${lost.name}»?`;
+    const text = 'Le modifiche alle prenotazioni fatte dopo si perdono.';
+    if (!(await ask({ title, text, action: 'Torna indietro' }))) return;
+  }
+  undo();
+}
+
 export function Undo() {
   const glass = useGlass();
   void rev.value;
   return (
     <div class="glass capsule tools undo" ref={glass}>
-      <Tool icon="undo-2" label="Annulla" disabled={!canUndo.value || !!busy.value} onClick={undo} />
+      <Tool icon="undo-2" label="Annulla" disabled={!canUndo.value || !!busy.value} onClick={goBack} />
       <Tool icon="printer" label="Stampa" disabled={!!busy.value} onClick={printLayout} />
     </div>
   );

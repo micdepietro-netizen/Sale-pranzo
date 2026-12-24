@@ -5,10 +5,10 @@ import { beforeEach, test } from 'node:test';
 import { History } from '../../src/state/history.js';
 import { initialState } from '../../src/state/defaults.js';
 import { isChanged, saveEvening } from '../../src/state/evenings.js';
-import { example, listFromPlan, replace } from '../../src/ui/actions/bookings.js';
+import { add, example, listFromPlan, remove, replace, setField } from '../../src/ui/actions/bookings.js';
 import { open } from '../../src/ui/actions/evenings.js';
 import { addAt, addZone } from '../../src/ui/actions/tables.js';
-import { canUndo, ctx, forgetHistory, rebuildFloor, refresh, undo } from '../../src/ui/context.js';
+import { canUndo, ctx, forgetHistory, rebuildFloor, refresh, remember, undo, undoDrops } from '../../src/ui/context.js';
 
 const res = (id, n) => ({ id, n, t: '20:30', p: 4, d: 120, r: '', sh: 'A' });
 const table = (x, p = null) => ({ x, y: 1000, sh: 'I', k: 2, a: 0, rot: 0, mir: 0, h: [1, 1], in: 1, p });
@@ -93,4 +93,66 @@ test('one call empties the history', async () => {
   assert.equal(canUndo.value, false);
   undo();
   assert.equal(ctx.S.name, 'B');
+});
+
+// Owner's decision 59: "Annulla" asks before it drops changes to the
+// reservations made after an opening or a new list.
+const lists = {
+  paste: () => replace([res(9, 'Neri')]),
+  example: () => example({ n: 3, mode: 'turni', m: [1, 0, 0, 0], seed: 1 }),
+  'list from the plan': () => listFromPlan(),
+};
+
+test('an opening drops nothing until a reservation changes', async () => {
+  await open('B');
+  assert.equal(undoDrops(), null);
+  // Tables make their own steps.
+  assert.ok(addAt(2000, 1200));
+  assert.equal(undoDrops(), null);
+  undo();
+  setField(1, 'n', 'Rossi bis');
+  assert.deepEqual(undoDrops(), { name: 'A' });
+  setField(1, 'n', 'Rossi');
+  assert.equal(undoDrops(), null);
+});
+
+test('a reservation added or deleted after an opening would be dropped', async () => {
+  for (const act of [() => add(), () => remove(1)]) {
+    await open('B');
+    act();
+    assert.deepEqual(undoDrops(), { name: 'A' });
+    undo();
+    assert.equal(ctx.S.name, 'A');
+  }
+});
+
+test('a new list is a list of the same evening, with no name to say', () => {
+  for (const [what, act] of Object.entries(lists)) {
+    act();
+    assert.equal(undoDrops(), null, what);
+    setField(ctx.S.res[0].id, 'p', 11);
+    assert.deepEqual(undoDrops(), {}, what);
+    undo();
+  }
+});
+
+test('each step is judged by the list it left, also under later steps', async () => {
+  await open('B');
+  setField(1, 'p', 7);
+  replace([res(9, 'Neri')]);
+  // Nothing changed since the paste.
+  assert.equal(undoDrops(), null);
+  undo();
+  assert.deepEqual(undoDrops(), { name: 'A' });
+});
+
+test('a step of tables or zones only never drops reservations', () => {
+  remember();
+  setField(2, 'p', 7);
+  assert.equal(undoDrops(), null);
+  addZone([1500, 800, 100, 100]);
+  setField(2, 'p', 8);
+  assert.equal(undoDrops(), null);
+  forgetHistory();
+  assert.equal(undoDrops(), null);
 });
