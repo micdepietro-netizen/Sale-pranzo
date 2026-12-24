@@ -420,7 +420,6 @@ export class Space {
     const words = WORDS[columns];
     const lines = area.lines[columns];
     const runs = shape.spans[columns];
-    const step = back ? -1 : 1;
     const total = only ? only.length : lines.length;
     for (let q = 0; q < total; q++) {
       const a = back ? total - 1 - q : q;
@@ -441,8 +440,15 @@ export class Space {
           if (m < 0) continue;
           m = back ? runStart(bits, row, m) : runEnd(bits, row, m, words);
           const last = back ? m - from - length + 1 : m - from;
-          do k += step;
-          while (k >= 0 && k < places.length && (back ? places[k] >= last : places[k] <= last));
+          // Places go up by 1 or more: the first one beyond last is at most last - place
+          // entries away, and there when none is missing in between.
+          if (back) {
+            k = Math.max(-1, k - (place - last) - 1);
+            while (k + 1 < places.length && places[k + 1] < last) k++;
+          } else {
+            k = Math.min(places.length, k + (last - place) + 1);
+            while (places[k - 1] > last) k--;
+          }
           continue next;
         }
         const [i, j] = columns ? [line, place] : [place, line];
