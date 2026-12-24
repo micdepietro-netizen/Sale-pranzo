@@ -177,8 +177,9 @@ function work(world, tab) {
           else t.done = true;
         }),
     ],
-    [2, () => of('arrival', (S) => S.res.length > 0 && void (pick(S.res).arr = next() % 2800))],
-    [1, () => of('departure', (S) => S.res.length > 0 && void (pick(S.res).left = next() % 2800))],
+    // Never a departure before the arrival: that one counts as missing.
+    [2, () => of('arrival', (S) => S.res.length > 0 && void (pick(S.res).arr = next() % 1400))],
+    [1, () => of('departure', (S) => S.res.length > 0 && void (pick(S.res).left = 1400 + (next() % 1400)))],
     [
       2,
       () => {
@@ -203,7 +204,8 @@ function setting(world, of, pick) {
   const day = () => new Date(Date.UTC(2027, 0, 1) + next() * 86_400_000).toISOString().slice(0, 10);
   const changes = {
     date: (S) => void (world.random() < 0.2 ? delete S.sim.date : (S.sim.date = day())),
-    stock: (S) => void (world.random() < 0.3 ? delete S.sim.stock : (S.sim.stock = next() % 999)),
+    // Never removed: the page always needs it.
+    stock: (S) => void (S.sim.stock = next() % 999),
     maxMoves: (S) => void (S.sim.maxMoves = next() % 99),
     chair: (S) => void (S.p.chair = next() % 500),
     seat: (S) => void (S.p.seat = next() % 500),
@@ -327,6 +329,33 @@ const rotate = (world, tab, id, rot) =>
   world.edit(tab, `rotate ${id}`, (S) => void (S.tables.find((t) => t.id === id).rot = rot));
 const serata = (world) => world.server.serate.get('A').doc;
 
+/**
+ * a chooses a number of tables and b does something else while the server does
+ * not answer: the number is there afterwards, or a says it could not send it.
+ */
+async function chosenApart(world, a, b, old, other) {
+  if (old) {
+    world.forgetEntries();
+    for (const tab of [a, b]) tab.app.openEvening('A').catch(() => {});
+    await world.settle(3, 300);
+  }
+  for (let order = 0; order < 2; order++) {
+    world.step++;
+    const chosen = 129 + order;
+    await world.setServer(false);
+    await world.advance(200);
+    world.edit(a, 'stock', (S) => void (S.sim.stock = chosen));
+    other();
+    // The other one first, then the other way round.
+    await world.advance(1000 + order * 2000);
+    await world.setServer(true);
+    for (const tab of [a, b]) if (tab.chan === 'down') world.restoreChannel(tab);
+    await world.settle(20, 1000);
+    const said = world.notices.some((n) => n.device === a.device.name && /assetto/.test(n.text));
+    assert.ok(serata(world).m.stock === chosen || said, `lost ${chosen}: ${serata(world).m.stock}`);
+  }
+}
+
 /** The cases found in review, each replayed and then checked like a run. */
 const CASES = {
   async 'the channel is down but requests pass'({ world, a, b }) {
@@ -393,6 +422,29 @@ const CASES = {
       assert.equal(p.chair, serata(world).m.chair);
       assert.equal(sim.stock, serata(world).m.stock ?? (tab.device === bruno ? 30 : undefined));
     }
+    assert.deepEqual(world.notices, []);
+  },
+  // The two ways a chosen setting was lost without a word with all of them
+  // travelling together: chosen while the server does not answer, while another
+  // device moves a table, or changes another setting.
+  async 'a setting chosen offline on an old evening, a table moved elsewhere'({ world, a, b }) {
+    await chosenApart(world, a, b, true, () => move(world, b, 'b', 200));
+  },
+  async 'a setting chosen offline, another setting changed elsewhere'({ world, a, b }) {
+    await chosenApart(world, a, b, false, () => world.edit(b, 'chair', (S) => void (S.p.chair = 77)));
+  },
+  async 'a write that fails on the server, sent again after the others had it'({ world, a, b }) {
+    a.fault = 'errorAfter';
+    move(world, a, 'a', 100);
+    await world.advance(10);
+    // The others have it at once; the one who made it is told to send it again.
+    world.deliver(b, 1000);
+    while (a.held.length) world.answer(a);
+    await world.advance(10);
+    world.step++;
+    move(world, b, 'b', 200);
+    await world.settle(10, 1000);
+    assert.deepEqual([serata(world).t.a.x, serata(world).t.b.x], [100, 200]);
     assert.deepEqual(world.notices, []);
   },
   async 'a late message after a lost answer'({ world, a }) {

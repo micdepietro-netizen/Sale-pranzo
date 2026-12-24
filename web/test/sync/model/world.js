@@ -540,7 +540,9 @@ export class World {
         this.late.push(late);
         return;
       }
-      // Refused by something on the way, before or after the server did it.
+      // Refused by something on the way, before or after the server did it. After
+      // is also a write of the server that fails: done in memory, sent to the
+      // others, and answered 503.
       const error = fault === 'error' || fault === 'errorAfter';
       let status = 200;
       let value = { ok: true };
@@ -566,7 +568,7 @@ export class World {
       else if (pathname === '/api/list') value = this.server.list();
       else if (pathname === '/api/presence') this.server.setPresence(data);
       if (error) {
-        status = 502;
+        status = fault === 'errorAfter' && method !== 'GET' ? 503 : 502;
         value = { error: 'Errore dal server.' };
       } else if (value === null) {
         status = 404;
@@ -704,7 +706,8 @@ export class World {
           this.#overwrite({ tab, sent, evening, key, from, to, gone, last, mine, stamp, seq, before });
         }
         // A value only carried along, which nobody here chose, is not work of this device.
-        if (mine.some((e) => e.key === key && e.value === to)) {
+        // Over what this same device wrote, its own it stays.
+        if (mine.some((e) => e.key === key && e.value === to) || this.writer.get(at)?.device === device) {
           this.writer.set(at, { device, stamp, value: to });
         }
         if (!this.history.has(at)) this.history.set(at, [{ step: 0, value: from, stamp: 0 }]);
@@ -729,8 +732,8 @@ export class World {
     const own = mine.filter((e) => e.slot === tab.slot);
     const chosen = (list) => list.findLast((e) => e.key === key && equals(e.value, to));
     const edit = chosen(own) ?? chosen(mine);
-    // The person had their change in front of them.
-    if (edit && edit.known >= last.stamp) return;
+    // The person had their change in front of them, at any of the times they chose it.
+    if (mine.some((e) => e.key === key && equals(e.value, to) && e.known >= last.stamp)) return;
     const prefix = `${key.split('|')[0]}|`;
     const asSeen =
       gone &&
@@ -750,7 +753,8 @@ export class World {
     // Putting back what a request given up wrote over brings back what was
     // there, also a value that another request had only carried along.
     const carriedInFlight = (d) => d.kind === 'flight' && d.evening === evening && d.key === key && d.to === to;
-    if (!edit && this.duties.some(carriedInFlight)) {
+    // Never of a setting: each travels by itself.
+    if (!edit && !key.startsWith('m ') && this.duties.some(carriedInFlight)) {
       this.exempt.add('in-flight');
       return;
     }
@@ -786,7 +790,7 @@ export class World {
       if (this.edits.some((e) => e.step >= d.step && e.evening === d.evening && e.key === d.key && e.value === d.to)) {
         continue;
       }
-      if (d.kind === 'flight') {
+      if (d.kind === 'flight' && !d.key.startsWith('m ')) {
         this.exempt.add('in-flight');
         continue;
       }
