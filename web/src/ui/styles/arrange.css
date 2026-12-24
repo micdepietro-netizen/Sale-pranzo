@@ -8,6 +8,7 @@
   color: var(--on-room);
   box-shadow:
     inset 0 1px 0 var(--action-shine),
+    inset 0 0 0 1px var(--action-edge),
     0 10px 24px var(--action-shadow);
   font-size: 1.03125rem;
   font-weight: 650;

@@ -9,6 +9,7 @@
   border-radius: 26px;
   background: var(--action);
   color: var(--on-room);
+  box-shadow: inset 0 0 0 1px var(--action-edge);
   font-size: 1.0625rem;
   font-weight: 650;
 }
@@ -94,6 +95,7 @@
 .evening-card-actions .primary {
   background: var(--action);
   color: var(--on-room);
+  box-shadow: inset 0 0 0 1px var(--action-edge);
 }
 
 .more .evening-row {

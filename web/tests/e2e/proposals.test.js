@@ -587,8 +587,8 @@ test('69: the main button of the list casts no shadow for the panel to cut', asy
   });
   await arrange(page).click();
   const shadow = await button(page, 'Cambia e aggiungi Villa').evaluate((b) => getComputedStyle(b).boxShadow);
-  // Only the shine inside, as "Arrivato" in a panel.
-  assert.match(shadow, /^[^)]*\)[^,]*inset$/);
+  // Only the shine and the edge inside, as "Arrivato" in a panel.
+  assert.match(shadow, /^([^)]*\)[^,]*inset(, |$)){2}$/);
   await context.close();
 });
 

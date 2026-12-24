@@ -172,3 +172,93 @@ test('the knob of a switch that is on stands out from its track, light and dark'
     await app.context.close();
   }
 });
+
+/** The scenes with a main button, by the names of the kit. */
+const MAIN = [
+  'plan',
+  'arranging options',
+  'bookings',
+  'random example',
+  'serata, no bookings',
+  'saved evenings',
+  'server settings',
+];
+
+/** The main buttons, how far their edge stands out, and how far their color is from the red. */
+const mainButtons = (page) =>
+  page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement('i'));
+    const computed = (color) => {
+      probe.style.color = color;
+      return getComputedStyle(probe).color;
+    };
+    const numbers = (color) => color.match(/-?[\d.]+(?:e-?\d+)?/g).map(Number);
+    const [action, edge, ground, sheet] = ['--action', '--action-edge', '--ground', '--glass-solid'].map((name) =>
+      computed(`var(${name})`),
+    );
+    const luminance = (rgb) => {
+      const [r, g, b] = rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (one, other) => {
+      const [hi, lo] = [luminance(one), luminance(other)].sort((a, b) => b - a);
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    const oklab = (name) => numbers(computed(`color-mix(in oklab, var(${name}), var(${name}))`));
+    const fill = numbers(action).slice(0, 3);
+    const [r, g, b, a = 1] = numbers(edge);
+    const ring = [r, g, b].map((v, i) => v * a + fill[i] * (1 - a));
+    const seen = [...document.querySelectorAll('.shell button, .shell .pri')]
+      .filter((e) => getComputedStyle(e).backgroundColor === action)
+      .map((e) => ({
+        name: e.className || e.textContent,
+        edged: getComputedStyle(e).boxShadow.includes(`${edge} 0px 0px 0px 1px inset`),
+        text: contrast(numbers(getComputedStyle(e).color), fill),
+      }));
+    const [main, red] = [oklab('--action'), oklab('--problem')];
+    probe.remove();
+    return {
+      seen,
+      clear: a === 0,
+      ring: [ground, sheet].map((under) => contrast(ring, numbers(under).slice(0, 3))),
+      apart: Math.hypot(...main.map((v, i) => v - red[i])),
+    };
+  });
+
+test('the main button is told from the one that deletes, and from its sheet, light and dark', async () => {
+  const apart = {};
+  for (const colorScheme of ['light', 'dark']) {
+    const app = await open(PHONE, { colorScheme });
+    for (const name of MAIN) {
+      await show(
+        app,
+        SCENES.find(([scene]) => scene === name),
+      );
+      const found = await mainButtons(app.page);
+      assert.ok(found.seen.length, `${colorScheme}, ${name}: no main button`);
+      for (const { name: which, edged, text } of found.seen) {
+        assert.ok(edged, `${colorScheme}, ${name}: no edge on ${which}`);
+        assert.ok(text >= 4.5, `${colorScheme}, ${name}: ${which} ${text}`);
+      }
+      // The light wine stands out alone; the dark one by its edge.
+      assert.equal(found.clear, colorScheme === 'light');
+      if (colorScheme === 'dark') for (const ratio of found.ring) assert.ok(ratio >= 3, `${name}: edge ${ratio}`);
+      apart[colorScheme] = found.apart;
+    }
+    await app.context.close();
+  }
+  assert.ok(apart.dark >= apart.light, `${apart.dark} < ${apart.light}`);
+});
+
+test('the marked distance has the color of the current section, light and dark', async () => {
+  for (const colorScheme of ['light', 'dark']) {
+    const app = await open(PHONE, { colorScheme });
+    await show(app, ['', (page) => more(page, /^Spazi minimi/)]);
+    await app.page.locator('.space').first().click();
+    const color = await app.page.locator('.tabbar [aria-selected="true"]').evaluate((e) => getComputedStyle(e).color);
+    const mark = app.page.locator('.measure.marked');
+    assert.equal(await mark.locator('path').evaluate((e) => getComputedStyle(e).stroke), color);
+    assert.equal(await mark.locator('rect').evaluate((e) => getComputedStyle(e).fill), color);
+    await app.context.close();
+  }
+});

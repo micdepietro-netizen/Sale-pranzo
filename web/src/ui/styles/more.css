@@ -344,13 +344,13 @@
   text-anchor: middle;
 }
 .measure.marked path {
-  stroke: var(--action);
+  stroke: var(--action-text);
 }
 .measure.marked rect {
-  fill: var(--action);
+  fill: var(--action-text);
 }
 .measure.marked text {
-  fill: var(--on-room);
+  fill: var(--card);
 }
 
 .space {

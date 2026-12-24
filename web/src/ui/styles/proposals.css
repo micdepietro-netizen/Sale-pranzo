@@ -62,7 +62,9 @@
 .panel .who-moves > .pri,
 .panel .proposal-list > .pri,
 .panel .arrange > .pri {
-  box-shadow: inset 0 1px 0 var(--action-shine);
+  box-shadow:
+    inset 0 1px 0 var(--action-shine),
+    inset 0 0 0 1px var(--action-edge);
 }
 .second {
   display: flex;
@@ -134,7 +136,7 @@
   display: block;
   width: 35%;
   height: 100%;
-  background: var(--action);
+  background: var(--action-text);
   animation: proposal-search 1.4s ease-in-out infinite alternate;
 }
 @keyframes proposal-search {

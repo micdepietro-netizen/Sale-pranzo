@@ -21,7 +21,7 @@
   --marked-row: light-dark(rgb(138 28 48 / 9%), rgb(194 58 82 / 18%));
   --good-text: light-dark(#00714f, #7fe0c6);
   --wall: light-dark(#3b4145, #59646a);
-  --action: light-dark(#8a1c30, #c23a52);
+  --action: light-dark(#8a1c30, #862040);
   --action-text: light-dark(#8a1c30, #ff9aaa);
   --problem: #c4263a;
   --problem-text: light-dark(#b3202f, #ff9aa2);
@@ -40,6 +40,8 @@
   --on-room: #ffffff;
   --on-problem: #ffffff;
   --action-shine: rgb(255 255 255 / 30%);
+  /* The dark wine alone is too near to the dark sheets: the edge of the glass goes around it. */
+  --action-edge: light-dark(transparent, var(--glass-shine));
   --action-shadow: rgb(110 15 35 / 32%);
   --on: var(--quadrata);
   --on-text: light-dark(#007a5c, #b8f3e4);
