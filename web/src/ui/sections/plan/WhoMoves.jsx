@@ -4,10 +4,12 @@
 import { useState } from 'preact/hooks';
 import { tableNames } from '../../../evening/names.js';
 import { ROOMS } from '../../../plan/rooms.js';
+import { presence } from '../../../evening/now.js';
 import { modulesOf } from '../../../tables/shape.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { Panel } from '../../controls/Panel.jsx';
 import { ctx, env, resById, rev } from '../../context.js';
+import { presentMinute } from '../../moment.js';
 import { wide } from '../../view.js';
 
 const CLASSES = { S: 'saletta', R: 'rettangolare', Q: 'quadrata' };
@@ -59,6 +61,8 @@ export function WhoMoves({ proposal, onConfirm, onCancel }) {
     .filter(Boolean);
   const title = moved.length === 1 ? 'Cambia tavolo 1 gruppo' : `Cambiano tavolo ${moved.length} gruppi`;
   const [first] = entering;
+  const now = presentMinute();
+  const seated = now !== null && moved.some((r) => presence(r, ctx.S.sim, now) === 'here');
   const who = !first ? '' : entering.length === 1 ? first.n : `${entering.length} gruppi`;
   const reason = !first
     ? undefined
@@ -92,7 +96,7 @@ export function WhoMoves({ proposal, onConfirm, onCancel }) {
           ))}
         </ul>
         <p class="who-note">
-          Nessuno di loro è già seduto.{' '}
+          {seated ? '' : 'Nessuno di loro è già seduto. '}
           {standStill(ctx.S.tables, proposal.tables) ? 'I tavoli restano dove sono.' : 'Alcuni tavoli vanno spostati.'}
         </p>
         <button type="button" class="pri" onClick={onConfirm}>

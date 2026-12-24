@@ -121,11 +121,46 @@ function apply(plan, step) {
   ctx.refresh();
 }
 
+/**
+ * The groups who have sat down since minute `was` and would change table with
+ * these: the plan was made for when they could still be moved.
+ */
+function seatedSince(tables, was) {
+  const now = presentMinute();
+  if (now === null || now === was) return [];
+  const places = (list, id) =>
+    String(
+      list
+        .filter((t) => t.p === id)
+        .map(placeKey)
+        .sort(),
+    );
+  const here = (r, minute) => minute != null && presence(r, ctx.S.sim, minute) === 'here';
+  return ctx.S.res.filter((r) => {
+    const from = places(ctx.S.tables, r.id);
+    return from && here(r, now) && !here(r, was) && places(tables, r.id) !== from;
+  });
+}
+
+const satDown = (groups) =>
+  `Nel frattempo si ${groups.length > 1 ? 'sono seduti' : 'è seduto'} ${groups.map((r) => r.n).join(', ')}: ricalcolo.`;
+
+/** Asks the engine again, as the plans on screen would move who has sat down. */
+function recompute(groups) {
+  const old = run;
+  old.replaced = true;
+  const why = satDown(groups);
+  // The same step of "Annulla" goes on.
+  start(() => {}, { pushed: old.pushed, why });
+  notice.value = why;
+}
+
 /** Applies a plan of the search on screen; false when it may not be. */
 function show(at, plan) {
   // Under a finger the plan waits for the next one.
   if (at !== run || press.peek() === 'drag' || evening() !== at.key || !keepsEveryone(plan.tables, at.had))
     return false;
+  if (seatedSince(plan.tables, at.input.now).length) return false;
   at.applying = true;
   try {
     apply(plan, at);
@@ -161,15 +196,29 @@ section.subscribe((now) => {
 
 export function showProposal(i) {
   const { list } = proposals.peek();
-  if (show(run, list[i])) card({ shown: i });
+  const sat = seatedSince(list[i].tables, run.input.now);
+  if (sat.length) recompute(sat);
+  else if (show(run, list[i])) card({ shown: i });
 }
 
 /** The changes of tables of an update, confirmed. */
 export function confirmMoves() {
   const { proposal } = proposals.peek();
+  const sat = seatedSince(proposal.tables, run.input.now);
+  if (sat.length) return recompute(sat);
   show(run, proposal);
   keep();
 }
+
+// A list left open is withdrawn as soon as one of its groups sits down.
+effect(() => {
+  const proposal = proposals.value?.proposal;
+  if (!proposal || !run) return;
+  // Reading the present minute draws this again when it moves.
+  presentMinute();
+  const sat = seatedSince(proposal.tables, run.input.now);
+  if (sat.length) queueMicrotask(() => proposals.peek()?.proposal === proposal && recompute(sat));
+});
 
 /** The first one is on the page; with `best` another plan takes its place. */
 function choose(at, first, others) {
@@ -206,7 +255,8 @@ async function search(at, done) {
     if (kind === 'updateEvening') {
       const nothing = !at.pushed && !last.proposal && !last.missing.length;
       if (nothing) {
-        notice.value = 'Tutti hanno già un tavolo.';
+        // After asking again, why it was asked stays said.
+        notice.value = at.why || 'Tutti hanno già un tavolo.';
         run = null;
         proposals.value = null;
       } else card({ list: [last], searching: false, proposal: last.proposal ?? undefined });
@@ -232,7 +282,7 @@ async function search(at, done) {
 }
 
 /** Asks the engine for plans of the evening on screen. */
-function start(done, again = 0) {
+function start(done, { again = 0, pushed = false, why = '' } = {}) {
   thePlanner().cancel();
   select(-1);
   mode.value = null;
@@ -244,7 +294,19 @@ function start(done, again = 0) {
   const kind = underWay() || seatedNow().size ? 'updateEvening' : 'planEvening';
   // Who had a table when the button was pressed: the others may get one and lose it
   // again from one proposal to another.
-  run = { had: seatedNow(), kind, input: question(), S: ctx.S, name: ctx.S.name, undos, key: evening(), again, done };
+  run = {
+    had: seatedNow(),
+    kind,
+    input: question(),
+    S: ctx.S,
+    name: ctx.S.name,
+    undos,
+    key: evening(),
+    again,
+    done,
+    pushed,
+    why,
+  };
   search(run, done);
 }
 
@@ -273,7 +335,7 @@ function askAgain(at) {
     if (searching) thePlanner().cancel();
     proposals.value = null;
     if (searching && !over) {
-      if (at.again < AGAIN) return start(at.done, at.again + 1);
+      if (at.again < AGAIN) return start(at.done, { again: at.again + 1 });
       notice.value = CHANGED;
     }
     busy.value = null;
@@ -356,20 +418,27 @@ export async function redoFromZero() {
   keep();
   select(-1);
   notice.value = '';
+  let sat = [];
   try {
     for (let attempt = 0; attempt <= AGAIN; attempt++) {
       const from = evening();
+      const input = question();
       busy.value = { progress: null };
-      const plan = await thePlanner().plan(question(), { kind: 'redoEvening' });
+      const plan = await thePlanner().plan(input, { kind: 'redoEvening' });
       busy.value = null;
       if (evening() !== from) continue;
       if (contents(recordsOf(plan)) === contents(ctx.S.tables) || !keepsEveryone(plan.tables)) {
-        notice.value = 'Non ho trovato una disposizione migliore: resta tutto com’è.';
+        notice.value = sat.length ? satDown(sat) : 'Non ho trovato una disposizione migliore: resta tutto com’è.';
         return false;
       }
       const yes = await ask({ title: 'Rifare da zero?', text: telling(plan), action: 'Rifai', main: true });
       if (!yes) return false;
       if (evening() !== from) continue;
+      sat = seatedSince(plan.tables, input.now);
+      if (sat.length) {
+        notice.value = satDown(sat);
+        continue;
+      }
       apply(plan, {});
       return true;
     }

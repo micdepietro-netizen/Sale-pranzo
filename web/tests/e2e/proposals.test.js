@@ -279,3 +279,73 @@ test('54: on an overfull evening each proposal shown is the one on the plan', as
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('55: a proposal left open never moves who has sat down meanwhile', async () => {
+  const list = saved(
+    [table(1600, 2, 1), table(1900, 1, null)],
+    [group(1, 'Rossi', 2), group(2, 'Villa', 4, { t: '21:00', cap: 'no' })],
+    { stock: 3, maxMoves: 0, date: '2026-12-24' },
+  );
+  // Before the opening, for a group due earlier than it.
+  const redo = saved([table(1600, 3, 1)], [group(1, 'Rossi', 2, { t: '19:00' })], { stock: 30, date: '2026-12-24' });
+  for (const [evening, asked, later, ask, question, confirm] of [
+    [
+      list,
+      '20:28',
+      '20:40',
+      async (page) => arrange(page).click(),
+      'Cambia tavolo 1 gruppo',
+      'Cambia e aggiungi Villa',
+    ],
+    [
+      redo,
+      '18:55',
+      '19:05',
+      async (page) => {
+        await button(page, 'Opzioni per disporre').click();
+        await button(page.getByRole('dialog', { name: 'Come disporli' }), 'Rifai da zero').click();
+      },
+      'Rifare da zero?',
+      'Rifai',
+    ],
+  ]) {
+    const { page, context, errors } = await openApp(browser, {
+      ...PHONE,
+      ...evening,
+      routes: (p) => p.clock.setFixedTime(at(asked)),
+    });
+    await ask(page);
+    const dialog = page.getByRole('dialog', { name: question });
+    await dialog.waitFor();
+    const before = await places(page);
+    await page.clock.setFixedTime(at(later));
+    await button(dialog, confirm).click();
+    await page.locator('.notice').getByText('Nel frattempo si è seduto Rossi').waitFor({ timeout: 5000 });
+    await idle(page);
+    assert.deepEqual(
+      (await places(page)).filter((t) => t[0] === 1),
+      before.filter((t) => t[0] === 1),
+    );
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('55: the list is withdrawn when one of its groups sits down', async () => {
+  const { page, context } = await openApp(browser, {
+    ...PHONE,
+    ...saved(
+      [table(1600, 2, 1), table(1900, 1, null)],
+      [group(1, 'Rossi', 2), group(2, 'Villa', 4, { t: '21:00', cap: 'no' })],
+      { stock: 3, maxMoves: 0, date: '2026-12-24' },
+    ),
+    routes: (p) => p.clock.setFixedTime(at('20:28')),
+  });
+  await arrange(page).click();
+  const dialog = page.getByRole('dialog', { name: 'Cambia tavolo 1 gruppo' });
+  await dialog.waitFor();
+  await page.clock.setFixedTime(at('20:40'));
+  await page.evaluate(() => dispatchEvent(new Event('focus')));
+  await dialog.waitFor({ state: 'detached', timeout: 5000 });
+  await context.close();
+});
