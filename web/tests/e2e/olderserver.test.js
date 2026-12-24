@@ -107,7 +107,7 @@ test('a page from a current server asks an older one for nothing when it connect
   await context.close();
 });
 
-test('the server put back to the older one: nothing is sent when the channel reopens', async () => {
+test('the server put back to the older one: nothing is sent when the channel reopens', async (t) => {
   const current = await startServer(buildServer());
   const context = await browser.newContext({ viewport: { width: 1300, height: 1000 } });
   const page = await context.newPage();
@@ -125,16 +125,16 @@ test('the server put back to the older one: nothing is sent when the channel reo
   await at(page, 'Q2');
   await current.stop();
   const older = olderServer();
+  // Closed also when the test fails, or the file would never end.
+  t.after(() => (older.closeAllConnections(), older.close()));
   asked.length = 0;
   await new Promise((done) => older.listen(Number(current.addr.split(':')[1]), '127.0.0.1', done));
-  await page.getByText(SENTENCE).first().waitFor({ timeout: 30000 });
+  await page.getByRole('status').filter({ hasText: SENTENCE }).first().waitFor({ timeout: 30000 });
   await choose(page, 'Q2');
   await page.keyboard.press('Shift+ArrowRight');
   await page.waitForTimeout(4000);
   assert.ok(asked.some((r) => r.startsWith('GET /api/ping')));
   assert.deepEqual(writes(), []);
-  older.closeAllConnections();
-  older.close();
   assert.deepEqual(errors, []);
   await context.close();
 });
