@@ -30,10 +30,16 @@ function kindOf(plan, best, i) {
   return 'Un’altra disposizione';
 }
 
+/** Why a group cannot even be planned. */
+const LACKING = { time: 'manca l’ora', people: 'manca il numero di persone' };
+
 function outOf(plan) {
-  const [first, ...rest] = plan.missing.map((m) => resById(m.id)).filter(Boolean);
+  const [{ r: first, why } = {}, ...rest] = plan.missing
+    .map((m) => ({ r: resById(m.id), why: m.why }))
+    .filter((m) => m.r);
   if (!first) return '';
-  const who = `${first.n}, ${first.p} persone${first.t ? ` alle ${first.t}` : ''}`;
+  const what = LACKING[why] ?? `${first.p} persone${first.t ? ` alle ${first.t}` : ''}`;
+  const who = `${first.n}, ${what}`;
   return `Fuori: ${who}${rest.length ? ` e altri ${rest.length}` : ''}`;
 }
 

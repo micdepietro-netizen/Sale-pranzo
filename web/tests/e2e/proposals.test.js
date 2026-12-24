@@ -454,3 +454,19 @@ test('60: the list of who changes table names who got one at once', async () => 
   assert.match(await dialog.innerText(), /Neri ha già avuto un tavolo/);
   await context.close();
 });
+
+test('61: the card says what a group left out is missing', async () => {
+  for (const [more, said] of [
+    [{ t: '' }, 'Fuori: Neri, manca l’ora'],
+    [{ p: 0 }, 'Fuori: Neri, manca il numero di persone'],
+  ]) {
+    const { page, context } = await openApp(browser, {
+      ...PHONE,
+      ...saved([], [group(1, 'Rossi', 4), group(2, 'Neri', 3, more)], { stock: 30 }),
+    });
+    await arrange(page).click();
+    await searched(page);
+    assert.ok((await region(page).innerText()).includes(said), await region(page).innerText());
+    await context.close();
+  }
+});
