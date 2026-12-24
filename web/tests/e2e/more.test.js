@@ -277,6 +277,62 @@ test('each space writes its field in steps of 5 cm, within its limits', async ()
   await context.close();
 });
 
+/** Of each row with a stepper: the left of its buttons, the spaces around its number, how far that is from the middle. */
+const steppers = (rows) =>
+  rows.evaluateAll((all) =>
+    all.map((row) => {
+      const number = row.querySelector('.stepper b');
+      const [less, more] = [...row.querySelectorAll('.stepper button')].map((b) => b.getBoundingClientRect());
+      const box = number.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(number);
+      const text = range.getBoundingClientRect();
+      return {
+        columns: [less.left, more.left].map(Math.round),
+        gaps: [box.left - less.right, more.left - box.right].map(Math.round),
+        off: Math.abs((text.left + text.right) / 2 - (less.right + more.left) / 2),
+        fits: text.left >= box.left && text.right <= box.right,
+      };
+    }),
+  );
+
+test('the number of a space is between its buttons as in a booking, in one column for every row', async () => {
+  // One, two and three figures.
+  const p = { chair: 45, seat: 110, side: 35, wallc: 0, main: 120, party: true, frow: 45, fside: 100 };
+  const NARROW = { ...PHONE, viewport: { width: 360, height: 740 } };
+  for (const [options, size] of [
+    [PHONE, '100%'],
+    [NARROW, '130%'],
+    [TABLET, '100%'],
+  ]) {
+    const { page, context, errors } = await openMore(
+      browser,
+      { ...options, ...saved({ tables: [], res: [booked], p }) },
+      /^Spazi minimi/,
+    );
+    await page.evaluate((s) => (document.documentElement.style.fontSize = s), size);
+    const found = [];
+    for (const list of ['.space-list', '.spaces-rest']) {
+      const rows = await steppers(page.locator(`${list} .space`));
+      for (const row of rows) assert.deepEqual(row.columns, rows[0].columns, `${list} ${size}`);
+      found.push(...rows);
+    }
+    assert.equal(found.length, 7);
+    await tab(page, 'Prenotazioni').click();
+    const list = page.getByRole('tabpanel', { name: 'Prenotazioni', exact: true });
+    await list.getByRole('listitem').getByRole('button').first().click();
+    const people = page.locator('.row').filter({ has: group(page, 'Persone') });
+    await people.waitFor();
+    const [brother] = await steppers(people);
+    for (const row of found) {
+      assert.deepEqual(row.gaps, brother.gaps);
+      assert.ok(row.off < 1 && row.fits, JSON.stringify(row));
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
 test('touching a row marks its distance', async () => {
   const { page, context } = await openMore(browser, PHONE, /^Spazi minimi/);
   assert.equal(await drawing(page).getAttribute('aria-label'), 'Spazi in scala');
