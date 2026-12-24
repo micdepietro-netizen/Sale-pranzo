@@ -3,29 +3,34 @@
 // would do. Tried in this order: the tables it has already, the free time of
 // another one, a new table set up before opening, free tables joined or split
 // during service, and last a new table that leaves the reserved aisle out.
+import { analyze } from '../checks/analyze.js';
 import { hhmm } from '../core/format.js';
 import { checkEvening } from '../evening/check.js';
-import { interval } from '../evening/timeline.js';
+import { interval, moments } from '../evening/timeline.js';
 import { placeKey } from '../tables/shape.js';
 import { groupOf } from './chains.js';
 import { byPlace, chairCounter, onOwn, reused } from './existing.js';
 import { newWarnings, textsOf } from './judge.js';
 import { newTables } from './newtable.js';
-import { LEAN } from './place.js';
 import { reshapeFor } from './reshape.js';
-import { Space } from './space.js';
 
 // The other times offered: minutes apart, minutes from the one asked, how many.
 const STEP = 5;
 const REACH = 90;
 const ANSWERS = 2;
+// Lists checked in full for one question, far more than one needs: after them
+// every list is refused.
+const CHECKS = 30;
 
 /**
  * Whether checkEvening gives no warning for a list that the evening without the
  * group did not have already. That evening is checked only when it is needed.
+ * With `added`, for a list with new tables, one that cuts an aisle is refused
+ * after looking at the tables of its first moment, without a full check.
  */
 function judge(base, others, env, sim, limits) {
   let known = null;
+  let left = CHECKS;
   // By place: the records of a table change from one list to another.
   const textsByPlace = (tables, byTable) => {
     const out = new Map();
@@ -34,7 +39,30 @@ function judge(base, others, env, sim, limits) {
     });
     return out;
   };
-  return (tables, reservations) => {
+  // The tables of one moment, all free, and what analyze says of the room with them.
+  const standing = (tables, { idx }) => idx.map((i) => ({ ...tables[i], p: null }));
+  const messages = (list) => analyze(list, env).msgs;
+  let usual = null;
+  // Once for each layout of the room: analyze reads nothing else of free tables.
+  const usually = () => {
+    const layouts = new Map(
+      moments(base)
+        .map((moment) => standing(base, moment))
+        .map((l) => [l.map(placeKey).join(), l]),
+    );
+    return new Set([...layouts.values()].flatMap(messages));
+  };
+  // Those messages are among the general ones of the full check: one that the
+  // evening without the group never has is enough to refuse.
+  const cuts = (tables) => {
+    const msgs = messages(standing(tables, moments(tables)[0]));
+    if (!msgs.length) return false;
+    usual ??= usually();
+    return msgs.some((m) => !usual.has(m));
+  };
+  return (tables, reservations, added) => {
+    if (!left || (added && cuts(tables))) return false;
+    left--;
     const now = checkEvening(tables, reservations, env, sim, limits);
     if (!now.warnings.length) return true;
     if (!known) {
@@ -52,9 +80,10 @@ function judge(base, others, env, sim, limits) {
  * @param {{id:number,n:string,p:number,t:string}} reservation as in input.reservations
  * @param {{reservations:object[],env:object,sim:{open:string,reset:number|string},
  *   limits:{stock:number|null,maxMoves:number|null}}} input as for planEvening. Free tables are
- *   joined or split (reshapeFor) once for the time asked and once for each other time tried, at
- *   most 1 + 2 * REACH / STEP = 37 times; fixed tables and those only this reservation had are
- *   not used for it.
+ *   joined or split (reshapeFor) once for the time asked and once for each other time tried
+ *   with a later minute at which a table has become ready than any that found nothing; fixed
+ *   tables and those only this reservation had are not used for it. A question checks at most
+ *   CHECKS lists in full, the evening without the group apart, and builds at most two Spaces.
  * @returns {{tables:object[]|null,times:string[]}} the new records, or null and the nearest times that would work
  */
 export function fitGroup(tables, reservation, input) {
@@ -79,29 +108,39 @@ export function fitGroup(tables, reservation, input) {
   );
   const kept = freed.filter((t) => !alone.has(placeKey(t)));
   const counter = { n: 0 };
+  // The new tables of the time asked, and then their Space, emptied.
+  let added = null;
   let space = null;
+  // The minutes at which reshapeFor may join tables: those where one becomes ready.
+  const held = kept.map((t) => groups.get(t.p)).filter(Boolean);
+  const first = Math.min(...held.map((time) => time.from));
+  const readyAt = [...new Set(held.map((time) => time.ready))].filter((at) => at >= first);
+  // How many of them a call that found nothing has tried, at most.
+  let failed = 0;
 
   /** The first list of the ways that passes the checks, for the group as booked in r. */
   function attempt(r, group, anew) {
     byId.set(r.id, r);
     const all = [...others, r];
-    const first = (lists) => {
-      for (const list of lists) if (accepts(list, all)) return list;
+    const firstPassing = (lists, fresh) => {
+      for (const list of lists) if (accepts(list, all, fresh)) return list;
       return null;
     };
-    let added = null;
-    let found = first(onOwn(there, mine, group)) ?? first(reused(there, group));
+    let found = firstPassing(onOwn(there, mine, group)) ?? firstPassing(reused(there, group));
     if (!found && anew) {
       added = newTables(kept, group, env, limits.stock);
-      found = first(added.clear());
+      found = firstPassing(added.clear(), true);
     }
-    if (!found) {
+    const minutes = readyAt.filter((at) => at <= group.from).length;
+    // Those minutes and no others: what found nothing is not looked for again.
+    if (!found && minutes > failed) {
       // Empty between two calls: the same one serves every time tried.
-      space ??= new Space(env, LEAN);
+      space ??= added.emptied();
       const list = reshapeFor(group, kept, { env, sim, limits, space, counter });
-      found = first(list ? [list] : []);
+      if (list) found = firstPassing([list]);
+      else failed = minutes;
     }
-    if (!found && added) found = first(added.squeezed());
+    if (!found && anew) found = firstPassing(added.squeezed(), true);
     return found;
   }
 

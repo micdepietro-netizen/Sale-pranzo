@@ -53,6 +53,8 @@ function marker(t, order, gap, [w, h]) {
  * group by itself, in every scan order. squeezed() is for one table only: a few
  * places that respect walls, zones and gaps but not the reserved aisle, spread
  * over rooms and ends; the checks decide whether the way stays open.
+ * emptied() is the Space of clear() without the tables, once clear() has ended:
+ * the same for whoever needs an empty one with the aisles reserved.
  */
 export function newTables(tables, group, env, stock) {
   const places = new Places(env, tables, stock);
@@ -111,8 +113,20 @@ export function newTables(tables, group, env, stock) {
     const joined = (r) => roomGroup(r, env.p) === roomGroup(group.room, env.p);
     const rooms =
       group.room < 0 ? places.order : [group.room, ...places.order.filter((r) => r !== group.room && joined(r))];
-    // One Space for each scan order: the places taken from one end do not hide the other.
-    const spaces = [];
+    // One Space, holding the markers of one scan order at a time: the places
+    // taken from one end do not hide those taken from the other.
+    let space = null;
+    let held = 0;
+    const markers = [[], [], [], []];
+    const spaceFor = (order) => {
+      space ??= spaceOf(tables, env, null);
+      if (order !== held) {
+        markers[held].forEach((m) => space.remove(m));
+        markers[order].forEach((m) => space.add(m));
+        held = order;
+      }
+      return space;
+    };
     const counter = { n: 0 };
     let ways = [0, 1, 2, 3].flatMap((order) => rooms.map((room) => ({ room, order })));
     const empty = new Set();
@@ -121,8 +135,7 @@ export function newTables(tables, group, env, stock) {
       const more = [];
       for (const way of ways) {
         if (empty.has(way.room)) continue;
-        const space = (spaces[way.order] ??= spaceOf(tables, env, null));
-        const t = firstPlace(space, specs, way, counter);
+        const t = firstPlace(spaceFor(way.order), specs, way, counter);
         if (!t && !way.order) empty.add(way.room);
         if (!t) continue;
         more.push(way);
@@ -133,7 +146,9 @@ export function newTables(tables, group, env, stock) {
             ? [widthOf(t), heightOf(t)]
             : bbox([...modulesOf(t), ...chairZones(t, env.p.chair)]).slice(2);
         way.last = found;
-        space.add(marker(t, way.order, seatGap(env.p), size));
+        const mark = marker(t, way.order, seatGap(env.p), size);
+        markers[way.order].push(mark);
+        space.add(mark);
         if (!isNew([t])) continue;
         yield withGroup([t]);
         if (++tried === TRIES) return;
@@ -142,5 +157,10 @@ export function newTables(tables, group, env, stock) {
     }
   }
 
-  return { clear, squeezed };
+  function emptied() {
+    tables.forEach((t) => places.space.remove(t));
+    return places.space;
+  }
+
+  return { clear, squeezed, emptied };
 }
