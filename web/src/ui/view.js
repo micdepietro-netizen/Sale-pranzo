@@ -28,6 +28,8 @@ export const mode = signal(null);
 /** null, or {progress: number|null} while a long calculation runs. */
 export const busy = signal(null);
 export const notice = signal('');
+/** Changes left in the Android app's copy are being sent: see live/atstart.js. */
+export const sending = signal(false);
 /** What stays said until closed: see live/words.js. */
 export const lasting = signal([]);
 /** Page open in Altro: null, 'evenings', 'spaces', 'shared', 'layout' or 'updates'. */

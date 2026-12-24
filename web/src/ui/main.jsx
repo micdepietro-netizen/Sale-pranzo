@@ -6,6 +6,7 @@ import { restore, sectionOf } from '../state/restore.js';
 import { autoArrange } from './actions/layout.js';
 import { select } from './actions/tables.js';
 import { App } from './App.jsx';
+import { goOnWhenSent } from './live/atstart.js';
 import { localChanged, sendPresence, startServer } from './live/connection.js';
 import { ctx, rebuildFloor, refresh, rev } from './context.js';
 import { watchScreen } from './screen.js';
@@ -78,6 +79,7 @@ function start(data) {
   window.claude?.hot?.snapshot?.(currentSnapshot);
   ctx.changed = localChanged;
   startServer();
+  goOnWhenSent();
 }
 
 window.appBack = back;

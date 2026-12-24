@@ -54,6 +54,8 @@ public class MainActivity extends ComponentActivity {
   /** After this time without an answer, the press counts as one that would leave the app. */
   static final long BACK_TIMEOUT_MS = 500;
   private static final String SETTINGS_OPEN = "settingsOpen";
+  /** Whether the copy holds changes not sent yet, as its page last said. */
+  private static final String WAITING = "waiting";
 
   private final Handler main = new Handler(Looper.getMainLooper());
   private final Runnable serverTooSlow = this::useCopy;
@@ -65,6 +67,7 @@ public class MainActivity extends ComponentActivity {
   private SharedPreferences prefs;
   private Config config;
   private final ShownPage page = new ShownPage();
+  private final SendFirst sendFirst = new SendFirst();
 
   @Override
   protected void onCreate(Bundle state) {
@@ -89,7 +92,7 @@ public class MainActivity extends ComponentActivity {
       if (current != null && config.isServerUrl(current.getUrl())) awaitServer();
       return;
     }
-    if (simulatorReady()) openSimulator();
+    if (simulatorReady()) startSimulator();
     else openSettings();
   }
 
@@ -127,7 +130,7 @@ public class MainActivity extends ComponentActivity {
     frame.addView(web);
     paint();
     if (page.settingsWanted() || !simulatorReady()) openSettings();
-    else openSimulator();
+    else startSimulator();
   }
 
   /**
@@ -299,12 +302,22 @@ public class MainActivity extends ComponentActivity {
     web.loadUrl(CONFIG_PAGE);
   }
 
+  /** At a start, what waits in the copy is sent before the server's page is opened. */
+  private void startSimulator() {
+    load(sendFirst.take(prefs.getBoolean(WAITING, false)));
+  }
+
   private void openSimulator() {
+    load(false);
+  }
+
+  private void load(boolean send) {
     page.load(false);
     backButton.forget();
-    if (testCopy()) main.removeCallbacks(serverTooSlow);
-    else awaitServer();
-    web.loadUrl(config.startPage(testCopy(), COPY_PAGE));
+    String url = config.startPage(testCopy(), COPY_PAGE, send);
+    if (config.isServerUrl(url)) awaitServer();
+    else main.removeCallbacks(serverTooSlow);
+    web.loadUrl(url);
   }
 
   /** The copy takes over if the server page has not arrived in time. */
@@ -404,6 +417,12 @@ public class MainActivity extends ComponentActivity {
       main.post(() -> {
         if (simulatorReady()) openSimulator();
       });
+    }
+
+    /** Said by the copy of the page each time it changes; only yes or no is kept. */
+    @JavascriptInterface
+    public void waitingChanges(boolean waiting) {
+      prefs.edit().putBoolean(WAITING, waiting).apply();
     }
 
     @JavascriptInterface

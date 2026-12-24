@@ -210,3 +210,146 @@ test('started without the server, another evening opened: it stays, and the chan
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+/** The bridge of an app that remembers whether changes are waiting. */
+function newBridge(stored) {
+  window.__calls = [];
+  window.AndroidApp = {
+    config: () => JSON.stringify(stored),
+    waitingChanges: (yes) => window.__calls.push(['waitingChanges', yes]),
+    reloadFromServer: () => window.__calls.push(['reloadFromServer']),
+    openSettings: () => {},
+    print: () => {},
+  };
+}
+
+const SENDING = 'Invio le modifiche rimaste…';
+const wentOn = (page) =>
+  page.waitForFunction(() => window.__calls.some(([n]) => n === 'reloadFromServer'), null, { timeout: 20000 });
+const stayed = async (page) => assert.ok(!(await calls(page)).some(([n]) => n === 'reloadFromServer'));
+const onServer = async (spare, name, path = '') =>
+  (await (await fetch(`${spare.url}/api/serata?name=${name}${path}`, { headers: { 'x-pin': PIN } })).json()).doc;
+
+/**
+ * The app's copy with one change to Q2 of the shared evening not sent: the
+ * server is stopped and the app closed. Returns what opens it at the next start.
+ */
+async function leftWaiting(name, client) {
+  const spare = await startServer(build);
+  const stored = { device: 'Telefono', name: 'Marco', server: spare.url, pin: PIN, client };
+  const { page, context, errors } = await openApp(browser, { init: [newBridge, stored], allow: spare.url });
+  await tab(page, 'Altro');
+  await connected(page);
+  await share(page, name);
+  const start = await at(page, 'Q2');
+  assert.deepEqual(await calls(page), [['waitingChanges', false]]);
+  await spare.stop();
+  await tab(page, 'Altro');
+  await says(page, /riprovo/);
+  await choose(page, 'Q2');
+  await page.keyboard.press('Shift+ArrowRight');
+  await until(page, (s, t) => s.tables.find((u) => u.id === t.id).x === t.x + 25, start);
+  assert.deepEqual(await calls(page), [
+    ['waitingChanges', false],
+    ['waitingChanges', true],
+  ]);
+  const url = page.url();
+  await page.goto('about:blank');
+  const atStart = async () => page.goto(url + '#send', { waitUntil: 'domcontentloaded' });
+  return { page, context, errors, spare, start, atStart };
+}
+
+test('changes left in the copy: the next start sends them, then goes on to the server', async () => {
+  const left = await leftWaiting('rimaste', 'phone4');
+  const { page, context, errors, start, atStart } = left;
+  const spare = await startServer(build, left.spare.addr);
+  // Slow enough for the line to be read.
+  await page.route('**/api/ops', (r) => setTimeout(() => r.continue(), 1000));
+  await atStart();
+  await page.getByText(SENDING).waitFor();
+  await wentOn(page);
+  assert.equal((await onServer(spare, 'rimaste')).t[start.id].x, start.x + 25);
+  // The app is told before it is asked to go on.
+  assert.deepEqual(await calls(page), [['waitingChanges', true], ['waitingChanges', false], ['reloadFromServer']]);
+  await spare.stop();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a change that cannot be sent: going on waits until its notice is closed', async () => {
+  const left = await leftWaiting('conflitto', 'phone5');
+  const { page, context, errors, start, atStart } = left;
+  const spare = await startServer(build, left.spare.addr);
+  const there = (await onServer(spare, 'conflitto')).t[start.id];
+  await fetch(spare.url + '/api/ops', {
+    method: 'POST',
+    headers: { 'x-pin': PIN, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      name: 'conflitto',
+      client: 'other',
+      by: 'Anna',
+      ops: [{ k: 't', id: start.id, v: { ...there, x: there.x - 25 } }],
+    }),
+  });
+  await atStart();
+  await says(page, /la tua modifica non è stata inviata/);
+  await page.waitForTimeout(1500);
+  await stayed(page);
+  assert.equal(await page.getByText(SENDING).count(), 0);
+  await button(page, 'Chiudi l’avviso').click();
+  await wentOn(page);
+  await spare.stop();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('changes left and no server: the copy stays, usable, and does not go on later', async () => {
+  const left = await leftWaiting('senza', 'phone6');
+  const { page, context, errors, atStart } = left;
+  await atStart();
+  await tab(page, 'Altro');
+  await says(page, /riprovo tra poco/);
+  await page.getByText(SENDING).waitFor({ state: 'detached' });
+  await button(page, 'Usa la versione del server').waitFor();
+  const spare = await startServer(build, left.spare.addr);
+  await connected(page);
+  await page.waitForFunction(() => window.__calls.at(-1)[1] === false);
+  await page.waitForTimeout(1000);
+  await stayed(page);
+  await spare.stop();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('changes left and nothing goes out for ten seconds: the copy stays', async () => {
+  const left = await leftWaiting('ferma', 'phone7');
+  const { page, context, errors, atStart } = left;
+  const spare = await startServer(build, left.spare.addr);
+  // The access code has changed meanwhile: the server answers and takes nothing.
+  await page.route('**/api/auth', (r) => r.fulfill({ status: 401, json: { error: 'Codice di accesso sbagliato.' } }));
+  const from = Date.now();
+  await atStart();
+  await page.getByText(SENDING).waitFor();
+  await page.getByText(SENDING).waitFor({ state: 'detached', timeout: 20000 });
+  assert.ok(Date.now() - from >= 9000);
+  await stayed(page);
+  await spare.stop();
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('nothing left to send goes on at once; the page of the server says nothing to the app', async () => {
+  const stored = { device: 'Telefono', name: 'Marco', server: server.url, pin: PIN, client: 'phone8' };
+  const copy = await openApp(browser, { init: [newBridge, stored], allow: server.url });
+  await copy.page.goto(copy.page.url() + '#send');
+  await copy.page.reload();
+  await wentOn(copy.page);
+  const served = await openApp(browser, { url: server.url + '/app', init: [newBridge, stored] });
+  await tab(served.page, 'Altro');
+  await connected(served.page);
+  assert.deepEqual(await calls(served.page), []);
+  for (const { errors, context } of [copy, served]) {
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});

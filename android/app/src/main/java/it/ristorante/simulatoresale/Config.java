@@ -51,9 +51,14 @@ public final class Config {
     return server + "/app";
   }
 
-  /** The test app opens the page it carries: the server still has the released one. */
-  public String startPage(boolean testCopy, String copyPage) {
-    return testCopy ? copyPage : appUrl();
+  /**
+   * The test app opens the page it carries: the server still has the released
+   * one. With changes waiting in the copy, that is opened first, told by the
+   * fragment to send them and then go on to the server.
+   */
+  public String startPage(boolean testCopy, String copyPage, boolean sendFirst) {
+    if (testCopy) return copyPage;
+    return sendFirst ? copyPage + "#send" : appUrl();
   }
 
   /** L'indirizzo appartiene al server: la pagina può restare nell'app. */

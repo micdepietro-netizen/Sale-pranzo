@@ -13,7 +13,7 @@ import { ctx, forgetArrangement, forgetSteps, noteStep, rebuildFloor, rev } from
 import { press } from '../plan/pointer.js';
 import { sharedId } from './ids.js';
 import { pendingStore } from './pending.js';
-import { live, sharing } from './state.js';
+import { live, sharing, usingCopy } from './state.js';
 import { deleted, keep, recall } from './words.js';
 
 /** Ogni quanto il dispositivo dice al server che è ancora collegato. */
@@ -100,7 +100,7 @@ function store() {
       // Storage off: nothing is kept.
     }
     const channel = window.BroadcastChannel ? new BroadcastChannel('simSaleServer:pending') : null;
-    pending = pendingStore({ storage, channel, tab: newClientId() });
+    pending = pendingStore({ storage, channel, tab: newClientId(), changed: tellApp });
   }
   return pending;
 }
@@ -484,6 +484,23 @@ export async function waitingCount() {
   return kept || (live.session?.unsent ? 1 : 0);
 }
 
+/** How many changes of the server are kept and not accepted yet, read at once. */
+export const changesWaiting = () => store().count(keptServer());
+
+/** What the Android app was last told. */
+let told;
+
+/**
+ * The app remembers whether changes wait in its copy, so that the next start
+ * opens it first. The page of the server has a storage of its own: it is silent.
+ */
+function tellApp() {
+  const app = window.AndroidApp;
+  if (!usingCopy() || !app?.waitingChanges) return;
+  const waits = changesWaiting() > 0;
+  if (waits !== told) app.waitingChanges((told = waits));
+}
+
 /** Drops what waits for the server, for every evening. */
 function dropWaiting() {
   const server = keptServer();
@@ -698,6 +715,7 @@ async function takeUp(c) {
 export async function startServer(later = (fn, ms) => setTimeout(fn, ms)) {
   const c = loadConfig({ android: window.AndroidApp, storage: window.localStorage, location: window.location });
   live.config = c;
+  tellApp();
   live.render();
   recall();
   if (!(c.server && c.name && c.pin)) return;
