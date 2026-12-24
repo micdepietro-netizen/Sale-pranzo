@@ -1,6 +1,6 @@
 // "Arrivato" and "Andato via", and the warning on a group past its time.
 import { hhmm } from '../../../core/format.js';
-import { arrive, leave, statesNow } from '../../actions/presence.js';
+import { arrive, leave, sittingBefore, statesNow, stillHere } from '../../actions/presence.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { resById, rev } from '../../context.js';
 import { presentMinute } from '../../moment.js';
@@ -15,13 +15,27 @@ function Button({ icon, text, main, onClick }) {
   );
 }
 
+/** What "Arrivato" also does, said before it is pressed. */
+function Sent({ id }) {
+  const names = sittingBefore(id).map((r) => groupName(r.n));
+  if (!names.length) return null;
+  const who = names.length > 1 ? `${names.slice(0, -1).join(', ')} e ${names.at(-1)}` : names[0];
+  return (
+    <p class="presence-note">
+      {who} {names.length > 1 ? 'risultano andati via' : 'risulta andato via'}
+    </p>
+  );
+}
+
 export function Presence({ id }) {
   // Its only prop stays the same while the evening changes.
   void rev.value;
   const r = resById(id);
   if (!r || presentMinute() === null) return null;
+  // Said on the reservation itself: it holds after a reload and on every device.
+  if (r.left != null) return <Button icon="rotate-ccw" text="È ancora qui" onClick={() => stillHere(id)} />;
   const row = statesNow().get(id);
-  if (!row || row.state === 'none' || r.left != null) return null;
+  if (!row || row.state === 'none') return null;
   const late = row.state === 'late';
   return (
     <>
@@ -43,6 +57,7 @@ export function Presence({ id }) {
       {r.arr == null ? (
         <>
           <Button main icon="log-in" text="Arrivato" onClick={() => arrive(id)} />
+          <Sent id={id} />
           {/* Seated by the clock alone, it may also have left. */}
           {row.state === 'seated' && <Button icon="log-out" text="Andato via" onClick={() => leave(id)} />}
         </>

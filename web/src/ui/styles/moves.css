@@ -9,6 +9,20 @@
   flex: 1 0 auto;
 }
 
+/* A chosen time: it, who sits then, and the way back to now, side by side. */
+.evening-capsule.chosen {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 4px;
+}
+.evening-capsule.chosen .time-pill small {
+  color: inherit;
+}
+.evening-capsule.chosen .time-pill b {
+  font-size: 1.125rem;
+}
+
 .evening-scroll.moves {
   --fade: 20px;
   bottom: calc(var(--bottom) + var(--bar-height) + 4px);
@@ -95,6 +109,9 @@
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--problem-text);
+}
+.move-note.early {
+  color: var(--text-2);
 }
 .move-done,
 .move-undo {

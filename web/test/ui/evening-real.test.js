@@ -76,3 +76,15 @@ test('a move has one way for each table, none under half a module', () => {
     [1100, 200, 80, 80],
   );
 });
+
+test('bug 45: a late group is still there on its bar', () => {
+  const state = moving({ sim: SIM });
+  const colombo = (now) =>
+    read(state, now)
+      .data.rows.flatMap((r) => r.bars)
+      .find((b) => b.name === 'Colombo');
+  assert.equal(colombo(1270).here, true);
+  // Still on time, gone, or on another day: the times alone say it.
+  assert.equal(colombo(1200).here, false);
+  assert.equal(colombo(null).here, false);
+});

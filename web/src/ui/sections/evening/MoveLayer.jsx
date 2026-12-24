@@ -4,7 +4,8 @@
 import { MODULE } from '../../../tables/shape.js';
 import { geometry } from '../../../tables/geom.js';
 import { ROOMS } from '../../../plan/rooms.js';
-import { env, resById } from '../../context.js';
+import { ctx, env, resById } from '../../context.js';
+import { peopleAt, recordsOf } from '../../../evening/groups.js';
 import { groupName, peopleText, seatsText } from '../../plan/labels.js';
 import { fontLoaded, textWidth } from '../../plan/measure.js';
 import { outline } from '../../plan/outline.js';
@@ -18,11 +19,13 @@ const half = MODULE / 2;
 const CHAIR = 40;
 
 /** The table as it will be, with the group it is for. */
-function Made({ table, g, name, carried, k }) {
+function Made({ table, tables, g, name, carried, k }) {
   const r = table.p == null ? null : resById(table.p);
   const [x, y, w, h] = labelBox(g.m, carried);
   const title = r ? groupName(r.n) : name;
-  const sub = r ? `${name}, ${peopleText(table.pp ?? r.p)}` : seatsText(g.n);
+  const sub = r
+    ? `${name}, ${peopleText(peopleAt(table, r, recordsOf(r.id, tables, table.s ?? -Infinity)))}`
+    : seatsText(g.n);
   const upright = h > w;
   const [along, across] = upright ? [h, w] : [w, h];
   const size = (px, text, weight) => Math.min(px / k, (along - 12) / textWidth(text, weight), across * 0.4);
@@ -75,7 +78,7 @@ export function MoveLayer({ shapes, camera: { x, y, k }, nameOf }) {
       <g style={{ transform: `scale(${k}) translate(${-x}px, ${-y}px)` }}>
         <rect class="move-dim" x={left - 3000} y={-3000} width="9000" height="8000" />
         {made.map((t, i) => (
-          <Made key={i} table={t} g={geometries[i]} name={nameOf(t)} carried={carried} k={k} />
+          <Made key={i} table={t} tables={ctx.S.tables} g={geometries[i]} name={nameOf(t)} carried={carried} k={k} />
         ))}
         {carried.map(({ from, to, name }, i) => (
           <g key={i} class="move-carried">

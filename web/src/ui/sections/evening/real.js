@@ -2,6 +2,7 @@
 // in the shape data.js gives for the others, so that the views draw both alike.
 import { decimal, eveningMinutes, hhmm, toMinutes } from '../../../core/format.js';
 import { ROOMS } from '../../../plan/rooms.js';
+import { peopleAt, recordsOf } from '../../../evening/groups.js';
 import { seatedOver, tableStates } from '../../../evening/states.js';
 import { interval } from '../../../evening/timeline.js';
 import { groupName, peopleText } from '../../plan/labels.js';
@@ -35,13 +36,22 @@ function rowsOf({ tables, res }, geometry, evening, sim) {
     const from = others.some((o) => (o.e ?? Infinity) <= (t.s ?? -Infinity)) ? Math.max(time.from, t.s) : time.from;
     const to = others.some((o) => (o.s ?? -Infinity) >= (t.e ?? Infinity)) ? Math.min(time.to, t.e) : time.to;
     if (to <= from) return;
+    // Arrived, not gone and past its time: there until marked gone, whatever the bar ends at.
+    const here = sim.now != null && r.arr != null && r.left == null && time.to <= sim.now;
     const groups = rows.get(name).groups;
     const bar = groups.get(r.id);
     if (bar) {
       bar.from = Math.min(bar.from, from);
       bar.to = Math.max(bar.to, to);
     } else {
-      groups.set(r.id, { id: r.id, from, to, people: t.pp ?? count(r), name: groupName(r.n) });
+      groups.set(r.id, {
+        id: r.id,
+        from,
+        to,
+        people: peopleAt(t, r, recordsOf(r.id, others, from)),
+        name: groupName(r.n),
+        here,
+      });
     }
   });
   return [...rows.values()]

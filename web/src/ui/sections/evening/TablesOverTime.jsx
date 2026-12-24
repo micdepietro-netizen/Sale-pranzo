@@ -8,7 +8,7 @@ const CLASSES = ['saletta', 'rettangolare', 'quadrata'];
 const CLEAR = 36;
 const LABEL = 34;
 
-/** rows: {id, room, bars: {from, to, people, name}[]}[] */
+/** rows: {id, room, bars: {from, to, people, name, here?}[]}[]; here: late and not gone. */
 export function TablesOverTime({ rows, from, to, now }) {
   const [ref, { w }] = useBox();
   const span = Math.max(1, to - from);
@@ -42,7 +42,7 @@ export function TablesOverTime({ rows, from, to, now }) {
               <div>
                 {bars.map((bar) => {
                   const when = `dalle ${hhmm(bar.from)} alle ${hhmm(bar.to)}`;
-                  const state = now >= bar.to ? 'past' : now < bar.from ? 'next' : 'now';
+                  const state = now < bar.from ? 'next' : now >= bar.to && !bar.here ? 'past' : 'now';
                   return (
                     <span
                       key={bar.id ?? bar.from}

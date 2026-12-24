@@ -26,7 +26,7 @@ import { interval, moments } from './timeline.js';
  *   that a part which stays changes name
  * @property {number} modules     how many modules move
  * @property {number} blocked     how many cannot get to their place
- * @property {{table:string,id:number,name:string}[]} occupied groups still at a
+ * @property {{table:string,id:number,name:string}[]} occupied groups now at a
  *   table that is to be taken apart
  * @property {string|null} note   the same, in a sentence
  * @property {number[]} records   indexes of the records on which "Fatto" writes done
@@ -49,13 +49,16 @@ function groupsOf(records, byId, sim) {
     .sort((a, b) => a.arrival - b.arrival || a.id - b.id);
 }
 
-/** The groups still at the tables of `set`, when its time has come or theirs is over. */
-function occupants(set, at, { names, tables, now, minute }) {
+/**
+ * The groups at the tables of `set` now: "Fatto" says they have gone, also when
+ * it is pressed before the minute of the set-up.
+ */
+function occupants(set, { names, tables, minute }) {
   if (!minute) return [];
   const arriving = set.news.map((t) => t.p);
   const found = unique([...set.moves.map((x) => x.old), ...set.olds]).flatMap((t) => {
     const holder = minute.use(t).holder;
-    const stays = holder?.status === 'late' || (holder?.status === 'seated' && now >= at);
+    const stays = holder?.status === 'late' || holder?.status === 'seated';
     return stays && !arriving.includes(holder.id)
       ? [{ table: names[tables.indexOf(t)], id: holder.id, name: holder.name }]
       : [];
@@ -107,7 +110,7 @@ function entryOf(set, at, context) {
   const whom = groups.length ? ` per ${list(groups.map((g) => g.name))}` : '';
   const records = set.news.map((t) => tables.indexOf(t));
   const done = records.length > 0 && set.news.every((t) => t.done);
-  const occupied = done ? [] : occupants(set, at, context);
+  const occupied = done ? [] : occupants(set, context);
   const note = occupied.map((x) => `al tavolo ${x.table} c'è ancora ${x.name}`).join(', ');
   return {
     kind,
@@ -191,6 +194,8 @@ export function movesList(tables, reservations, env, sim, { now, moves }) {
         tables,
       ).map((set) => entryOf(set, at, context)),
     )
+    // A set-up that makes no table has nothing "Fatto" could be written on.
+    .filter((entry) => entry.records.length > 0)
     .sort(inOrder);
   // What the check moves before service is part of preparing the room.
   return tables.length ? [preparation(service, sim, now), ...entries] : entries;

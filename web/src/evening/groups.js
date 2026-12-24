@@ -50,11 +50,14 @@ export function recordsOf(id, tables, at) {
 }
 
 /**
- * How many of a group sit at record `t`, one of its records `own`: the count
- * of the record, or else an even share.
+ * How many of a group sit at record `t`, one of its records `own`. The people
+ * are those of the reservation: the counts of the records say how they are
+ * divided only while they add up to them, else each gets an even share.
  */
 export function peopleAt(t, r, own) {
-  if (t.pp != null) return t.pp;
+  if (own.length === 1) return +r.p;
+  if (t.pp != null && own.reduce((sum, u) => sum + (u.pp ?? NaN), 0) === +r.p) return t.pp;
+  if (t.pp != null && !own.includes(t)) return t.pp;
   const k = own.indexOf(t);
   return k < 0 ? +r.p : Math.floor(+r.p / own.length) + (k < +r.p % own.length ? 1 : 0);
 }
