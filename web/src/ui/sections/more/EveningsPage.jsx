@@ -184,11 +184,12 @@ export function EveningsPage() {
   const onDelete = async (other) => {
     const yes = await ask(
       live.api
-        ? { title: `Eliminare la serata «${other}» per tutti i dispositivi?`, action: 'Elimina' }
+        ? { title: `Eliminare la serata «${other}» per tutti i dispositivi?`, action: 'Elimina', danger: true }
         : {
             title: `Eliminare la serata «${other}»?`,
             text: 'La pianta e l’elenco salvati non si potranno recuperare.',
             action: 'Elimina',
+            danger: true,
           },
     );
     if (!yes) return;

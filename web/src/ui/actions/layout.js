@@ -80,6 +80,7 @@ export async function clearPlan() {
     title: 'Svuotare la pianta?',
     text: 'Tutti i tavoli vengono tolti. Puoi riaverli con «Annulla».',
     action: 'Svuota',
+    danger: true,
   });
   if (!yes || busy.peek()) return false;
   return redraw(() => place([]), NOT_CLEARED);

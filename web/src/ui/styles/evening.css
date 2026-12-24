@@ -584,10 +584,6 @@
   position: absolute;
   inset: 0 0 calc(var(--bottom) + var(--bar-height));
 }
-.evening-empty p {
-  margin: 0;
-  color: var(--text-2);
-}
 .evening-empty button {
   width: auto;
   margin-top: 8px;

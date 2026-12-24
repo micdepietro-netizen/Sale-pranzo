@@ -96,6 +96,7 @@ async function confirmRemove(id, onRemove) {
     title: 'Eliminare la prenotazione?',
     text: `${groupName(r.n)}, ${peopleText(r.p)} alle ${r.t}.`,
     action: 'Elimina',
+    danger: true,
   });
   if (yes) onRemove(id);
 }

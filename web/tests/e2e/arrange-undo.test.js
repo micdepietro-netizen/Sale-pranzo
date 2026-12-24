@@ -91,7 +91,15 @@ test('Festa and Capienza massima ask before the plan is replaced, as clearing it
         assert.ok(await opener.evaluate((e) => e === document.activeElement), `${name}, ${how}: the focus is back`);
       };
       await opener.click();
-      assert.deepEqual(await look(question(page)), brother, name);
+      // The same window, but red is only for what makes something disappear.
+      const shown = await look(question(page));
+      const wine = await page
+        .locator('.dock .split')
+        .evaluate((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]);
+      assert.deepEqual(shown.at(-1).slice(2, 4), wine, name);
+      assert.notDeepEqual(brother.at(-1).slice(2, 4), wine);
+      const size = (all) => all.map((part, i) => (i === all.length - 1 ? part.toSpliced(2, 2) : part));
+      assert.deepEqual(size(shown), size(brother), name);
       assert.equal(await gap(question(page), 'h2'), space, name);
       await button(question(page), 'Annulla').click();
       await kept('"Annulla"');

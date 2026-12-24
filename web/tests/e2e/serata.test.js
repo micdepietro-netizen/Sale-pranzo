@@ -224,7 +224,7 @@ test('with no moves a plain sentence says so', async () => {
   state.tables = state.tables.slice(0, 2).map((t) => ({ ...t, e: undefined }));
   const { context, section } = await open(state);
   await view(section, 'Spostamenti');
-  assert.ok(await section.getByText('Durante il servizio non ci sono tavoli da spostare.').isVisible());
+  assert.ok(await section.getByText('Nessun tavolo da spostare').isVisible());
   await context.close();
 });
 

@@ -497,7 +497,7 @@ export async function redoFromZero() {
         return false;
       }
       const content = h(RedoMoves, telling(plan));
-      const yes = await ask({ title: 'Rifare da zero?', content, action: 'Rifai', main: true });
+      const yes = await ask({ title: 'Rifare da zero?', content, action: 'Rifai' });
       if (!yes) return false;
       if (evening() !== from) continue;
       sat = seatedSince(plan.tables, input.now);

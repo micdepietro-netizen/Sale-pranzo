@@ -126,7 +126,7 @@ export function MovesList({ entries, shown, onShow }) {
       </ul>
       {!moves.length && (
         <div class="empty">
-          <p class="empty-title">Durante il servizio non ci sono tavoli da spostare.</p>
+          <p class="empty-title">Nessun tavolo da spostare</p>
         </div>
       )}
     </div>
