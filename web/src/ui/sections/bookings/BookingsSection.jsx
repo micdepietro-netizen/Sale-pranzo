@@ -242,7 +242,7 @@ export function BookingsSection() {
   // Leaving the section closes what it opened, but a page is found again as it
   // was, as those of Altro.
   useLayoutEffect(() => {
-    if (left?.name === ctx.S.name) panel.value = left.open;
+    if (left && left.name === ctx.S.name) panel.value = left.open;
     left = null;
     return () => {
       const open = panel.peek();

@@ -40,7 +40,7 @@ function LayoutText({ title }) {
   return (
     <TextPage
       title={title}
-      text={written?.name === ctx.S.name ? written.text : layoutToText(ctx.S.tables)}
+      text={written && written.name === ctx.S.name ? written.text : layoutToText(ctx.S.tables)}
       onWrite={(text) => (written = { name: ctx.S.name, text })}
       onLoad={load}
       onClose={() => (page.value = null)}
