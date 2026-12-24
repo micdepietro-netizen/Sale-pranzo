@@ -41,8 +41,8 @@ const NO_LIMIT = 99;
 /** Where a limit starts from. */
 const MOVES = 4;
 
-/** A number of the evening: typed, or a step at a time. */
-function Limit({ name, value, placeholder, none, less, more, onLess, onMore, onType, onEnter, input }) {
+/** A number of the evening: typed, or a step at a time. missing: its box asks for it. */
+function Limit({ name, value, placeholder, none, less, more, onLess, onMore, onType, onEnter, input, missing }) {
   return (
     <div class="row limit">
       <span>{name}</span>
@@ -57,6 +57,7 @@ function Limit({ name, value, placeholder, none, less, more, onLess, onMore, onT
           <input
             ref={input}
             aria-label={name}
+            aria-invalid={missing || undefined}
             inputMode="numeric"
             maxLength={3}
             placeholder={placeholder}
@@ -72,7 +73,7 @@ function Limit({ name, value, placeholder, none, less, more, onLess, onMore, onT
   );
 }
 
-function Limits({ input, onEnter }) {
+function Limits({ input, asking, onEnter }) {
   // Redraw when ctx changes.
   void rev.value;
   const { sim, res, tables } = ctx.S;
@@ -87,6 +88,7 @@ function Limits({ input, onEnter }) {
       <Limit
         name="Tavoli disponibili"
         input={input}
+        missing={asking && stock == null}
         onEnter={onEnter}
         value={stock ?? ''}
         placeholder="?"
@@ -213,12 +215,11 @@ export function ArrangePanel({ docked }) {
                 onChange={(v) => keep((S) => (S.p.comfort = v))}
               />
             </div>
-            {asking && (
-              <p class="limit-why" role="alert">
-                Scrivi quanti tavoli 80 × 80 avete: senza questo numero non posso disporre.
-              </p>
-            )}
-            <Limits input={stockInput} onEnter={asking && ctx.S.sim.stock != null ? confirm : undefined} />
+            <Limits
+              input={stockInput}
+              asking={!!asking}
+              onEnter={asking && ctx.S.sim.stock != null ? confirm : undefined}
+            />
             <div class="card">
               <button type="button" class="row order" onClick={() => show(true)}>
                 <span class="row-text">Riempi in ordine</span>

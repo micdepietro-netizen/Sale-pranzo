@@ -262,10 +262,16 @@
 .proposal-list > .proposal-box {
   padding-block: 12px;
 }
-.limit-why {
-  margin: 0;
-  font-size: 0.875rem;
-  color: var(--problem-text);
+/* The number that must be given: its box blinks red until it is. */
+.limit input[aria-invalid] {
+  outline: 3px solid var(--problem);
+  outline-offset: 0;
+  animation: missing-number 1s ease-in-out infinite;
+}
+@keyframes missing-number {
+  50% {
+    outline-color: transparent;
+  }
 }
 .arrange > .second {
   flex: none;
