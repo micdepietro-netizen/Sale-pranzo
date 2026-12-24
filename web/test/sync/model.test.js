@@ -447,6 +447,19 @@ const CASES = {
     assert.deepEqual([serata(world).t.a.x, serata(world).t.b.x], [100, 200]);
     assert.deepEqual(world.notices, []);
   },
+  async 'another tab opens again the evening of the plan on this one'({ world, anna, a }) {
+    a.app.saveEvening('B').catch(() => {});
+    // The answer is still on its way when the second tab starts.
+    await world.advance(10);
+    const second = await world.openTab(anna, 1);
+    await world.settle(0, 0);
+    a.app.openEvening('A').catch(() => {});
+    await world.settle(3, 300);
+    world.step++;
+    move(world, second, 'a', 100);
+    await world.settle(10, 1000);
+    assert.equal(serata(world).t.a.x, 100);
+  },
   async 'a late message after a lost answer'({ world, a }) {
     a.fault = 'answer';
     move(world, a, 'a', 100);

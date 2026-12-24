@@ -219,6 +219,13 @@ export class World {
     const world = this;
     const { device } = tab;
     const { storage } = device;
+    // As a browser: the other tabs hear of what one of them writes, after it has.
+    const tell = (key) =>
+      queueMicrotask(() => {
+        for (const other of device.tabs.filter((t) => t && t !== tab && t.alive)) {
+          for (const fn of other.listeners.get('storage') ?? []) fn({ key });
+        }
+      });
     const localStorage = {
       get length() {
         return storage.size;
@@ -226,10 +233,12 @@ export class World {
       key: (i) => [...storage.keys()][i] ?? null,
       getItem: (k) => storage.get(k) ?? null,
       setItem: (k, v) => {
+        if (storage.get(k) !== String(v)) tell(k);
         storage.set(k, String(v));
         if (k === 'simSale2') device.screenKnown = new Map(tab.known);
       },
       removeItem: (k) => {
+        if (storage.has(k)) tell(k);
         storage.delete(k);
       },
     };
