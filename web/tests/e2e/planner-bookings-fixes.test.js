@@ -1,0 +1,83 @@
+// The corrections of Prenotazioni, one test for each bug of the review.
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import browserHelpers from '../browser.cjs';
+import timed from './timed.cjs';
+
+const { launch, openApp } = browserHelpers;
+const { PHONE, TABLET, timedState } = timed;
+
+let browser;
+before(async () => {
+  browser = await launch();
+});
+after(async () => {
+  await browser.close();
+});
+
+const state = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('simSale2')));
+const button = (scope, name) => scope.getByRole('button', { name, exact: true });
+const panel = (page) => page.getByRole('dialog');
+const row = (page, name) =>
+  page
+    .getByRole('tabpanel', { name: 'Prenotazioni', exact: true })
+    .getByRole('listitem')
+    .getByRole('button')
+    .filter({ has: page.getByText(name, { exact: true }) });
+const booking = (id, n, t, p, o) => ({ id, n, t, p, d: 120, r: '', sh: 'A', ...o });
+const table = (x, k, p) => ({ id: 'T' + x, x, y: 200, k, h: [1, 1], p });
+const close = (page) => button(panel(page), 'Chiudi').click();
+const more = (page, times) =>
+  (async () => {
+    for (let i = 0; i < times; i++) await button(panel(page), 'Una persona in più').click();
+  })();
+const waitTables = (page, id) =>
+  page.waitForFunction((id) => JSON.parse(localStorage.getItem('simSale2')).tables.some((t) => t.p === id), id, {
+    timeout: 8000,
+  });
+const seen = (locator) => locator.waitFor({ timeout: 8000 });
+
+/** The app on Prenotazioni with the sample state changed by `change`. */
+async function open(change, { size = PHONE, now, init } = {}) {
+  const sample = await timedState(browser);
+  const saved = JSON.stringify(change(sample) ?? sample);
+  const app = await openApp(browser, {
+    ...size,
+    init: [(s) => localStorage.getItem('simSale2') || localStorage.setItem('simSale2', s), saved],
+    routes: async (page) => {
+      if (init) await page.addInitScript(init);
+      if (now) await page.clock.install({ time: new Date(now) });
+    },
+  });
+  await app.page.getByRole('tab', { name: 'Prenotazioni', exact: true }).click();
+  return app;
+}
+const finish = async ({ context, errors }) => {
+  assert.deepEqual(errors, []);
+  await context.close();
+};
+
+/** An evening with only these tables and groups, without date unless given. */
+const small = (tables, res, sim, more) => (s) => {
+  delete s.sim.date;
+  return { ...s, tables, res, nid: 9, sim: { ...s.sim, ...sim }, ...more };
+};
+/** Verdi on the large table and Bassi on the small one: six Bassi need Verdi to move. */
+const pair = (t, sim) =>
+  small([table(150, 2, 1), table(600, 1, 2)], [booking(1, 'Verdi', t, 2), booking(2, 'Bassi', t, 2)], {
+    stock: 3,
+    ...sim,
+  });
+
+test('bug 34: a booking that no longer fits its table still says so once closed', async () => {
+  const app = await open(small([table(150, 1, 1)], [booking(1, 'Verdi', '20:00', 2)], { stock: 1 }));
+  const { page } = app;
+  await row(page, 'Verdi').click();
+  await more(page, 4);
+  await seen(panel(page).getByText('il suo tavolo non va più bene'));
+  await close(page);
+  await seen(row(page, 'Verdi').getByText('il suo tavolo non va più bene'));
+  await row(page, 'Verdi').click();
+  await seen(panel(page).getByText('il suo tavolo non va più bene'));
+  await finish(app);
+});

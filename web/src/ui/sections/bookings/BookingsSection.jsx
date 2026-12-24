@@ -24,7 +24,7 @@ import { TextPage } from '../../controls/TextPage.jsx';
 import { ctx, rev } from '../../context.js';
 import { newReservationId } from '../../live/connection.js';
 import { statesNow } from '../../actions/presence.js';
-import { moving, signature, write } from '../../actions/seating.js';
+import { answerOf, moving, signature, write } from '../../actions/seating.js';
 import { isTimed } from '../../moment.js';
 import { busy, panel, section, wide } from '../../view.js';
 import { ArrangePanel } from '../plan/ArrangePanel.jsx';
@@ -200,9 +200,12 @@ export function BookingsSection() {
   const touched = chosen ? res.find((r) => r.id === chosen.id) : null;
   // With a date or times, each row says where the group is at the present minute.
   const rowsNow = isTimed(ctx.S) ? statesNow() : null;
-  const states = new Map(
-    res.map((r, k) => [r, rowsNow ? timedState(r, rowsNow.get(r.id), ctx) : bookingState(r, k, ctx)]),
-  );
+  const stateOf = (r, k) => {
+    const state = rowsNow ? timedState(r, rowsNow.get(r.id), ctx) : bookingState(r, k, ctx);
+    if (answerOf(r.id) !== 'misfit') return state;
+    return { ...state, unfit: true, note: 'il suo tavolo non va più bene' };
+  };
+  const states = new Map(res.map((r, k) => [r, stateOf(r, k)]));
   const lost = [...states.values()].filter((s) => s.state === 'lost').length;
 
   const root = useRef(null);

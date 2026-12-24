@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { ROOMS } from '../../../plan/rooms.js';
 import { geometry } from '../../../tables/geom.js';
 import {
+  answerOf,
   askable,
   askFit,
   askTimes,
@@ -11,6 +12,7 @@ import {
   markFull,
   moving,
   newWarnings,
+  noteAnswer,
   proposeMoves,
   save,
   signature,
@@ -34,7 +36,7 @@ export function TableAnswer({ booking: r, onTime }) {
   const id = r.id;
   const own = hasTable(ctx.S.tables, id);
   const edited = written.has(id);
-  const wanted = askable(r) && (edited || !own);
+  const wanted = askable(r) && (edited || !own || answerOf(id) === 'misfit');
   const stock = stockGiven();
   const sig = wanted && stock ? signature(id) : null;
   const [got, setGot] = useState(null);
@@ -69,7 +71,9 @@ export function TableAnswer({ booking: r, onTime }) {
 
   // The list says at once that there is no place.
   useEffect(() => {
-    if (answer) markFull(id, !found);
+    if (!answer) return;
+    noteAnswer(id, found);
+    markFull(id, !found);
   }, [answer]);
 
   // The other times come with a second question, dropped when the booking changes.

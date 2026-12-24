@@ -69,6 +69,32 @@ export function write(tables) {
 }
 
 /**
+ * What the last answer said of a booking, for the list: 'misfit' when its table
+ * no longer serves. It holds while the booking and its tables stay as they were.
+ */
+export const answers = signal(new Map());
+
+const asked = (id) => {
+  const r = resById(id);
+  const own = ctx.S.tables.filter((t) => t.p === id);
+  return JSON.stringify([r?.p, r?.t, r?.d, r?.r, r?.sh, r?.cap, r?.tv, own]);
+};
+
+export function answerOf(id) {
+  const said = answers.value.get(id);
+  return said && said.key === asked(id) ? said.kind : null;
+}
+
+export function noteAnswer(id, found) {
+  const kind = !found && hasTable(ctx.S.tables, id) ? 'misfit' : null;
+  if ((answers.peek().get(id)?.kind ?? null) === kind && (!kind || answers.peek().get(id).key === asked(id))) return;
+  const next = new Map(answers.peek());
+  if (kind) next.set(id, { kind, key: asked(id) });
+  else next.delete(id);
+  answers.value = next;
+}
+
+/**
  * Notes whether a booking without a table has no place: it is accepted all the
  * same, and the list says so.
  */
@@ -89,6 +115,7 @@ export async function save(id) {
     const { sig, answer } = await askFit(id);
     if (!resById(id) || signature(id) !== sig) continue;
     if (answer.tables && !answer.wall) return write(answer.tables);
+    noteAnswer(id, false);
     return markFull(id, true);
   }
 }
