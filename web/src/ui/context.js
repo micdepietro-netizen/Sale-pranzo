@@ -306,7 +306,13 @@ export function undo() {
   if (ctx.history.empty) return;
   settle();
   undos++;
+  let passed = false;
   while (!ctx.history.empty) {
+    // Past a step with nothing left to take back, never on to one that puts a
+    // whole list or all the tables back: that one is pressed, and asked, itself.
+    const next = steps.at(-1);
+    if (passed && !next.changes && !next.fields && !ctx.history.peek().step.date) break;
+    passed = true;
     const step = ctx.history.pop();
     const entry = steps.pop();
     waiting = false;

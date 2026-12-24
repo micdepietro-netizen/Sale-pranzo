@@ -100,8 +100,9 @@ export function setDate(date) {
 
 /**
  * Saves a copy of the evening on screen under another name and with another
- * date, and opens it. The one it comes from is not touched. What happened on its
- * day stays with it: arrivals, departures and the moves done.
+ * date, and opens it. What happened on the day of the original stays with it:
+ * arrivals, departures and the moves done. Without a server the original is
+ * saved first, so that none of that is lost.
  */
 export async function saveCopy(name, date) {
   const { S } = ctx;
@@ -117,6 +118,8 @@ export async function saveCopy(name, date) {
     await createEvening(name, toDoc({ ...S, tables, res, sim }, newTableId), false);
     return openShared(name);
   }
+  // S is still the original: saved with what is on screen.
+  saveEvening(S, S.name);
   forgetHistory();
   leftShared();
   Object.assign(S, { tables, res, sim, name, opened: name });

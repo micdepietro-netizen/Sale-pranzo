@@ -5,7 +5,7 @@ import { beforeEach, test } from 'node:test';
 import { History } from '../../src/state/history.js';
 import { initialState } from '../../src/state/defaults.js';
 import { saveEvening } from '../../src/state/evenings.js';
-import { add, setField } from '../../src/ui/actions/bookings.js';
+import { add, remove, setField } from '../../src/ui/actions/bookings.js';
 import { save, saveCopy } from '../../src/ui/actions/evenings.js';
 import { ctx, rebuildFloor, refresh, remember, rememberList, undo, undoDrops } from '../../src/ui/context.js';
 
@@ -77,6 +77,34 @@ test('naming an evening that was saved nowhere is not a copy: "Annulla" stays', 
   ctx.S.tables = [table(1800, 1)];
   ctx.refresh();
   await save('Cena');
+  undo();
+  assert.deepEqual(ctx.S.tables, [table(1600, 1)]);
+});
+
+test('a booking deleted comes back with its table, and nobody else loses one', () => {
+  Object.assign(ctx.S, { res: [res(1, 'Rossi'), res(2, 'Verdi')], tables: [table(1600), table(1800)] });
+  // Seated by a step of before, as "Disponi i tavoli" does.
+  remember();
+  ctx.S.tables = [table(1600, 1), table(1800, 2)];
+  ctx.refresh();
+  remove(1);
+  assert.equal(undoDrops(), null);
+  undo();
+  assert.deepEqual(ctx.S.res.map((r) => r.n).sort(), ['Rossi', 'Verdi']);
+  assert.deepEqual(
+    ctx.S.tables.map((t) => t.p),
+    [1, 2],
+  );
+});
+
+test('a step with nothing left to take back is not passed to one that puts all the tables back', () => {
+  remember();
+  ctx.S.tables = [table(1800, 1)];
+  ctx.refresh();
+  step(() => (ctx.S.res[0].r = 'R'));
+  setField(1, 'r', '');
+  undo();
+  assert.deepEqual(ctx.S.tables, [table(1800, 1)]);
   undo();
   assert.deepEqual(ctx.S.tables, [table(1600, 1)]);
 });

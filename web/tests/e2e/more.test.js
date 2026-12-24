@@ -489,7 +489,8 @@ test('"Ripristina" appears when the open evening changes, asks, and brings it ba
   assert.equal((await state(page)).tables.length, 16);
   await button(row, 'Ripristina').click();
   await button(dialog(page), 'Ripristina').click();
-  await row.getByText('aperta').waitFor();
+  // "aperta" is there all along: the button goes once the evening is back.
+  await button(row, 'Ripristina').waitFor({ state: 'detached' });
   assert.equal((await state(page)).tables.length, 17);
   await page.waitForFunction(() => document.activeElement.matches('li.evening'));
   assert.deepEqual(errors, []);

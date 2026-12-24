@@ -272,3 +272,65 @@ test('a copy with another date does not take what happened on its day', async ()
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('in a shared evening "Annulla" gives back a deleted booking and its table', async () => {
+  const server = await startServer(buildServer());
+  const onServer = async () => {
+    const url = server.url + '/api/serata?name=Vigilia';
+    return (await (await fetch(url, { headers: { 'x-pin': PIN, 'x-format': '2' } })).json()).doc;
+  };
+  /** Who is at a table and who is in the list, once the server has `count` bookings. */
+  const shared = async (count) => {
+    for (let i = 0; i < 100; i++) {
+      const doc = await onServer();
+      if (Object.keys(doc.r).length === count) {
+        const seated = Object.values(doc.t).flatMap((t) => (t.p ? [t.p] : []));
+        return [Object.keys(doc.r).sort(), seated.sort((a, b) => a - b)];
+      }
+      await new Promise((done) => setTimeout(done, 100));
+    }
+    throw new Error('the server never had ' + count + ' bookings');
+  };
+  try {
+    const { page, context, errors } = await openApp(browser, { url: server.url + '/app' });
+    await connect(page, 'Anna', 'Tablet');
+    await share(page, 'Vigilia');
+    const all = Object.keys((await onServer()).r).length;
+    const before = await shared(all);
+    assert.ok(before[1].length > 1, 'the sample groups are seated');
+
+    await tab(page, 'Prenotazioni').click();
+    const section = page.getByRole('tabpanel', { name: 'Prenotazioni' });
+    await section.getByText('Gruppo 1', { exact: true }).click();
+    await page.getByRole('button', { name: /^Elimina/ }).click();
+    await button(page.getByRole('dialog', { name: 'Eliminare la prenotazione?' }), 'Elimina').click();
+    await shared(all - 1);
+    await tab(page, 'Pianta').click();
+    await button(page, 'Annulla').click();
+    assert.deepEqual(await shared(all), before);
+    assert.deepEqual(errors, []);
+    await context.close();
+  } finally {
+    await server.stop();
+  }
+});
+
+test('a copy with another date saves the original first, with what is on screen', async () => {
+  const onScreen = structuredClone(DATA);
+  onScreen.res = [{ ...party(1), arr: 1230 }, party(2)];
+  onScreen.tables = [{ ...table, p: 1, s: 1200, e: 1300, done: true }];
+  const { page, context, errors } = await start(PHONE, onScreen);
+  const card = await cardOf(page);
+  await card.getByLabel('Data', { exact: true }).fill('2026-12-26');
+  await nameOf(card).fill('Pranzo');
+  await button(card, 'Salva').click();
+  await rowOf(page, 'Pranzo').getByText('aperta').waitFor();
+  const { scen, res } = await state(page);
+  assert.deepEqual(
+    [scen.Vigilia.res[0].arr, scen.Vigilia.tables[0].done, scen.Vigilia.date],
+    [1230, true, '2026-12-24'],
+  );
+  assert.equal(res[0].arr, undefined);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
