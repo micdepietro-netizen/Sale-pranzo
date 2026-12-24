@@ -23,7 +23,8 @@
   overflow-wrap: anywhere;
 }
 .who-name small {
-  font-size: 0.78125rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
   color: var(--text-2);
 }
 .who-tables {
@@ -48,11 +49,11 @@
 .who-change {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   margin-left: auto;
 }
 .who-same {
-  max-width: 55%;
+  max-width: 50%;
   font-size: 0.8125rem;
   font-weight: 650;
   text-align: right;

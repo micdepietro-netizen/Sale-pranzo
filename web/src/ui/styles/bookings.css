@@ -244,23 +244,22 @@
 .booking-text small {
   display: block;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 .booking-text b {
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: 1rem;
-  font-weight: 620;
+  font-weight: 700;
   letter-spacing: -0.015em;
   line-height: 1.2;
 }
 .booking-text small {
-  font-size: 0.78125rem;
+  font-size: 0.8125rem;
   font-weight: 500;
   color: var(--text-2);
 }
 .booking-text small.lost {
   color: var(--problem-text);
-  white-space: normal;
 }
 .booking-row b.unnamed {
   color: var(--text-2);

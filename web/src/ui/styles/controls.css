@@ -316,6 +316,15 @@ button[aria-disabled='true'] {
   width: 17px;
   height: 17px;
 }
+/* The groups a table can be given to: their names as in the other lists. */
+.groups .row {
+  font-size: 1rem;
+  /* As high as the rows of the other panels. */
+  line-height: 1.16;
+}
+.groups .row + .row .row-text {
+  font-weight: 700;
+}
 /* A stepper inside a row has smaller buttons, with free space around them. */
 .card .stepper {
   min-height: 52px;

@@ -87,7 +87,7 @@ function Groups({ table, onDone }) {
   const at = (id) => [...new Set(ctx.S.tables.flatMap((t, i) => (t.p === id ? [ctx.A.g[i].id] : [])))].join(', ');
   const chosen = resById(table.p)?.id ?? null;
   return (
-    <div class="card">
+    <div class="card groups">
       <Row icon="chevron-left" text="Indietro" onClick={onDone} />
       <Row text="Nessuna" pressed={chosen === null} onClick={() => choose(null)} />
       {ctx.S.res.map((r) => (

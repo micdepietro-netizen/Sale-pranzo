@@ -82,7 +82,7 @@
 }
 .move-when small {
   max-width: min(5rem, 22vw);
-  font-size: 0.78125rem;
+  font-size: 0.8125rem;
   font-weight: 500;
   line-height: 1.25;
   color: var(--text-2);
@@ -96,11 +96,11 @@
   overflow-wrap: anywhere;
 }
 .move-what b {
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-weight: 700;
 }
 .move-what small {
-  font-size: 0.78125rem;
+  font-size: 0.8125rem;
   font-weight: 500;
   color: var(--text-2);
 }

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { ROOMS } from '../../src/plan/rooms.js';
 import browserHelpers from '../browser.cjs';
+import { moving } from './serata.kit.mjs';
 import timed from './timed.cjs';
 
 const { launch, openApp } = browserHelpers;
@@ -191,6 +192,47 @@ test('on a tablet who changes table has the X of the booking, which leaves every
 });
 
 for (const size of [PHONE, TABLET]) {
+  test(`the lists of two lines write name and line under it alike, ${size.viewport.width} px`, async () => {
+    const look = (line) =>
+      line.evaluate((e) => {
+        const small = e.querySelector('small');
+        const name = e.querySelector('b') ?? small.previousElementSibling ?? e;
+        return [name, small].map((x) => [getComputedStyle(x).fontSize, getComputedStyle(x).fontWeight]);
+      });
+    const change = await open(
+      small([table(150, 2, 1), table(600, 1, 2)], [booking(1, 'Verdi', '20:00', 2), booking(2, 'Bassi', '20:00', 2)], {
+        sim: { stock: 3 },
+      }),
+      { size },
+    );
+    await row(change.page, 'Bassi').click();
+    for (let i = 0; i < 4; i++) await button(panel(change.page), 'Una persona in più').click();
+    await button(change.page, 'Vedi chi cambia tavolo').click();
+    const who = await look(change.page.locator('.who-name').first());
+    await finish(change);
+
+    const scen = { '23/12': { tables: [], res: [], zones: [], date: '2026-12-23', savedAt: Date.parse(NOW) } };
+    const app = await open((s) => ({ ...moving(s), scen }), { size, now: NOW });
+    const { page } = app;
+    const tab = (name) => page.getByRole('tab', { name, exact: true }).click();
+    const found = await look(row(page, 'Rossi').locator('.booking-text'));
+    assert.deepEqual(found[1], ['13px', '500']);
+    assert.deepEqual(who, found, 'who changes table');
+    await tab('Altro');
+    await page.getByRole('button', { name: /^Serate salvate/ }).click();
+    assert.deepEqual(await look(page.locator('.evening-row .row-text').first()), found, 'the saved evenings');
+    await tab('Serata');
+    await page.getByRole('radio', { name: 'Spostamenti', exact: true }).click();
+    assert.deepEqual(await look(page.locator('.move-what').first()), found, 'the moves');
+    await tab('Pianta');
+    await page.locator('[data-table]').first().press('Enter');
+    await button(page, 'Gruppo').click();
+    const groups = page.locator('.panel .row-text', { has: page.locator('small') });
+    assert.equal(await groups.count(), 3);
+    assert.deepEqual(await look(groups.first()), found, 'the groups for a table');
+    await finish(app);
+  });
+
   test(`arrival and departure with one touch, ${size.viewport.width} px`, async () => {
     const app = await open(() => undefined, { size, now: NOW });
     const { page } = app;
