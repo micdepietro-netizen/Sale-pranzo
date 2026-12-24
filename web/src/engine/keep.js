@@ -7,79 +7,26 @@ import { throughDone } from './done.js';
 import { fit } from './insert.js';
 import { planEvening } from './plan.js';
 import { DEFAULT_WORK } from './search.js';
+import { OUT_TRIED, changeTables } from './swap.js';
 import { eveningOf, outside } from './verdict.js';
 
-// The ceilings of the search for a change: groups still out it is made for,
-// single moves and pairs tried for each, and changes tried in all.
-export const OUT_TRIED = 4;
-export const SINGLES = 6;
-export const PAIRS = 6;
-export const CHANGES = 12;
-
-/** Seats each group of the list that can, without moving anyone, then by the wall. */
-function* enter(tables, list, input, layouts) {
+/** Seats each group of the list that can in this way, without moving anyone; `seated` after each. */
+function* enter(tables, list, input, layouts, way, seated) {
   let out = tables;
   let work = 0;
   const wall = [];
-  for (const ways of ['plain', 'wall']) {
-    for (const { r } of list) {
-      if (out.some((t) => t.p === r.id)) continue;
-      const got = fit(out, r, { ...input, tables: out }, { times: false, ways, layouts });
-      work += got.work;
-      if (got.tables) {
-        out = got.tables;
-        if (got.wall) wall.push(r.id);
-      }
-      yield null;
-    }
+  for (const { r } of list) {
+    if (out.some((t) => t.p === r.id)) continue;
+    const got = fit(out, r, { ...input, tables: out }, { times: false, ways: way, layouts });
+    work += got.work;
+    if (got.tables) {
+      out = got.tables;
+      if (got.wall) wall.push(r.id);
+      if (seated) yield* seated(out, got.wall ? r.id : null, work);
+      else yield null;
+    } else yield null;
   }
   return { tables: out, work, wall };
-}
-
-/** The list without the group: its tables go back to storage, or stay free when they cannot. */
-function without(tables, id, carried) {
-  const shared = new Set(tables.filter((t) => t.p !== id).map(placeKey));
-  return tables.flatMap((t) => {
-    if (t.p !== id) return [t];
-    return carried && !shared.has(placeKey(t)) ? [] : [{ ...t, p: null }];
-  });
-}
-
-/** The groups that may change table for this one: those at a table at the same time, the closest in size first. */
-function movable(tables, group, evening, now) {
-  const { sim } = evening;
-  const locked = new Set(tables.filter((t) => t.lock).map((t) => t.p));
-  const seated = new Set(tables.map((t) => t.p));
-  return outside(evening, [])
-    .filter(({ r, group: g }) => seated.has(r.id) && !locked.has(r.id) && g.from < group.ready && group.from < g.ready)
-    .filter(({ r }) => now == null || presence(r, sim, now) === 'due')
-    .sort(
-      (a, b) =>
-        (a.group.p < group.p) - (b.group.p < group.p) ||
-        Math.abs(a.group.p - group.p) - Math.abs(b.group.p - group.p) ||
-        a.group.from - b.group.from ||
-        a.r.id - b.r.id,
-    );
-}
-
-/** The list with the group in and those displaced seated elsewhere, or null. */
-function change(tables, wanted, displaced, input, carried, layouts) {
-  let out = displaced.reduce((list, { r }) => without(list, r.id, carried), tables);
-  let work = 0;
-  for (const { r } of [wanted, ...displaced]) {
-    const got = fit(out, r, { ...input, tables: out }, { own: [], times: false, ways: 'plain', layouts });
-    work += got.work;
-    if (!got.tables) return { tables: null, work };
-    out = got.tables;
-  }
-  return { tables: out, work };
-}
-
-/** The sets of one or of two groups to displace, within the ceilings. */
-function displacements(list, size) {
-  if (size === 1) return list.slice(0, SINGLES).map((a) => [a]);
-  const near = list.slice(0, SINGLES);
-  return near.flatMap((a, i) => near.slice(i + 1).map((b) => [a, b])).slice(0, PAIRS);
 }
 
 const placesOf = (tables, id) => [...new Map(tables.filter((t) => t.p === id).map((t) => [placeKey(t), t])).values()];
@@ -93,17 +40,24 @@ function changesOf(from, to, reservations) {
   });
 }
 
+/** Whether planning again could move something: a table that is not fixed nor under its group. */
+function replannable(tables, { byId, sim }, now) {
+  const held = (t) => t.p != null && now != null && byId.has(t.p) && presence(byId.get(t.p), sim, now) === 'here';
+  return !tables.length || tables.some((t) => !t.lock && !held(t));
+}
+
 /**
  * "Disponi i tavoli" with tables already there. Every group with a table keeps
- * it; the others enter as with fitGroup, by arrival. For those still out it looks
- * for the change that moves the fewest groups, never one at its table or fixed:
- * one displaced group settled elsewhere, then two. It stops at the ceilings
- * above or, once the groups have entered, after input.work.
- * @param {object} input as for planEvening
+ * it; the others enter as with fitGroup, by arrival. It yields the plan as soon
+ * as it has one, after each group seated, on a table of its own first and then
+ * against the wall, and only then looks for a change of tables for those still
+ * out (swap.js): the page shows the result and nobody waits for the rest.
+ * @param {object} input as for planEvening; work is the most of the search for a change
  * @returns {Generator<object|null,object>} a plan with no group moved, and
  *   `proposal`: null, or a second plan that seats more with `changes`, the groups
- *   that change table as {id, from: records, to: records}. The page asks before
- *   applying it
+ *   that had a table in input.tables and have another one, as {id, from: records,
+ *   to: records}. The page asks before applying it. `redo: true` when someone is
+ *   still out and redoEvening may do better
  */
 export function* updateEvening(input) {
   return yield* throughDone(input, update);
@@ -111,45 +65,47 @@ export function* updateEvening(input) {
 
 function* update(input) {
   const evening = eveningOf(input);
-  const { sim } = evening;
+  const { sim, layouts } = evening;
   const now = input.now ?? null;
-  const limit = Number.isFinite(input.work) ? input.work : DEFAULT_WORK;
-  const run = yield* enter(input.tables, outside(evening, input.tables), input, evening.layouts);
-  let { work } = run;
-  const kept = evening.plan(run.tables).plan;
-  if (run.wall.length) kept.wall = run.wall;
-  yield clone({ ...kept, proposal: null, work });
+  let tables = input.tables;
+  let work = 0;
+  const wall = [];
+  let shown = false;
+  const answer = () => ({ ...evening.plan(tables).plan, ...(wall.length && { wall: [...wall] }), proposal: null, work });
+  for (const way of ['plain', 'wall']) {
+    const before = work;
+    const run = yield* enter(tables, outside(evening, tables), input, layouts, way, function* (out, onWall, spent) {
+      tables = out;
+      work = before + spent;
+      if (onWall !== null) wall.push(onWall);
+      shown = true;
+      yield clone(answer());
+    });
+    work = before + run.work;
+    if (!shown) {
+      shown = true;
+      yield clone(answer());
+    }
+  }
+  const kept = answer();
 
   // Before the opening a table left alone goes back to storage.
   const carried = now == null || now < opening(sim);
-  let tables = run.tables;
-  let spent = 0;
-  let tried = 0;
-  for (const size of [1, 2]) {
-    for (const wanted of outside(evening, tables).slice(0, OUT_TRIED)) {
-      if (tables.some((t) => t.p === wanted.r.id)) continue;
-      for (const displaced of displacements(movable(tables, wanted.group, evening, now), size)) {
-        if (tried >= CHANGES || spent >= limit) break;
-        tried++;
-        const got = change(tables, wanted, displaced, { ...input, sim }, carried, evening.layouts);
-        spent += got.work;
-        yield null;
-        if (got.tables && evening.plan(got.tables).clean) {
-          tables = got.tables;
-          break;
-        }
-      }
-    }
-  }
-  work += spent;
+  const limit = Number.isFinite(input.work) ? input.work : DEFAULT_WORK;
+  const changed = yield* changeTables(evening, tables, input, { carried, limit });
+  work += changed.work;
   let proposal = null;
-  if (tables !== run.tables) {
-    const { plan } = evening.plan(tables);
-    const wall = run.wall.filter((id) => tables.some((t) => t.p === id));
+  if (changed.tables !== tables) {
+    const { plan } = evening.plan(changed.tables);
+    const still = wall.filter((id) => changed.tables.some((t) => t.p === id));
     delete plan.work;
-    proposal = { ...plan, ...(wall.length && { wall }), changes: changesOf(run.tables, tables, evening.reservations) };
+    const had = new Set(input.tables.map((t) => t.p));
+    const changes = changesOf(tables, changed.tables, evening.reservations.filter((r) => had.has(r.id)));
+    proposal = { ...plan, ...(still.length && { wall: still }), changes };
   }
-  return clone({ ...kept, proposal, work });
+  const out = (proposal ?? kept).missing.some((m) => m.why === 'room');
+  const redo = out && replannable(input.tables, evening, now);
+  return clone({ ...kept, proposal, work, ...(redo && { redo }) });
 }
 
 /**
@@ -159,7 +115,7 @@ function* update(input) {
  * fewer empty seats. Fixed tables and groups at their table are not touched.
  * The ceilings: planEvening once, once more when nothing has won (those that had
  * a table, the others entering after), and one fit for each group a candidate
- * lost, at most OUT_TRIED of them.
+ * lost, at most OUT_TRIED of them (swap.js).
  * @param {object} input as for planEvening
  * @returns {Generator<object|null,object>} the present plan first, then each better one
  */
@@ -208,14 +164,26 @@ function* redo(input) {
     }
   }
 
+  /** Those without a table seated as they would enter, then by the wall. */
+  function* enterAll(tables) {
+    let out = tables;
+    const wall = [];
+    for (const way of ['plain', 'wall']) {
+      const run = yield* enter(out, outside(evening, out), input, evening.layouts, way);
+      work += run.work;
+      out = run.tables;
+      wall.push(...run.wall);
+    }
+    return { tables: out, wall };
+  }
+
   const present = best;
   yield* offer(yield* planned(input.reservations, offer));
   // Planned with the others, a group that had a table can lose it: when nothing
   // has won, once more for those alone, then the others as they would enter.
   if (best !== present) return clone({ ...best, work });
   const first = yield* planned(input.reservations.filter((r) => had.has(r.id)));
-  const run = yield* enter(first.tables, outside(evening, first.tables), input, evening.layouts);
-  work += run.work;
+  const run = yield* enterAll(first.tables);
   if (first.missing.length <= OUT_TRIED) {
     const { plan } = evening.plan(run.tables);
     const wall = [...(first.wall ?? []), ...run.wall];

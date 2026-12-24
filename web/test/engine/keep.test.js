@@ -63,3 +63,34 @@ test('starting again never gives back less than the present plan', () => {
   assert.equal(own(out.tables, 2)[0].k, 1);
   assertClean(out.tables, [reservations[1]], wasteful);
 });
+
+test('updating answers first, then looks for a change and says whether starting again may help', () => {
+  const reservations = [group(1, 2, '20:30'), group(2, 4, '20:30', { cap: 'no' })];
+  const tables = [table({ x: 1600, y: 800, k: 2, h: [0, 0], p: 1 })];
+  const input = inputFor(reservations, { tables, limits: { stock: 2, maxMoves: 0 }, now: 1200, work: 0 });
+  const { seen, out } = last(updateEvening(input));
+  assert.deepEqual(
+    seen[0].missing.map((m) => m.id),
+    [2],
+  );
+  assert.equal(out.redo, true);
+  assert.equal(last(updateEvening({ ...input, tables: [{ ...tables[0], lock: true }] })).out.redo, undefined);
+  const room = inputFor(reservations, { tables });
+  const seated = last(updateEvening(room));
+  assert.deepEqual([seated.seen[0].missing, seated.out.redo], [[], undefined]);
+});
+
+test('the changes listed are only of groups that had a table', () => {
+  // The first to arrive takes the table that the four after need; the other one serves it as well.
+  const reservations = [
+    group(1, 4, '19:30', { d: 60 }),
+    group(2, 4, '19:45', { cap: 'si' }),
+    group(3, 4, '23:00', { cap: 'si' }),
+  ];
+  // Only the table with heads suits the second group.
+  const tables = [table({ x: 1600, y: 800, k: 2, h: [1, 1], p: 3 }), table({ x: 1900, y: 800, k: 3, h: [0, 0] })];
+  const { out } = last(updateEvening(inputFor(reservations, { tables, limits: { stock: 5, maxMoves: 0 } })));
+  assert.deepEqual(own(out.proposal.tables, 2).map(spot), [[1600, 800]]);
+  assert.deepEqual(own(out.proposal.tables, 1).map(spot), [[1900, 800]]);
+  assert.deepEqual(out.proposal.changes, []);
+});

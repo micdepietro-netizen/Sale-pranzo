@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fit, fitGroup } from '../../src/engine/insert.js';
-import { CHANGES, redoEvening, updateEvening } from '../../src/engine/keep.js';
+import { redoEvening, updateEvening } from '../../src/engine/keep.js';
 import { groupOf } from '../../src/engine/chains.js';
 import { differs } from '../../src/engine/other.js';
+import { CHANGES, PAIR_CHANGES } from '../../src/engine/swap.js';
 import { ROOMS } from '../../src/plan/rooms.js';
 import { wallCheck } from '../../src/engine/wall.js';
 import { makeEnv, table } from '../helpers.js';
@@ -57,7 +58,7 @@ test('the search for a change stops at its ceiling', () => {
   const { pauses, out } = all(updateEvening(input));
   assert.equal(out.proposal, null);
   // Two ways of entering for each group out, then the changes.
-  assert.ok(pauses <= 2 * out4.length + CHANGES, `${pauses} pauses`);
+  assert.ok(pauses <= 2 * out4.length + CHANGES + PAIR_CHANGES, `${pauses} pauses`);
 });
 
 const zoned = (band, reservations) =>

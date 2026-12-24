@@ -5,17 +5,15 @@
 // during service, a new table that leaves the reserved aisle out and, when none
 // of these has a place, a table against the wall (wall.js). From the opening on
 // no table comes from storage.
-import { analyze } from '../checks/analyze.js';
 import { hhmm } from '../core/format.js';
-import { checkEvening } from '../evening/check.js';
 import { opening, presence } from '../evening/now.js';
-import { interval, moments } from '../evening/timeline.js';
+import { interval } from '../evening/timeline.js';
 import { accessWidth, seatGap } from '../plan/rules.js';
 import { placeKey } from '../tables/shape.js';
 import { groupOf } from './chains.js';
+import { ANALYZE_WORK, CHECK_WORK, SPACE_WORK, judge } from './accepts.js';
 import { asDone, restored } from './done.js';
 import { byPlace, chairCounter, onOwn, reused } from './existing.js';
-import { newWarnings, textsOf } from './judge.js';
 import { LEAN } from './lean.js';
 import { newTables } from './newtable.js';
 import { reshapeFor } from './reshape.js';
@@ -26,66 +24,6 @@ import { wallTables } from './wall.js';
 const STEP = 5;
 const REACH = 90;
 const ANSWERS = 2;
-// Lists checked in full for one question: an edit that changes what is asked of
-// the heads can need 20 of them. After these every list is refused.
-const CHECKS = 30;
-// Work charged for a list checked, as the search charges it (prove.js).
-const CHECKED = 20000;
-
-/**
- * Whether checkEvening gives no warning for a list that the evening without the
- * group did not have already. That evening is checked only when it is needed.
- * With `added`, for a list with new tables, one that cuts an aisle is refused
- * after looking at the tables of its first moment, without a full check.
- */
-function judge(base, others, env, sim, limits, most = CHECKS, layouts = new Map()) {
-  let known = null;
-  let left = most;
-  const check = (list, reservations) => checkEvening(list, reservations, env, sim, limits, layouts);
-  // By place: the records of a table change from one list to another.
-  const textsByPlace = (tables, byTable) => {
-    const out = new Map();
-    tables.forEach((t, i) => {
-      out.set(placeKey(t), new Set([...(out.get(placeKey(t)) ?? []), ...textsOf(byTable[i])]));
-    });
-    return out;
-  };
-  // The tables of one moment, all free, and what analyze says of the room with them.
-  const standing = (tables, { idx }) => idx.map((i) => ({ ...tables[i], p: null }));
-  const messages = (list) => analyze(list, env).msgs;
-  let usual = null;
-  // Once for each layout of the room: analyze reads nothing else of free tables.
-  const usually = () => {
-    const layouts = new Map(
-      moments(base)
-        .map((moment) => standing(base, moment))
-        .map((l) => [l.map(placeKey).join(), l]),
-    );
-    return new Set([...layouts.values()].flatMap(messages));
-  };
-  // Those messages are among the general ones of the full check: one that the
-  // evening without the group never has is enough to refuse.
-  const cuts = (tables) => {
-    const msgs = messages(standing(tables, moments(tables)[0]));
-    if (!msgs.length) return false;
-    usual ??= usually();
-    return msgs.some((m) => !usual.has(m));
-  };
-  const accepts = (tables, reservations, added) => {
-    if (!left || (added && cuts(tables))) return false;
-    left--;
-    const now = check(tables, reservations);
-    if (!now.warnings.length) return true;
-    if (!known) {
-      const before = check(base, others);
-      known = { before, places: textsByPlace(base, before.byTable) };
-    }
-    const { records, general } = newWarnings(now, known.before, (i) => known.places.get(placeKey(tables[i])));
-    return !records.length && !general;
-  };
-  accepts.checked = () => most - left;
-  return accepts;
-}
 
 /**
  * Whether one more reservation fits. Inputs are not changed.
@@ -158,6 +96,12 @@ function fitted(tables, reservation, input, { own, times: other = true, ways = '
   );
   const kept = freed.filter((t) => !alone.has(placeKey(t)));
   const counter = { n: 0 };
+  // Sets of empty rooms built: the costliest part of a question after the checks.
+  let spaces = 0;
+  const built = (space) => {
+    spaces++;
+    return space;
+  };
   // The new tables of the time asked, and then their Space, emptied.
   let added = null;
   let space = null;
@@ -185,13 +129,13 @@ function fitted(tables, reservation, input, { own, times: other = true, ways = '
     if (seated) return found;
     found ??= firstPassing(reused(there, group));
     if (!found && anew && !serving) {
-      added = newTables(kept, group, env, limits.stock);
+      added = built(newTables(kept, group, env, limits.stock));
       found = firstPassing(added.clear(), true);
       // A side passage wider than the gap leaves places nobody can reach: once
       // more with that much between all the tables.
       const wide = accessWidth(env.p);
       if (!found && wide > seatGap(env.p)) {
-        found = firstPassing(newTables(kept, group, env, limits.stock, wide).clear(), true);
+        found = firstPassing(built(newTables(kept, group, env, limits.stock, wide)).clear(), true);
       }
     }
     const minutes = readyAt.filter((at) => at <= group.from).length;
@@ -199,12 +143,12 @@ function fitted(tables, reservation, input, { own, times: other = true, ways = '
     // Equal in both, the call is the same: what found nothing finds nothing again.
     if (!found && minutes && !failed.has(call)) {
       // Empty between two calls: the same one serves every time tried.
-      space ??= added ? added.emptied() : new Space(env, LEAN);
+      space ??= added ? added.emptied() : built(new Space(env, LEAN));
       const list = reshapeFor(group, kept, { ...ctx, space });
       if (list) found = firstPassing([list]);
       else failed.add(call);
     }
-    if (!found && anew && !serving) found = firstPassing(added.squeezed(), true);
+    if (!found && anew && !serving) found = firstPassing(built(added).squeezed(), true);
     return found;
   }
 
@@ -214,9 +158,10 @@ function fitted(tables, reservation, input, { own, times: other = true, ways = '
     byId.set(reservation.id, reservation);
     const all = [...others, reservation];
     if (!serving) {
+      spaces++;
       for (const list of wallTables(asked, kept, env, limits.stock)) if (accepts(list, all, true)) return list;
     }
-    const list = reshapeFor(asked, kept, { ...ctx, space: space ?? new Space(env, LEAN), wall: true });
+    const list = reshapeFor(asked, kept, { ...ctx, space: space ?? built(new Space(env, LEAN)), wall: true });
     return list && accepts(list, all) ? list : null;
   }
 
@@ -224,7 +169,7 @@ function fitted(tables, reservation, input, { own, times: other = true, ways = '
     tables: found,
     times,
     ...(wall && { wall }),
-    work: counter.n + CHECKED * accepts.checked(),
+    work: counter.n + CHECK_WORK * accepts.checked() + ANALYZE_WORK * accepts.analysed() + SPACE_WORK * spaces,
     checks: accepts.checked(),
   });
   if (ways === 'own') {
