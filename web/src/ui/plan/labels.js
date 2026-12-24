@@ -133,6 +133,31 @@ function toWall([x, y, w, h, side], room, doors) {
 }
 
 /**
+ * The pillar or closed door that rects face on side, if one is nearer than the
+ * wall cm away: the line ends on it.
+ */
+function inFront(rects, side, cm, doors) {
+  const upright = side === 0 || side === 2;
+  const sign = side === 0 || side === 3 ? -1 : 1;
+  let found;
+  for (const [x, y, w, h] of rects) {
+    const back = [y, x + w, y + h, x][side];
+    for (const [ox, oy, ow, oh] of doors ? OBSTACLES : OBSTACLES.concat(RQ_DOORS)) {
+      const from = upright ? Math.max(x, ox) : Math.max(y, oy);
+      const to = upright ? Math.min(x + w, ox + ow) : Math.min(y + h, oy + oh);
+      const d = ([oy + oh, ox, oy, ox + ow][side] - back) * sign;
+      // As in toWall(), a face just behind is against the table.
+      if (to <= from || d < -G / 2 || Math.max(0, d) >= cm) continue;
+      cm = Math.max(0, d);
+      const mid = (from + to) / 2;
+      const end = back + sign * cm;
+      found = { cm, line: upright ? [mid, back, mid, end] : [back, mid, end, mid] };
+    }
+  }
+  return found;
+}
+
+/**
  * Distances between near tables of one room and from tables to walls; tables
  * are their indexes. Every distance analyze() reports is here as bad, wherever
  * the tables are.
@@ -189,7 +214,12 @@ export function allDistances(g, p) {
       [0, y - R.y, [midX, R.y, midX, y]],
       [2, R.y + R.h - y - h, [midX, y + h, midX, R.y + R.h]],
     ]) {
-      if (!tight[side] && cm >= WALL_FROM && cm < WALL_TO) add(line, cm, false, [i]);
+      if (tight[side]) continue;
+      const near = inFront(table.fp, side, cm, p.doors);
+      if (!near) {
+        if (cm >= WALL_FROM && cm < WALL_TO) add(line, cm, false, [i]);
+        // A few centimeters from a door or a pillar are said, none is not.
+      } else if (Math.round(near.cm) > 0 && near.cm < WALL_TO) add(near.line, near.cm, false, [i]);
     }
   });
   return all;

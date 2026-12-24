@@ -161,3 +161,42 @@ test('on random plans the red wall numbers are those of the checks', () => {
   }
   assert.ok(reported > 200, String(reported));
 });
+
+/** The plain numbers of a table, by the point its line ends at. */
+const plain = (table, spacing) =>
+  allDistances(analyze([table], env(spacing)).g, { ...DEFAULT_SPACING, ...spacing })
+    .filter((d) => !d.bad && d.tables.length === 1)
+    .map((d) => [d.x1, d.y1, d.x2, d.y2, Math.round(d.cm)]);
+const env = (spacing) => {
+  const p = { ...DEFAULT_SPACING, ...spacing };
+  return { p, floor: buildFloor(p), zones: [], resById: () => undefined };
+};
+/** The numbers whose line ends at y. */
+const endingAt = (list, y) => list.filter((d) => d[1] === y || d[3] === y).map((d) => d[4]);
+
+test('a plain number measures to the closed door that is there, and the table stays not red', () => {
+  // The back of the chairs at 655, the face of the door at 652.
+  const table = at(1700, 700);
+  assert.deepEqual(endingAt(plain(table), 652), [3]);
+  assert.deepEqual(endingAt(plain(table), 640), []);
+  assert.deepEqual(analyze([table], env()).V, [[]]);
+  // Open, the wall of the room again.
+  assert.deepEqual(endingAt(plain(table, { doors: true }), 640), [15]);
+});
+
+test('the other side of the door, in Rettangolare', () => {
+  // The front of the chairs at 588; the door begins at 628, the room ends at 640.
+  assert.deepEqual(endingAt(plain(at(1700, 463)), 628), [40]);
+});
+
+test('and to a pillar, where the line ends on it', () => {
+  // The pillar [2291.5, 1509.5]: the chairs end at 1479.5, over its column.
+  const list = plain(at(2230, 1354.5));
+  assert.deepEqual(endingAt(list, 1509.5), [30]);
+  const [x] = list.find((d) => d[3] === 1509.5 || d[1] === 1509.5);
+  assert.ok(x >= 2291.5 && x <= 2343, String(x));
+});
+
+test('no number where the table touches the pillar or the door', () => {
+  assert.deepEqual(endingAt(plain(at(1700, 697)), 652), []);
+});

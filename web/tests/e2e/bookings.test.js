@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
 
-const { launch, openApp, idle } = browserHelpers;
+const { fingers, launch, openApp, idle } = browserHelpers;
 
 const PHONE = { viewport: { width: 412, height: 892 }, device: { hasTouch: true, isMobile: true } };
 const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: true, isMobile: true } };
@@ -597,5 +597,26 @@ test('old times are read at the start; a group whose time cannot be read says so
     .getByText(/fino alle 23:00/)
     .waitFor();
   assert.equal(await section(page).getByText(/NaN/).count(), 0);
+  await finish(app);
+});
+
+test('"Vedi in pianta" brings the room into view, wherever the plan was left', async () => {
+  const data = three();
+  data.tables = [table(150, { p: 1, y: 200 })];
+  const app = await openApp(browser, {
+    ...PHONE,
+    init: [(s) => localStorage.setItem('simSale2', s), JSON.stringify(data)],
+  });
+  const { page } = app;
+  await button(page, 'Saletta 6').click();
+  const touch = await fingers(page);
+  for (let i = 0; i < 3; i++) await touch.drag({ x: 380, y: 450 }, { x: 20, y: 450 });
+  await page.getByRole('tab', { name: 'Prenotazioni', exact: true }).click();
+  await row(page, 'Verdi').click();
+  await button(panel(page), 'Vedi in pianta').click();
+  await button(panel(page), 'Chiudi').click();
+  await page.waitForFunction(() => document.getAnimations().length === 0);
+  const box = await page.locator('[data-table="S1"] .top').boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width <= PHONE.viewport.width, JSON.stringify(box));
   await finish(app);
 });

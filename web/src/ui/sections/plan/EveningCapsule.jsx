@@ -5,7 +5,7 @@ import { useGlass } from '../../controls/glass.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { ctx, rev } from '../../context.js';
 import { press } from '../../plan/pointer.js';
-import { page, panel, section } from '../../view.js';
+import { mode, page, panel, section } from '../../view.js';
 
 /** What the second line says: the problem, or their number, or all is fine. */
 function status(wrong, notes, note) {
@@ -43,7 +43,11 @@ export function EveningCapsule({ wrong, notes, note, compact, onShow }) {
     } else if (wrong.length === 1 && !notes && wrong[0].tables.length) {
       panel.value = null;
       onShow(wrong[0].tables);
-    } else panel.value = { kind: 'checks', focus: { opener: event.currentTarget } };
+    } else {
+      // A tap meant to close the list must not add a table or delete a zone.
+      mode.value = null;
+      panel.value = { kind: 'checks', focus: { opener: event.currentTarget } };
+    }
   };
 
   return (

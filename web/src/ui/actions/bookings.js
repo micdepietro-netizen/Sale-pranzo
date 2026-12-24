@@ -8,7 +8,8 @@ import { DEFAULT_SIM } from '../../state/defaults.js';
 import { ctx, forgetArrangement, rememberList, resById, rev } from '../context.js';
 import { newReservationId } from '../live/connection.js';
 import { save } from '../storage.js';
-import { busy, panel, room, section, wide } from '../view.js';
+import { busy, camera, panel, room, section, wide } from '../view.js';
+import { chosen } from '../plan/home.js';
 import { select } from './tables.js';
 
 const SHAPE_NAMES = { I: 'in linea', L: 'a L', U: 'a U' };
@@ -191,7 +192,10 @@ export function example(gen) {
 export function seeInPlan(i) {
   panel.value = null;
   const r = ctx.A.g[i].r;
-  if (!wide.peek() && r >= 0) room.value = r;
+  if (!wide.peek() && r >= 0) {
+    room.value = r;
+    camera.value = chosen(camera.peek());
+  }
   select(i);
   section.value = 'plan';
 }

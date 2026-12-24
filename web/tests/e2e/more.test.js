@@ -279,7 +279,7 @@ test('a button kept pressed repeats, and stops when released', async () => {
   const b = plus(page, 'Tra le sedie');
   const box = await b.boundingBox();
   const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  // The plan is saved every time it is calculated.
+  // The plan is saved at each step, and again when a calculation that waited is done.
   await page.evaluate(() => {
     window.writes = [];
     const write = Storage.prototype.setItem;
@@ -299,7 +299,9 @@ test('a button kept pressed repeats, and stops when released', async () => {
   assert.equal((await state(page)).p.seat, stopped);
   const writes = await page.evaluate(() => window.writes);
   const most = Math.ceil((writes.at(-1) - writes[0]) / 250) + 2;
-  assert.ok(writes.length <= most && writes.length < (stopped - 45) / 5, `${writes.length} writes, ${stopped} cm`);
+  // What is over one write for each step comes from the calculations that waited.
+  const waited = writes.length - (stopped - 45) / 5;
+  assert.ok(waited > 0 && waited <= most, `${writes.length} writes, ${stopped} cm`);
   // One click is still one step.
   await b.tap();
   assert.equal(await value(), stopped + 5);
@@ -770,6 +772,34 @@ test('a name typed as soon as the page opens is not written over', async () => {
   await nameField(page).fill('Vigilia');
   await page.waitForTimeout(700);
   assert.equal(await nameField(page).inputValue(), 'Vigilia');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the spaces cannot change while the tables are arranged', async () => {
+  const { page, context } = await openArranging(browser);
+  await tab(page, 'Altro').click();
+  await more(page)
+    .getByRole('button', { name: /^Spazi minimi/ })
+    .click();
+  const controls = [button(page, 'Sedia più profonda'), page.getByRole('switch', { name: /Regole da festa/ })];
+  for (const control of controls) assert.equal(await control.isDisabled(), true);
+  await page.evaluate(() => window.release());
+  await page.locator('html:not([data-busy])').waitFor();
+  for (const control of controls) assert.equal(await control.isDisabled(), false);
+  await context.close();
+});
+
+test('a space is saved as soon as the button is pressed', async () => {
+  const { page, context, errors } = await openMore(browser, PHONE, /^Spazi minimi/);
+  // The second press comes before the plan may be calculated again.
+  const saved = await page.getByRole('button', { name: 'Sedia più profonda' }).evaluate(async (more) => {
+    more.click();
+    await new Promise((done) => setTimeout(done, 30));
+    more.click();
+    return JSON.parse(localStorage.getItem('simSale2')).p.chair;
+  });
+  assert.equal(saved, 55);
   assert.deepEqual(errors, []);
   await context.close();
 });
