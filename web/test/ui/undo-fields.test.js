@@ -1,0 +1,51 @@
+// Without a server, "Annulla" of a step takes back what that step changed, and
+// nothing done since.
+import assert from 'node:assert/strict';
+import { beforeEach, test } from 'node:test';
+import { History } from '../../src/state/history.js';
+import { initialState } from '../../src/state/defaults.js';
+import { add, setField } from '../../src/ui/actions/bookings.js';
+import { ctx, rebuildFloor, refresh, rememberList, undo, undoDrops } from '../../src/ui/context.js';
+
+const res = (id, n) => ({ id, n, t: '20:30', p: 4, d: 120, r: '', sh: 'A' });
+const table = (x, p = null) => ({ x, y: 1000, sh: 'I', k: 2, a: 0, rot: 0, mir: 0, h: [1, 1], in: 1, p });
+
+beforeEach(() => {
+  ctx.history = new History();
+  ctx.S = { ...initialState(), tables: [table(1600, 1)], res: [res(1, 'Rossi')], zones: [], nid: 2 };
+  rebuildFloor();
+  refresh();
+});
+
+/** As "Arrivato" and "Fatto": the step is remembered, then written. */
+function step(write) {
+  const done = rememberList();
+  write();
+  done();
+  ctx.refresh();
+}
+
+test('a reservation added or changed afterwards stays', () => {
+  step(() => {
+    ctx.S.res[0].arr = 1230;
+    ctx.S.tables = [{ ...ctx.S.tables[0], done: true }];
+  });
+  add();
+  setField(1, 'n', 'Rossi bis');
+  assert.equal(undoDrops(), null, 'nothing is lost, nothing is asked');
+  undo();
+  assert.deepEqual(
+    ctx.S.res.map((r) => [r.n, r.arr]),
+    [
+      ['Rossi bis', undefined],
+      [ctx.S.res[1].n, undefined],
+    ],
+  );
+  assert.deepEqual(ctx.S.tables, [table(1600, 1)]);
+});
+
+test('tables put by a step go, and those it took away come back', () => {
+  step(() => (ctx.S.tables = [table(1800, 1)]));
+  undo();
+  assert.deepEqual(ctx.S.tables, [table(1600, 1)]);
+});

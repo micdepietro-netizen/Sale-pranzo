@@ -51,10 +51,10 @@ const rowOf = (page, name) => page.getByRole('listitem').filter({ has: page.getB
 const form = (page, name) => page.getByRole('form', { name });
 const nameOf = (scope) => scope.getByRole('textbox', { name: 'Nome' });
 
-async function start(options = PHONE) {
+async function start(options = PHONE, data = DATA) {
   const app = await openApp(browser, {
     ...options,
-    init: [(s) => localStorage.getItem('simSale2') ?? localStorage.setItem('simSale2', s), JSON.stringify(DATA)],
+    init: [(s) => localStorage.getItem('simSale2') ?? localStorage.setItem('simSale2', s), JSON.stringify(data)],
   });
   await app.page.clock.setFixedTime(new Date('2026-12-24T21:10:00+01:00'));
   await tab(app.page, 'Altro').click();
@@ -104,21 +104,12 @@ for (const [device, options] of [
 }
 
 test('what is not saved is asked about before a new evening', async () => {
-  const { page, context, errors } = await start();
-  await page.getByRole('button', { name: 'Cambia data o nome' }).click();
-  await form(page, 'Serata aperta').getByLabel('Data', { exact: true }).fill('2026-12-26');
-  await button(form(page, 'Serata aperta'), 'Annulla').click();
+  // One booking fewer than the saved evening.
+  const { page, context, errors } = await start(PHONE, { ...DATA, res: [party(1)] });
+  const card = await cardOf(page);
+  await card.getByLabel('Data', { exact: true }).fill('2026-12-26');
+  await button(card, 'Annulla').click();
   assert.equal((await state(page)).sim.date, '2026-12-24', '"Annulla" of the card changes nothing');
-  await page.evaluate(() => {
-    const s = JSON.parse(localStorage.getItem('simSale2'));
-    s.res.pop();
-    localStorage.setItem('simSale2', JSON.stringify(s));
-  });
-  await page.reload();
-  await tab(page, 'Altro').click();
-  await more(page)
-    .getByRole('button', { name: /^Serate salvate/ })
-    .click();
   await button(page, 'Nuova serata').click();
   await button(form(page, 'Nuova serata'), 'Crea la serata').click();
   const question = page.getByRole('dialog', { name: 'Creare la nuova serata?' });
@@ -200,4 +191,77 @@ test('on the server a new evening leaves the shared one as it was, and its date 
   } finally {
     await server.stop();
   }
+});
+
+const cardOf = async (page) => {
+  await page.getByRole('button', { name: 'Cambia data o nome' }).click();
+  return form(page, 'Serata aperta');
+};
+
+test('a copy with another date leaves the original its date, after the question too', async () => {
+  const { page, context, errors } = await start();
+  let card = await cardOf(page);
+  await card.getByLabel('Data', { exact: true }).fill('2026-12-26');
+  await nameOf(card).fill('Vecchia');
+  await button(card, 'Salva').click();
+  await button(page.getByRole('dialog'), 'Annulla').click();
+  assert.equal((await state(page)).sim.date, '2026-12-24', 'nothing changes before the answer');
+
+  await nameOf(card).fill('Pranzo');
+  await button(card, 'Salva').click();
+  await rowOf(page, 'Pranzo').getByText('aperta').waitFor();
+  const s = await state(page);
+  assert.deepEqual([s.sim.date, s.scen.Pranzo.date, s.scen.Vigilia.date], ['2026-12-26', '2026-12-26', '2026-12-24']);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('on the server too the date of a copy stays in the copy', async () => {
+  const server = await startServer(buildServer());
+  const onServer = async (name) => {
+    const url = server.url + '/api/serata?name=' + encodeURIComponent(name);
+    return (await (await fetch(url, { headers: { 'x-pin': PIN, 'x-format': '2' } })).json()).doc;
+  };
+  try {
+    const { page, context, errors } = await openApp(browser, { url: server.url + '/app' });
+    await connect(page, 'Anna', 'Tablet');
+    await share(page, 'Vigilia');
+    const before = await onServer('Vigilia');
+    await evenings(page);
+    const card = await cardOf(page);
+    await card.getByLabel('Data', { exact: true }).fill('2026-12-26');
+    await nameOf(card).fill('Pranzo');
+    await button(card, 'Salva').click();
+    await rowOf(page, 'Pranzo').getByText('aperta').waitFor();
+    const copy = await onServer('Pranzo');
+    assert.equal(copy.m.date, '2026-12-26');
+    assert.deepEqual(copy.t, before.t);
+    assert.deepEqual(await onServer('Vigilia'), before);
+    assert.deepEqual(errors, []);
+    await context.close();
+  } finally {
+    await server.stop();
+  }
+});
+
+test('a copy with another date does not take what happened on its day', async () => {
+  const marked = structuredClone(DATA);
+  for (const part of [marked, marked.scen.Vigilia]) {
+    part.res = [{ ...party(1), arr: 1230, left: 1300 }, party(2)];
+    part.tables = [{ ...table, p: 1, s: 1200, e: 1300, done: true }];
+  }
+  const { page, context, errors } = await start(PHONE, marked);
+  const card = await cardOf(page);
+  await card.getByLabel('Data', { exact: true }).fill('2026-12-26');
+  await nameOf(card).fill('Pranzo');
+  await button(card, 'Salva').click();
+  await rowOf(page, 'Pranzo').getByText('aperta').waitFor();
+  const s = await state(page);
+  for (const copy of [s, s.scen.Pranzo]) {
+    assert.deepEqual([copy.res[0].arr, copy.res[0].left, copy.tables[0].done], [undefined, undefined, undefined]);
+    assert.deepEqual([copy.tables[0].p, copy.tables[0].s, copy.tables[0].e], [1, 1200, 1300]);
+  }
+  assert.deepEqual([s.scen.Vigilia.res[0].arr, s.scen.Vigilia.tables[0].done], [1230, true]);
+  assert.deepEqual(errors, []);
+  await context.close();
 });

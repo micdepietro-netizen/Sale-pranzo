@@ -106,7 +106,8 @@ export function takeBackStep(now, changes, settings) {
   const tables = revert(now.tables, of('t'));
   let res = revert(now.res, of('r'));
   // A group added by the step stays while a table still has it.
-  const seated = now.res.filter((r) => !res.includes(r) && tables.some((t) => t.p === r.id));
+  // By id: a group whose fields went back is another object, and is still in the list.
+  const seated = now.res.filter((r) => !res.some((u) => u.id === r.id) && tables.some((t) => t.p === r.id));
   res = [...res, ...seated];
   for (const change of of('ro')) res = reorder(res, change);
   let { zones } = now;
