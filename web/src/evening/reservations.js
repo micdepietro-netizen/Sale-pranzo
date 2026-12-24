@@ -40,13 +40,14 @@ export function reservationStates(reservations, tables, env, sim, { now, missing
     };
     const status = now === null ? null : statusOf(r, sim, now, now)?.status;
     const left = r.left != null && (now === null || now >= r.left);
+    // Without a table a group never sat down, unless it is marked gone.
+    if (!left && !own.length) {
+      const why = missing.find((m) => m.id === r.id)?.why ?? (time ? null : 'time');
+      return { ...row, state: 'none', why };
+    }
     if (left || status === 'gone' || status === 'reset') {
       const at = r.left ?? row.until;
       return { ...row, state: 'gone', at, until: at };
-    }
-    if (!tables.some((t) => t.p === r.id)) {
-      const why = missing.find((m) => m.id === r.id)?.why ?? (time ? null : 'time');
-      return { ...row, state: 'none', why };
     }
     if (status === 'late') {
       row.next = own.map((t) => useOf(t, tables, byId, sim, now, now).next).find(Boolean) ?? null;

@@ -44,3 +44,11 @@ test('an unreadable time is why a group has no table, unless the plan says more'
   assert.deepEqual([got[5].why, got[6].why, got[6].state, got[7].state], [null, 'time', 'none', 'booked']);
   assert.deepEqual([got[7].at, got[7].until], [null, null]);
 });
+
+test('a group without a table stays so past its time, until it is marked gone', () => {
+  const e = drawn();
+  e.reservations[5] = booking(6, 'Martini', '19:30', 60, 8);
+  assert.equal(rows(e)[5].state, 'none');
+  e.reservations[5].left = 1230;
+  assert.equal(rows(e)[5].state, 'gone');
+});
