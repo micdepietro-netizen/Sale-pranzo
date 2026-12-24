@@ -982,3 +982,36 @@ test('its own changes not echoed yet, and additions, raise nothing', async () =>
   await settleAll();
   assert.deepEqual(a.unsure, []);
 });
+
+test('an echo does not take away what waits for its answer: a failed write is sent again', async () => {
+  const doc = { t: { a: { id: 'a', x: 1 } }, r: {}, ro: [], z: [], m: {} };
+  let kept = null;
+  let fail;
+  const sent = [];
+  const store = {
+    write: (record) => (kept = structuredClone(record)),
+    take: async () => (kept?.ops.length ? kept : null),
+    left: async () => null,
+    holds: () => true,
+  };
+  // The server comes back on the file it had: the change never got there.
+  const api = {
+    base: 'http://s',
+    get: async () => ({ seq: 1, doc: structuredClone(doc) }),
+    ops: () => new Promise((_, no) => (fail = no)),
+  };
+  const page = () => new Session({ api, client: 'x', by: 'A', onChange() {}, store, later: () => {} });
+  const first = page();
+  await first.openSerata('A');
+  const moved = { id: 'a', x: 99 };
+  first.change({ ...structuredClone(doc), t: { a: moved } });
+  await settle();
+  first.receive({ type: 'ops', name: 'A', seq: 2, from: 'x', ops: [{ k: 't', id: 'a', v: moved }] });
+  assert.equal(first.unsent, true, 'only the answer says that it is in the file');
+  fail(Object.assign(new Error('503'), { status: 503 }));
+  await settle();
+  api.ops = async ({ ops }) => (sent.push(...ops), { seq: 2 });
+  await page().openSerata('A');
+  await settle();
+  assert.deepEqual(sent, [{ k: 't', id: 'a', v: moved }]);
+});
