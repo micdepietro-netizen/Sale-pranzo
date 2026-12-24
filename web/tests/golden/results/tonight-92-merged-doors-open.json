@@ -49,7 +49,7 @@
       1
     ],
     [
-      1237,
+      1072,
       150,
       8,
       0,
@@ -61,10 +61,22 @@
       1
     ],
     [
-      2012,
+      1847,
       150,
       4,
+      0,
       1,
+      0,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      1302,
+      365,
+      4,
+      0,
       1,
       1,
       "I",
@@ -73,7 +85,7 @@
       1
     ],
     [
-      1407,
+      1757,
       365,
       4,
       0,
@@ -87,20 +99,8 @@
     [
       330,
       150,
-      4,
-      0,
-      1,
-      0,
-      "I",
-      0,
-      0,
-      1
-    ],
-    [
-      740,
-      150,
       3,
-      1,
+      0,
       1,
       0,
       "I",
@@ -109,8 +109,8 @@
       1
     ],
     [
-      1072,
-      390,
+      2197,
+      480,
       1,
       0,
       1,
@@ -121,7 +121,7 @@
       1
     ]
   ],
-  "kpis": "10 tavoli · 58 moduli 80 × 80 132 coperti in pianta 132 persone prenotate 16 Saletta · 2 tavoli 42 Rettangolare · 4 tavoli 74 Quadrata · 4 tavoli",
+  "kpis": "10 tavoli · 58 moduli 80 × 80 132 coperti in pianta 132 persone prenotate 7 Saletta · 1 tavoli 51 Rettangolare · 5 tavoli 74 Quadrata · 4 tavoli",
   "messages": [
     "✓ maneggio (92 persone) diviso in 5 tavoli per farlo stare"
   ],
@@ -129,27 +129,27 @@
     {
       "name": "andrea",
       "people": "4",
-      "table": "R4 · in linea · 1 mod. · 4 posti"
+      "table": "R5 · in linea · 1 mod. · 4 posti"
     },
     {
       "name": "simona",
       "people": "7",
-      "table": "S2 · in linea · 3 mod. · 7 posti"
+      "table": "S1 · in linea · 3 mod. · 7 posti"
     },
     {
       "name": "gobbi",
       "people": "9",
-      "table": "S1 · in linea · 4 mod. · 9 posti"
+      "table": "R2 · in linea · 4 mod. · 9 posti"
     },
     {
       "name": "veronesi",
       "people": "10",
-      "table": "R2 · in linea · 4 mod. · 10 posti"
+      "table": "R3 · in linea · 4 mod. · 10 posti"
     },
     {
       "name": "cinzia",
       "people": "10",
-      "table": "R3 · in linea · 4 mod. · 10 posti"
+      "table": "R4 · in linea · 4 mod. · 10 posti"
     },
     {
       "name": "maneggio",

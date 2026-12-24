@@ -6,6 +6,18 @@
       4,
       0,
       1,
+      0,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      1942,
+      755,
+      4,
+      0,
+      1,
       1,
       "I",
       0,
@@ -27,18 +39,6 @@
     [
       1987,
       970,
-      4,
-      0,
-      1,
-      0,
-      "I",
-      0,
-      0,
-      1
-    ],
-    [
-      1987,
-      755,
       3,
       0,
       1,
@@ -74,17 +74,17 @@
     {
       "name": "simona",
       "people": "7",
-      "table": "Q2 · in linea · 3 mod. · 7 posti"
+      "table": "Q4 · in linea · 3 mod. · 7 posti"
     },
     {
       "name": "gobbi",
       "people": "9",
-      "table": "Q4 · in linea · 4 mod. · 9 posti"
+      "table": "Q1 · in linea · 4 mod. · 9 posti"
     },
     {
       "name": "veronesi",
       "people": "10",
-      "table": "Q1 · in linea · 4 mod. · 10 posti"
+      "table": "Q2 · in linea · 4 mod. · 10 posti"
     },
     {
       "name": "cinzia",

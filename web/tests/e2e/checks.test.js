@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
 
-const { fingers, idle, launch, openApp } = browserHelpers;
+const { fingers, idle, keepPlan, launch, openApp } = browserHelpers;
 
 const PHONE = { viewport: { width: 412, height: 892 }, device: { hasTouch: true, isMobile: true } };
 const SMALL = { viewport: { width: 360, height: 740 }, device: { hasTouch: true, isMobile: true } };
@@ -220,9 +220,12 @@ test('the list also says what is not a problem, and closes with another section'
 async function arrange(page) {
   await button(page, 'Disponi i tavoli').first().click();
   await idle(page);
+  await keepPlan(page);
   await settled(page);
 }
 const LARGE = [{ n: 'Rossi', p: 40 }];
+/** "Disponi i tavoli" needs the number of tables. */
+const STOCK = { sim: { stock: 70 } };
 const status = (page) => page.locator('.evening-state > span:last-child');
 
 /** The line of the capsule is written whole. */
@@ -231,7 +234,7 @@ const whole = (page) =>
 
 test('the capsule counts the notes, which then open the list with them', async () => {
   for (const o of [PHONE, SMALL, NARROW, TABLET]) {
-    const { page, context, errors } = await openApp(browser, { ...o, ...plan([], LARGE) });
+    const { page, context, errors } = await openApp(browser, { ...o, ...plan([], LARGE, STOCK) });
     await arrange(page);
     assert.equal(await status(page).textContent(), 'Passaggi rispettati, 1 nota');
     assert.ok(await whole(page));
@@ -247,7 +250,7 @@ test('the capsule counts the notes, which then open the list with them', async (
 
 test('with one problem and a note the capsule opens the list: problems, notes, totals', async () => {
   const res = [...LARGE, { n: 'Verdi', p: 3 }];
-  const { page, context, errors } = await openApp(browser, { ...PHONE, ...plan([], res) });
+  const { page, context, errors } = await openApp(browser, { ...PHONE, ...plan([], res, STOCK) });
   await arrange(page);
   // Without its table the small group is the one problem.
   await page.locator('[data-table][aria-label*="Verdi"]').focus();
@@ -521,7 +524,7 @@ test('from the sheet of another table, the capsule brings the problem on screen 
 });
 
 test('the note of a divided group follows its tables', async () => {
-  const { page, context, errors } = await openApp(browser, { ...TABLET, ...plan([], [{ n: 'Rossi', p: 60 }]) });
+  const { page, context, errors } = await openApp(browser, { ...TABLET, ...plan([], [{ n: 'Rossi', p: 60 }], STOCK) });
   await arrange(page);
   const own = page.locator('[data-table][aria-label*="Rossi"]');
   const n = await own.count();
@@ -583,7 +586,7 @@ test('the note of an arrangement is gone with another evening, list or layout', 
     },
   };
   for (const [what, way] of Object.entries(ways)) {
-    const { page, context, errors } = await openApp(browser, { ...TABLET, ...plan([], LARGE, { scen }) });
+    const { page, context, errors } = await openApp(browser, { ...TABLET, ...plan([], LARGE, { scen, ...STOCK }) });
     await arrange(page);
     assert.match(await status(page).textContent(), /nota/);
     await way(page);

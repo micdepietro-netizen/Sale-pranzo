@@ -1,12 +1,36 @@
 {
   "layout": [
     [
+      1072,
+      150,
+      12,
+      0,
+      1,
+      0,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      1247,
+      365,
+      12,
+      0,
+      1,
+      0,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
       1532,
       755,
       8,
       0,
       1,
-      0,
+      1,
       "I",
       0,
       0,
@@ -27,60 +51,12 @@
     [
       1532,
       1185,
-      7,
+      6,
       0,
       1,
       1,
       "I",
       0,
-      0,
-      1
-    ],
-    [
-      1072,
-      150,
-      8,
-      0,
-      1,
-      1,
-      "I",
-      0,
-      0,
-      1
-    ],
-    [
-      1247,
-      365,
-      8,
-      0,
-      1,
-      0,
-      "I",
-      0,
-      0,
-      1
-    ],
-    [
-      1847,
-      150,
-      5,
-      0,
-      1,
-      1,
-      "I",
-      0,
-      0,
-      1
-    ],
-    [
-      1977,
-      400,
-      4,
-      2,
-      1,
-      1,
-      "L",
-      1,
       0,
       1
     ],
@@ -95,40 +71,52 @@
       0,
       0,
       1
+    ],
+    [
+      330,
+      150,
+      6,
+      0,
+      1,
+      1,
+      "I",
+      0,
+      0,
+      1
     ]
   ],
-  "kpis": "8 tavoli · 55 moduli 80 × 80 122 coperti in pianta 150 persone prenotate 0 Saletta · 0 tavoli 58 Rettangolare · 4 tavoli 64 Quadrata · 4 tavoli",
+  "kpis": "7 tavoli · 58 moduli 80 × 80 127 coperti in pianta 150 persone prenotate 14 Saletta · 1 tavoli 50 Rettangolare · 2 tavoli 63 Quadrata · 4 tavoli",
   "messages": [
-    "! Non c'è posto per Colombo (28 persone)",
-    "✓ Voluntas (50 persone) diviso in 3 tavoli per farlo stare",
+    "! Non c'è posto per Sara (23 persone)",
+    "✓ Colombo (28 persone) diviso in 2 tavoli per farlo stare",
     "✓ Azzini (35 persone) diviso in 2 tavoli per farlo stare",
-    "✓ Sara (23 persone) diviso in 2 tavoli per farlo stare"
+    "✓ Voluntas (50 persone) diviso in 2 tavoli per farlo stare"
   ],
   "assigned": [
     {
       "name": "Colombo",
       "people": "28",
-      "table": "non c'è posto"
+      "table": "Q3 + Q4 · 2 tavoli · 28 posti"
     },
     {
       "name": "Azzini",
       "people": "35",
-      "table": "R1 + R3 · 2 tavoli · 35 posti"
+      "table": "Q1 + Q2 · 2 tavoli · 35 posti"
     },
     {
       "name": "Ballo",
       "people": "14",
-      "table": "Q4 · in linea · 6 mod. · 14 posti"
+      "table": "S1 · in linea · 6 mod. · 14 posti"
     },
     {
       "name": "Sara",
       "people": "23",
-      "table": "R2 + R4 · 2 tavoli · 23 posti"
+      "table": "non c'è posto"
     },
     {
       "name": "Voluntas",
       "people": "50",
-      "table": "Q1 + Q2 + Q3 · 3 tavoli · 50 posti"
+      "table": "R1 + R2 · 2 tavoli · 50 posti"
     }
   ]
 }

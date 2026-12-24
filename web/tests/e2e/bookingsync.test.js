@@ -14,7 +14,7 @@ import { BookingsSection } from './sections/bookings/BookingsSection.jsx';
 import { ctx, rev } from './context.js';
 import { busy } from './view.js';
 const booking = (id, n) => ({ id, n, t: '20:30', p: 2, d: 120, r: '', sh: 'A' });
-ctx.S = { res: [booking(1, 'Verdi'), booking(2, 'Bassi')], tables: [], gen: { n: 1, mode: 'turni', m: [1, 0, 0, 0], seed: 1 } };
+ctx.S = { res: [booking(1, 'Verdi'), booking(2, 'Bassi')], tables: [], sim: {}, gen: { n: 1, mode: 'turni', m: [1, 0, 0, 0], seed: 1 } };
 ctx.A = { g: [] };
 ctx.SIM = { open: 1155, out: [] };
 const redraw = () => rev.value++;

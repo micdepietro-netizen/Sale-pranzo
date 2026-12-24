@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
 
-const { idle, launch, openApp } = browserHelpers;
+const { giveStock, idle, launch, openApp } = browserHelpers;
 let browser;
 before(async () => (browser = await launch()));
 after(() => browser.close());
@@ -641,6 +641,7 @@ test('a file that cannot be built is said, and the print view is left empty', as
 
 test('print is off while the tables are being arranged', async () => {
   const { page, context } = await openApp(browser);
+  await giveStock(page);
   await page.evaluate(() => {
     const button = document.querySelector('[aria-label="Stampa"]');
     window.seen = [];

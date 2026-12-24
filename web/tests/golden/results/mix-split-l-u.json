@@ -27,7 +27,7 @@
     [
       1532,
       1185,
-      5,
+      9,
       0,
       1,
       1,
@@ -39,18 +39,6 @@
     [
       1532,
       1400,
-      5,
-      0,
-      1,
-      1,
-      "I",
-      0,
-      0,
-      1
-    ],
-    [
-      1237,
-      150,
       9,
       0,
       1,
@@ -61,22 +49,22 @@
       1
     ],
     [
-      1407,
+      1072,
+      150,
+      11,
+      0,
+      1,
+      1,
+      "I",
+      0,
+      0,
+      1
+    ],
+    [
+      1302,
       365,
-      9,
-      0,
-      1,
-      1,
-      "I",
-      0,
-      0,
-      1
-    ],
-    [
-      2182,
-      720,
       8,
-      1,
+      0,
       1,
       1,
       "I",
@@ -85,10 +73,10 @@
       1
     ],
     [
-      330,
+      2087,
       150,
       5,
-      0,
+      1,
       1,
       1,
       "I",
@@ -97,36 +85,35 @@
       1
     ]
   ],
-  "kpis": "8 tavoli · 55 moduli 80 × 80 124 coperti in pianta 124 persone prenotate 12 Saletta · 1 tavoli 40 Rettangolare · 2 tavoli 72 Quadrata · 5 tavoli",
+  "kpis": "7 tavoli · 56 moduli 80 × 80 124 coperti in pianta 124 persone prenotate 0 Saletta · 0 tavoli 54 Rettangolare · 3 tavoli 70 Quadrata · 4 tavoli",
   "messages": [
-    "✓ Bianchi (30 persone) diviso in 2 tavoli per farlo stare",
-    "✓ Verdi (24 persone) diviso in 2 tavoli per farlo stare"
+    "✓ Bianchi (30 persone) diviso in 2 tavoli per farlo stare"
   ],
   "assigned": [
     {
       "name": "Rossi",
       "people": "40",
-      "table": "R1 + R2 · 2 tavoli · 40 posti"
+      "table": "Q3 + Q4 · 2 tavoli · 40 posti"
     },
     {
       "name": "Bianchi",
       "people": "30",
-      "table": "Q2 + Q3 · 2 tavoli · 30 posti"
+      "table": "Q1 + Q2 · 2 tavoli · 30 posti"
     },
     {
       "name": "Verdi",
       "people": "24",
-      "table": "Q4 + Q5 · 2 tavoli · 24 posti"
+      "table": "R1 · in linea · 11 mod. · 24 posti"
     },
     {
       "name": "Neri",
       "people": "18",
-      "table": "Q1 · in linea · 8 mod. · 18 posti"
+      "table": "R3 · in linea · 8 mod. · 18 posti"
     },
     {
       "name": "Gialli",
       "people": "12",
-      "table": "S1 · in linea · 5 mod. · 12 posti"
+      "table": "R2 · in linea · 5 mod. · 12 posti"
     }
   ]
 }
