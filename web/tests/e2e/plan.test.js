@@ -1026,3 +1026,39 @@ test('the tablet legend counts tables and modules on one line', async () => {
     await context.close();
   }
 });
+
+const outlined = (page, locator) => locator.evaluate((e) => getComputedStyle(e).outlineStyle !== 'none');
+
+test('the plan is outlined for the keys, never after a touch', async () => {
+  for (const options of [PHONE, TABLET]) {
+    const { page, context, errors } = await openApp(browser, options);
+    const svg = page.locator('svg.plan');
+    const touch = await fingers(page);
+    const box = await svg.boundingBox();
+    // Bare floor, between the walls and the controls.
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await touch.drag(at, { x: at.x + 30, y: at.y + 30 });
+    // A WebView may count the focus given by a touch as one to be shown.
+    await svg.evaluate((e) => (e.blur(), e.focus({ focusVisible: true })));
+    assert.equal(await outlined(page, svg), false, 'after a drag');
+    await page.keyboard.press('Shift');
+    assert.equal(await outlined(page, svg), true, 'with the keys');
+    await touch.tap(at);
+    await svg.evaluate((e) => (e.blur(), e.focus({ focusVisible: true })));
+    assert.equal(await outlined(page, svg), false, 'after a tap');
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('the plan of Serata is not outlined after a touch', async () => {
+  const { page, context, errors } = await openApp(browser, TABLET);
+  await page.getByRole('tab', { name: 'Serata', exact: true }).click();
+  const svg = page.locator('[role="tabpanel"]:not([hidden]) svg.plan');
+  const box = await svg.boundingBox();
+  const touch = await fingers(page);
+  await touch.tap({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  assert.equal(await outlined(page, svg), false);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

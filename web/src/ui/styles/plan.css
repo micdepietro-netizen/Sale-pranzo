@@ -21,7 +21,12 @@
 .plan .ease {
   transition: transform 200ms ease-out;
 }
-.plan:focus-visible {
+/* Marked in main.jsx while the keys are in use. */
+.plan:focus {
+  outline: none;
+}
+:root[data-keys] .plan:focus {
+  outline: 2px solid var(--text);
   outline-offset: -2px;
 }
 .plan.far .table text {

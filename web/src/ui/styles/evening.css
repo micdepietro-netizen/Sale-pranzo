@@ -471,12 +471,12 @@
   pointer-events: none;
 }
 /* Android draws a time field much wider than its time: the label keeps its
-   place. 5.75em holds "10:30 PM" and the arrow. */
+   place. 6.75em holds "10:30 PM" and the arrow, 6.5em just so in the narrow panel. */
 .pill:has(input[type='time']) {
-  padding: 0 10px;
+  padding: 0 6px;
 }
 .pill input[type='time'] {
-  width: 5.75em;
+  width: 6.75em;
 }
 .narrow .evening-side {
   padding: 10px;
@@ -486,11 +486,19 @@
   padding: 4px 8px 4px 12px;
 }
 .narrow .pill:has(input[type='time']) {
-  padding: 0 6px;
+  padding: 0 4px;
+}
+.narrow .pill input[type='time'] {
+  width: 6.5em;
+}
+.narrow .summary-card label {
+  gap: 6px;
 }
 /* With large text the field goes under its label, which breaks between words
    only when it does not fit by itself. */
 .summary-card label {
+  /* "Ultimo ingresso" and its time share the line in every panel. */
+  column-gap: 8px;
   flex-wrap: wrap;
   justify-content: flex-end;
 }
