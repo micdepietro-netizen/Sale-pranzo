@@ -505,12 +505,6 @@ async function faint(page) {
   return [...new Set(await page.evaluate(ratios, { items, text, marks }))];
 }
 
-/**
- * Under 3:1 in the approved look: changing it changes the look, which the owner
- * decides. The track of a switch that is on, on a dark sheet.
- */
-const APPROVED = [/track of a switch .*\(#00875f on/];
-
 for (const size of [PHONE, TABLET]) {
   test(`every control has a name, ${size.name}`, async () => {
     await everywhere(size, {}, unnamed);
@@ -518,9 +512,7 @@ for (const size of [PHONE, TABLET]) {
 
   for (const colorScheme of ['light', 'dark']) {
     test(`texts and marks stand out from what is painted under them, ${size.name} ${colorScheme}`, async () => {
-      await everywhere(size, { colorScheme }, async (page) =>
-        (await faint(page)).filter((f) => !APPROVED.some((known) => known.test(f))),
-      );
+      await everywhere(size, { colorScheme }, faint);
     });
   }
 }
@@ -547,7 +539,7 @@ for (const size of [PHONE, TABLET]) {
       const { app, marco } = await connected(size, { colorScheme });
       const failures = await through(app, SHARED, async (page) => [
         ...(await unnamed(page)),
-        ...(await faint(page)).filter((f) => !APPROVED.some((known) => known.test(f))),
+        ...(await faint(page)),
         ...(await smallTargets(page)),
         ...(await unreached(page)),
       ]);
@@ -891,4 +883,29 @@ test('a table and a free zone are put on the plan with the keyboard', async () =
   await page.keyboard.press('Delete');
   assert.equal(await zones(), free);
   await app.context.close();
+});
+
+/** The knob is drawn by the track itself, so it is compared apart. */
+test('the knob of a switch that is on stands out from its track, light and dark', async () => {
+  for (const colorScheme of ['light', 'dark']) {
+    const app = await open(PHONE, { colorScheme });
+    await show(app, ['', (page) => more(page, /^Spazi minimi/)]);
+    const ratio = await app.page
+      .locator('[aria-checked="true"] > .knob')
+      .first()
+      .evaluate((e) => {
+        const luminance = (color) => {
+          const [r, g, b] = color
+            .match(/[\d.]+/g)
+            .map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const [hi, lo] = [getComputedStyle(e, '::after'), getComputedStyle(e)]
+          .map((style) => luminance(style.backgroundColor))
+          .sort((a, b) => b - a);
+        return (hi + 0.05) / (lo + 0.05);
+      });
+    assert.ok(ratio >= 3, `${colorScheme}: ${ratio}`);
+    await app.context.close();
+  }
 });

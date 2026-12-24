@@ -318,8 +318,8 @@ button[aria-disabled='true'] {
   transition: transform 150ms ease-out;
 }
 [aria-checked='true'] > .knob {
-  background: var(--on);
-  outline-color: var(--on);
+  background: var(--switch-on);
+  outline-color: var(--switch-on);
 }
 [aria-checked='true'] > .knob::after {
   transform: translateX(20px);

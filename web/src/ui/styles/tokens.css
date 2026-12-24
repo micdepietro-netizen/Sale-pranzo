@@ -45,6 +45,8 @@
   --switch-off: light-dark(#b4bdc0, #5d696e);
   /* The edge of a switch that is off, which alone stands out from its card. */
   --switch-edge: light-dark(#727c80, #95a1a6);
+  /* A switch that is on: a lighter green on the dark sheets, under a white knob. */
+  --switch-on: light-dark(var(--on), #00a878);
   --knob: #ffffff;
   --backdrop: rgb(10 20 25 / 45%);
   --surface: light-dark(#f8fafa, #262f33);
