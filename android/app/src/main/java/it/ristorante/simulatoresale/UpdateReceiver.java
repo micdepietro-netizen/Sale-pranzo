@@ -8,7 +8,7 @@ import android.content.Intent;
 import android.content.pm.PackageInstaller;
 import android.os.Build;
 
-/** What Android says of the installation, and the start of the app once replaced. */
+/** What Android says of the installation; once replaced, an attempt to start the app again. */
 public final class UpdateReceiver extends BroadcastReceiver {
   @Override
   public void onReceive(Context context, Intent intent) {
@@ -59,7 +59,10 @@ public final class UpdateReceiver extends BroadcastReceiver {
         : intent.getParcelableExtra(Intent.EXTRA_INTENT);
   }
 
-  /** Only after an update started here. Android 10 and later may not let it open. */
+  /**
+   * Only after an update started here. Android 10 and later block this start from
+   * the background, and the person reopens the app, as the page says.
+   */
   private static void reopen(Context context) {
     if (!Updater.prefs(context).getBoolean("reopen", false)) return;
     Updater.prefs(context).edit().remove("reopen").apply();
