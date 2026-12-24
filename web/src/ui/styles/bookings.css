@@ -435,7 +435,7 @@
 }
 .booking-time {
   /* As in Riepilogo: Android's own width is far larger. */
-  width: 5.75em;
+  width: 6.75em;
 }
 /* With large text the time goes under its label, which is never broken. */
 label.row:has(.booking-time) {
