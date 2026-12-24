@@ -71,6 +71,8 @@ function claimsOn(floor, minute) {
   const claims = new Map();
   for (const t of floor) {
     for (const u of evening.near(t)) {
+      // A table standing on this one at the same time is another table.
+      if (u !== t && standsAt(u, minute.at) && standsAt(t, minute.at)) continue;
       const r = evening.byId.get(u.p);
       if (!r || claims.has(r.id) || !status(r)) continue;
       claims.set(r.id, { id: r.id, r, u, gone: r.left != null, ...status(r) });
