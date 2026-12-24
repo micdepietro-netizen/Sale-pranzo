@@ -357,3 +357,27 @@ test('the texts that name no table are also given on their own', () => {
     ['Q1: Sovrapposto a Q2', 'Q2: Sovrapposto a Q1'],
   );
 });
+
+test('the layouts analysed for one evening serve another and change no result', () => {
+  const env = makeEnv({}, RES);
+  const layouts = new Map();
+  const evenings = [
+    joined(),
+    [at(1600, 800, { p: 1, e: 1250 }), at(1600, 800, { p: 2, s: 1250 })],
+    [at(1600, 800, { p: 1 }), at(1600, 800, { p: 2 })],
+    [at(1600, 800, { p: 1 }), at(1780, 800)],
+  ];
+  for (const tables of [...evenings, ...evenings]) {
+    const alone = checkEvening(tables, RES, env, SIM, NONE);
+    assert.deepEqual(checkEvening(tables, RES, env, SIM, NONE, layouts), alone);
+  }
+  const { size } = layouts;
+  assert.ok(size > 1);
+  // Another reservation on the same tables: nothing more to analyse.
+  const larger = [{ ...RES[0], p: 12 }, RES[1]];
+  const other = makeEnv({}, larger);
+  const shared = checkEvening(evenings[1], larger, other, SIM, NONE, layouts);
+  assert.deepEqual(shared, checkEvening(evenings[1], larger, other, SIM, NONE));
+  assert.ok(shared.warnings.length);
+  assert.equal(layouts.size, size);
+});

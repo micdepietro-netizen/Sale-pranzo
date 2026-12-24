@@ -10,11 +10,11 @@ import { interval, moments } from './timeline.js';
  * analyze for one evening. The checks on the grid depend only on where the
  * tables are, so they run once per layout of the room; the light checks run
  * once per layout and seated groups. A table's texts are the light ones,
- * followed by those only the full run adds.
+ * followed by those only the full run adds. layouts keeps what was found for
+ * each layout, and may serve other calls with the same env.
  * @returns {(list:object[])=>{g:object[],V:string[][],msgs:string[]}}
  */
-function judge(env) {
-  const layouts = new Map();
+function judge(env, layouts) {
   const seatings = new Map();
   return (list) => {
     // analyze reads nothing else of a table, its group apart: equal keys give equal geometry.
@@ -58,12 +58,15 @@ function heldIn(t, span, groups) {
  * @param {{p:object,floor:object,zones:number[][],resById:(id:number)=>object|undefined}} env as for analyze
  * @param {{open:string,reset:number|string}} sim
  * @param {{stock:number|null,maxMoves:number|null}} limits null means no limit
+ * @param {Map<string,object>} [layouts] the layouts already analysed, filled
+ *   here: the same one may be passed again as long as env does not change, apart
+ *   from resById
  * @returns {{warnings:string[],general:string[],byTable:string[][],moves:{at:number,from:number[],to:number[]}[],moments:{from:number,to:number,idx:number[]}[]}}
  *   general holds the warnings that name no table: analyze's general messages and
  *   the stock, time and move texts. byTable holds, for each record by index, only the texts analyze gives it, without
  *   the table name.
  */
-export function checkEvening(tables, reservations, env, sim, limits) {
+export function checkEvening(tables, reservations, env, sim, limits, layouts = new Map()) {
   const warnings = new Set();
   const general = new Set();
   const say = (text) => {
@@ -75,7 +78,7 @@ export function checkEvening(tables, reservations, env, sim, limits) {
   const standing = spans.map((span) => span.idx.map((i) => tables[i]));
 
   const byTable = tables.map(() => new Set());
-  const analysed = judge(env);
+  const analysed = judge(env, layouts);
   let used = 0;
   spans.forEach((span, k) => {
     const list = standing[k].map((t) => heldIn(t, span, groups));

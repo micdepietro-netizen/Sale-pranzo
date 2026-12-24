@@ -18,8 +18,8 @@ import { reshapeFor } from './reshape.js';
 const STEP = 5;
 const REACH = 90;
 const ANSWERS = 2;
-// Lists checked in full for one question, far more than one needs: after them
-// every list is refused.
+// Lists checked in full for one question: an edit that changes what is asked of
+// the heads can need 20 of them. After these every list is refused.
 const CHECKS = 30;
 
 /**
@@ -31,6 +31,9 @@ const CHECKS = 30;
 function judge(base, others, env, sim, limits) {
   let known = null;
   let left = CHECKS;
+  // One question has one env: a layout analysed for a list serves the later ones.
+  const layouts = new Map();
+  const check = (list, reservations) => checkEvening(list, reservations, env, sim, limits, layouts);
   // By place: the records of a table change from one list to another.
   const textsByPlace = (tables, byTable) => {
     const out = new Map();
@@ -63,10 +66,10 @@ function judge(base, others, env, sim, limits) {
   return (tables, reservations, added) => {
     if (!left || (added && cuts(tables))) return false;
     left--;
-    const now = checkEvening(tables, reservations, env, sim, limits);
+    const now = check(tables, reservations);
     if (!now.warnings.length) return true;
     if (!known) {
-      const before = checkEvening(base, others, env, sim, limits);
+      const before = check(base, others);
       known = { before, places: textsByPlace(base, before.byTable) };
     }
     const { records, general } = newWarnings(now, known.before, (i) => known.places.get(placeKey(tables[i])));
@@ -80,9 +83,9 @@ function judge(base, others, env, sim, limits) {
  * @param {{id:number,n:string,p:number,t:string}} reservation as in input.reservations
  * @param {{reservations:object[],env:object,sim:{open:string,reset:number|string},
  *   limits:{stock:number|null,maxMoves:number|null}}} input as for planEvening. Free tables are
- *   joined or split (reshapeFor) once for the time asked and once for each other time tried
- *   with a later minute at which a table has become ready than any that found nothing; fixed
- *   tables and those only this reservation had are not used for it. A question checks at most
+ *   joined or split (reshapeFor) once for the time asked and once for each other time tried,
+ *   except where the call would repeat one that found nothing; fixed tables and those only
+ *   this reservation had are not used for it. A question checks at most
  *   CHECKS lists in full, the evening without the group apart, and builds at most two Spaces.
  * @returns {{tables:object[]|null,times:string[]}} the new records, or null and the nearest times that would work
  */
@@ -115,8 +118,10 @@ export function fitGroup(tables, reservation, input) {
   const held = kept.map((t) => groups.get(t.p)).filter(Boolean);
   const first = Math.min(...held.map((time) => time.from));
   const readyAt = [...new Set(held.map((time) => time.ready))].filter((at) => at >= first);
-  // How many of them a call that found nothing has tried, at most.
-  let failed = 0;
+  // Of the changes of the tables, reshapeFor sees those while the group is seated.
+  const changes = [...new Set(kept.flatMap((t) => [t.s, t.e]))].filter(Number.isFinite);
+  // The calls that found nothing: how many of those minutes, and which changes.
+  const failed = new Set();
 
   /** The first list of the ways that passes the checks, for the group as booked in r. */
   function attempt(r, group, anew) {
@@ -132,13 +137,14 @@ export function fitGroup(tables, reservation, input) {
       found = firstPassing(added.clear(), true);
     }
     const minutes = readyAt.filter((at) => at <= group.from).length;
-    // Those minutes and no others: what found nothing is not looked for again.
-    if (!found && minutes > failed) {
+    const call = [minutes, ...changes.filter((at) => at >= group.from && at < group.ready)].join();
+    // Equal in both, the call is the same: what found nothing finds nothing again.
+    if (!found && minutes && !failed.has(call)) {
       // Empty between two calls: the same one serves every time tried.
       space ??= added.emptied();
       const list = reshapeFor(group, kept, { env, sim, limits, space, counter });
       if (list) found = firstPassing([list]);
-      else failed = minutes;
+      else failed.add(call);
     }
     if (!found && anew) found = firstPassing(added.squeezed(), true);
     return found;

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
 import { fitGroup } from '../../src/engine/insert.js';
 import { Space } from '../../src/engine/space.js';
-import { table } from '../helpers.js';
+import { DEFAULT_ZONES } from '../../src/state/defaults.js';
+import { makeEnv, table } from '../helpers.js';
 import { inputFor, group } from './insert.kit.js';
 
 /** What `run` adds to the Spaces: the Spaces used and the number of additions. */
@@ -80,16 +81,48 @@ test('without the reserved aisle only the places refused from the same end are h
   assert.deepEqual(mixed, []);
 });
 
-test('joining tables is not tried again when no table has become ready in between', () => {
-  // Six tables apart, each held until a different time: nothing can be joined.
+test('joining tables is not tried again when the call would be the same', () => {
+  // Six tables apart, ready one after the other, and a seventh held until late:
+  // nothing can be joined, and every call puts aside the one still held.
   const spots = [150, 500, 850].flatMap((x) => [150, 450].map((y) => [x, y]));
   const reservations = spots.map((_, i) => group(i + 1, 4, `19:${30 + i * 5}`, { d: 60, r: 'S' }));
-  const tables = spots.map(([x, y], i) => table({ x, y, p: i + 1 }));
-  const input = inputFor(reservations, { limits: { stock: 6, maxMoves: 4 } });
-  const asked = group(7, 6, '21:10', { d: 60, r: 'S' });
+  reservations.push(group(8, 4, '23:30', { d: 60, r: 'S' }));
+  const tables = [...spots, [500, 300]].map(([x, y], i) => table({ x, y, p: reservations[i].id }));
+  const input = inputFor(reservations, { limits: { stock: 7, maxMoves: 4 } });
+  const asked = group(7, 6, '22:00', { d: 30, r: 'S' });
   const { adds } = inSpaces(() => fitGroup(tables, asked, input));
-  // Six for the new tables; a call at every time tried would add ten more.
-  assert.ok(adds < 12, `${adds} additions`);
+  assert.ok(adds < 30, `${adds} additions`);
+});
+
+test('a time is not skipped for one that had more tables ready', () => {
+  // Joining stops after a number of places: with more tables ready it can miss what
+  // it finds with fewer. Here nothing is found at 22:40, two earlier times work.
+  const reservations = [group(8, 10, '21:20', { d: 60 }), group(13, 9, '20:20', { d: 85 })];
+  const tables = [
+    table({ x: 1532, y: 1400, k: 4, h: [1, 1], p: 8, s: 1280 }),
+    table({ x: 1987, y: 1185, k: 4, h: [1, 0], p: 13 }),
+    table({ x: 1942, y: 1400, sh: 'L', k: 1, a: 3, h: [1, 0], rot: 1, s: 1330 }),
+  ];
+  const input = inputFor(reservations, { limits: { stock: 12, maxMoves: 4 } });
+  const asked = group(1000, 4, '22:40', { d: 90, cap: 'no' });
+  assert.deepEqual(fitGroup(tables, asked, input), { tables: null, times: ['22:35', '22:30'] });
+});
+
+test('joined tables that the checks refuse are not taken for a call that found nothing', () => {
+  // Two single tables that only joined seat six, both ready at 20:50.
+  const reservations = [1, 2].map((id) => group(id, 4, '19:30', { d: 60, r: 'S' }));
+  const tables = [150, 365].map((x, i) => table({ x, y: 150, p: i + 1 }));
+  // The stock is read for the new tables, then by each check: the first list is refused.
+  const { limits } = counted((n) => (n >= 1 && n <= 3 ? 0 : 2));
+  const input = inputFor(reservations, { env: makeEnv({}, reservations), limits });
+  const out = fitGroup(tables, group(3, 6, '21:00', { d: 60, r: 'S' }), input);
+  assert.deepEqual(out, { tables: null, times: ['21:05', '20:55'] });
+});
+
+test('new tables are not refused for an aisle warning the evening already has', () => {
+  // Wider than the entrances: the warning is there with any table.
+  const env = makeEnv({ zones: DEFAULT_ZONES, main: 150 });
+  assert.ok(fitGroup([], group(1, 2, '20:30'), inputFor([], { env })).tables);
 });
 
 test('new tables that cut an aisle are refused before the evening is checked in full', () => {
