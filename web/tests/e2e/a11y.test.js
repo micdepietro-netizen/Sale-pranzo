@@ -2,18 +2,24 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
+import serverHelpers from '../server.cjs';
+import sharing from './sharing.cjs';
 
 const { idle, launch, openApp } = browserHelpers;
+const { PIN, buildServer, startServer } = serverHelpers;
 
 const PHONE = { name: 'phone', viewport: { width: 412, height: 892 }, device: { hasTouch: true, isMobile: true } };
 const TABLET = { name: 'tablet', viewport: { width: 1280, height: 800 }, device: { hasTouch: true, isMobile: true } };
 
 let browser;
+let server;
 before(async () => {
+  server = await startServer(buildServer());
   browser = await launch();
 });
 after(async () => {
   await browser.close();
+  await server.stop();
 });
 
 const table = (x, y, more) => ({ x, y, k: 2, h: [1, 1], p: null, ...more });
@@ -203,12 +209,64 @@ const SCENES = [
     },
   ],
   ['layout as text', (page) => more(page, /^(Disposizione|Copia o carica)/)],
+  ['server settings', (page) => more(page, /^Impostazioni collegamento/)],
+  ['notice that stays', async () => {}, { kept: true }],
+  ['notice that stays over a sheet', touchTable, { kept: true }],
+  ['notice that stays in Altro', (page) => more(page), { kept: true }],
+];
+
+/** Notices of shared editing not yet closed. */
+const KEPT = [
+  { kind: 'unsent', id: '1', items: [{ name: 'Q2' }, { name: 'Q4' }], by: 'Francesca', evening: '' },
+  { kind: 'deleted', id: '2', name: 'Capodanno secondo turno', onScreen: false },
+];
+
+/** A version of the server to install, so that Altro shows its buttons. */
+const UPDATE = {
+  version: 'v3.0.1',
+  status: { state: 'available', at: 1, version: 'v3.0.1', latest: 'v3.0.2', error: '' },
+};
+
+/** The faces the app has only when it is connected to a server. */
+const SHARED = [
+  ['altro, connected', (page) => more(page)],
+  [
+    'saved evenings on the server',
+    async (page) => {
+      await more(page, /^Serate salvate/);
+      await page.getByText('le vedono tutti').waitFor();
+    },
+  ],
+  [
+    'question before deleting an evening on the server',
+    async (page) => {
+      await more(page, /^Serate salvate/);
+      await page.getByRole('button', { name: /^Altre azioni per/ }).focus();
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Enter');
+      await page.locator('dialog.confirm[open]').waitFor();
+    },
+  ],
+  ['server settings, connected', (page) => more(page, /^Impostazioni collegamento/)],
+  [
+    'plan with the table of another person',
+    async (page) => {
+      await sharing.evenings(page);
+      await sharing.row(page, 'insieme').getByRole('button', { name: 'Apri', exact: true }).click();
+      // Asked for a plan saved nowhere on this device.
+      await page.locator('dialog.confirm').getByRole('button', { name: 'Apri' }).click();
+      await sharing.row(page, 'insieme').getByText('aperta', { exact: true }).waitFor();
+      await sharing.tab(page, 'Pianta');
+      await page.locator('.plan .other').first().waitFor();
+    },
+  ],
 ];
 
 /** Opens the app on the data of a scene and goes to it. */
 async function show(app, [, go, options]) {
   // Kept by the window over a reload; storage written just before one may not be.
-  await app.page.evaluate((s) => (window.name = s), JSON.stringify({ ...(options?.data ?? DATA), large: app.large }));
+  const scene = { ...(options?.data ?? DATA), large: app.large, kept: options?.kept && KEPT, config: app.config };
+  await app.page.evaluate((s) => (window.name = s), JSON.stringify(scene));
   await app.page.reload();
   await idle(app.page);
   await go(app.page);
@@ -221,12 +279,13 @@ async function settled(page) {
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
 }
 
-async function open(size, device = {}) {
+async function open(size, device = {}, url) {
   return openApp(browser, {
+    url,
     viewport: size.viewport,
     device: { ...size.device, ...device },
     init: () => {
-      const { large, ...scene } = JSON.parse(window.name || '{"tables":[],"res":[]}');
+      const { large, kept, config, ...scene } = JSON.parse(window.name || '{"tables":[],"res":[]}');
       // The text size of the person: the stylesheet sizes text in rem.
       if (large) {
         new MutationObserver((_, o) => {
@@ -237,6 +296,8 @@ async function open(size, device = {}) {
       }
       localStorage.clear();
       localStorage.setItem('simSale2', JSON.stringify(scene));
+      if (kept) localStorage.setItem('simSaleServer:notice', JSON.stringify(kept));
+      if (config) localStorage.setItem('simSaleServer', JSON.stringify(config));
       window.print = () => {};
     },
   });
@@ -245,8 +306,14 @@ async function open(size, device = {}) {
 /** Runs check(page) on every scene and reports all that fails at once. */
 async function everywhere(size, device, check) {
   const app = await open(size, device);
+  const failures = await through(app, SCENES, check);
+  await app.context.close();
+  assert.deepEqual(failures, []);
+}
+
+async function through(app, scenes, check) {
   const failures = [];
-  for (const scene of SCENES) {
+  for (const scene of scenes) {
     try {
       await show(app, scene);
       for (const failure of await check(app.page, scene[0])) failures.push(`${scene[0]}: ${failure}`);
@@ -256,8 +323,7 @@ async function everywhere(size, device, check) {
     }
   }
   assert.deepEqual(app.errors, []);
-  await app.context.close();
-  assert.deepEqual(failures, []);
+  return failures;
 }
 
 /** Controls with no name, as the browser computes it for a screen reader. */
@@ -455,6 +521,46 @@ for (const size of [PHONE, TABLET]) {
       await everywhere(size, { colorScheme }, async (page) =>
         (await faint(page)).filter((f) => !APPROVED.some((known) => known.test(f))),
       );
+    });
+  }
+}
+
+/** Anna's app, connected, while Marco has a table of the evening touched. */
+async function connected(size, device) {
+  const url = server.url + '/app';
+  // The one of the test before, or sharing it again would ask.
+  await fetch(server.url + '/api/serata?name=insieme', { method: 'DELETE', headers: { 'x-pin': PIN } });
+  const marco = await openApp(browser, { url });
+  await sharing.connect(marco.page, 'Marco', 'Telefono');
+  await sharing.connected(marco.page);
+  await sharing.share(marco.page, 'insieme');
+  await sharing.choose(marco.page, 'Q2');
+  const app = await open(size, device, url);
+  app.config = { server: server.url, name: 'Anna', device: 'Tablet', pin: PIN, client: 'anna' };
+  await app.page.route('**/api/update', (route) => route.fulfill({ json: UPDATE }));
+  return { app, marco };
+}
+
+for (const size of [PHONE, TABLET]) {
+  for (const colorScheme of ['light', 'dark']) {
+    test(`connected to a server, ${size.name} ${colorScheme}`, async () => {
+      const { app, marco } = await connected(size, { colorScheme });
+      const failures = await through(app, SHARED, async (page) => [
+        ...(await unnamed(page)),
+        ...(await faint(page)).filter((f) => !APPROVED.some((known) => known.test(f))),
+        ...(await smallTargets(page)),
+        ...(await unreached(page)),
+      ]);
+      app.large = true;
+      failures.push(
+        ...(await through(app, SHARED, async (page) => [
+          ...(await page.evaluate(cutText)),
+          ...(await outOfReach(page)),
+        ])),
+      );
+      await app.context.close();
+      await marco.context.close();
+      assert.deepEqual(failures, []);
     });
   }
 }

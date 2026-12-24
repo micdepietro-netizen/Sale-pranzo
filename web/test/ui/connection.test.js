@@ -4,7 +4,8 @@ import { afterEach, beforeEach, test } from 'node:test';
 import { restore } from '../../src/state/restore.js';
 import { toDoc } from '../../src/sync/doc.js';
 import { analyze } from '../../src/checks/analyze.js';
-import { ctx, env, rebuildFloor, undo } from '../../src/ui/context.js';
+import { canUndo, ctx, env, rebuildFloor, remember, rememberZones, undo, undoDrops } from '../../src/ui/context.js';
+import { replace, setField } from '../../src/ui/actions/bookings.js';
 import * as actions from '../../src/ui/actions/evenings.js';
 import {
   disconnect,
@@ -399,4 +400,115 @@ test('a channel that never answers is opened again, waiting longer each time', a
   assert.equal(after(20000), 3);
   disconnect();
   t.mock.timers.reset();
+});
+
+// Undo while sharing takes back, field by field, all that a step carries.
+const group = (id, n, more = {}) => ({ id, n, t: '20:30', p: 4, d: 120, r: '', sh: 'A', ...more });
+const there = () => server.serate.get('31/12').doc;
+/** Another device changes the evening, and this one is told. */
+const others = async (ops) => {
+  await api.ops({ name: '31/12', client: 'them#1', ops });
+  server
+    .queue('page')
+    .splice(0)
+    .forEach((m) => stream.onmessage({ data: JSON.stringify(m) }));
+  await wait();
+};
+
+test('Annulla takes back the zone added here, not the one of another device', async () => {
+  const before = ctx.S.zones;
+  rememberZones();
+  ctx.S.zones = [...before, [0, 0, 100, 100]];
+  ctx.refresh();
+  await wait();
+  const theirs = [500, 500, 100, 100];
+  await others([{ k: 'z', v: [...there().z, theirs] }]);
+  undo();
+  await wait();
+  assert.deepEqual(ctx.S.zones, [...before, theirs]);
+  assert.deepEqual(there().z, [...before, theirs]);
+});
+
+test('Annulla brings back the party rules with the tables, and nothing of the others', async () => {
+  remember(ctx.S.tables, { party: false });
+  ctx.S.tables = [...ctx.S.tables, table('n', 2100)];
+  ctx.S.p.party = true;
+  ctx.refresh();
+  await wait();
+  await others([{ k: 'm', v: { ...there().m, doors: true } }]);
+  undo();
+  await wait();
+  assert.equal(ctx.S.p.party, false);
+  assert.equal(ctx.S.p.doors, true);
+  assert.deepEqual([there().m.party, there().m.doors, !!there().t.n], [false, true, false]);
+});
+
+test('Annulla after a new list brings the old one back beside what changed since, without asking', async () => {
+  ctx.S.res = [group(1, 'Rossi'), group(2, 'Verdi')];
+  ctx.S.tables[0].p = 1;
+  ctx.refresh();
+  await wait();
+  replace([group(8, 'Neri'), group(9, 'Gialli')]);
+  await wait();
+  await others([{ k: 'r', id: '7', v: group(7, 'Loro') }]);
+  setField(9, 'p', 6);
+  await wait();
+  assert.equal(undoDrops(), null);
+  undo();
+  await wait();
+  const names = ctx.S.res.map((r) => r.n);
+  assert.deepEqual(names.slice(0, 2), ['Rossi', 'Verdi']);
+  assert.deepEqual(names.slice(2).sort(), ['Gialli', 'Loro']);
+  assert.equal(ctx.S.tables.find((t) => t.id === 'a').p, 1);
+  assert.deepEqual(
+    there().ro.map((id) => there().r[id].n),
+    names,
+  );
+});
+
+test('opening an evening of the server empties Annulla, also the same one again', async () => {
+  for (const name of ['31/12', '24/12']) {
+    if (name === '24/12') await api.put({ name, doc: toDoc(ctx.S, () => 'n') });
+    rememberZones();
+    ctx.S.zones = [...ctx.S.zones, [0, 0, 100, 100]];
+    ctx.refresh();
+    await wait();
+    assert.equal(canUndo.value, true);
+    await actions.open(name);
+    assert.equal(canUndo.value, false, name);
+    assert.equal(undoDrops(), null);
+  }
+});
+
+test('an arrangement said of the plan is forgotten when the evening is replaced on the server', async () => {
+  ctx.autoSplit = [1];
+  await api.put({ name: '31/12', doc: toDoc(ctx.S, () => 'n'), client: 'them#1' });
+  server
+    .queue('page')
+    .splice(0)
+    .forEach((m) => stream.onmessage({ data: JSON.stringify(m) }));
+  await wait();
+  assert.deepEqual(ctx.autoSplit, []);
+});
+
+test('without the server, undoing the opening of a local evening records the shared one again', async () => {
+  closePage();
+  live.offline = null;
+  down = true;
+  ctx.S.scen = { locale: { tables: [], res: [], zones: [], savedAt: 1 } };
+  await startServer(later);
+  move('a', 1525);
+  await wait();
+  await actions.open('locale');
+  assert.equal(live.offline, null);
+  undo();
+  assert.equal(ctx.S.name, '31/12');
+  assert.equal(live.offline?.name, '31/12');
+  move('b', 1825);
+  await wait();
+  down = false;
+  await retry();
+  await hello();
+  await wait(300);
+  assert.deepEqual([xOf('31/12', 'a'), xOf('31/12', 'b')], [1525, 1825]);
 });

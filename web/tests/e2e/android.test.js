@@ -111,6 +111,9 @@ test('inside the app the simulator connects by itself, with the app settings', a
   await people(page).filter({ hasText: 'Anna · Tablet' }).filter({ hasText: 'tu' }).waitFor();
   // This is the copy inside the app.
   await says(page, /Stai usando la copia del simulatore/);
+  await tab(page, 'Pianta');
+  await page.getByRole('tabpanel', { name: 'Pianta' }).locator('.evening-state').getByText(/copia/).waitFor();
+  await tab(page, 'Altro');
   await button(page, 'Usa la versione del server').click();
   await button(page, 'Impostazioni collegamento').click();
   assert.deepEqual(await calls(page), [['reloadFromServer'], ['openSettings']]);

@@ -1,6 +1,6 @@
 // The saved evenings: the server's while connected, this device's otherwise.
 import { deleteEvening, eveningNames, loadEvening, saveEvening } from '../../state/evenings.js';
-import { ctx, forgetArrangement, rebuildFloor, rememberEvening } from '../context.js';
+import { ctx, forgetArrangement, forgetHistory, rebuildFloor, rememberEvening } from '../context.js';
 import {
   deleteEvening as deleteShared,
   leftShared,
@@ -32,7 +32,10 @@ export async function open(name) {
   if (live.api) {
     select(-1);
     forgetArrangement();
-    return openEvening(name);
+    await openEvening(name);
+    // What others do in it cannot be undone from here.
+    forgetHistory();
+    return;
   }
   if (!ctx.S.scen[name]) return;
   select(-1);

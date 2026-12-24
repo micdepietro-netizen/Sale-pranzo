@@ -5,7 +5,7 @@ import browserHelpers from '../browser.cjs';
 import serverHelpers from '../server.cjs';
 import sharing from './sharing.cjs';
 
-const { launch, openApp } = browserHelpers;
+const { fingers, launch, openApp } = browserHelpers;
 const { PIN, buildServer, startServer } = serverHelpers;
 const {
   at,
@@ -432,6 +432,125 @@ test('with a sheet open on a phone the notice that stays covers no control above
       assert.deepEqual(covered, [], `${viewport.width}, table ${id}`);
       await a.page.keyboard.press('Escape');
     }
+    await end(a);
+  }
+});
+
+const capsule = (page) => page.getByRole('tabpanel', { name: 'Pianta' }).locator('.evening-state');
+const says2 = (page, text) => capsule(page).getByText(text).waitFor({ timeout: 30000 });
+
+test('the capsule says the changes will be sent later, after a problem of the tables', async () => {
+  const own = await startServer(build);
+  const a = await openApp(browser, { url: own.url + '/app' });
+  await connect(a.page, 'Anna', 'Tablet');
+  await share(a.page, 'capsula');
+  await tab(a.page, 'Pianta');
+  const moves = 3;
+  await choose(a.page, 'Q2');
+  for (let i = 0; i < moves; i++) await a.page.keyboard.press('Shift+ArrowDown');
+  await a.page.keyboard.press('Escape');
+  await capsule(a.page).and(a.page.locator('.bad')).waitFor();
+  const problem = await capsule(a.page).textContent();
+  await own.stop();
+  await a.page.waitForTimeout(1000);
+  assert.equal(await capsule(a.page).textContent(), problem, 'the problem stays first');
+  // With no problem left, the note comes before "Passaggi rispettati".
+  for (let i = 0; i < moves; i++) await button(a.page, 'Annulla').click();
+  await says2(a.page, 'Non collegato, invio dopo');
+  await end(a);
+});
+
+test('with the road on, another device arriving leaves the image of the passages', async () => {
+  const a = await open();
+  await connect(a.page, 'Anna', 'Tablet');
+  await share(a.page, 'presenze');
+  await tab(a.page, 'Pianta');
+  await button(a.page, 'Mostra passaggi e distanze').click();
+  const image = a.page.locator('.plan .passages:not(.stale)');
+  await image.waitFor();
+  await image.evaluate((e) => (window.seen = [e, e.getAttribute('href')]));
+  const b = await open();
+  await connect(b.page, 'Marco', 'Telefono');
+  await openShared(b.page, 'presenze');
+  await choose(b.page, 'Q2');
+  await a.page.locator('.plan .other').first().waitFor();
+  assert.ok(
+    await image.evaluate((e) => window.seen[0] === e && window.seen[1] === e.getAttribute('href')),
+    'the same image',
+  );
+  await end(a, b);
+});
+
+test('the notice that stays covers no heading with any sheet, and closing it moves the plan once', async () => {
+  const kept = [
+    { kind: 'unsent', id: '1', items: [{ name: 'Q2' }, { name: 'Q4' }], by: 'Francesca', evening: '' },
+    { kind: 'deleted', id: '2', name: 'Capodanno secondo turno', onScreen: false },
+  ];
+  // Two groups seated at tables too small for them: the capsule opens "Controlli".
+  const table = (x, p) => ({ x, y: 800, k: 1, h: [1, 1], p });
+  const group = (id) => ({ id, n: 'Gruppo ' + id, t: '20:30', p: 12, d: 120, r: '', sh: 'A' });
+  const data = { tables: [table(1600, 1), table(2100, 2)], res: [group(1), group(2)], nid: 3 };
+  const covered = (page) =>
+    page.evaluate(() => {
+      const notice = document.querySelector('.notice-stays').getBoundingClientRect();
+      const heads = '.rooms:not(.away), .top-row > *, .panel-head, .bookings-title, .bookings-caps';
+      return [...document.querySelectorAll(heads)]
+        .filter((e) => e.checkVisibility({ checkVisibilityCSS: true }))
+        .filter((e) => {
+          const r = e.getBoundingClientRect();
+          return r.left < notice.right && r.right > notice.left && r.top < notice.bottom && r.bottom > notice.top;
+        })
+        .map((e) => e.className);
+    });
+  for (const viewport of [
+    { width: 360, height: 740 },
+    { width: 412, height: 892 },
+  ]) {
+    const a = await openApp(browser, {
+      viewport,
+      device: { hasTouch: true, isMobile: true },
+      init: [
+        ([d, v]) => {
+          localStorage.setItem('simSale2', d);
+          localStorage.setItem('simSaleServer:notice', v);
+        },
+        [JSON.stringify(data), JSON.stringify(kept)],
+      ],
+    });
+    const { page } = a;
+    const clear = async (what) => {
+      await page.getByRole('dialog').waitFor();
+      await page.waitForTimeout(600);
+      assert.deepEqual(await covered(page), [], `${viewport.width}, ${what}`);
+    };
+    await page.getByRole('tabpanel', { name: 'Pianta' }).locator('.evening-name').click();
+    await clear('Controlli');
+    // Dragged down and held there.
+    const head = await page.locator('.panel-head').boundingBox();
+    const finger = await fingers(page);
+    const from = { x: head.x + 40, y: head.y + 12 };
+    await finger.start(from);
+    for (let i = 1; i <= 5; i++) await finger.move({ x: from.x, y: from.y + i * 15 });
+    assert.deepEqual(await covered(page), [], `${viewport.width}, Controlli dragged`);
+    await finger.end();
+    await page.keyboard.press('Escape');
+    await tab(page, 'Prenotazioni');
+    await button(page, 'Opzioni per disporre').click();
+    await clear('options in Prenotazioni');
+    await page.keyboard.press('Escape');
+
+    await tab(page, 'Pianta');
+    await choose(page, await page.locator('[data-table]').first().getAttribute('data-table'));
+    await clear('table');
+    await page.evaluate(() => {
+      const plan = document.querySelector('.plan > g');
+      window.views = new Set();
+      new MutationObserver(() => window.views.add(plan.style.transform)).observe(plan, { attributes: true });
+    });
+    await button(page, 'Chiudi l’avviso').click();
+    await page.waitForTimeout(1500);
+    const views = await page.evaluate(() => [...window.views]);
+    assert.ok(views.length <= 1, `${viewport.width}, moved ${views.length} times: ${views.join(' | ')}`);
     await end(a);
   }
 });

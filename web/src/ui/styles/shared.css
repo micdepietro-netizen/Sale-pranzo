@@ -152,15 +152,16 @@
  * the sheet stops short of it, so that its heading stays clear.
  */
 .shell:not(.wide) .notice.over-sheet {
-  top: calc(var(--top) + 120px);
+  top: calc(var(--top) + 7.5rem);
   bottom: auto;
 }
-.shell:not(.wide) .notice.over-sheet .notice-stays p {
-  max-height: 120px;
+/* In rem, as large text makes the controls above taller. */
+.shell:not(.wide) .notice .notice-stays p {
+  max-height: 7.5rem;
   overflow-y: auto;
 }
 .shell:not(.wide):has(.notice-stays:not([hidden])) .panel {
-  max-height: calc(100% - var(--top) - 256px);
+  max-height: calc(100% - var(--top) - 16rem);
 }
 .wide .notice {
   top: calc(var(--top) + 62px);
@@ -180,7 +181,7 @@
   padding-top: calc(var(--top) + 64px);
 }
 .shell:not(.wide):has(.notice-stays:not([hidden])) .more {
-  padding-bottom: calc(var(--under-bar) + 140px);
+  padding-bottom: calc(var(--under-bar) + 8.75rem);
 }
 .notice-stays {
   display: flex;

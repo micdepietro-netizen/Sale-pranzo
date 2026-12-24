@@ -6,7 +6,8 @@ import { buildFloor } from '../plan/floor.js';
 import { simulate } from '../sim/evening.js';
 import { History } from '../state/history.js';
 import { roomOfTable } from '../tables/place.js';
-import { blocked, revert, tableChanges } from './live/undo.js';
+import { live } from './live/state.js';
+import { blocked, changesOf, takeBackStep } from './live/undo.js';
 import { notUndone, tell } from './live/words.js';
 import { save } from './storage.js';
 
@@ -52,17 +53,18 @@ export const rebuildFloor = () => (ctx.floor = buildFloor(ctx.S.p));
 export const roomOf = (t) => roomOfTable(t, ctx.S.p.merge);
 
 /**
- * One entry for each step of ctx.history: what it changed in a shared evening,
- * or null for a step made on this device alone.
+ * One entry for each step of ctx.history. changes: what it changed in a shared
+ * evening, null for a step made on this device alone. kinds: of which the step
+ * carries changes. offline: what recorded the shared evening when it was made.
  */
 const steps = [];
 /** The last step is waiting for its change to be sent. */
 let waiting = false;
 let stepsOf = null;
 
-function push(step) {
+function push(step, kinds, settings = []) {
   ctx.history.push(step);
-  steps.push(null);
+  steps.push({ changes: null, kinds, settings, offline: live.offline });
   if (steps.length > ctx.history.limit) steps.shift();
   waiting = true;
   canUndo.value = true;
@@ -70,12 +72,13 @@ function push(step) {
 
 /** Ricorda i tavoli attuali per «Annulla». rules: settings that the step brings back too. */
 export function remember(tables = ctx.S.tables, rules) {
-  push(rules ? { tables, rules } : tables);
+  if (rules) push({ tables, rules }, ['t', 'm'], Object.keys(rules));
+  else push(tables, ['t']);
 }
 
 /** Remembers the free zones for «Annulla», before one is added or deleted. */
 export function rememberZones() {
-  push({ zones: ctx.S.zones });
+  push({ zones: ctx.S.zones }, ['z']);
 }
 
 /**
@@ -83,7 +86,7 @@ export function rememberZones() {
  * screen, so that later changes to it can be told.
  */
 function listStep(step) {
-  push(step);
+  push(step, ['t', 'r', 'ro']);
   return () => ctx.history.keep(JSON.stringify(ctx.S.res));
 }
 
@@ -111,6 +114,8 @@ export function rememberEvening() {
  * evening, with its name, or a list; null when nothing would be lost.
  */
 export function undoDrops() {
+  // Taken back field by field, a shared step drops nothing.
+  if (steps.at(-1)?.changes) return null;
   const top = ctx.history.peek();
   if (top?.list === undefined || top.list === JSON.stringify(ctx.S.res)) return null;
   const { name } = top.step;
@@ -121,6 +126,7 @@ export function undoDrops() {
 export function forgetHistory() {
   ctx.history.clear();
   steps.length = 0;
+  waiting = false;
   canUndo.value = false;
 }
 
@@ -134,7 +140,9 @@ export function forget() {
 /** The change sent after remember() is the one of that step. */
 export function noteStep(view, ops) {
   if (!waiting) return;
-  steps[steps.length - 1] = tableChanges(view, ops).map((c) => ({ ...c, label: labelOf(c.id) }));
+  const step = steps.at(-1);
+  const own = ops.filter((o) => step.kinds.includes(o.k));
+  step.changes = changesOf(view, own).map((c) => (c.k === 't' ? { ...c, label: labelOf(c.id) } : c));
   waiting = false;
 }
 
@@ -143,7 +151,7 @@ export function noteStep(view, ops) {
  * work of others is forgotten.
  */
 export function forgetSteps(name) {
-  if (name !== stepsOf || steps.includes(null)) forgetHistory();
+  if (name !== stepsOf || steps.some((s) => !s.changes)) forgetHistory();
   stepsOf = name;
 }
 
@@ -174,13 +182,19 @@ function goBack(step) {
 }
 
 /** Takes back what a step changed in a shared evening; false when nothing is left of it. */
-function takeBack(changes) {
+function takeBack(step, { changes, settings }) {
+  const { tables, res, zones, p } = ctx.S;
+  const now = { tables, res, zones, m: Object.fromEntries(settings.map((k) => [k, !!p[k]])) };
   // Said only of what another device changed: the rest was changed here.
-  const no = blocked(ctx.S.tables, changes).filter((b) => ctx.editors.has(b.id));
-  const next = revert(ctx.S.tables, changes);
+  const own = changes.filter((c) => c.k === 't');
+  const no = blocked(tables, own).filter((b) => ctx.editors.has(b.id));
+  const next = takeBackStep(now, changes, settings);
   if (no.length) sayBlocked(no);
-  else if (JSON.stringify(next) === JSON.stringify(ctx.S.tables)) return false;
-  ctx.S.tables = next;
+  else if (JSON.stringify(next) === JSON.stringify(now)) return false;
+  Object.assign(ctx.S, { tables: next.tables, res: next.res, zones: next.zones });
+  Object.assign(ctx.S.p, next.m);
+  if (settings.length) rebuildFloor();
+  if (step.notes) [ctx.unplaced, ctx.autoSplit] = step.notes;
   return true;
 }
 
@@ -192,13 +206,15 @@ export function undo() {
   if (ctx.history.empty) return;
   while (!ctx.history.empty) {
     const step = ctx.history.pop();
-    const changes = steps.pop();
+    const entry = steps.pop();
     waiting = false;
-    if (!changes) {
+    if (!entry.changes) {
       goBack(step);
+      // Back on the evening that was being recorded without the server.
+      if (entry.offline && entry.offline.name === ctx.S.name) live.offline = entry.offline;
       break;
     }
-    if (takeBack(changes)) break;
+    if (takeBack(step, entry)) break;
   }
   ctx.sel = -1;
   canUndo.value = !ctx.history.empty;

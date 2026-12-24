@@ -320,7 +320,10 @@ function onMessage(msg) {
 function noteEditor(msg) {
   const session = live.session;
   if (!session || msg.name !== session.name || msg.from === session.sender) return;
-  if (msg.type === 'replace') ctx.editors.clear();
+  if (msg.type === 'replace') {
+    ctx.editors.clear();
+    forgetArrangement();
+  }
   if (msg.type !== 'ops') return;
   const name = live.people.find((p) => p.client === msg.from?.split('#')[0])?.name;
   const who = name === live.config.name ? '' : name;

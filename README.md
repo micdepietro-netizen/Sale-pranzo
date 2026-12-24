@@ -89,7 +89,7 @@ Codice di accesso, serate e Tailscale restano come sono.
 
 ### Il pulsante nel simulatore
 
-- Sta nel riquadro «Modifica insieme», quando il dispositivo è collegato.
+- Sta in «Altro», nel gruppo «Aggiornamenti», quando il dispositivo è collegato.
 - «Controlla aggiornamenti» cerca subito una release nuova.
 - Se c'è, compare «Aggiorna adesso».
 - Senza conferma, l'aggiornamento si fa alle 7:00.

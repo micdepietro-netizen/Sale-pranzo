@@ -6,7 +6,7 @@ import { modulesOf, shape as shapeOf } from '../../../tables/shape.js';
 import { ArrangeButton } from '../../controls/ArrangeButton.jsx';
 import { useGlass } from '../../controls/glass.js';
 import { ctx, resById, rev } from '../../context.js';
-import { othersOnEvening } from '../../live/state.js';
+import { connectionNote, othersOnEvening } from '../../live/state.js';
 import { bringIn, center, limit, reveal, roomCamera, uncover } from '../../plan/camera.js';
 import { atHome, chosen, shownAt, START, viewOf } from '../../plan/home.js';
 import {
@@ -209,8 +209,7 @@ function Legend({ seats, tables, modules }) {
   );
 }
 
-/** note: a line about the connection, for the capsule. */
-export function PlanSection({ note }) {
+export function PlanSection() {
   // Redraw when ctx changes.
   void rev.value;
   const [ref, size] = useSize();
@@ -435,7 +434,7 @@ export function PlanSection({ note }) {
         <EveningCapsule
           wrong={wrong}
           notes={list.length - wrong.length}
-          note={note}
+          note={connectionNote()}
           compact={!!area?.tight}
           onShow={showTables}
         />
