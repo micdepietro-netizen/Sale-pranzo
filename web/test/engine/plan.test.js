@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Judge } from '../../src/engine/judge.js';
-import { Places } from '../../src/engine/place.js';
-import { DEFAULT_WORK, planEvening, solve } from '../../src/engine/plan.js';
+import { LEAN, Places } from '../../src/engine/place.js';
+import { DEFAULT_WORK, IDLE_WORK, planEvening, solve } from '../../src/engine/plan.js';
 import { scoreOf, single } from '../../src/engine/unit.js';
 import { groupOf } from '../../src/engine/chains.js';
 import { lexLess } from '../../src/layout/specs.js';
@@ -525,18 +525,18 @@ test('the first plan is finished and proven however little work there is', () =>
   }
 });
 
-test('work that is not a number means the default', () => {
-  // One group can never be placed: the search goes on until the work is used up.
+test('a search that finds nothing better ends long before the default work', () => {
+  // One group can never be placed. Without a number the work is the default one.
   const reservations = [group(1, 4), group(2, 4)];
   for (const work of [undefined, NaN, Infinity]) {
     const { best } = solve(inputFor(reservations, { work, limits: { stock: 1, maxMoves: 4 } }));
-    assert.ok(best.work >= DEFAULT_WORK && best.work <= DEFAULT_WORK + 100000, `${work}: ${best.work}`);
+    assert.ok(best.work >= IDLE_WORK && best.work < IDLE_WORK + 100000, `${work}: ${best.work}`);
   }
 });
 
 test('one aisle is kept for the whole room: no table of any plan stands on it', () => {
   const input = inputFor(fullEvening(3).reservations, { work: DEFAULT_WORK });
-  const aisle = prefix(reserveAisles(input.env, 4));
+  const aisle = prefix(reserveAisles(input.env, LEAN));
   const { first, best } = solve(input);
   for (const t of [...first.tables, ...best.tables]) {
     for (const module of modulesOf(t)) assert.equal(sumR(aisle, module), 0, `${t.x},${t.y}`);
@@ -593,7 +593,7 @@ test('cleaning stops as soon as the arrangement cannot win', (t) => {
   let first;
   let calls = 0;
   t.mock.method(Judge.prototype, 'analyze', function (units) {
-    const score = scoreOf(units, this.env.p.chair);
+    const score = scoreOf(units, this.env.p);
     const found = faults.call(this, units);
     if (!first) {
       first = score;
@@ -768,12 +768,13 @@ test('plans with doors open or rooms merged are valid', () => {
 });
 
 test('of two arrangements with the same people the one with fewer empty seats is better', () => {
+  const { p } = makeEnv();
   const unit = (people, k) => ({
     chain: single({ id: 1, p: people, tv: 1 }),
     tables: [table({ x: 1600, y: 800, k })],
   });
-  assert.ok(lexLess(scoreOf([unit(4, 1)], 45), scoreOf([unit(4, 2)], 45)));
-  assert.ok(lexLess(scoreOf([unit(5, 2)], 45), scoreOf([unit(4, 1)], 45)), 'people first');
+  assert.ok(lexLess(scoreOf([unit(4, 1)], p), scoreOf([unit(4, 2)], p)));
+  assert.ok(lexLess(scoreOf([unit(5, 2)], p), scoreOf([unit(4, 1)], p)), 'people first');
 });
 
 const freeze = (value) => {

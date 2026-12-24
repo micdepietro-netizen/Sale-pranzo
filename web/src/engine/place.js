@@ -21,8 +21,11 @@ const LIST_COST = 150;
 /** Work between two pauses, with room for the largest step, a full analyze, before the next one. */
 const BREATH = 20000;
 
-/** How far the reserved aisle is kept from the walls. One for all the tables: each way has its own. */
-export const LEAN = 4;
+/**
+ * How far the reserved aisle is kept from the walls: not at all, which leaves
+ * the middle of the rooms to the tables. One for all of them: each way has its own.
+ */
+export const LEAN = 0;
 
 /** Whether position a comes before b when scanning in this order. */
 function before(a, b, order) {
@@ -37,6 +40,8 @@ export class Places {
     this.free = free;
     // No limit until the search sets one.
     this.budget = Infinity;
+    // Whether a group takes any number of tables of one room before the next room is looked at.
+    this.byRoom = false;
     this.space = new Space(env, LEAN);
     this.lists = new Set();
     // Shape and room pairs with no position left: true until a table is taken out.
@@ -134,14 +139,14 @@ export class Places {
    * Places the n tables of a chain, all in one room group, within the stock.
    * @returns {object[]|null} the tables, added to the spaces; null and nothing added when they do not fit
    */
-  *#place(chain, n, order) {
+  *#place(chain, n, order, roomSets) {
     // Fixed tables taken by the units are in the stock already.
     const used = this.units.flatMap((u) => (u.places ? [] : u.tables)).reduce((sum, t) => sum + shape(t).n, 0);
     const { p, zones } = this.env;
     const { people } = chain;
     const { most } = tableRange(chain);
     const parts = split(people, n);
-    for (const rooms of this.#rooms(chain.room)) {
+    for (const rooms of roomSets) {
       if (roughCapacity(rooms, zones) < people) continue;
       // Large tables stay out of the Quadrata when more of them would fit its rows.
       const rows = p.rows && rooms.includes(QUADRATA);
@@ -166,9 +171,12 @@ export class Places {
     return null;
   }
 
-  /** Puts a chain on new tables of its own, n of them; false when they do not fit. */
-  *open(chain, n, order) {
-    const tables = yield* this.#place(chain, n, order);
+  /**
+   * Puts a chain on new tables of its own, n of them; false when they do not fit.
+   * roomSets: the room groups to try, those of its request if not given.
+   */
+  *open(chain, n, order, roomSets = this.#rooms(chain.room)) {
+    const tables = yield* this.#place(chain, n, order, roomSets);
     if (tables) this.units.push({ chain, tables });
     return !!tables;
   }
@@ -204,8 +212,11 @@ export class Places {
     if (this.host(group) || this.#join(group)) return true;
     const chain = single(group);
     const { least, most } = tableRange(chain);
-    for (let n = least; n <= most && !this.spent; n++) {
-      if (yield* this.open(chain, n, order)) return true;
+    const sets = this.#rooms(chain.room);
+    for (const roomSets of this.byRoom ? sets.map((set) => [set]) : [sets]) {
+      for (let n = least; n <= most && !this.spent; n++) {
+        if (yield* this.open(chain, n, order, roomSets)) return true;
+      }
     }
     return false;
   }

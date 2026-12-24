@@ -1,6 +1,8 @@
 // A unit is what the search places and takes away: the tables of a chain, or
 // the several tables of one divided group. What it needs, and what it is worth.
+import { rowCapacity } from '../layout/rows.js';
 import { split } from '../layout/specs.js';
+import { QUADRATA } from '../plan/rooms.js';
 import { MAX_PER_TABLE, roomGroup } from '../plan/rules.js';
 import { roomOfTable } from '../tables/place.js';
 import { chairZones } from '../tables/shape.js';
@@ -54,18 +56,29 @@ export function holds({ tables }, chain, p) {
   return tables.every((t, k) => seats[k] >= parts[k] && suits(t, chain, p));
 }
 
+/**
+ * The fewest tables a unit could have where it stands: in the rows of the
+ * Quadrata a table takes fewer people.
+ */
+function fewest({ chain, tables }, p) {
+  const { least, most } = tableRange(chain);
+  if (!p.rows || roomGroup(roomOfTable(tables[0], p.merge), p) !== roomGroup(QUADRATA, p)) return least;
+  const row = rowCapacity(p);
+  return Math.ceil(chain.people / most) <= row ? Math.max(least, Math.ceil(chain.people / row)) : least;
+}
+
 /** Smaller is better: people left out, groups divided beyond need, empty seats. No table moves. */
-export function scoreOf(units, chair) {
+export function scoreOf(units, p) {
   let people = 0;
   let divided = 0;
   let empty = 0;
   for (const u of units) {
-    const seats = seatsOf(u.tables, { chair }).reduce((s, n) => s + n, 0);
+    const seats = seatsOf(u.tables, p).reduce((s, n) => s + n, 0);
     for (const g of u.chain.groups) {
       people += g.p;
       empty += seats - g.p;
     }
-    if (u.tables.length > tableRange(u.chain).least) divided++;
+    if (u.tables.length > fewest(u, p)) divided++;
   }
   return [-people, divided, empty];
 }

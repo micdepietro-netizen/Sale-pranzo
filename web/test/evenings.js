@@ -80,3 +80,19 @@ export function tightEvening(seed) {
   }));
   return { reservations, stock: 4 + Math.floor(rnd() * 6) };
 }
+
+/** 3 to 8 groups of 12 to 50 people, all arriving at 20:30 for two hours. */
+export function largeEvening(seed) {
+  const rnd = seeded(seed * 65537 + 11);
+  const int = (a, b) => a + Math.floor(rnd() * (b - a + 1));
+  const reservations = Array.from({ length: int(3, 8) }, (_, i) => ({
+    id: i + 1,
+    n: 'G' + (i + 1),
+    t: '20:30',
+    d: 120,
+    p: int(12, 50),
+    r: '',
+    sh: 'A',
+  }));
+  return { reservations };
+}
