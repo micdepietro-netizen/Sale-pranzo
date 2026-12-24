@@ -194,7 +194,6 @@ export function ArrangePanel({ docked }) {
             {FILL_ORDERS.map((order) => (
               <Row
                 key={order}
-                icon={sim.order === order ? 'check' : null}
                 text={names(order)}
                 note={marks(order)}
                 pressed={sim.order === order}

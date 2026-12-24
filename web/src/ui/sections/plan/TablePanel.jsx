@@ -89,14 +89,14 @@ function Groups({ table, onDone }) {
   return (
     <div class="card">
       <Row icon="chevron-left" text="Indietro" onClick={onDone} />
-      <Row icon={chosen === null ? 'check' : null} text="Nessuna" onClick={() => choose(null)} />
+      <Row text="Nessuna" pressed={chosen === null} onClick={() => choose(null)} />
       {ctx.S.res.map((r) => (
         <Row
           key={r.id}
-          icon={chosen === r.id ? 'check' : null}
           text={groupName(r.n)}
           note={count(r.p, 'persona', 'persone')}
           value={at(r.id)}
+          pressed={chosen === r.id}
           onClick={() => choose(r.id)}
         />
       ))}

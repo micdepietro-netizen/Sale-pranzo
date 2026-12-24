@@ -19,6 +19,7 @@ import {
   main,
   options,
   pressed,
+  saved,
   screenOf,
   state,
   tables,
@@ -314,6 +315,73 @@ test('the current fill order is told as pressed', async () => {
   assert.equal(await panel.locator('[aria-pressed="false"]').count(), 5);
   assert.deepEqual(errors, []);
   await context.close();
+});
+
+/** The check mark of a choice: its size, its color and how far it is from the right edge of its box. */
+const markIn = (choice, box) =>
+  choice.evaluate((e, box) => {
+    const svg = e.querySelector('svg:last-of-type');
+    const { width, height, right } = svg.getBoundingClientRect();
+    const edge = e.closest(box).getBoundingClientRect().right;
+    return { path: svg.innerHTML, width, height, color: getComputedStyle(svg).color, right: Math.round(edge - right) };
+  }, box);
+
+test('the chosen line of a list has the mark of "Ordina", on the right', async () => {
+  const tables = [
+    { x: 1600, y: 800, k: 2, h: [1, 1], p: 1 },
+    { x: 2100, y: 800, k: 2, h: [1, 1], p: 2 },
+  ];
+  const res = ['Rossi', 'Verdi'].map((n, i) => ({ id: i + 1, n, p: 4, t: '20:30', d: 120, r: '' }));
+  const narrow = { ...TABLET, viewport: { width: 960, height: 600 } };
+  for (const o of [PHONE, TABLET, narrow]) {
+    for (const colorScheme of ['light', 'dark']) {
+      const where = `${o.viewport.width} ${colorScheme}`;
+      const { page, context, errors } = await openApp(browser, {
+        ...o,
+        ...saved({ tables, res }),
+        device: { ...o.device, colorScheme },
+      });
+      await page.getByRole('tab', { name: 'Prenotazioni' }).click();
+      await button(page, 'Ordina').click();
+      const wanted = await markIn(page.getByRole('menuitemradio', { checked: true }), '.menu');
+      await page.keyboard.press('Escape');
+      await page.getByRole('tab', { name: 'Pianta' }).click();
+
+      const check = async (panel, name) => {
+        const chosen = panel.locator('.row[aria-pressed="true"]');
+        await chosen.waitFor();
+        assert.match(await chosen.textContent(), name);
+        assert.deepEqual(await markIn(chosen, '.card'), wanted, `${where} ${name}`);
+        const lines = await panel.locator('.row[aria-pressed]').evaluateAll((all) =>
+          all.map((e) => ({
+            words: e.querySelector('.row-text').getBoundingClientRect().left - e.getBoundingClientRect().left,
+            value: e.querySelector('.row-value')?.getBoundingClientRect().right,
+          })),
+        );
+        assert.ok(
+          lines.every((l) => l.words === 0),
+          `${where} ${name}: the words start at the edge`,
+        );
+        const values = lines.map((l) => l.value).filter(Boolean);
+        assert.ok(new Set(values).size <= 1, `${where} ${name}: the tables stay aligned ${values}`);
+      };
+      const arrange = options(page, o !== PHONE);
+      if (!(await arrange.count())) await arrow(page).click();
+      await arrange.getByRole('button', { name: /^Riempi in ordine/ }).click();
+      await check(arrange, /Quadrata/);
+      if (o === PHONE) await page.keyboard.press('Escape');
+
+      await page.locator('[data-table="Q1"]').press('Enter');
+      const sheet = page.getByRole('dialog');
+      await button(sheet, 'Gruppo').click();
+      await check(sheet, /Rossi.*Q1/);
+      await sheet.getByRole('button', { name: /^Nessuna/ }).click();
+      await button(sheet, 'Gruppo').click();
+      await check(sheet, /^Nessuna/);
+      assert.deepEqual(errors, [], where);
+      await context.close();
+    }
+  }
 });
 
 test('the options do not follow to another section', async () => {

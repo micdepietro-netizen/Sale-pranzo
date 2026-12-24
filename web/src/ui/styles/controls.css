@@ -279,6 +279,15 @@ button[aria-disabled='true'] {
 .row > .icon {
   width: 22px;
 }
+/* The mark of the chosen line: as large and as far from the edge as in a menu. */
+.row[aria-pressed] > .icon:last-child,
+.row[aria-pressed] > .icon:last-child svg {
+  width: 20px;
+  height: 20px;
+}
+.row[aria-pressed] > .icon:last-child {
+  margin-right: 4px;
+}
 .row-text {
   flex: 1;
   overflow-wrap: anywhere;
@@ -342,6 +351,9 @@ button[aria-disabled='true'] {
 
 .narrow .panel .card {
   padding: 0 10px;
+}
+.narrow .panel .row[aria-pressed] > .icon:last-child {
+  margin-right: 8px;
 }
 
 .actions {
