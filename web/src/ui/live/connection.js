@@ -570,8 +570,10 @@ export async function saveEvening(name) {
   const shown = ctx.S.name === lastOpen.get(session.server) ? ctx.S.name : null;
   const from = session.name ?? live.offline?.name ?? shown;
   // Saving the open evening again only sends the changes: there is no wait.
-  if (from === name) {
-    await session.saveAs(name, sent);
+  if (session.name === name) {
+    const view = await session.saveAs(name, sent);
+    nameShared(name);
+    showRemote(view, null);
     sendPresence();
     sendWaiting();
     return;

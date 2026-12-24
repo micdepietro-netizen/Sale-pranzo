@@ -703,6 +703,13 @@ export class World {
       return;
     }
     const had = sent.known.get(evening)?.stamp ?? 0;
+    // Putting back what a request given up wrote over brings back what was
+    // there, also a value that another request had only carried along.
+    const carriedInFlight = (d) => d.kind === 'flight' && d.evening === evening && d.key === key && d.to === to;
+    if (!edit && this.duties.some(carriedInFlight)) {
+      this.exempt.add('in-flight');
+      return;
+    }
     // When what is being written over got there, which may be after the choice
     // of whoever chose it: the same value carried along since.
     const there = Math.max(last.stamp, this.history.get(at)?.at(-1)?.stamp ?? 0);
