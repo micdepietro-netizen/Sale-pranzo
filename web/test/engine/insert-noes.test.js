@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fitGroup } from '../../src/engine/insert.js';
+import { fit as fitted, fitGroup } from '../../src/engine/insert.js';
 import { DEFAULT_ZONES } from '../../src/state/defaults.js';
 import { makeEnv, table } from '../helpers.js';
 import {
@@ -19,6 +19,12 @@ import {
   ROSSI,
   fullQuadrata,
 } from './insert.kit.js';
+
+/** fitGroup without the wall, which has its own cost (wall.test.js): what these tests are about. */
+function plain(tables, reservation, input) {
+  const { tables: found, times } = fitted(tables, reservation, input, { ways: 'plain' });
+  return { tables: found, times };
+}
 
 test('a refused first place does not end the search', () => {
   // Every table of the Quadrata is held, and the first place found there is refused.
@@ -140,7 +146,7 @@ test('a refusal costs a few checks of the evening at most', () => {
     },
     maxMoves: 4,
   };
-  const out = fitGroup(planned(), group(18, 4, '21:45'), inputFor(SEVENTEEN, { limits }));
+  const out = plain(planned(), group(18, 4, '21:45'), inputFor(SEVENTEEN, { limits }));
   assert.deepEqual(out.times, ['22:50', '22:55']);
   assert.ok(checks <= 10, `${checks} checks`);
 });

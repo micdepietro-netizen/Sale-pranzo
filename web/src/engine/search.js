@@ -17,6 +17,8 @@ import { scoreOf, single, tableRange } from './unit.js';
 export const DEFAULT_WORK = 3000000;
 /** Chains taken away at a time. */
 const REMOVED = 4;
+/** What a group of input.must weighs besides its people: more than an evening has. */
+const MUST = 100000;
 
 /**
  * @typedef {{tables:object[],missing:{id:number,why:'time'|'people'|'room'}[],people:number,moves:object[],work:number}} Plan
@@ -64,8 +66,10 @@ export class Search {
       const group = groupOf(r, sim);
       if (taken.has(r.id)) this.seatedByHand += +r.p > 0 ? +r.p : 0;
       else if (!group) this.refused.set(r.id, +r.p > 0 && Number.isFinite(+r.p) ? 'time' : 'people');
-      else if (group.p <= capacity(this.env, group.room)) this.groups.push(group);
-      else this.refused.set(r.id, 'room');
+      else if (group.p <= capacity(this.env, group.room)) {
+        // A group that must keep a table outweighs all the others together.
+        this.groups.push({ ...group, w: group.p + (input.must?.has(r.id) ? MUST : 0) });
+      } else this.refused.set(r.id, 'room');
     }
     // The aisles are chosen once, for the groups there are to place.
     const free = freePlaces(this.fixed, reservations, this.env, this.sim);
@@ -93,7 +97,7 @@ export class Search {
 
   /** Whether an arrangement with this score seats every group that can be placed. */
   everyone([people]) {
-    return -people === this.groups.reduce((s, g) => s + g.p, 0);
+    return -people === this.groups.reduce((s, g) => s + g.w, 0);
   }
 
   /** Whether an arrangement with this score leaves nothing to improve. */
@@ -153,9 +157,11 @@ export class Search {
     this.places.take(removed);
     const back = removed.flatMap((u) => u.chain.groups).sort(byPeople);
     // Once more people are lost than were missing the round is worse whatever follows.
-    let spare = missing.reduce((s, g) => s + g.p, 0);
-    for (const g of [...missing.sort(byPeople), ...back]) {
-      if (!(yield* this.places.seat(g, order))) spare -= g.p;
+    let spare = missing.reduce((s, g) => s + g.w, 0);
+    // Those that must keep a table go first.
+    const next = [...missing.sort(byPeople), ...back];
+    for (const g of [...next.filter((g) => g.w > MUST), ...next.filter((g) => g.w < MUST)]) {
+      if (!(yield* this.places.seat(g, order))) spare -= g.w;
       if (spare < 0) break;
     }
     const any = saved.length > 0 || this.units.length > 0;

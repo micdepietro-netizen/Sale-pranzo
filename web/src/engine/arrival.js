@@ -168,7 +168,7 @@ export function* builtByArrival(search, score, offer) {
   places.take(saved);
   const rnd = seeded(search.seed);
   const groups = [...search.groups].sort(byArrival);
-  const total = groups.reduce((s, g) => s + g.p, 0);
+  const total = groups.reduce((s, g) => s + g.w, 0);
   let best = score;
   let left = [];
   for (let i = 0; i <= REBUILDS && !places.spent && -best[0] < total; i++) {
@@ -196,7 +196,7 @@ export function* builtByArrival(search, score, offer) {
       if (places.spent || spare < 0) break;
       if (!(yield* build.seat(group, options, scan))) {
         left.push(group);
-        spare -= group.p;
+        spare -= group.w;
       }
       yield* places.breathe();
     }
