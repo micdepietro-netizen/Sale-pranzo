@@ -104,21 +104,12 @@ for (const [device, options] of [
 }
 
 test('what is not saved is asked about before a new evening', async () => {
-  const { page, context, errors } = await start();
-  await page.getByRole('button', { name: 'Cambia data o nome' }).click();
-  await form(page, 'Serata aperta').getByLabel('Data', { exact: true }).fill('2026-12-26');
-  await button(form(page, 'Serata aperta'), 'Annulla').click();
+  // One booking fewer than the saved evening.
+  const { page, context, errors } = await start(PHONE, { ...DATA, res: [party(1)] });
+  const card = await cardOf(page);
+  await card.getByLabel('Data', { exact: true }).fill('2026-12-26');
+  await button(card, 'Annulla').click();
   assert.equal((await state(page)).sim.date, '2026-12-24', '"Annulla" of the card changes nothing');
-  await page.evaluate(() => {
-    const s = JSON.parse(localStorage.getItem('simSale2'));
-    s.res.pop();
-    localStorage.setItem('simSale2', JSON.stringify(s));
-  });
-  await page.reload();
-  await tab(page, 'Altro').click();
-  await more(page)
-    .getByRole('button', { name: /^Serate salvate/ })
-    .click();
   await button(page, 'Nuova serata').click();
   await button(form(page, 'Nuova serata'), 'Crea la serata').click();
   const question = page.getByRole('dialog', { name: 'Creare la nuova serata?' });
