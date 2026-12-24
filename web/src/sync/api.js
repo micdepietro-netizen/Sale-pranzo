@@ -15,8 +15,7 @@ export const DATA_FORMAT = 2;
 export const OUTDATED_STATUS = 426;
 
 /** What is said when the server speaks an older format than this page. */
-export const SERVER_OLD =
-  'Il server è da aggiornare: aggiornalo (lo fa da solo alle 7:00), intanto le modifiche restano su questo dispositivo.';
+export const SERVER_OLD = 'Il server è da aggiornare: intanto le modifiche restano su questo dispositivo.';
 /** An older server does not let the header through from the app's copy: the ping goes without. */
 const PING = '/api/ping';
 
@@ -78,7 +77,12 @@ export function normalizeBase(address) {
 export function serverApi(base, pin, fetchFn = (...a) => fetch(...a), timeout = TIMEOUT_MS) {
   const root = normalizeBase(base);
   const q = (name) => '?name=' + encodeURIComponent(name);
+  /** Set when the server may have changed: the next request asks its format first. */
+  let unsure = false;
+  let checking = null;
   async function request(method, path, body) {
+    // Only what writes waits: reading an older server does no harm.
+    if (unsure && method !== 'GET') await (checking ??= current().finally(() => (checking = null)));
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), timeout);
     let res, data;
@@ -97,7 +101,13 @@ export function serverApi(base, pin, fetchFn = (...a) => fetch(...a), timeout = 
       data = await res.json().catch(() => ({}));
     } catch {
       // Not given up, so refused at once: by the browser, if the server is older.
-      if (path !== PING && !abort.signal.aborted && (await older())) throw new ServerError(0, SERVER_OLD);
+      if (path !== PING && !abort.signal.aborted) {
+        const ping = await request('GET', PING).catch(() => null);
+        if (isOlder(ping)) {
+          tellServerAge(true);
+          throw new ServerError(0, SERVER_OLD);
+        }
+      }
       throw new ServerError(0, 'Server non raggiungibile.');
     } finally {
       clearTimeout(timer);
@@ -110,15 +120,20 @@ export function serverApi(base, pin, fetchFn = (...a) => fetch(...a), timeout = 
     return data;
   }
   /** Whether the ping says that the server is older than this page. */
-  async function older() {
-    const ping = await request('GET', PING).catch(() => null);
-    const old = ping?.app === 'sale-pranzo' && !(ping.format >= DATA_FORMAT);
-    if (old) tellServerAge(true);
-    return old;
+  const isOlder = (ping) => ping?.app === 'sale-pranzo' && !(ping.format >= DATA_FORMAT);
+  /** Asks the server its format: an older one, which may well answer, gets nothing. */
+  async function current() {
+    const ping = await request('GET', PING);
+    const old = isOlder(ping);
+    tellServerAge(old);
+    if (old) throw new ServerError(0, SERVER_OLD);
+    unsure = false;
   }
   return {
     base: root,
     ping: () => request('GET', PING),
+    current,
+    doubt: () => (unsure = true),
     update: () => request('GET', '/api/update'),
     askUpdate: (action) => request('POST', '/api/update', { action }),
     auth: () => request('POST', '/api/auth', { pin }),

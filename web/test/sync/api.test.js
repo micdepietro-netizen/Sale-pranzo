@@ -174,3 +174,36 @@ test('with the server down a blocked request is still a server that does not ans
   });
   await assert.rejects(api.list(), { status: 0, message: 'Server non raggiungibile.' });
 });
+
+test('current() stops at a server older than this page, which may well answer', async () => {
+  const sent = [];
+  let format = 1;
+  const fn = async (url) => {
+    sent.push(new URL(url).pathname);
+    return json(200, { app: 'sale-pranzo', format });
+  };
+  const api = serverApi('100.64.0.5', '123456', fn);
+  await assert.rejects(api.current(), { status: 0, message: SERVER_OLD });
+  format = DATA_FORMAT;
+  await api.current();
+  assert.deepEqual(sent, ['/api/ping', '/api/ping']);
+});
+
+test('after a doubt nothing is sent before the ping has said the server is current', async () => {
+  const sent = [];
+  let format = 1;
+  const fn = async (url) => {
+    sent.push(new URL(url).pathname);
+    return json(200, { app: 'sale-pranzo', format });
+  };
+  const api = serverApi('100.64.0.5', '123456', fn);
+  api.doubt();
+  const both = [api.ops({ name: 'a', ops: [] }), api.presence({})];
+  for (const one of both) await assert.rejects(one, { status: 0, message: SERVER_OLD });
+  assert.deepEqual(sent, ['/api/ping']);
+  format = DATA_FORMAT;
+  sent.length = 0;
+  await api.ops({ name: 'a', ops: [] });
+  await api.list();
+  assert.deepEqual(sent, ['/api/ping', '/api/ops', '/api/list']);
+});
