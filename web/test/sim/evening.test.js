@@ -130,6 +130,7 @@ test('the default evening is calculated as before midnight was told apart', () =
   const recorded = JSON.parse(readFileSync(new URL('default-evening.json', import.meta.url), 'utf8'));
   const S = initialState();
   const env = { ...makeEnv(S.p, S.res), zones: S.zones };
-  const result = simulate(recorded.tables, analyze(recorded.tables, env, true), S.res, S.sim);
+  // Recorded with the 10 minutes between two groups of that time.
+  const result = simulate(recorded.tables, analyze(recorded.tables, env, true), S.res, { ...S.sim, reset: 10 });
   assert.deepEqual(JSON.parse(JSON.stringify(result)), recorded.result);
 });

@@ -49,6 +49,9 @@ export function migrate(s) {
     if (s.p.fwallc == null) s.p.fwallc = 0;
   }
   if (ver < 6) (s.zones || []).forEach((z) => z[0] === 75 && z[1] === 75 && z[2] === 245 && (z[2] = 210));
+  // The time between two groups went from 10 to 20 minutes. Once: a 10 chosen
+  // afterwards stays.
+  if (ver < 7 && +s.sim?.reset === 10) s.sim.reset = DEFAULT_SIM.reset;
   if (ver < 7) {
     // What was noted to tell an untouched plan now holds the entries too.
     for (const key of ['fresh', 'unarranged']) if (s[key]) s[key] = withEntries(s[key], s);

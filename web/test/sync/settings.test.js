@@ -64,7 +64,7 @@ test('what was changed here and not yet told is not written over by others', () 
 test('bad values of the server are not written', () => {
   const s = screen({ stock: 30 });
   applyView(s, view({ ...mOf(s), stock: -1, chair: 'x', date: 'soon', reset: 9999 }), null);
-  assert.deepEqual([s.sim.stock, s.p.chair, s.sim.date, s.sim.reset], [30, 45, undefined, 10]);
+  assert.deepEqual([s.sim.stock, s.p.chair, s.sim.date, s.sim.reset], [30, 45, undefined, 20]);
   const d = { ...view(mOf(s)), t: { a: { id: 'a', s: 'x' } }, r: { 1: { id: 1, arr: -4 } }, ro: ['1'] };
   applyView(s, d, null);
   assert.deepEqual([s.tables, s.res], [[{ id: 'a' }], [{ id: 1 }]]);

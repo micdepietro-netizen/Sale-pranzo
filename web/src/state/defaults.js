@@ -31,7 +31,7 @@ export const DEFAULT_SIM = {
   open: '19:30',
   last: '22:30',
   close: '23:30',
-  reset: 10,
+  reset: 20,
   wait: 20,
   order: 'QRS',
   maxMoves: 4,

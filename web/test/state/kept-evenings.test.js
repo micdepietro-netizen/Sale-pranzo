@@ -93,6 +93,16 @@ test('what was noted to tell an untouched plan holds after the update', () => {
   assert.equal(after.unarranged, fingerprint(after));
 });
 
+test('twenty minutes between two groups: 10 is converted once', () => {
+  const old = (reset, ver = 6) => restore({ ver, tables: [], res: [], p: {}, sim: { reset } }).sim.reset;
+  assert.deepEqual([old(10), old('10'), old(15), old(0), old(10, VERSION)], [20, 20, 15, 0, 10]);
+  assert.equal(initialState().sim.reset, 20);
+  assert.equal(restore({ tables: [], res: [] }).sim.reset, 20);
+  const chosen = restore({ tables: [], res: [] });
+  chosen.sim.reset = 10;
+  assert.equal(restore(JSON.parse(JSON.stringify(snapshot(chosen, 'plan')))).sim.reset, 10);
+});
+
 test('a saved state with bad values is read without them', () => {
   const s = restore({
     ver: VERSION,

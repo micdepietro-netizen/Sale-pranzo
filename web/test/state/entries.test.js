@@ -17,7 +17,7 @@ test('the entries of a state: every setting of the layout, none of the drawing',
     comfort: 'compatto',
     rows: true,
     order: 'QRS',
-    reset: 10,
+    reset: 20,
     open: '19:30',
     last: '22:30',
     close: '23:30',
@@ -50,7 +50,7 @@ test('written: what is there; kept: what is not, unless asked to drop it', () =>
   const s = initialState();
   Object.assign(s.sim, { date: '2026-12-31', stock: 30 });
   assert.equal(writeEntries(s, { chair: 50, reset: 'x' }), true);
-  assert.deepEqual([s.p.chair, s.sim.reset, s.sim.stock, s.sim.date], [50, 10, 30, '2026-12-31']);
+  assert.deepEqual([s.p.chair, s.sim.reset, s.sim.stock, s.sim.date], [50, 20, 30, '2026-12-31']);
   assert.equal(writeEntries(s, { stock: 20 }, ['date', 'stock']), false, 'no setting of the rooms');
   assert.deepEqual([s.sim.stock, 'date' in s.sim], [20, false]);
 });
