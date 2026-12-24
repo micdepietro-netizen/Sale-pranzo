@@ -135,7 +135,7 @@ export async function save(id) {
  * For a booking whose table no longer serves: the change of tables that seats it
  * by moving others, or null when there is none to propose.
  */
-export async function proposeMoves(id) {
+export async function proposeMoves(id, signal) {
   const sig = evening(id);
   const { tables, res } = ctx.S;
   // Only this booking is looking for a table: the others without one stay so.
@@ -143,7 +143,7 @@ export async function proposeMoves(id) {
     tables: tables.map((t) => (t.p === id ? { ...t, p: null } : t)),
     reservations: res.filter((r) => r.id === id || hasTable(tables, r.id)),
   });
-  const plan = await thePlanner().plan(input, { kind: 'updateEvening' });
+  const plan = await thePlanner().plan(input, { kind: 'updateEvening', signal });
   const proposal = plan?.proposal;
   if (!proposal?.changes.length || !hasTable(proposal.tables, id) || proposal.wall?.includes(id)) return null;
   if (losers(tables, proposal.tables).length) return null;

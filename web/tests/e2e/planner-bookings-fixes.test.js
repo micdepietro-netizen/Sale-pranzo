@@ -91,13 +91,29 @@ test('bug 35: a minute that passes does not stop "Cambia i tavoli"', async () =>
   await button(panel(page), 'Vedi chi cambia tavolo').click();
   await page.clock.fastForward(61000);
   await page.waitForTimeout(500);
-  await button(panel(page), 'Cambia i tavoli')
-    .click()
-    .catch(() => button(panel(page), 'Cambia tavolo').click());
+  await button(panel(page), 'Cambia tavolo').click();
   await page.waitForFunction(
     () => JSON.parse(localStorage.getItem('simSale2')).tables.find((t) => t.p === 1)?.x === 600,
     null,
     { timeout: 8000 },
   );
+  await finish(app);
+});
+
+test('bug 36: "Disponi i tavoli" starts with a booking open that does not fit its table', async () => {
+  const app = await open(
+    (s) => {
+      const out = pair('20:00')(s);
+      out.res.push(booking(3, 'Neri', '23:00', 2));
+      return out;
+    },
+    { size: TABLET },
+  );
+  const { page } = app;
+  await row(page, 'Bassi').click();
+  await more(page, 4);
+  await seen(panel(page).getByText('il suo tavolo non va più bene'));
+  await button(page, 'Disponi i tavoli').click();
+  await waitTables(page, 3);
   await finish(app);
 });

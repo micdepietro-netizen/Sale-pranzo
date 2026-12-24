@@ -20,7 +20,9 @@ import {
   write,
   written,
 } from '../../actions/seating.js';
+import { proposals } from '../../actions/proposals.js';
 import { thePlanner, stockGiven } from '../../planning.js';
+import { busy } from '../../view.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { ctx, env, rev, roomOf } from '../../context.js';
 
@@ -97,18 +99,17 @@ export function TableAnswer({ booking: r, onTime }) {
   const timed = r.arr == null && r.left == null;
 
   // Its table no longer serves: look for a change that moves others.
-  const stuck = own && answer && !found;
+  // While the tables are being arranged the engine is theirs.
+  const arranging = !!busy.value || !!proposals.value?.searching;
+  const stuck = own && answer && !found && !arranging;
   useEffect(() => {
     if (!stuck) return;
-    let on = true;
-    proposeMoves(id).then(
-      (result) => on && setChange(result),
+    const asked = new AbortController();
+    proposeMoves(id, asked.signal).then(
+      (result) => !asked.signal.aborted && setChange(result),
       (error) => error.name !== 'AbortError' && console.warn(error),
     );
-    return () => {
-      on = false;
-      thePlanner().cancel();
-    };
+    return () => asked.abort();
   }, [stuck, sig]);
 
   const proposed = stuck && change?.sig === evening(id) ? change : null;
