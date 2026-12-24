@@ -739,6 +739,10 @@ export class Session {
       if (this.name === name) this.#failed(e, name);
       return;
     }
+    if (this.failing) {
+      this.failing = false;
+      this.onStatus('heard');
+    }
     // Older than what has arrived meanwhile.
     if (this.name !== name || (this.seq !== seq && s.seq < this.seq)) return;
     this.#queue(this.#gone(s, top));

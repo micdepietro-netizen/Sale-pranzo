@@ -210,7 +210,16 @@ function gone(name, onScreen = ctx.S.name === name) {
 /** The evening this tab records or would open again, if any. */
 const toReopen = () => live.offline?.name ?? lastOpen.get(live.session.server);
 
+/** Something has come from the server: it is not lost, if nothing waits to reach it. */
+function heard() {
+  if (!live.lost || live.session?.unsent) return;
+  live.lost = false;
+  if (live.message.startsWith('Server non raggiungibile')) live.message = '';
+  live.render();
+}
+
 function onStatus(status, detail) {
+  if (status === 'heard') return live.connected && heard();
   if (status === 'missing') {
     if (toReopen() === detail) leftShared();
   } else if (status === 'open') {
@@ -307,6 +316,7 @@ function onMessage(msg) {
   clearTimeout(reconnectTimer);
   reconnectTimer = null;
   reconnectMs = RECONNECT_MS;
+  if (msg.type !== 'hello') heard();
   if (msg.type === 'hello') {
     live.list = msg.list || [];
     live.connected = true;

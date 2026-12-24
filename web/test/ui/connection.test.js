@@ -20,7 +20,7 @@ import {
   startServer,
   waitingCount,
 } from '../../src/ui/live/connection.js';
-import { live, othersOnEvening, sharing } from '../../src/ui/live/state.js';
+import { connectionNote, live, othersOnEvening, sharing } from '../../src/ui/live/state.js';
 import { dismiss, lastingText } from '../../src/ui/live/words.js';
 import { busy, lasting, notice } from '../../src/ui/view.js';
 import { FakeServer } from '../sync/fakeserver.js';
@@ -710,4 +710,25 @@ test('an evening that cannot be loaded leaves everything as it was', async () =>
   assert.equal(busy.value, null);
   assert.equal(ctx.S.name, '31/12');
   assert.deepEqual(ctx.unplaced, [7]);
+});
+
+/** Another saves over the evening, and the page cannot read it. */
+async function failedRead() {
+  down = true;
+  stream.onmessage({ data: JSON.stringify({ type: 'replace', name: '31/12', seq: 9, from: 'other#1' }) });
+  await wait();
+  assert.equal(connectionNote(), 'Non collegato, invio dopo');
+  down = false;
+}
+
+test('after a failed read the capsule clears at the next message', async () => {
+  await failedRead();
+  stream.onmessage({ data: JSON.stringify({ type: 'presence', list: [] }) });
+  assert.equal(connectionNote(), '');
+});
+
+test('after a failed read the capsule clears when a read goes through', async () => {
+  await failedRead();
+  await wait(700);
+  assert.equal(connectionNote(), '');
 });
