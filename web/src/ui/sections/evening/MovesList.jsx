@@ -24,7 +24,7 @@ export function Warnings({ entry }) {
   return (
     <>
       {occupied.map((o) => (
-        <p key={o.id} class={early ? 'move-note early' : 'move-note'}>
+        <p key={o.id} class="move-note">
           ATTENZIONE: {o.table} risulta occupato da {o.name}
         </p>
       ))}
