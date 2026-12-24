@@ -369,7 +369,9 @@ function askAgain(at) {
   if (again) at.replaced = true;
   // Only our own proposal is on the page: the question starts again from the
   // tables of before, and stays one step of "Annulla".
-  const ours = at.pushed && contents(ctx.S.tables) === at.shown;
+  // Not once a group we gave a table to has arrived at it: it sits there now.
+  const arrived = (r) => r.arr != null && !at.had.has(r.id) && ctx.S.tables.some((t) => t.p === r.id);
+  const ours = at.pushed && contents(ctx.S.tables) === at.shown && !ctx.S.res.some(arrived);
   const from = ours ? { before: at.before, had: at.had, pushed: true } : {};
   queueMicrotask(() => {
     if (searching) thePlanner().cancel();
