@@ -17,6 +17,7 @@ import android.print.PrintAttributes;
 import android.print.PrintManager;
 import android.util.DisplayMetrics;
 import android.view.Display;
+import android.view.View;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
@@ -65,6 +66,8 @@ public class MainActivity extends ComponentActivity {
   private SharedPreferences prefs;
   private Config config;
   private final ShownPage page = new ShownPage();
+  private final PageDeaths deaths = new PageDeaths();
+  private View deadPage;
 
   @Override
   protected void onCreate(Bundle state) {
@@ -107,18 +110,40 @@ public class MainActivity extends ComponentActivity {
 
   /**
    * The process that drew the page is gone, and its WebView cannot be used
-   * again: a new one takes its place and loads the page that was wanted.
+   * again: a new one takes its place and loads the page that was wanted, unless
+   * it keeps dying.
    */
   private void rebuildPage() {
     main.removeCallbacks(noBackAnswer);
+    main.removeCallbacks(serverTooSlow);
     backButton.forget();
     frame.removeView(web);
     web.destroy();
     web = newWebView();
     frame.addView(web);
     paint();
+    if (deaths.reload(SystemClock.elapsedRealtime())) openWanted();
+    else showDeadPage();
+  }
+
+  private void openWanted() {
     if (page.settingsWanted() || !config.complete()) openSettings();
     else openSimulator();
+  }
+
+  /** Covers the new WebView, which has loaded nothing, until a page is opened. */
+  private void showDeadPage() {
+    closeDeadPage();
+    deadPage = DeadPage.create(this, () -> {
+      deaths.reset();
+      openWanted();
+    });
+    frame.addView(deadPage);
+  }
+
+  private void closeDeadPage() {
+    frame.removeView(deadPage);
+    deadPage = null;
   }
 
   /**
@@ -198,6 +223,7 @@ public class MainActivity extends ComponentActivity {
     getTheme().applyStyle(R.style.AppTheme, true);
     lockOrientation();
     paint();
+    if (deadPage != null) showDeadPage(); // Made again in the colors of the new theme.
   }
 
   @Override
@@ -284,6 +310,7 @@ public class MainActivity extends ComponentActivity {
   }
 
   private void openSettings() {
+    closeDeadPage();
     page.load(true);
     backButton.forget();
     main.removeCallbacks(serverTooSlow);
@@ -291,6 +318,7 @@ public class MainActivity extends ComponentActivity {
   }
 
   private void openSimulator() {
+    closeDeadPage();
     page.load(false);
     backButton.forget();
     awaitServer();
