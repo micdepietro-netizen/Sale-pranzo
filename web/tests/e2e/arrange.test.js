@@ -491,13 +491,14 @@ test('a reservation removed while arranging leaves no table of its own', async (
   await context.close();
 });
 
-/** From now on the drawing of the passages fails, and with it the redraw. */
+/** From now on the simulation of the evening fails, and with it the redraw. */
 const breakRedraw = (page) =>
   page.evaluate(() => {
-    const draw = HTMLCanvasElement.prototype.toDataURL;
-    HTMLCanvasElement.prototype.toDataURL = function (...args) {
-      if (this.width === 480) throw new Error('broken');
-      return draw.apply(this, args);
+    const sort = Array.prototype.sort;
+    Array.prototype.sort = function (...args) {
+      // The arrivals, which only the simulation puts in order.
+      if (this[0] && 'arr' in this[0]) throw new Error('broken');
+      return sort.apply(this, args);
     };
   });
 

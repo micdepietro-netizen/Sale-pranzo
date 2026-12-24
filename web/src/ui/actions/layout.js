@@ -33,7 +33,7 @@ function place(tables, unplaced = [], rules) {
 
 /** Returns a function that goes back to the plan as it is now, if it was replaced. */
 function checkpoint() {
-  const { S, sel, unplaced, autoSplit, A, SIM, overlayURL, tNow } = ctx;
+  const { S, sel, unplaced, autoSplit, A, SIM, tNow } = ctx;
   const { tables } = S;
   const { party } = S.p;
   return () => {
@@ -42,7 +42,7 @@ function checkpoint() {
     S.tables = tables;
     S.p.party = party;
     // What was calculated for them, as calculating it again may fail again.
-    Object.assign(ctx, { sel, unplaced, autoSplit, A, SIM, overlayURL, tNow });
+    Object.assign(ctx, { sel, unplaced, autoSplit, A, SIM, tNow });
     save();
     rev.value = rev.peek() + 1;
   };
