@@ -1471,7 +1471,7 @@ test('"Annulla" asks before it drops changes made after an opening', async () =>
   await button(page, 'Annulla').click();
   assert.equal(await question.getByRole('heading').textContent(), 'Torni alla serata «31/12»?');
   assert.ok(await question.getByText(ASKS, { exact: true }).isVisible());
-  assert.equal(await button(question, 'Torna indietro').getAttribute('class'), 'act');
+  assert.equal(await button(question, 'Torna indietro').getAttribute('class'), 'primary');
   await button(question, 'Annulla').click();
   await question.waitFor({ state: 'detached' });
   assert.equal((await state(page)).res[0].p, 5);
