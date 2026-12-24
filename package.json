@@ -9,6 +9,7 @@
     "test:unit": "node --test --experimental-test-coverage --test-coverage-include='web/src/**' --test-coverage-exclude='web/src/ui/**' --test-coverage-lines=95 --test-coverage-branches=90 --test-coverage-functions=90 'web/test/**/*.test.js'",
     "test:ui": "npm run build && node --test --test-concurrency=1 \"web/tests/e2e/*.test.js\"",
     "coverage:ui": "node web/tests/ui-coverage.mjs 95",
+    "coverage:ui:part": "node web/tests/ui-coverage.mjs",
     "test:golden": "npm run build && node web/tests/golden/golden.cjs web/dist/index.html",
     "lint": "eslint . && prettier --check \"web/**/*.{js,jsx,mjs,cjs,css,html}\" \"server/internal/web/assets/*.html\" \"*.{js,json,md}\" && npm run build && html-validate web/dist/index.html server/internal/web/assets/landing.html",
     "format": "prettier --write \"web/**/*.{js,jsx,mjs,cjs,css,html}\" \"server/internal/web/assets/*.html\" \"*.{js,json,md}\""
