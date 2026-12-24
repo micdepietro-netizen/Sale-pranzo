@@ -24,7 +24,7 @@ import { TextPage } from '../../controls/TextPage.jsx';
 import { ctx, rev } from '../../context.js';
 import { newReservationId } from '../../live/connection.js';
 import { statesNow } from '../../actions/presence.js';
-import { answerOf, moving, refusal, write } from '../../actions/seating.js';
+import { answerOf, moving, recallMarks, refusal, write } from '../../actions/seating.js';
 import { isTimed } from '../../moment.js';
 import { busy, notice, panel, section, wide } from '../../view.js';
 import { ArrangePanel } from '../plan/ArrangePanel.jsx';
@@ -220,6 +220,10 @@ export function BookingsSection() {
   // The new reservation the list has still to scroll to.
   const added = useRef(null);
 
+  // After a reload, the tables that no longer served are asked about again.
+  useEffect(() => {
+    recallMarks().catch((error) => console.warn(error));
+  }, []);
   // Leaving the section closes what it opened.
   useEffect(
     () => () => {

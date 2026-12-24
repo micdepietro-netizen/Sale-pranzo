@@ -110,9 +110,54 @@ export function answerOf(id) {
   return said && said.key === asked(id) ? said.kind : null;
 }
 
+// Which bookings were marked, so that a reload can ask about them again.
+const MARKED = 'simSaleMisfit';
+
+const openEvening = () => JSON.stringify([ctx.S.name, ctx.S.opened, ctx.S.sim.date]);
+
+function marked() {
+  try {
+    const { of, ids } = JSON.parse(localStorage.getItem(MARKED));
+    return of === openEvening() ? ids : [];
+  } catch {
+    return [];
+  }
+}
+
+function keepMarked(id, misfit) {
+  const ids = marked();
+  if (ids.includes(id) === misfit) return;
+  const next = misfit ? [...ids, id] : ids.filter((other) => other !== id);
+  try {
+    localStorage.setItem(MARKED, JSON.stringify({ of: openEvening(), ids: next }));
+  } catch (error) {
+    // A full storage only loses the mark at the next reload.
+    console.warn(error);
+  }
+}
+
+let recalled = false;
+
+/**
+ * Works out again, once after the page is opened, the marks of before: one
+ * question at a time, in the background.
+ */
+export async function recallMarks() {
+  if (recalled) return;
+  recalled = true;
+  for (const id of marked()) {
+    if (!stockGiven() || busy.peek()) return;
+    if (!askable(resById(id)) || !hasTable(ctx.S.tables, id)) continue;
+    const { sig, answer } = await askFit(id);
+    // Changed meanwhile: whoever changed it will be told when it is saved.
+    if (resById(id) && signature(id) === sig) noteAnswer(id, !!answer.tables && !answer.wall);
+  }
+}
+
 export function noteAnswer(id, found) {
   const own = hasTable(ctx.S.tables, id);
   const kind = own ? (found ? null : 'misfit') : found ? 'free' : null;
+  keepMarked(id, kind === 'misfit');
   if ((answers.peek().get(id)?.kind ?? null) === kind && (!kind || answers.peek().get(id).key === asked(id))) return;
   const next = new Map(answers.peek());
   if (kind) next.set(id, { kind, key: asked(id) });
@@ -135,14 +180,13 @@ export function markFull(id, full) {
  * now. A table against the wall is never taken here.
  */
 export async function save(id) {
-  const open = () => JSON.stringify([ctx.S.name, ctx.S.opened, ctx.S.sim.date]);
-  const from = open();
+  const from = openEvening();
   // Another device may go on changing the evening: a few times are enough.
   for (let i = 0; i < 4; i++) {
     if (!stockGiven() || busy.peek() || !askable(resById(id))) return;
     const { sig, answer } = await askFit(id);
     // Another evening was opened meanwhile: its booking with this id is not this one.
-    if (open() !== from) return;
+    if (openEvening() !== from) return;
     if (!resById(id) || signature(id) !== sig) continue;
     if (answer.tables && !answer.wall) return write(answer.tables);
     noteAnswer(id, false);

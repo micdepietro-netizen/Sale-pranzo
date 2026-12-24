@@ -4,7 +4,7 @@ import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
 import timed from './timed.cjs';
 
-const { launch, openApp } = browserHelpers;
+const { APP, launch, openApp } = browserHelpers;
 const { PHONE, TABLET, timedState } = timed;
 
 let browser;
@@ -269,5 +269,27 @@ test('bug 71: in an evening not yet arranged, looking at a booking creates nothi
   await seen(panel(page).getByText("C'è posto alle 19:30"));
   await close(page);
   await waitTables(page, 1);
+  await finish(app);
+});
+
+test('bug 70: the mark of a table that no longer serves is back after a reload', async () => {
+  // Served, not a file: Chromium may lose the storage of a file page reloaded at once.
+  const sample = await timedState(browser);
+  const saved = small([table(150, 1, 1)], [booking(1, 'Verdi', '20:00', 2)], { stock: 1 })(sample);
+  const app = await openApp(browser, {
+    ...PHONE,
+    url: 'http://tavoli.test/',
+    init: [(v) => localStorage.getItem('simSale2') || localStorage.setItem('simSale2', v), JSON.stringify(saved)],
+    routes: (page) => page.route('http://tavoli.test/', (r) => r.fulfill({ path: APP, contentType: 'text/html' })),
+  });
+  const { page } = app;
+  await page.getByRole('tab', { name: 'Prenotazioni', exact: true }).click();
+  await row(page, 'Verdi').click();
+  await more(page, 4);
+  await seen(panel(page).getByText('il suo tavolo non va più bene'));
+  await close(page);
+  await page.reload();
+  await page.getByRole('tab', { name: 'Prenotazioni', exact: true }).click();
+  await seen(row(page, 'Verdi').getByText('il suo tavolo non va più bene'));
   await finish(app);
 });
