@@ -208,6 +208,7 @@ La release viene pubblicata quando la pull request viene fusa in `main`.
    L'aggiornamento automatico viene provato su un Debian con systemd, con un GitHub finto e una chiave usa e getta.
 6. L'esito finale è il controllo `CI result`.
    Se servono altre modifiche, fai i commit e spingi il ramo: la CI riparte e la versione resta quella del tag.
+   I run ancora in corso sui commit precedenti di quel ramo, anche quello partito dal tag, vengono annullati.
 7. Quando è verde, fondi la pull request con un **merge commit** (non squash, non rebase).
 8. La fusione avvia la release, che non ripete i controlli:
    - compila l'APK e lo firma con la chiave del ristorante;
