@@ -47,6 +47,9 @@ export function isPast(r) {
   return now !== null && !!time && r.arr == null && eveningMinutes(time, toMinutes(ctx.S.sim.open)) < now;
 }
 
+/** Whether any group of the list has a table: the evening has been arranged. */
+export const arranged = () => ctx.S.tables.some((t) => t.p != null && resById(t.p));
+
 /** The groups that have a table in `from` and none in `to`. */
 const losers = (from, to) => from.filter((t) => t.p != null && resById(t.p) && !hasTable(to, t.p));
 

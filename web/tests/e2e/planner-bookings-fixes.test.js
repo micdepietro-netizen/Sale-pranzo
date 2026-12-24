@@ -166,7 +166,8 @@ test('bug 39: in the evening a new booking starts from the next half hour, and a
 });
 
 test('bug 52: opening a booking without a table where there is a place gives it one', async () => {
-  const app = await open(small([], [booking(1, 'Rossi', '19:30', 4)], { stock: 4 }));
+  const res = [booking(1, 'Rossi', '19:30', 4), booking(2, 'Verdi', '19:30', 4)];
+  const app = await open(small([table(150, 2, 2)], res, { stock: 6 }));
   const { page } = app;
   await row(page, 'Rossi').click();
   await seen(panel(page).getByText("C'è posto alle 19:30"));
@@ -252,5 +253,21 @@ test('bug 35: who has sat down meanwhile is not moved, and it is said', async ()
   await button(panel(page), 'Cambia tavolo').click();
   await seen(page.getByText('Nel frattempo si sono seduti Verdi, Bassi: ricalcolo.'));
   assert.equal((await state(page)).tables.find((t) => t.p === 1).x, 150);
+  await finish(app);
+});
+
+test('bug 71: in an evening not yet arranged, looking at a booking creates nothing', async () => {
+  const app = await open(small([], [booking(1, 'Rossi', '19:30', 4)], { stock: 4 }));
+  const { page } = app;
+  await row(page, 'Rossi').click();
+  await seen(panel(page).getByText("C'è posto alle 19:30"));
+  await close(page);
+  await page.waitForTimeout(1000);
+  assert.deepEqual((await state(page)).tables, []);
+  await row(page, 'Rossi').click();
+  await button(panel(page), 'Durata più lunga').click();
+  await seen(panel(page).getByText("C'è posto alle 19:30"));
+  await close(page);
+  await waitTables(page, 1);
   await finish(app);
 });

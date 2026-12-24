@@ -5,6 +5,7 @@ import { ROOMS } from '../../../plan/rooms.js';
 import { geometry } from '../../../tables/geom.js';
 import {
   answerOf,
+  arranged,
   askable,
   askFit,
   askTimes,
@@ -76,8 +77,9 @@ export function TableAnswer({ booking: r, onTime }) {
     if (!answer) return;
     noteAnswer(id, found);
     markFull(id, !found && !isPast(r));
-    // A place for a booking without a table: it gets it when it is left.
-    if (found) written.add(id);
+    // A place for a booking without a table: it gets it when it is left. Not
+    // before the evening is arranged, where only what was written is saved.
+    if (found && arranged()) written.add(id);
   }, [answer]);
 
   // The other times come with a second question, dropped when the booking changes.
