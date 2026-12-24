@@ -16,7 +16,7 @@ function pasted(name) {
   const found = source.match(new RegExp(`const ${name} =\\s*'([^']*)'`));
   if (!found) throw new Error(`list ${name} not found in scenarios.cjs`);
   let id = 0;
-  return parseReservations(found[1].replaceAll('\\n', '\n'), () => ++id);
+  return parseReservations(found[1].replaceAll('\\n', '\n'), () => ++id).list;
 }
 
 // Settings as the scenarios set them; atLeast is the people to seat.
