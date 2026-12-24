@@ -57,7 +57,12 @@
 .table-answer p {
   margin: 0;
 }
-.table-answer.quiet,
+/* Every first line is as high as the others, so that one can take the place of another. */
+.table-answer > p:first-child {
+  min-height: 1.375rem;
+  line-height: 1.375rem;
+}
+.table-answer .quiet,
 .answer-hint {
   font-size: 0.8125rem;
   color: var(--text-2);

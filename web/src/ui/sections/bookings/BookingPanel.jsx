@@ -8,7 +8,7 @@ import { Panel } from '../../controls/Panel.jsx';
 import { Segmented } from '../../controls/Segmented.jsx';
 import { Stepper } from '../../controls/Stepper.jsx';
 import { ctx, resById } from '../../context.js';
-import { busy } from '../../view.js';
+import { busy, wide } from '../../view.js';
 import { groupName, peopleText } from '../../plan/labels.js';
 import { picture } from '../plan/TablePanel.jsx';
 import { written } from '../../actions/seating.js';
@@ -143,6 +143,17 @@ export function BookingPanel({ booking: r, state, open, row, onClose, onRemove, 
     return () => removeEventListener('resize', show);
   }, []);
 
+  // On a phone the sheet keeps the height it opened with: what the answer adds
+  // goes under the fold, and nothing above it moves.
+  const content = useRef(null);
+  const sheet = !wide.value;
+  useLayoutEffect(() => {
+    if (!sheet) return;
+    const panel = content.current.closest('.panel');
+    panel.style.height = `${panel.offsetHeight}px`;
+    return () => (panel.style.height = '');
+  }, [r.id, sheet]);
+
   const people = +r.p;
   const tables = +r.tv || 1;
   return (
@@ -177,7 +188,7 @@ export function BookingPanel({ booking: r, state, open, row, onClose, onRemove, 
       onCover={onCover}
       disabled={!!busy.value}
     >
-      <div class="panel-content booking-content" key={r.id}>
+      <div class="panel-content booking-content" key={r.id} ref={content}>
         <Presence id={r.id} />
         <div class="card">
           <Counter

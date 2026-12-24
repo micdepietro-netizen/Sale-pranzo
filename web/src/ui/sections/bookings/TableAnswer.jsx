@@ -115,15 +115,36 @@ export function TableAnswer({ booking: r, onTime }) {
     return () => asked.abort();
   }, [stuck, sig]);
 
-  // While it is asked again the answer keeps its room, so that nothing under a
-  // finger moves.
-  const pending = !!sig && failed !== sig && (!answer || (looking && timed && !others));
+  // What a longer answer adds would move the buttons under a finger: while one
+  // is held, and something changed since it was pressed, the line waits.
   const box = useRef(null);
+  const now = useRef(sig);
+  now.current = sig;
+  const [pressed, setPressed] = useState(null);
+  useEffect(() => {
+    const down = ({ target }) => {
+      // The buttons of the answer itself must stay to be clicked.
+      if (target.closest?.('.panel button') && !box.current?.contains(target)) setPressed({ sig: now.current });
+    };
+    const up = () => setPressed(null);
+    addEventListener('pointerdown', down, true);
+    addEventListener('pointerup', up);
+    addEventListener('pointercancel', up);
+    return () => {
+      removeEventListener('pointerdown', down, true);
+      removeEventListener('pointerup', up);
+      removeEventListener('pointercancel', up);
+    };
+  }, []);
+  const asking = !!sig && failed !== sig;
+  const blank = asking && (!answer || (!!pressed && pressed.sig !== sig));
+
+  // While it is asked again the answer keeps its room.
+  const pending = blank || (asking && looking && timed && !others);
   const height = useRef(0);
   useLayoutEffect(() => {
     if (!pending) height.current = box.current?.offsetHeight ?? 0;
   });
-  const room = { ref: box, style: pending && height.current ? { minHeight: `${height.current}px` } : undefined };
 
   const proposed = stuck && change?.sig === evening(id) ? change : null;
   const said = (list) =>
@@ -132,79 +153,93 @@ export function TableAnswer({ booking: r, onTime }) {
         {w}
       </p>
     ));
-  if (!wanted) return null;
-  if (!stock) {
-    return <p class="table-answer quiet">Per sapere se c'è posto indica i tavoli disponibili in "Disponi i tavoli".</p>;
-  }
-  if (failed === sig) return <p class="table-answer quiet">Non sono riuscito a controllare se c'è posto.</p>;
-  if (!answer) return pending && height.current ? <div class="table-answer" {...room} /> : null;
-  if (found) {
+
+  /** What the line says; it is there as soon as the booking is open. */
+  function line() {
+    if (!stock) {
+      return <p class="quiet">Per sapere se c'è posto indica i tavoli disponibili in "Disponi i tavoli".</p>;
+    }
+    if (!wanted) return <p class="quiet">Ha già il suo tavolo.</p>;
+    if (failed === sig) return <p class="quiet">Non sono riuscito a controllare se c'è posto.</p>;
+    if (blank) return <p class="quiet">{'\u00a0'}</p>;
+    if (found) {
+      return (
+        <>
+          <p class="answer-yes">
+            <Icon name="check" />
+            C'è posto alle {r.t}
+          </p>
+          {said(warnings)}
+        </>
+      );
+    }
     return (
-      <div class="table-answer" role="status" {...room}>
-        <p class="answer-yes">
-          <Icon name="check" />
-          C'è posto alle {r.t}
+      <>
+        <p class="answer-no">
+          <span class="alert-mark" aria-hidden="true">
+            !
+          </span>
+          {own
+            ? `Alle ${r.t} il suo tavolo non va più bene`
+            : isPast(r)
+              ? `Le ${r.t} sono già passate`
+              : `Alle ${r.t} è tutto pieno`}
         </p>
-        {said(warnings)}
-      </div>
+        {timed && !others && <p class="answer-hint">Cerco altre ore...</p>}
+        {others?.times?.length > 0 && (
+          <>
+            <p class="answer-hint">C'è posto a queste ore:</p>
+            <div class="answer-times">
+              {others.times.map((time) => (
+                <button type="button" key={time} onClick={() => onTime(time)}>
+                  {time}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        {others?.times?.length === 0 && (
+          <p class="answer-hint">
+            {others.complete
+              ? "In tutta la serata non c'è un'altra ora libera."
+              : "Non ho trovato un'altra ora libera."}
+          </p>
+        )}
+        {answer.wall && (
+          <div class="answer-wall">
+            <b>Alle {r.t} solo con un lato contro il muro</b>
+            <p>{wallPlace(answer.tables, id)}. Sul lato del muro non si siede nessuno.</p>
+            {said(warnings)}
+            <button
+              type="button"
+              onClick={() => {
+                // The evening changed since the answer: it is asked again.
+                if (signature(id) !== got.sig) return setGot(null);
+                written.delete(id);
+                write(answer.tables);
+              }}
+            >
+              Usa il tavolo al muro
+            </button>
+          </div>
+        )}
+        {proposed && (
+          <>
+            {said(newWarnings(proposed.proposal.tables))}
+            <button type="button" class="answer-moves" onClick={() => (moving.value = proposed)}>
+              Vedi chi cambia tavolo
+            </button>
+          </>
+        )}
+      </>
     );
   }
+
+  if (!askable(r)) return null;
+  const room = pending && height.current ? { minHeight: `${height.current}px` } : undefined;
   return (
-    <div class="table-answer" role="status" {...room}>
-      <p class="answer-no">
-        <span class="alert-mark" aria-hidden="true">
-          !
-        </span>
-        {own
-          ? `Alle ${r.t} il suo tavolo non va più bene`
-          : isPast(r)
-            ? `Le ${r.t} sono già passate`
-            : `Alle ${r.t} è tutto pieno`}
-      </p>
-      {timed && !others && <p class="answer-hint">Cerco altre ore...</p>}
-      {others?.times?.length > 0 && (
-        <>
-          <p class="answer-hint">C'è posto a queste ore:</p>
-          <div class="answer-times">
-            {others.times.map((time) => (
-              <button type="button" key={time} onClick={() => onTime(time)}>
-                {time}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-      {others?.times?.length === 0 && (
-        <p class="answer-hint">
-          {others.complete ? "In tutta la serata non c'è un'altra ora libera." : "Non ho trovato un'altra ora libera."}
-        </p>
-      )}
-      {answer.wall && (
-        <div class="answer-wall">
-          <b>Alle {r.t} solo con un lato contro il muro</b>
-          <p>{wallPlace(answer.tables, id)}. Sul lato del muro non si siede nessuno.</p>
-          {said(warnings)}
-          <button
-            type="button"
-            onClick={() => {
-              // The evening changed since the answer: it is asked again.
-              if (signature(id) !== got.sig) return setGot(null);
-              written.delete(id);
-              write(answer.tables);
-            }}
-          >
-            Usa il tavolo al muro
-          </button>
-        </div>
-      )}
-      {proposed && (
-        <>
-          {said(newWarnings(proposed.proposal.tables))}
-          <button type="button" class="answer-moves" onClick={() => (moving.value = proposed)}>
-            Vedi chi cambia tavolo
-          </button>
-        </>
-      )}
+    <div class="table-answer" role="status" ref={box} style={room}>
+      {line()}
     </div>
   );
 }

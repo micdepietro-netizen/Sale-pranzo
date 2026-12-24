@@ -293,3 +293,28 @@ test('bug 70: the mark of a table that no longer serves is back after a reload',
   await seen(row(page, 'Verdi').getByText('il suo tavolo non va più bene'));
   await finish(app);
 });
+
+for (const size of [PHONE, TABLET]) {
+  test(`bug 72: "+" stays under the finger when the answer comes, ${size.viewport.width} px`, async () => {
+    const app = await open(small([table(150, 2, 1)], [booking(1, 'Verdi', '20:00', 2)], { stock: 2 }), { size });
+    const { page } = app;
+    await row(page, 'Verdi').click();
+    const plus = button(panel(page), 'Una persona in più');
+    await seen(panel(page).getByText('Ha già il suo tavolo.'));
+    await page.waitForTimeout(400);
+    const at = await plus.boundingBox();
+    await plus.click();
+    await seen(panel(page).getByText("C'è posto alle 20:00"));
+    assert.deepEqual(await plus.boundingBox(), at);
+    // Held until the answer gets long.
+    await plus.hover();
+    await page.mouse.down();
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('simSale2')).res[0].p >= 12);
+    assert.deepEqual(await plus.boundingBox(), at);
+    await page.mouse.up();
+    await seen(panel(page).getByText('il suo tavolo non va più bene'));
+    await page.waitForTimeout(1500);
+    assert.deepEqual(await plus.boundingBox(), at);
+    await finish(app);
+  });
+}
