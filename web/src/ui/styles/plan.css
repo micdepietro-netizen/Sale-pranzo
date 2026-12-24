@@ -470,17 +470,32 @@
   justify-content: space-between;
   /* With large text the figures take a second line. */
   flex-wrap: wrap;
-  gap: 0 8px;
+  gap: 0 10px;
   min-height: 40px;
   padding: 0 12px;
   border-radius: 20px;
   font-size: 0.8125rem;
   white-space: nowrap;
-  container-type: inline-size;
 }
+/* The figures take what the dots leave, so that the modules know their room. */
 .small .legend p {
+  flex: 1 1 0;
+  /* Never under its words: with large text the dots take the second line. */
+  min-width: min-content;
+  justify-content: flex-start;
+  gap: 10px;
   padding: 0;
-  gap: 6px;
+}
+.small .legend p b {
+  flex: none;
+}
+/* Modules without room go to a second line, which is cut away. */
+.small .legend p span {
+  display: flex;
+  flex-wrap: wrap;
+  height: 1.5em;
+  line-height: 1.5em;
+  overflow: hidden;
 }
 .small .legend p b,
 .small .legend li b {
@@ -511,13 +526,6 @@
 .legend i {
   font-style: normal;
 }
-/* The modules are said where the line has room for them. */
-@container (max-width: 18.5rem) {
-  .legend i {
-    display: none;
-  }
-}
-
 /* On a small tablet the capsule stops short of the tools, and the main action
    gives up its icon. */
 .small .top-row {

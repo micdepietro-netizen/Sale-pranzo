@@ -166,6 +166,49 @@ test('a small tablet says the seats on one line, and the chart stays a strip for
   }
 });
 
+/** The space between the parts of the one-line legend, and whether the modules are said. */
+const spacing = (page) =>
+  page.locator('.legend').evaluate((e) => {
+    const box = (node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return range.getBoundingClientRect();
+    };
+    const seats = box(e.querySelector('p b'));
+    const figures = e.querySelector('p span');
+    const tables = box(figures.firstChild);
+    const modules = figures.querySelector('i').getBoundingClientRect();
+    // Modules that found no room are on a second line, which is cut away.
+    const said = modules.width > 0 && modules.top < figures.getBoundingClientRect().bottom - 1;
+    const dot = e.querySelector('li').getBoundingClientRect();
+    return {
+      seats: tables.left - seats.right,
+      dots: dot.left - (said ? modules.right : tables.right),
+      oneLine: Math.abs((dot.top + dot.bottom) / 2 - (seats.top + seats.bottom) / 2) < 6,
+      said,
+      whole: !said || modules.right <= figures.getBoundingClientRect().right + 0.5,
+    };
+  });
+
+test('the one-line legend leaves room between its figures, and drops the modules for it', async () => {
+  const said = new Set();
+  for (const s of SIZES.slice(0, 4)) {
+    const { page, context } = await open(s);
+    for (const width of [null, 320]) {
+      if (width) await page.locator('.legend').evaluate((e, w) => (e.style.width = `${w}px`), width);
+      const at = `${name(s)} ${width ?? ''}`;
+      const found = await spacing(page);
+      assert.ok(found.oneLine, `${at}: ${JSON.stringify(found)}`);
+      assert.ok(found.seats >= 8 && found.seats <= 12.5, `${at}: ${JSON.stringify(found)}`);
+      assert.ok(found.dots >= 8, `${at}: ${JSON.stringify(found)}`);
+      assert.ok(found.whole, at);
+      said.add(found.said);
+    }
+    await context.close();
+  }
+  assert.ok(said.has(false), 'the modules give up their room');
+});
+
 test('phones lying down and narrow windows keep the phone view', async () => {
   for (const s of [size(915, 412, 412), size(932, 430, 430), size(890, 560, 600)]) {
     const { page, context } = await open(s);
