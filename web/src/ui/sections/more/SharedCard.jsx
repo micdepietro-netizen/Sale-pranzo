@@ -2,6 +2,7 @@
 // to the settings and out.
 import { leaveEvening } from '../../live/connection.js';
 import { live, reachable, sharing, statusText, usingCopy } from '../../live/state.js';
+import { appUpdate } from '../../controls/appUpdate.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { Row } from '../../controls/Rows.jsx';
 import { ctx, rev } from '../../context.js';
@@ -17,7 +18,8 @@ function doing({ serata, sel }) {
 
 export function SharedCard({ current }) {
   void rev.value;
-  const state = statusText();
+  const update = appUpdate.info();
+  const state = update?.refused ? 'Versione non aggiornata' : statusText();
   // Inside the app the settings are the app's own page.
   const inApp = !!live.config?.fromApp && !!window.AndroidApp;
   // Without the server only this device is known to be there.
@@ -72,7 +74,19 @@ export function SharedCard({ current }) {
           </div>
         )}
       </div>
-      {usingCopy() && (
+      {update && (
+        <>
+          <p class="more-hint">{update.why}</p>
+          {update.action && (
+            <div class="card">
+              <div class="link gray">
+                <Row icon="refresh-cw" text={update.action} onClick={appUpdate.open} />
+              </div>
+            </div>
+          )}
+        </>
+      )}
+      {usingCopy() && !update && (
         <>
           <p class="more-hint">
             Stai usando la copia del simulatore salvata nell'app, perché il server non rispondeva.

@@ -6,6 +6,32 @@
  */
 export const TIMEOUT_MS = 10000;
 
+/**
+ * The format of the data that the page and the server exchange, named in every
+ * request. Raise it together with DataFormat in server/internal/web/format.go.
+ */
+export const DATA_FORMAT = 2;
+/** The server's answer to a page whose format it does not accept any more. */
+export const OUTDATED_STATUS = 426;
+
+const listeners = new Set();
+let outdated = false;
+
+/**
+ * Calls heard() when the server refuses this page as too old, also if it did
+ * before. Returns how to stop.
+ */
+export function onOutdated(heard) {
+  listeners.add(heard);
+  if (outdated) heard();
+  return () => listeners.delete(heard);
+}
+
+function tellOutdated() {
+  outdated = true;
+  for (const heard of listeners) heard();
+}
+
 /** Errore di una richiesta: status 0 se il server non risponde. */
 export class ServerError extends Error {
   constructor(status, message) {
@@ -38,7 +64,7 @@ export function serverApi(base, pin, fetchFn = (...a) => fetch(...a), timeout = 
       res = await fetchFn(root + path, {
         method,
         cache: 'no-store',
-        headers: { 'content-type': 'application/json', 'x-pin': pin },
+        headers: { 'content-type': 'application/json', 'x-pin': pin, 'x-format': String(DATA_FORMAT) },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: abort.signal,
       });
@@ -50,6 +76,7 @@ export function serverApi(base, pin, fetchFn = (...a) => fetch(...a), timeout = 
     }
     // Given up while the answer was being read.
     if (abort.signal.aborted) throw new ServerError(0, 'Server non raggiungibile.');
+    if (res.status === OUTDATED_STATUS) tellOutdated();
     if (!res.ok) throw new ServerError(res.status, data.error || `Errore ${res.status} dal server.`);
     return data;
   }
@@ -66,6 +93,7 @@ export function serverApi(base, pin, fetchFn = (...a) => fetch(...a), timeout = 
     ops: (body) => request('POST', '/api/ops', body),
     presence: (p) => request('POST', '/api/presence', p),
     /** Indirizzo del canale degli aggiornamenti (il codice va nell'indirizzo). */
-    eventsUrl: (client) => `${root}/api/events?client=${encodeURIComponent(client)}&pin=${encodeURIComponent(pin)}`,
+    eventsUrl: (client) =>
+      `${root}/api/events?client=${encodeURIComponent(client)}&pin=${encodeURIComponent(pin)}&format=${DATA_FORMAT}`,
   };
 }

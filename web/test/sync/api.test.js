@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ServerError, normalizeBase, serverApi } from '../../src/sync/api.js';
+import { DATA_FORMAT, OUTDATED_STATUS, ServerError, normalizeBase, onOutdated, serverApi } from '../../src/sync/api.js';
 
 /** fetch finto che registra le richieste e risponde come indicato. */
 function fakeFetch(reply) {
@@ -57,7 +57,7 @@ test('requests carry the code and JSON', async () => {
   assert.equal(f.calls[0].headers['x-pin'], '123456');
   assert.deepEqual(f.calls[5].body, { pin: '123456' });
   assert.equal(f.calls[1].body, undefined);
-  assert.equal(api.eventsUrl('a b'), 'http://100.64.0.5/api/events?client=a%20b&pin=123456');
+  assert.equal(api.eventsUrl('a b'), 'http://100.64.0.5/api/events?client=a%20b&pin=123456&format=2');
 });
 
 test('errors: server message, status, or unreachable', async () => {
@@ -104,4 +104,34 @@ test('a request not answered in time is given up', async () => {
     await assert.rejects(call(), (e) => e instanceof ServerError && e.status === 0);
     assert.ok(aborted);
   }
+});
+
+test('every request names the data format of the page', async () => {
+  const f = fakeFetch(() => json(200, {}));
+  const api = serverApi('100.64.0.5', '123456', f.fn);
+  await api.ping();
+  await api.auth();
+  await api.ops({ name: 'a', ops: [] });
+  assert.equal(DATA_FORMAT, 2);
+  assert.deepEqual(
+    f.calls.map((c) => c.headers['x-format']),
+    ['2', '2', '2'],
+  );
+  assert.equal(new URL(api.eventsUrl('a b')).searchParams.get('format'), '2');
+});
+
+test('a 426 is told to whoever listens, and is still an error of the request', async () => {
+  const f = fakeFetch((url) => json(url.endsWith('list') ? 426 : 404, { error: 'vecchia' }));
+  const api = serverApi('100.64.0.5', '123456', f.fn);
+  const heard = [];
+  // Refused before anybody listens: told as soon as someone does.
+  await assert.rejects(api.list(), { status: OUTDATED_STATUS, message: 'vecchia' });
+  const stop = onOutdated(() => heard.push('outdated'));
+  assert.equal(heard.length, 1);
+  await assert.rejects(api.list(), ServerError);
+  await assert.rejects(api.get('x'), { status: 404 });
+  assert.equal(heard.length, 2);
+  stop();
+  await assert.rejects(api.list(), ServerError);
+  assert.equal(heard.length, 2);
 });
