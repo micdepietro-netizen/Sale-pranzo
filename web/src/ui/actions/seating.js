@@ -1,6 +1,7 @@
 // The table of one booking: the question to the engine while it is written, and
 // what is written on the plan from the answer.
 import { signal } from '@preact/signals';
+import { eveningMinutes, toMinutes } from '../../core/format.js';
 import { checkEvening } from '../../evening/check.js';
 import { presence } from '../../evening/now.js';
 import { tableNames } from '../../evening/names.js';
@@ -38,6 +39,13 @@ export function stillHolds({ id, sig, proposal }) {
 export const askable = (r) => !!r && r.left == null && !!readTime(r.t);
 
 export const hasTable = (tables, id) => tables.some((t) => t.p === id);
+
+/** Whether a booking without a table asks for a time the clock has passed. */
+export function isPast(r) {
+  const now = presentMinute();
+  const time = readTime(r.t);
+  return now !== null && !!time && r.arr == null && eveningMinutes(time, toMinutes(ctx.S.sim.open)) < now;
+}
 
 /** The groups that have a table in `from` and none in `to`. */
 const losers = (from, to) => from.filter((t) => t.p != null && resById(t.p) && !hasTable(to, t.p));
@@ -130,7 +138,7 @@ export async function save(id) {
     if (!resById(id) || signature(id) !== sig) continue;
     if (answer.tables && !answer.wall) return write(answer.tables);
     noteAnswer(id, false);
-    return markFull(id, true);
+    return markFull(id, !isPast(resById(id)));
   }
 }
 

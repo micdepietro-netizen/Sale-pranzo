@@ -10,6 +10,7 @@ import {
   askTimes,
   evening,
   hasTable,
+  isPast,
   markFull,
   moving,
   newWarnings,
@@ -76,7 +77,7 @@ export function TableAnswer({ booking: r, onTime }) {
   useEffect(() => {
     if (!answer) return;
     noteAnswer(id, found);
-    markFull(id, !found);
+    markFull(id, !found && !isPast(r));
   }, [answer]);
 
   // The other times come with a second question, dropped when the booking changes.
@@ -152,7 +153,11 @@ export function TableAnswer({ booking: r, onTime }) {
         <span class="alert-mark" aria-hidden="true">
           !
         </span>
-        {own ? `Alle ${r.t} il suo tavolo non va più bene` : `Alle ${r.t} è tutto pieno`}
+        {own
+          ? `Alle ${r.t} il suo tavolo non va più bene`
+          : isPast(r)
+            ? `Le ${r.t} sono già passate`
+            : `Alle ${r.t} è tutto pieno`}
       </p>
       {timed && !others && <p class="answer-hint">Cerco altre ore...</p>}
       {others?.times?.length > 0 && (

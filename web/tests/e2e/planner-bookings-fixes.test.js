@@ -150,3 +150,17 @@ test('bug 37: the panel does not move while the answer is asked again', async ()
   assert.equal(await panel(page).getByText('è tutto pieno').isVisible(), true);
   await finish(app);
 });
+
+test('bug 39: in the evening a new booking starts from the next half hour, and a past time says so', async () => {
+  const app = await open(
+    (s) => ({ ...s, tables: [], res: [booking(1, 'Verdi', '22:00', 2)], nid: 9, sim: { ...s.sim, stock: 60 } }),
+    { now: timed.NOW },
+  );
+  const { page } = app;
+  await button(page, 'Aggiungi').click();
+  await seen(panel(page).getByText('2 persone alle 21:30'));
+  await panel(page).getByLabel('Ora di arrivo').fill('20:30');
+  await seen(panel(page).getByText('Le 20:30 sono già passate'));
+  assert.equal(await panel(page).getByText('tutto pieno').count(), 0);
+  await finish(app);
+});
