@@ -61,7 +61,8 @@
 /* The scrolling panel would cut the shadow into a box. */
 .panel .who-moves > .pri,
 .panel .proposal-list > .pri,
-.panel .arrange > .pri {
+.panel .arrange > .pri,
+.move-foot > .pri {
   box-shadow:
     inset 0 1px 0 var(--action-shine),
     inset 0 0 0 1px var(--action-edge);

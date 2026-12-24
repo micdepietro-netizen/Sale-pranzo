@@ -38,7 +38,8 @@ export function Warnings({ entry }) {
   );
 }
 
-export function DoneButton({ entry, onDone }) {
+/** main: the main button of the screen; the later moves have a quiet one. */
+export function DoneButton({ entry, main, onDone }) {
   if (entry.done) {
     return (
       <button type="button" class="move-undo" aria-label={`Non fatto: ${entry.title}`} onClick={() => takeBack(entry)}>
@@ -49,7 +50,7 @@ export function DoneButton({ entry, onDone }) {
   return (
     <button
       type="button"
-      class="move-done"
+      class={main ? 'pri' : 'move-done'}
       aria-label={`Fatto: ${entry.title}`}
       onClick={() => {
         markDone(entry);
@@ -116,7 +117,7 @@ export function MovesList({ entries, shown, onShow }) {
               {key !== shown && (
                 <div class="move-foot">
                   <Warnings entry={entry} />
-                  <DoneButton entry={entry} />
+                  <DoneButton entry={entry} main={entry === next} />
                 </div>
               )}
             </li>

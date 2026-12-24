@@ -48,17 +48,20 @@ export function MoveCard({ entry, entries, onShow, cardRef }) {
         </p>
         {step(1, 'Spostamento successivo', 'chevron-right')}
       </header>
-      <h3>{entry.title}</h3>
-      <ol>
-        {entry.moves.map(({ n, text }) => (
-          <li key={n}>
-            <span aria-hidden="true">{n}</span>
-            {text}
-          </li>
-        ))}
-      </ol>
-      <Warnings entry={entry} />
-      <DoneButton entry={entry} />
+      {/* Another move starts from its title. */}
+      <div key={keyOf(entry)} class="move-text">
+        <h3>{entry.title}</h3>
+        <ol>
+          {entry.moves.map(({ n, text }) => (
+            <li key={n}>
+              <span aria-hidden="true">{n}</span>
+              {text}
+            </li>
+          ))}
+        </ol>
+        <Warnings entry={entry} />
+      </div>
+      <DoneButton entry={entry} main />
     </div>
   );
 }

@@ -102,6 +102,71 @@ test('a line shows its move on the plan, and back returns to the list', async ()
   await context.close();
 });
 
+/** What makes a button the main one. */
+const look = (locator) =>
+  locator.evaluate((e) => {
+    const { backgroundColor, color, minHeight, borderRadius, fontSize, fontWeight } = getComputedStyle(e);
+    return { backgroundColor, color, minHeight, borderRadius, fontSize, fontWeight };
+  });
+
+for (const [device, options] of [
+  ['phone', PHONE],
+  ['tablet', TABLET],
+])
+  test(`"Fatto" of the next move is the main button, in the list and on its card: ${device}`, async () => {
+    const { page, context, errors, section } = await open(moving(example), options);
+    await page.getByRole('tab', { name: 'Pianta', exact: true }).click();
+    const main = await look(page.locator('.split.pri'));
+    await page.getByRole('tab', { name: 'Serata', exact: true }).click();
+    await view(section, 'Spostamenti');
+    /** As wide as its box, but for the padding. */
+    const wide = async (button, box) => {
+      const [a, b] = await Promise.all([button.boundingBox(), box.boundingBox()]);
+      assert.ok(a.width >= b.width - 34 && Math.abs(a.x - b.x - (b.x + b.width - a.x - a.width)) < 1);
+    };
+    const next = section.getByRole('button', { name: /^Fatto: .* per Rossi/ });
+    assert.deepEqual(await look(next), main);
+    await wide(next, list(section).nth(1));
+    // Only the next one: the later move keeps a quiet button.
+    const later = await look(section.getByRole('button', { name: /^Fatto: .* per Marchetti/ }));
+    assert.notEqual(later.backgroundColor, main.backgroundColor);
+
+    await section.getByRole('button', { name: /21:40/ }).first().click();
+    const card = section.getByRole('group', { name: 'Spostamento' });
+    const done = card.getByRole('button', { name: /^Fatto/ });
+    assert.deepEqual(await look(done), main);
+    await wide(done, card);
+    await done.click();
+    const undo = await look(card.getByRole('button', { name: /^Non fatto/ }));
+    assert.equal(undo.backgroundColor, later.backgroundColor);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+
+test('with large text "Fatto" stays in sight under a move that scrolls, and the room above', async () => {
+  const { page, context, section } = await open(moving(example), { ...PHONE, viewport: { width: 360, height: 740 } });
+  await view(section, 'Spostamenti');
+  await section.getByRole('button', { name: /21:40/ }).first().click();
+  const card = section.getByRole('group', { name: 'Spostamento' });
+  const text = card.locator('.move-text');
+  const scrolls = () => text.evaluate((e) => e.scrollHeight > e.clientHeight);
+  for (const size of ['100%', '130%', '200%']) {
+    await page.evaluate((s) => (document.documentElement.style.fontSize = s), size);
+    const [room, box, button] = await Promise.all(
+      [section, card, card.getByRole('button', { name: /^Fatto/ })].map((l) => l.boundingBox()),
+    );
+    assert.ok(box.height <= room.height * 0.44 + 1, `${size}: ${box.height}`);
+    assert.ok(button.height >= 52 && button.y + button.height <= box.y + box.height, `${size}: ${button.y}`);
+    assert.equal(await scrolls(), size === '200%', size);
+  }
+  // The next move starts from its title.
+  await text.evaluate((e) => (e.scrollTop = e.scrollHeight));
+  await card.getByRole('button', { name: 'Spostamento successivo' }).click();
+  assert.match(await card.innerText(), /per Marchetti/);
+  assert.equal(await text.evaluate((e) => e.scrollTop), 0);
+  await context.close();
+});
+
 test('Pianta, Tavoli and Riepilogo show the plan as it is at each minute', async () => {
   const { page, context, errors, section } = await open();
   // Before the move: the tables as they stand, Colombo late.
