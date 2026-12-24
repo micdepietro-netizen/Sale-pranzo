@@ -180,3 +180,11 @@ test('changes kept with all the settings together are read as one for each', () 
   session.restore({ name: 'a', base: view(OLD), ops: [{ k: 'm', w: was, v: { ...was, chair: 50 } }], n: 1 });
   assert.deepEqual([session.view().m.chair, session.view().m.stock], [50, 30]);
 });
+
+test('a number of tables missing on screen removes nobody else’s', () => {
+  const given = mOf(screen({ stock: 30 }));
+  const none = mOf(screen());
+  // As after "Annulla" of an opening, which brings back that there was none.
+  for (const acting of [false, true]) assert.deepEqual(outgoing(given, none, given, acting), { m: given, fill: null });
+  assert.equal(outgoing(given, { ...none, chair: 50 }, given, false).m.stock, 30);
+});

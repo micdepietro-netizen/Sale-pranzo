@@ -19,7 +19,11 @@ const differ = (a, b, k) => value(a, k) !== value(b, k);
  * @returns {{m: object, fill: object | null}} m, the settings as they should be;
  *   fill, those nobody here chose that go on an evening without them.
  */
-export function outgoing(there, mine, seen, acting) {
+export function outgoing(there, screen, seen, acting) {
+  // Only a date is ever removed. A number of tables that the screen lacks has
+  // only not been given here: it says nothing of the one of the others.
+  const mine = { ...screen };
+  for (const k of ENTRY_KEYS) if (!CLEARABLE.includes(k) && !said(mine, k) && said(there, k)) mine[k] = there[k];
   const chosen = (k) =>
     !ENTRY_KEYS.includes(k)
       ? differ(there, mine, k)
