@@ -80,6 +80,22 @@ class UpdateFlowTest {
   }
 
   @Test
+  void aSilentInstallationDoesNotWaitForEver() {
+    commit(7);
+    flow.silentLateness().run();
+    assertEquals(State.FAILED, status.state());
+    // With a confirmation asked, the time counts from the answer only.
+    commit(8);
+    Runnable silent = flow.silentLateness();
+    flow.resumed();
+    flow.pending(8);
+    flow.paused();
+    flow.resumed();
+    silent.run();
+    assertEquals(State.INSTALLING, status.state());
+  }
+
+  @Test
   void theResultsOfOtherSessionsAreIgnored() {
     commit(8);
     assertEquals(Confirm.IGNORE, flow.pending(7));
