@@ -3,6 +3,7 @@
 import { checkEvening } from '../evening/check.js';
 import { placeKey } from '../tables/shape.js';
 import { planEvening } from './plan.js';
+import { eveningOf } from './verdict.js';
 
 /** The most work of each plan tried, when the input asks for more. */
 export const OTHER_WORK = 600000;
@@ -44,7 +45,9 @@ export function differs(a, b, reservations) {
  * tried ignores the move limit: when it needs more moves than the limit allows it
  * is marked `unlimited`, and checkEvening with the limit says so. There are fewer
  * than 2 when no other is found. At most RUNS plans are made, each with at most
- * OTHER_WORK.
+ * OTHER_WORK. One within the move limit that wins over `plan` by the usual
+ * comparison (people, moves, divided groups, empty seats) comes first, marked
+ * `best`: it is the best plan from then on.
  * @param {object} input as for planEvening
  * @returns {Generator<null,object[]>}
  */
@@ -79,5 +82,9 @@ export function* alternatives(input, plan) {
       );
     found.push(over ? { ...next, unlimited: true } : next);
   }
-  return found;
+  const { better } = eveningOf(input);
+  const wins = found.filter((p) => !p.unlimited && better(p, plan));
+  if (!wins.length) return found;
+  const best = wins.reduce((a, b) => (better(b, a) ? b : a));
+  return [{ ...best, best: true }, ...found.filter((p) => p !== best)];
 }
