@@ -3,13 +3,15 @@
 import { tableNames } from '../../../evening/names.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { Panel } from '../../controls/Panel.jsx';
-import { ctx, env, resById, roomOf } from '../../context.js';
+import { ctx, env, resById, rev, roomOf } from '../../context.js';
 import { groupName } from '../../plan/labels.js';
 import { placeKey } from '../../../tables/shape.js';
 
 const ROOM_CLASSES = ['saletta', 'rettangolare', 'quadrata'];
 
 export function WhoMoves({ proposal, onConfirm, onCancel }) {
+  // The evening may change while the props stay the same.
+  void rev.value;
   const marks = (records, tables) => {
     const names = tableNames(tables, env());
     const at = new Map(tables.map((t, i) => [placeKey(t), names[i]]));

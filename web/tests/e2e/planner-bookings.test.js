@@ -69,6 +69,7 @@ test('a full time offers the near ones, and leaving the booking gives it its tab
 
   await row(page, 'Bianchi').click();
   await panel(page).getByText('Alle 19:30 è tutto pieno').waitFor();
+  await row(page, 'Bianchi').getByText('senza tavolo').waitFor();
   await button(panel(page), '20:50').click();
   await panel(page).getByText("C'è posto alle 20:50").waitFor();
   assert.equal(await tablesOf(page, 2), 0);

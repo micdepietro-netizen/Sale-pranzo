@@ -7,6 +7,7 @@ import {
   askable,
   askFit,
   hasTable,
+  markFull,
   moving,
   newWarnings,
   proposeMoves,
@@ -17,7 +18,7 @@ import {
 } from '../../actions/seating.js';
 import { thePlanner, stockGiven } from '../../planning.js';
 import { Icon } from '../../controls/Icon.jsx';
-import { ctx, env, roomOf } from '../../context.js';
+import { ctx, env, rev, roomOf } from '../../context.js';
 
 /** Where the table against the wall is, as "Saletta, 8 posti". */
 function wallPlace(tables, id) {
@@ -27,6 +28,8 @@ function wallPlace(tables, id) {
 }
 
 export function TableAnswer({ booking: r, onTime }) {
+  // The evening may change while the props stay the same.
+  void rev.value;
   const id = r.id;
   const own = hasTable(ctx.S.tables, id);
   const edited = written.has(id);
@@ -61,7 +64,12 @@ export function TableAnswer({ booking: r, onTime }) {
   const found = !!answer?.tables && !answer.wall;
   // A booking that only was opened says nothing of a place it was not given.
   const show = answer && (edited || !found);
-  const warnings = useMemo(() => (show && found ? newWarnings(answer.tables) : []), [answer, show]);
+  const warnings = useMemo(() => (show && answer.tables ? newWarnings(answer.tables) : []), [answer, show]);
+
+  // The list says at once that there is no place.
+  useEffect(() => {
+    if (answer) markFull(id, !found);
+  }, [answer]);
 
   // Its table no longer serves: look for a change that moves others.
   const stuck = own && answer && !found;
@@ -78,6 +86,13 @@ export function TableAnswer({ booking: r, onTime }) {
     };
   }, [stuck, sig]);
 
+  const proposed = stuck && change?.sig === sig ? change : null;
+  const said = (list) =>
+    list.map((w) => (
+      <p key={w} class="answer-warning">
+        {w}
+      </p>
+    ));
   if (!wanted) return null;
   if (!stock) {
     return <p class="table-answer quiet">Per sapere se c'è posto indica i tavoli disponibili in "Disponi i tavoli".</p>;
@@ -91,11 +106,7 @@ export function TableAnswer({ booking: r, onTime }) {
           <Icon name="check" />
           C'è posto alle {r.t}
         </p>
-        {warnings.map((w) => (
-          <p key={w} class="answer-warning">
-            {w}
-          </p>
-        ))}
+        {said(warnings)}
       </div>
     );
   }
@@ -123,6 +134,7 @@ export function TableAnswer({ booking: r, onTime }) {
         <div class="answer-wall">
           <b>Alle {r.t} solo con un lato contro il muro</b>
           <p>{wallPlace(answer.tables, id)}. Sul lato del muro non si siede nessuno.</p>
+          {said(warnings)}
           <button
             type="button"
             onClick={() => {
@@ -136,10 +148,13 @@ export function TableAnswer({ booking: r, onTime }) {
           </button>
         </div>
       )}
-      {stuck && change?.sig === sig && (
-        <button type="button" class="answer-moves" onClick={() => (moving.value = change)}>
-          Vedi chi cambia tavolo
-        </button>
+      {proposed && (
+        <>
+          {said(newWarnings(proposed.proposal.tables))}
+          <button type="button" class="answer-moves" onClick={() => (moving.value = proposed)}>
+            Vedi chi cambia tavolo
+          </button>
+        </>
       )}
     </div>
   );

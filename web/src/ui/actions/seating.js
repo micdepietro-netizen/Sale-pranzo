@@ -64,10 +64,13 @@ export function write(tables) {
   ctx.refresh();
 }
 
-/** The booking is accepted without a table, and the list says so. */
-function without(id) {
-  if (hasTable(ctx.S.tables, id) || ctx.unplaced.includes(id)) return;
-  ctx.unplaced = [...ctx.unplaced, id];
+/**
+ * Notes whether a booking without a table has no place: it is accepted all the
+ * same, and the list says so.
+ */
+export function markFull(id, full) {
+  if (hasTable(ctx.S.tables, id) || ctx.unplaced.includes(id) === full) return;
+  ctx.unplaced = full ? [...ctx.unplaced, id] : ctx.unplaced.filter((other) => other !== id);
   ctx.refresh();
 }
 
@@ -82,7 +85,7 @@ export async function save(id) {
     const { sig, answer } = await askFit(id);
     if (!resById(id) || signature(id) !== sig) continue;
     if (answer.tables && !answer.wall) return write(answer.tables);
-    return without(id);
+    return markFull(id, true);
   }
 }
 
