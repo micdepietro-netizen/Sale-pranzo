@@ -27,7 +27,7 @@ const QUESTIONS = {
   },
   app: {
     title: 'Versione non aggiornata',
-    text: `Il server non accetta più questa versione: si scarica e si installa quella nuova, ${KEPT}`,
+    text: `Il server non accetta più questa versione: si scarica e si installa quella nuova, ${KEPT} Alla fine l’app si chiude: riaprila.`,
     action: 'Aggiorna',
     row: 'Aggiorna l’app',
     why: REFUSED,
@@ -46,7 +46,7 @@ const QUESTIONS = {
  * @param {(question: object) => Promise<boolean>} o.ask  the dialog of the app
  * @param {object} [o.app]      the bridge of the Android app, if inside it
  * @param {Location} o.location
- * @param {(text: string) => void} o.say  the short notice of the page
+ * @param {(text: string) => void} o.say  the line that stays while the update goes, '' to remove it
  * @param {() => void} o.redraw  what info() returns has changed
  */
 export function updateMessage({ ask, app, location, say, redraw, later = (fn, ms) => setTimeout(fn, ms) }) {

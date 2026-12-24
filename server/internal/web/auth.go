@@ -39,7 +39,7 @@ func (a *App) requirePin(next http.HandlerFunc) http.HandlerFunc {
 
 // ping dice che il server è il simulatore e risponde; non serve il codice.
 func (a *App) ping(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "app": "sale-pranzo", "version": a.Version})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "app": "sale-pranzo", "version": a.Version, "format": DataFormat})
 }
 
 // auth controlla il codice inserito nella configurazione dell'app.

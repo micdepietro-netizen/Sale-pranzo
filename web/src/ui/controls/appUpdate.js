@@ -2,7 +2,7 @@
 // of the Android app.
 import { onOutdated } from '../../sync/api.js';
 import { live } from '../live/state.js';
-import { notice } from '../view.js';
+import { progress } from '../view.js';
 import { ask } from './Confirm.jsx';
 import { updateMessage } from './updateMessage.js';
 
@@ -10,7 +10,7 @@ export const appUpdate = updateMessage({
   ask,
   app: window.AndroidApp,
   location: window.location,
-  say: (text) => (notice.value = text),
+  say: (text) => (progress.value = text),
   redraw: () => live.render(),
 });
 

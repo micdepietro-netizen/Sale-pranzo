@@ -459,7 +459,7 @@ test('nothing left to send goes on at once; the page of the server says nothing 
 
 /** A server that has moved on to a newer data format: all but the ping is refused. */
 const refusing = (page) =>
-  page.route('**/api/**', (r) =>
+  page.route(/\/api\/(?!ping)/, (r) =>
     r.fulfill({
       status: 426,
       headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type,x-pin,x-format' },
@@ -482,13 +482,15 @@ test('a change left in the copy is kept while the server refuses it, and arrives
   await stayed(page);
   await tab(page, 'Altro');
   await says(page, /non accetta più questa versione/);
+  // The way out when the update cannot be done.
+  await button(page, 'Usa la versione del server').waitFor();
   await button(page, 'Aggiorna l’app').click();
   await message.getByRole('button', { name: 'Aggiorna', exact: true }).click();
   // The dialog answers as it closes, after the click.
   await page.waitForFunction(() => window.__calls.some(([n]) => n === 'updateApp'));
   assert.equal((await onServer(spare, 'vecchia')).t[start.id].x, start.x);
   // The new version: the same storage, a server that accepts it.
-  await page.unroute('**/api/**');
+  await page.unroute(/\/api\/(?!ping)/);
   await page.goto('about:blank');
   await atStart();
   await wentOn(page);
@@ -535,6 +537,26 @@ test('in a browser the message loads the page again', async () => {
   const loaded = page.waitForEvent('load');
   await message.getByRole('button', { name: 'Ricarica' }).click();
   await loaded;
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a connected page with nothing to send learns that it is refused', async () => {
+  const spare = await startServer(build);
+  const { page, context, errors } = await openApp(browser, { url: spare.url + '/app' });
+  await tab(page, 'Altro');
+  await button(page, 'Impostazioni collegamento').click();
+  await page.getByLabel('Il tuo nome').fill('Anna');
+  await page.getByLabel('Dispositivo').fill('Tablet');
+  await page.getByLabel('Codice di accesso').fill(PIN);
+  await button(page, 'Collega').click();
+  await connected(page);
+  // The server is updated: it restarts and refuses.
+  await refusing(page);
+  await spare.stop();
+  const again = await startServer(build, spare.addr);
+  await page.getByRole('dialog', { name: 'Versione non aggiornata' }).waitFor({ timeout: 30000 });
+  await again.stop();
   assert.deepEqual(errors, []);
   await context.close();
 });

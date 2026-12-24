@@ -86,11 +86,13 @@ export function SharedCard({ current }) {
           )}
         </>
       )}
-      {usingCopy() && !update && (
+      {usingCopy() && (
         <>
-          <p class="more-hint">
-            Stai usando la copia del simulatore salvata nell'app, perché il server non rispondeva.
-          </p>
+          {!update?.refused && !live.serverOld && (
+            <p class="more-hint">
+              Stai usando la copia del simulatore salvata nell'app, perché il server non rispondeva.
+            </p>
+          )}
           <div class="card shared-copy">
             <div class="link gray">
               <Row icon="refresh-cw" text="Usa la versione del server" onClick={useServer} />

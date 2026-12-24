@@ -39,7 +39,7 @@ function setup({ app, answers = [], protocol = 'http:' } = {}) {
     },
     app,
     location,
-    say: (text) => notes.push(text),
+    say: (text) => notes.at(-1) !== text && notes.push(text),
     redraw: () => {},
     later: (fn) => timers.push(fn),
   });
@@ -176,4 +176,13 @@ test('a browser and a current app are offered nothing at the start', async () =>
     assert.equal(s.asked.length, 0);
     assert.equal(s.message.info(), null);
   }
+});
+
+test('the progress stays until the update ends, without being said again', async () => {
+  const app = fakeApp([{ state: 'installing' }, { state: 'installing' }, { state: 'idle' }]);
+  const s = setup({ app, answers: [true] });
+  s.message.refused();
+  await s.run();
+  assert.match(s.asked[0].text, /Alla fine l’app si chiude: riaprila\.$/);
+  assert.deepEqual(s.notes, ['Installo l’app nuova…', '']);
 });

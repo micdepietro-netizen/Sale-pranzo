@@ -110,7 +110,7 @@ async function wentBack(page, state, items) {
 test('the evening shared in v3.0.1 after the server went back is the one reopened', async () => {
   const put = await fetch(server.url + '/api/serata', {
     method: 'POST',
-    headers: { 'x-pin': PIN, 'content-type': 'application/json' },
+    headers: { 'x-pin': PIN, 'x-format': '2', 'content-type': 'application/json' },
     body: JSON.stringify({ name: '25/12', by: 'Anna', client: 'fixture', doc: v301.doc }),
   });
   assert.equal(put.status, 200);

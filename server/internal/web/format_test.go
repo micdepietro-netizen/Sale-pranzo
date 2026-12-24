@@ -123,3 +123,11 @@ func TestThePageMayNameItsFormatFromTheCopy(t *testing.T) {
 		t.Errorf("allowed headers: %q", h)
 	}
 }
+
+func TestThePingNamesTheFormat(t *testing.T) {
+	_, srv := newTestApp(t)
+	res := ask(t, srv, "GET", "/api/ping", "", "", "")
+	if got := res.json(t)["format"]; got != float64(DataFormat) {
+		t.Errorf("format: %v", got)
+	}
+}

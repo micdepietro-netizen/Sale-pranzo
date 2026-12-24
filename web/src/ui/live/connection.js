@@ -1,6 +1,6 @@
 // Collegamento al server: verifica del codice, canale degli aggiornamenti,
 // presenza e serata aperta.
-import { serverApi } from '../../sync/api.js';
+import { onServerAge, serverApi } from '../../sync/api.js';
 import { applyView, nextReservationId } from '../../sync/apply.js';
 import { analyze } from '../../checks/analyze.js';
 import { buildFloor } from '../../plan/floor.js';
@@ -15,6 +15,11 @@ import { sharedId } from './ids.js';
 import { pendingStore } from './pending.js';
 import { live, sharing, usingCopy } from './state.js';
 import { deleted, keep, recall } from './words.js';
+
+onServerAge((older) => {
+  live.serverOld = older;
+  live.render();
+});
 
 /** Ogni quanto il dispositivo dice al server che è ancora collegato. */
 export const PRESENCE_MS = 30000;
@@ -396,6 +401,8 @@ function openEvents() {
   };
   es.onerror = () => {
     if (live.events !== es) return;
+    // The channel cannot read the status: a request says whether this page is refused.
+    live.api.list().catch(() => {});
     heardAt = 0;
     live.connected = false;
     live.lost = true;

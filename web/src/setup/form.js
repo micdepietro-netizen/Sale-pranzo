@@ -1,6 +1,6 @@
 // Pagina di configurazione dell'app Android: controlli dei campi e verifica
 // del collegamento al server.
-import { normalizeBase, serverApi } from '../sync/api.js';
+import { DATA_FORMAT, SERVER_OLD, normalizeBase, serverApi } from '../sync/api.js';
 import { validPin } from '../sync/config.js';
 
 /** Campi della configurazione, nell'ordine della pagina. */
@@ -48,6 +48,7 @@ export async function verify(fields, fetchFn) {
     const ping = await api.ping();
     if (ping.app !== 'sale-pranzo')
       return "A quell'indirizzo risponde un altro programma, non il server del simulatore.";
+    if (!(ping.format >= DATA_FORMAT)) return SERVER_OLD;
     await api.auth();
     return '';
   } catch (e) {

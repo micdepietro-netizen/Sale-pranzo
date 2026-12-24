@@ -14,6 +14,28 @@ export const DATA_FORMAT = 2;
 /** The server's answer to a page whose format it does not accept any more. */
 export const OUTDATED_STATUS = 426;
 
+/** What is said when the server speaks an older format than this page. */
+export const SERVER_OLD =
+  'Il server è da aggiornare: aggiornalo (lo fa da solo alle 7:00), intanto le modifiche restano su questo dispositivo.';
+/** An older server does not let the header through from the app's copy: the ping goes without. */
+const PING = '/api/ping';
+
+const ageListeners = new Set();
+let serverOld = false;
+
+/** Calls heard(older) when the server is found older than this page, or no longer so. */
+export function onServerAge(heard) {
+  ageListeners.add(heard);
+  if (serverOld) heard(true);
+  return () => ageListeners.delete(heard);
+}
+
+function tellServerAge(older) {
+  if (serverOld === older) return;
+  serverOld = older;
+  for (const heard of ageListeners) heard(older);
+}
+
 const listeners = new Set();
 let outdated = false;
 
@@ -64,25 +86,39 @@ export function serverApi(base, pin, fetchFn = (...a) => fetch(...a), timeout = 
       res = await fetchFn(root + path, {
         method,
         cache: 'no-store',
-        headers: { 'content-type': 'application/json', 'x-pin': pin, 'x-format': String(DATA_FORMAT) },
+        headers: {
+          'content-type': 'application/json',
+          'x-pin': pin,
+          ...(path !== PING && { 'x-format': String(DATA_FORMAT) }),
+        },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: abort.signal,
       });
       data = await res.json().catch(() => ({}));
     } catch {
+      // Not given up, so refused at once: by the browser, if the server is older.
+      if (path !== PING && !abort.signal.aborted && (await older())) throw new ServerError(0, SERVER_OLD);
       throw new ServerError(0, 'Server non raggiungibile.');
     } finally {
       clearTimeout(timer);
     }
     // Given up while the answer was being read.
     if (abort.signal.aborted) throw new ServerError(0, 'Server non raggiungibile.');
+    if (path !== PING) tellServerAge(false);
     if (res.status === OUTDATED_STATUS) tellOutdated();
     if (!res.ok) throw new ServerError(res.status, data.error || `Errore ${res.status} dal server.`);
     return data;
   }
+  /** Whether the ping says that the server is older than this page. */
+  async function older() {
+    const ping = await request('GET', PING).catch(() => null);
+    const old = ping?.app === 'sale-pranzo' && !(ping.format >= DATA_FORMAT);
+    if (old) tellServerAge(true);
+    return old;
+  }
   return {
     base: root,
-    ping: () => request('GET', '/api/ping'),
+    ping: () => request('GET', PING),
     update: () => request('GET', '/api/update'),
     askUpdate: (action) => request('POST', '/api/update', { action }),
     auth: () => request('POST', '/api/auth', { pin }),

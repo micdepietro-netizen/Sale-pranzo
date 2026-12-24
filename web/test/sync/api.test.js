@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DATA_FORMAT, OUTDATED_STATUS, ServerError, normalizeBase, onOutdated, serverApi } from '../../src/sync/api.js';
+import {
+  DATA_FORMAT,
+  OUTDATED_STATUS,
+  SERVER_OLD,
+  ServerError,
+  normalizeBase,
+  onOutdated,
+  onServerAge,
+  serverApi,
+} from '../../src/sync/api.js';
 
 /** fetch finto che registra le richieste e risponde come indicato. */
 function fakeFetch(reply) {
@@ -115,7 +124,7 @@ test('every request names the data format of the page', async () => {
   assert.equal(DATA_FORMAT, 2);
   assert.deepEqual(
     f.calls.map((c) => c.headers['x-format']),
-    ['2', '2', '2'],
+    [undefined, '2', '2'],
   );
   assert.equal(new URL(api.eventsUrl('a b')).searchParams.get('format'), '2');
 });
@@ -134,4 +143,34 @@ test('a 426 is told to whoever listens, and is still an error of the request', a
   stop();
   await assert.rejects(api.list(), ServerError);
   assert.equal(heard.length, 2);
+});
+
+test('the ping names no format, as an older server would not let it through from the copy', async () => {
+  const f = fakeFetch(() => json(200, {}));
+  await serverApi('100.64.0.5', '123456', f.fn).ping();
+  assert.equal('x-format' in f.calls[0].headers, false);
+});
+
+test('a blocked request with a ping of an older server says that the server is to be updated', async () => {
+  let format = 1;
+  const fn = async (url) => {
+    if (url.endsWith('/api/ping')) return json(200, { app: 'sale-pranzo', format });
+    if (format === DATA_FORMAT) return json(200, {});
+    throw new TypeError('blocked by CORS');
+  };
+  const api = serverApi('100.64.0.5', '123456', fn);
+  const heard = [];
+  const stop = onServerAge((older) => heard.push(older));
+  await assert.rejects(api.list(), { status: 0, message: SERVER_OLD });
+  format = DATA_FORMAT;
+  await api.list();
+  assert.deepEqual(heard, [true, false]);
+  stop();
+});
+
+test('with the server down a blocked request is still a server that does not answer', async () => {
+  const api = serverApi('100.64.0.5', '123456', async () => {
+    throw new TypeError('no route');
+  });
+  await assert.rejects(api.list(), { status: 0, message: 'Server non raggiungibile.' });
 });
