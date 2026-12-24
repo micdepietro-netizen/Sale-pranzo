@@ -262,12 +262,13 @@ function order(theirs, steps, placedBefore) {
  * rest back, and conflicts say where.
  *
  * @param {Set<string>} done things dealt with since: nothing of it stands there
+ * @param {object} [meantBefore] before, with what is still to be put back on it
  */
-export function takenBack(before, ops, done) {
+export function takenBack(before, ops, done, meantBefore = before) {
   const landed = applyOps(before, ops);
   const stands = ops.filter((o) => !done.has(thing(o))).map(({ k, id, v, w }) => ({ k, id, v, w }));
-  const { ops: meant, conflicts } = reconcile(before, stands);
-  const back = diff(landed, applyOps(before, meant)).map((o) => ({
+  const { ops: meant, conflicts } = reconcile(meantBefore, stands);
+  const back = diff(landed, applyOps(meantBefore, meant)).map((o) => ({
     ...o,
     w: o.id === undefined ? landed[o.k] : (landed[o.k][o.id] ?? null),
     f: true,
@@ -309,9 +310,10 @@ export function reconcile(doc, ops) {
     result = applyOps(result, [op]);
   };
   const refuse = (k, id, mine, theirs) => {
-    if (!conflicts.some((c) => c.k === k && c.id === id)) {
-      conflicts.push({ k, id, gone: theirs === null, mine, theirs });
-    }
+    const known = conflicts.find((c) => c.k === k && c.id === id);
+    if (!known) conflicts.push({ k, id, gone: theirs === null, mine, theirs });
+    // A later table may bring the name the first one had not.
+    else known.mine ??= mine;
   };
 
   const tables = new Map(of('t').map((list) => [list[0].id, list]));

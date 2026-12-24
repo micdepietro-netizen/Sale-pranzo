@@ -339,9 +339,18 @@ export class Session {
     if (!before) return [];
     // Taken before it was last dealt with: that took it into account.
     const mine = request.ops.filter((o) => !(request.done.get(thing(o)) >= msg.seq));
-    const later = new Set(opsOf(this.#flying(msg.seq)).map(thing));
-    const { ops, conflicts } = takenBack(before, mine, request.done);
-    let back = ops.filter((o) => !later.has(thing(o)));
+    const things = new Set(request.ops.map(thing));
+    // Still owed from another request: what this one landed on should have had it.
+    const owes = (o) => o.f && !o.mend && things.has(thing(o));
+    const owed = opsOf(this.pending.filter(unsentYet)).filter(owes);
+    this.pending = this.pending
+      .map((b) => (unsentYet(b) ? { ...b, ops: b.ops.filter((o) => !owes(o)) } : b))
+      .filter((b) => b.ops.length);
+    const { ops, conflicts } = takenBack(before, mine, request.done, applyOps(before, owed));
+    // What flies or waits lands over it: nothing they build on is removed.
+    const flying = new Set(opsOf(this.#flying(msg.seq)).map(thing));
+    const waiting = new Set(opsOf(this.pending.filter(unsentYet)).map(thing));
+    let back = ops.filter((o) => !flying.has(thing(o)) && !(o.v === null && waiting.has(thing(o))));
     // A read has gone past it: only what nobody has touched since goes back.
     if (msg.seq < this.seq) back = reconcile(this.confirmed, back).ops;
     this.#queue(held(back, 0, true));

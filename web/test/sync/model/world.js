@@ -50,6 +50,8 @@ export class World {
   journal = [];
   /** Writes a crash took back: {tab, name, seq, values, known}. */
   crashed = [];
+  /** Changes a page dropped because what it had read held them already. */
+  already = [];
   /** What requests given up wrote when they landed: {tab, at, to, stamp}. */
   landed = [];
   /** Overwrites the page can find out about later, and then has to repair. */
@@ -301,6 +303,23 @@ export class World {
       clearInterval: cancel,
       Date: VirtualDate,
       Math: math,
+      __compared: (doc, ops) => {
+        const there = fields(doc);
+        for (const { k, id, v, w } of ops) {
+          if (w === undefined) continue;
+          // What the change writes and the server already had.
+          if (id === undefined) continue;
+          const [from, to] = [structuredClone(doc), structuredClone(doc)];
+          from[k][id] = w;
+          to[k][id] = v;
+          if (!v) delete to[k][id];
+          if (!w) delete from[k][id];
+          for (const c of written(from, to)) {
+            if (valueOf(there, c.key) === c.to)
+              world.already.push({ device: device.name, key: c.key, value: c.to, read: tab.lastRead });
+          }
+        }
+      },
       __refused: (list) => {
         for (const c of list) world.note(`${world.label(tab)} refuses ${c.k} ${c.id ?? ''}`);
       },
@@ -567,6 +586,7 @@ export class World {
   #learns(tab, name, seq, stamp, sent) {
     if (!stamp) return;
     tab.shown.set(name, { seq, stamp });
+    tab.lastRead = stamp;
     const known = tab.known.get(name) ?? NONE_KNOWN;
     // A number gone back: the server lost something, and the page can tell.
     const back = seq < (sent.known.get(name)?.seq ?? 0);
@@ -654,7 +674,10 @@ export class World {
         if (late) this.landed.push({ tab, at, to, stamp });
         if (late) {
           const then = valueOf(fields(sent.doc ?? before), key);
-          if (then !== from) this.duties.push({ kind: 'late', tab, evening, key, to, mine: stamp, step: this.step });
+          // Whether what it wrote over was work of its own device.
+          const own = this.history.get(at)?.at(-1)?.by === device;
+          if (then !== from)
+            this.duties.push({ kind: 'late', tab, evening, key, to, own, mine: stamp, step: this.step });
         } else if (last && last.device !== device && last.value !== to) {
           // Giving back what the other wrote takes nothing from them.
           this.#overwrite({ tab, sent, evening, key, from, to, gone, last, mine, stamp, seq, before });
@@ -748,6 +771,9 @@ export class World {
         this.exempt.add('late-unheard');
         continue;
       }
+      // Its own later request, taken back with a notice: nothing is owed to it.
+      const [kind, id] = d.key.split('|')[0].split(' ');
+      if (d.own && this.#told({ device: d.tab.device.name, evening: d.evening, step: 0 }, kind, id)) continue;
       out.push(`overwrite: ${d.kind}: ${this.label(d.tab)} left ${d.evening} ${d.key} at ${d.to} after it heard`);
     }
     return out;
@@ -937,6 +963,15 @@ export class World {
         if (gone.device === e.device && (gone.step >= e.step || gone.until >= e.step)) return;
         if (told(gone.step)) return;
       }
+      // Already so in what the page compared with, and changed after that read.
+      const stale = this.already.some(
+        (a) =>
+          a.device === e.device &&
+          a.key === e.key &&
+          equals(a.value) &&
+          history.some((h) => h.stamp > a.read && !equals(h.value)),
+      );
+      if (stale) return void this.exempt.add('unheard');
       // Written over by a request of this device given up, landing after the
       // change was made, with no message of it reaching the page.
       const over = this.landed.some(

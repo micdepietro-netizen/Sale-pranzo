@@ -45,6 +45,7 @@ const stubs = {
         export function reconcile(doc, ops) {
           const out = real(doc, ops);
           __refused(out.conflicts);
+          __compared(doc, ops);
           return out;
         }`,
       loader: 'js',
@@ -68,6 +69,7 @@ const GLOBALS = [
   'Date',
   'Math',
   '__refused',
+  '__compared',
 ];
 
 let factory;
