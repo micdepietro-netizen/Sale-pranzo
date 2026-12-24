@@ -42,28 +42,31 @@ const NO_LIMIT = 99;
 const MOVES = 4;
 
 /** A number of the evening: typed, or a step at a time. */
-function Limit({ name, value, placeholder, less, more, onLess, onMore, onType, onEnter, input }) {
+function Limit({ name, value, placeholder, none, less, more, onLess, onMore, onType, onEnter, input }) {
   return (
     <div class="row limit">
       <span>{name}</span>
       <Stepper
         label={name}
-        text={value === '' ? (placeholder ?? '') : value}
+        text={value === '' ? (none ?? placeholder) : value}
         {...{ less, more, onLess, onMore }}
         repeat
       >
-        <input
-          ref={input}
-          class={value === '' && placeholder === 'senza limite' ? 'unlimited' : undefined}
-          aria-label={name}
-          inputMode="numeric"
-          maxLength={3}
-          placeholder={placeholder}
-          value={value}
-          onInput={(e) => onType(e.currentTarget.value.trim())}
-          onBlur={(e) => (e.currentTarget.value = value)}
-          onKeyDown={(e) => e.key === 'Enter' && (onEnter ? onEnter() : e.currentTarget.blur())}
-        />
+        {/* One width in every row, so that the buttons of the rows stay aligned. */}
+        <span class="limit-field">
+          <input
+            ref={input}
+            aria-label={name}
+            inputMode="numeric"
+            maxLength={3}
+            placeholder={placeholder}
+            value={value}
+            onInput={(e) => onType(e.currentTarget.value.trim())}
+            onBlur={(e) => (e.currentTarget.value = value)}
+            onKeyDown={(e) => e.key === 'Enter' && (onEnter ? onEnter() : e.currentTarget.blur())}
+          />
+          {value === '' && none && <small aria-hidden="true">{none}</small>}
+        </span>
       </Stepper>
     </div>
   );
@@ -96,7 +99,7 @@ function Limits({ input, onEnter }) {
       <Limit
         name="Spostamenti per gruppo"
         value={moves >= NO_LIMIT ? '' : moves}
-        placeholder="senza limite"
+        none="senza limite"
         less="Uno spostamento in meno"
         more="Uno spostamento in più"
         onLess={moves > 0 ? () => setMoves(moves >= NO_LIMIT ? MOVES : moves - 1) : undefined}

@@ -82,6 +82,22 @@ test('the steppers show the number they set', async () => {
   await context.close();
 });
 
+test('the buttons of the two numbers are aligned, also with no limit', async () => {
+  for (const o of [PHONE, TABLET]) {
+    for (const maxMoves of [4, 99]) {
+      const { page, context } = await openApp(browser, { ...o, ...saved([], GROUPS, { stock: 30, maxMoves }) });
+      if (o === PHONE) await button(page, 'Opzioni per disporre').click();
+      const [first, second] = await page
+        .locator('.limit')
+        .evaluateAll((rows) =>
+          rows.map((r) => [...r.querySelectorAll('button')].map((b) => Math.round(b.getBoundingClientRect().x))),
+        );
+      assert.deepEqual(second, first, `${maxMoves}`);
+      await context.close();
+    }
+  }
+});
+
 test('"Capienza massima" and "Festa" leave no time without its table', async () => {
   // In each room a table used by one group and then another.
   const turns = (x, y, first) => [table(x, 2, first, { y, e: 1310 }), table(x, 2, first + 1, { y, s: 1310 })];
