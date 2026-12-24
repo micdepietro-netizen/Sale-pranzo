@@ -80,22 +80,37 @@ test('after a quick pinch the plan has zoomed and the next tap is heard', async 
   await context.close();
 });
 
-test('after a quick drag on the plan and on the chart of Serata the next tap is heard', async () => {
+/** How long after the drag the tap comes: at once, and when a fling would still run. */
+const WAITS = [50, 300];
+
+test('after a quick pan of either plan a tap is heard, 50 and 300 ms later', async () => {
+  for (const wait of WAITS) {
+    const { page, context, touch } = await app();
+    for (const [section, from, name] of [
+      ['Pianta', EMPTY, 'Aggiungi tavolo'],
+      ['Serata', { x: 200, y: 400 }, 'Avvia animazione'],
+    ]) {
+      await tab(page, section).tap();
+      const start = await view(page);
+      await quick(touch, from, -100, -80);
+      assert.notEqual(await view(page), start, `${section} did not pan`);
+      await page.waitForTimeout(wait);
+      assert.ok(await heard(page, touch, button(page, name)), `${section}, ${wait} ms`);
+    }
+    await context.close();
+  }
+});
+
+test('after a quick drag on the chart of Serata the next tap is heard', async () => {
   const { page, context, touch } = await app();
   await tab(page, 'Serata').tap();
-  const play = button(page, 'Avvia animazione');
-  const start = await view(page);
-  await quick(touch, { x: 200, y: 400 }, -100, -80);
-  assert.notEqual(await view(page), start);
-  assert.ok(await heard(page, touch, play));
-  await button(page, 'Pausa').tap();
   const slider = page.getByRole('slider');
   const b = await slider.boundingBox();
   const time = await slider.getAttribute('aria-valuetext');
   await quick(touch, { x: b.x + 20, y: b.y + b.height / 2 }, b.width - 60, 0);
   await page.waitForTimeout(100);
   assert.notEqual(await slider.getAttribute('aria-valuetext'), time);
-  assert.ok(await heard(page, touch, play));
+  assert.ok(await heard(page, touch, button(page, 'Avvia animazione')));
   await context.close();
 });
 
