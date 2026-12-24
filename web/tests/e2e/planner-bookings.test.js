@@ -226,3 +226,45 @@ for (const colorScheme of ['light', 'dark']) {
     await finish(app);
   });
 }
+
+/** How light a control, its text and the ground around it are, once painted one over the other. */
+const lights = (locator) =>
+  locator.evaluate((e) => {
+    const paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    const over = (color) => {
+      paint.fillStyle = color;
+      paint.fillRect(0, 0, 1, 1);
+      const [r, g, b] = [...paint.getImageData(0, 0, 1, 1).data].map((v) =>
+        v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4,
+      );
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const around = [];
+    for (let p = e.parentElement; p; p = p.parentElement) around.unshift(getComputedStyle(p).backgroundColor);
+    const ground = around.map(over).at(-1);
+    const { backgroundColor, color } = getComputedStyle(e);
+    return { ground, own: over(backgroundColor), text: over(color) };
+  });
+
+for (const colorScheme of ['light', 'dark']) {
+  test(`a free time stands out from its box, lighter than it, ${colorScheme}`, async () => {
+    // The table put by hand takes one of the two there are.
+    const app = await open(
+      small(
+        [{ id: 'T1', x: 1600, y: 800, k: 2, h: [0, 0], p: 1 }],
+        [booking(1, 'Rossi', '19:30', 4, { d: 75 }), booking(2, 'Bianchi', '19:30', 4)],
+        { sim: { stock: 2 } },
+      ),
+      { size: { ...PHONE, device: { ...PHONE.device, colorScheme } } },
+    );
+    const { page } = app;
+    await row(page, 'Bianchi').click();
+    const time = button(panel(page), '21:05');
+    await time.waitFor();
+    const { ground, own, text } = await lights(time);
+    assert.ok(own > ground, `${own} on ${ground}`);
+    const [hi, lo] = [own, text].sort((a, b) => b - a);
+    assert.ok((hi + 0.05) / (lo + 0.05) >= 4.5, `text ${text} on ${own}`);
+    await finish(app);
+  });
+}
