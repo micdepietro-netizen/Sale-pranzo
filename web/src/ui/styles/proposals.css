@@ -224,8 +224,24 @@
   font-weight: 700;
   text-align: center;
 }
-.limit input.unlimited {
-  width: 7em;
+.limit-field {
+  position: relative;
+  display: grid;
+}
+/* "senza limite" in two lines, where the number would be. */
+.limit-field small {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  font-size: 0.75rem;
+  line-height: 1.1;
+  color: var(--text-2);
+  text-align: center;
+  pointer-events: none;
+}
+.limit-field input:focus + small {
+  display: none;
 }
 .limit input::placeholder {
   color: var(--text-2);

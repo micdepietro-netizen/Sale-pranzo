@@ -38,7 +38,7 @@ import { wallTables } from './wall.js';
  *   opening on no table comes from storage.
  * @returns {{tables:object[]|null,times:string[],wall?:boolean}} the new records, or null;
  *   wall: the new table is against the wall. Without a table, or with one only against the
- *   wall, times are the nearest ones with a table away from the wall (times.js)
+ *   wall, times are the nearest one before and after with a table away from the wall (times.js)
  */
 export function fitGroup(tables, reservation, input) {
   const { tables: found, times, wall } = fit(tables, reservation, input);
