@@ -507,6 +507,14 @@ test('from the sheet of another table, the capsule brings the problem on screen 
     await settled(page);
     assert.equal(await page.getByRole('dialog').count(), 0);
     await clear(page, ['Q1', 'Q2']);
+    // It is the view the person has asked for: another sheet gives it back.
+    const view = () => page.locator('.plan > g').getAttribute('style');
+    const asked = await view();
+    await (await fingers(page)).tap(center(await table(page, 'Q1').locator('.top').boundingBox()));
+    await settled(page);
+    await button(page.getByRole('dialog'), 'Chiudi').click();
+    await settled(page);
+    assert.equal(await view(), asked);
     assert.deepEqual(errors, []);
     await context.close();
   }
@@ -538,6 +546,81 @@ test('the note of a divided group follows its tables', async () => {
   assert.equal(await note(), '2');
   assert.deepEqual(errors, []);
   await context.close();
+});
+
+/** Each of these replaces the list or the plan, so the note of before is not about it. */
+test('the note of an arrangement is gone with another evening, list or layout', async () => {
+  // The same group, small enough for the two tables it has in the saved evening.
+  const tables = [at(1600, 800, { p: 1, pp: 4 }), at(1600, 1300, { p: 1, pp: 4 })];
+  const res = groups([{ n: 'Rossi', p: 8 }]);
+  const scen = { Domani: { tables, res, zones: [], savedAt: 1 } };
+  const text = JSON.stringify([
+    [1600, 800, 2, 0, 1, 1],
+    [1600, 1300, 2, 0, 1, 1],
+  ]);
+  const go = (page, name) => page.getByRole('tab', { name, exact: true }).click();
+  const ways = {
+    evening: async (page) => {
+      await go(page, 'Altro');
+      await page.getByRole('button', { name: /^Serate salvate/ }).click();
+      await page.getByRole('button', { name: /^Apri/ }).click();
+      const yes = page.locator('dialog.confirm').getByRole('button', { name: 'Apri', exact: true });
+      if (await yes.count()) await yes.click();
+    },
+    layout: async (page) => {
+      await go(page, 'Altro');
+      await page.getByRole('button', { name: /^Copia o carica/ }).click();
+      await page.getByRole('textbox').fill(text);
+      await button(page, 'Carica dal testo').click();
+    },
+    list: async (page) => {
+      await go(page, 'Prenotazioni');
+      await button(page, 'Altre azioni').click();
+      await page.getByRole('menuitem', { name: 'Incolla prenotazioni' }).click();
+      await page.getByRole('textbox').fill('Rossi;20:30;40');
+      await button(page, 'Carica dal testo').click();
+      await page.locator('dialog.confirm').getByRole('button', { name: 'Sostituisci', exact: true }).click();
+    },
+  };
+  for (const [what, way] of Object.entries(ways)) {
+    const { page, context, errors } = await openApp(browser, { ...TABLET, ...plan([], LARGE, { scen }) });
+    await arrange(page);
+    assert.match(await status(page).textContent(), /nota/);
+    await way(page);
+    await go(page, 'Pianta');
+    await settled(page);
+    assert.doesNotMatch(await status(page).textContent(), /nota/, what);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+/** The name, the line under it and the buttons beside it keep apart, and on screen. */
+test('the print button fits beside "Annulla" with a long name and the second line', async () => {
+  const name = 'Cenone di fine anno con tutta la famiglia allargata e gli amici';
+  assert.ok(name.length >= 60);
+  for (const o of [SMALL, PHONE, NARROW, TABLET]) {
+    const where = `${o.viewport.width}`;
+    const { page, context, errors } = await openApp(browser, { ...o, ...plan(NEAR, [], { name }) });
+    const first = await capsule(page).boundingBox();
+    const line = await status(page).boundingBox();
+    assert.ok(line.height > 8 && line.x + line.width <= first.x + first.width, where);
+    assert.ok(await whole(page), where);
+    const undo = await button(page, 'Annulla').boundingBox();
+    const print = await button(page, 'Stampa').boundingBox();
+    assert.ok(first.x + first.width <= undo.x, where);
+    assert.ok(undo.x + undo.width <= print.x, where);
+    assert.ok(print.x + print.width <= o.viewport.width, where);
+    for (const b of [undo, print]) assert.ok(b.width >= 44 && b.height >= 44, `${where}: ${JSON.stringify(b)}`);
+    // Nothing lies over it.
+    const on = await button(page, 'Stampa').evaluate((e) => {
+      const r = e.getBoundingClientRect();
+      return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    });
+    assert.ok(on, where);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
 });
 
 /** The marks that a number of a distance touches, or nearly. */

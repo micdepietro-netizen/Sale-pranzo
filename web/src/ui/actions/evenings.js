@@ -1,6 +1,6 @@
 // The saved evenings. Promises, as the ones shared on a server will be.
 import { deleteEvening, eveningNames, loadEvening, saveEvening } from '../../state/evenings.js';
-import { ctx, rebuildFloor, remember } from '../context.js';
+import { ctx, forgetArrangement, rebuildFloor, remember } from '../context.js';
 import { busy } from '../view.js';
 import { select } from './tables.js';
 
@@ -24,8 +24,7 @@ export async function open(name) {
   loadEvening(ctx.S, name);
   ctx.S.name = name;
   ctx.S.opened = name;
-  ctx.unplaced = [];
-  ctx.autoSplit = [];
+  forgetArrangement();
   rebuildFloor();
   ctx.refresh();
 }

@@ -54,6 +54,13 @@ test('a room button makes the room home again', () => {
   assert.equal(state.zooms, 2);
 });
 
+test('a view asked for is home, and the app goes there smoothly', () => {
+  const view = { x: 5, y: 6, k: 0.9 };
+  const state = chosen(shownAt(START, { x: 1, y: 2, k: 0.5 }), view);
+  assert.deepEqual([state.home, state.at, state.zooms, state.glide], [view, null, 1, true]);
+  assert.equal(atHome(state).home, view);
+});
+
 test('a stopped glide stays where it is, and home is the same', () => {
   const to = { x: 1, y: 2, k: 0.3 };
   const state = stopped(zoomed(START, ROOM), to);

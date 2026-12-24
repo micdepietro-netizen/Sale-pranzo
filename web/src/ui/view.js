@@ -8,9 +8,9 @@ export const section = signal('plan');
  * close(), if there, is how it is closed; a new focus moves the focus to it.
  */
 export const panel = signal(null);
-// The options of a section do not stay on for the next one.
+// The options and the list of a section do not stay on for the next one.
 section.subscribe(() => {
-  if (panel.peek()?.kind === 'arrange') panel.value = null;
+  if (['arrange', 'checks'].includes(panel.peek()?.kind)) panel.value = null;
 });
 /** Tablet view. */
 export const wide = signal(false);

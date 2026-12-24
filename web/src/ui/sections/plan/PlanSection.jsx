@@ -222,11 +222,7 @@ export function PlanSection({ note }) {
   const near = useMemo(() => allDistances(A.g, S.p), [A]);
   const onScreen = section.value === 'plan' && !upright.value;
   const passages = usePassages(passable, road.value && onScreen && press.value !== 'drag');
-  // The list belongs to Pianta.
   const checking = panel.value?.kind === 'checks';
-  useLayoutEffect(() => {
-    if (checking && section.value !== 'plan') panel.value = null;
-  }, [checking, section.value]);
   // On a tablet the options are there whenever no table is touched.
   const kind = panel.value?.kind;
   const options = section.value === 'plan' && (kind === 'arrange' || (tablet && !kind));
@@ -437,7 +433,7 @@ export function PlanSection({ note }) {
       </Tools>
       {tablet ? <Legend seats={seats} tables={S.tables.length} /> : <Rooms seats={seats} away={!!area?.crowded} />}
       {options && <ArrangePanel docked={tablet} />}
-      {section.value === 'plan' && checking && <ChecksPanel list={list} onShow={showTables} />}
+      {checking && <ChecksPanel list={list} onShow={showTables} />}
       {touched && <TablePanel lowered={!tablet && press.value === 'drag'} onCover={setCovered} svgRef={svg} />}
     </div>
   );

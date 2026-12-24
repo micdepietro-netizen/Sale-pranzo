@@ -5,7 +5,7 @@ import { partyRows } from '../../layout/rows.js';
 import { QUADRATA } from '../../plan/rooms.js';
 import { layoutFromText } from '../../state/layouttext.js';
 import { ask } from '../controls/Confirm.jsx';
-import { ctx, env, forget, remember, resById, rev, roomOf } from '../context.js';
+import { ctx, env, forget, forgetArrangement, remember, resById, rev, roomOf } from '../context.js';
 import { save } from '../storage.js';
 import { busy, notice } from '../view.js';
 import { select } from './tables.js';
@@ -139,7 +139,6 @@ export function loadLayout(text) {
   select(-1);
   remember();
   ctx.S.tables = tables;
-  ctx.unplaced = [];
-  ctx.autoSplit = [];
+  forgetArrangement();
   ctx.refresh();
 }
