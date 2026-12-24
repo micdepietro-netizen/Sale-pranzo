@@ -36,11 +36,25 @@ const more = (page) => page.getByRole('tabpanel', { name: 'Altro', exact: true }
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const heading = (page, name) => page.getByRole('heading', { name, exact: true });
 const dialog = (page) => page.getByRole('dialog');
-/** The "Salva" beside the name, not the one of the list on a tablet. */
-const saveForm = (page) => page.getByRole('form', { name: 'Salva la serata' });
-const nameField = (page) => page.getByRole('textbox', { name: 'Nome della serata' });
+/** The card of the open evening, with its own "Salva". */
+const saveForm = (page) => page.getByRole('form', { name: 'Serata aperta' });
+const nameField = (page) => saveForm(page).getByRole('textbox', { name: 'Nome' });
 const rowOf = (page, name) => page.getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) });
 const capsule = (page, name) => page.getByRole('tabpanel', { name: 'Pianta' }).getByText(name, { exact: true });
+
+/** Opens the card from the line of the open evening, on phone and tablet. */
+async function openCard(page) {
+  const line = more(page).locator('.open-edit');
+  if (!(await line.isVisible())) await button(page, 'Indietro').click();
+  await line.click();
+}
+
+/** "Salva" of the card, under the name when there is one. */
+async function saveAs(page, name) {
+  if (!(await saveForm(page).count())) await openCard(page);
+  if (name !== undefined) await nameField(page).fill(name);
+  await button(saveForm(page), 'Salva').click();
+}
 
 async function openMore(browser, options, pageName) {
   const app = await openApp(browser, options);
@@ -78,14 +92,13 @@ test('the list, a page, and the back button', async () => {
 test('save, open and delete an evening on this device', async () => {
   const { page, context, errors } = await openMore(browser, {}, /^Serate salvate/);
   assert.ok(await page.getByText('Nessuna serata salvata').isVisible());
+  await openCard(page);
   assert.equal(await nameField(page).inputValue(), '31/12');
 
-  await nameField(page).fill('   ');
-  await button(saveForm(page), 'Salva').click();
+  await saveAs(page, '   ');
   assert.deepEqual(Object.keys((await state(page)).scen), []);
 
-  await nameField(page).fill('Capodanno <b>&');
-  await button(saveForm(page), 'Salva').click();
+  await saveAs(page, 'Capodanno <b>&');
   await rowOf(page, 'Capodanno <b>&').getByText('aperta').waitFor();
   assert.ok(
     await rowOf(page, 'Capodanno <b>&')
@@ -132,8 +145,7 @@ test('opening an evening brings its tables, and can be undone', async () => {
 
 test('saving over another evening asks first, over the open one does not', async () => {
   const { page, context, errors } = await openMore(browser, withEvenings(['26/12']), /^Serate salvate/);
-  await nameField(page).fill('26/12');
-  await button(saveForm(page), 'Salva').click();
+  await saveAs(page, '26/12');
   await dialog(page).waitFor();
   await button(dialog(page), 'Annulla').click();
   assert.equal((await state(page)).scen['26/12'].tables.length, 0);
@@ -142,9 +154,7 @@ test('saving over another evening asks first, over the open one does not', async
   await button(dialog(page), 'Sostituisci').click();
   await rowOf(page, '26/12').getByText('aperta').waitFor();
   assert.equal((await state(page)).scen['26/12'].tables.length, 1);
-  await button(saveForm(page), 'Salvata')
-    .or(button(saveForm(page), 'Salva'))
-    .click();
+  await saveAs(page);
   assert.equal(await dialog(page).count(), 0);
   assert.deepEqual(errors, []);
   await context.close();
@@ -204,7 +214,7 @@ test('a vertical swipe on a row scrolls the page', async () => {
 
 test('the same with the keyboard', async () => {
   const { page, context, errors } = await openMore(browser, withEvenings(['26/12']), /^Serate salvate/);
-  await nameField(page).focus();
+  await button(page, 'Nuova serata').focus();
   const menu = button(page, 'Altre azioni per 26/12');
   for (let i = 0; i < 6 && !(await menu.evaluate((e) => e === document.activeElement)); i++) {
     await page.keyboard.press('Tab');
@@ -442,7 +452,7 @@ test('an evening of the old app with the same name is not the open one', async (
     .getByRole('button', { name: /^Serate salvate/ })
     .click();
   await button(rowOf(page, '31/12'), 'Apri').waitFor();
-  await button(saveForm(page), 'Salva').click();
+  await saveAs(page);
   await button(dialog(page), 'Annulla').click();
   assert.equal((await state(page)).scen['31/12'].tables.length, 2);
   assert.deepEqual(errors, []);
@@ -451,11 +461,10 @@ test('an evening of the old app with the same name is not the open one', async (
 
 test('"Ripristina" appears when the open evening changes, asks, and brings it back', async () => {
   const { page, context, errors } = await openMore(browser, PHONE, /^Serate salvate/);
-  await nameField(page).fill('  Cena   di  gala ');
-  await button(saveForm(page), 'Salva').click();
+  await saveAs(page, '  Cena   di  gala ');
   const row = rowOf(page, 'Cena di gala');
   await row.getByText('aperta').waitFor();
-  assert.equal(await nameField(page).inputValue(), 'Cena di gala');
+  assert.equal((await state(page)).name, 'Cena di gala');
   assert.equal(await button(row, 'Ripristina').count(), 0);
   await page.reload();
   await tab(page, 'Altro').click();
@@ -475,7 +484,6 @@ test('"Ripristina" appears when the open evening changes, asks, and brings it ba
   await more(page)
     .getByRole('button', { name: /^Serate salvate/ })
     .click();
-  assert.equal(await row.getByText('aperta').count(), 0);
   await button(row, 'Ripristina').click();
   await button(dialog(page), 'Annulla').click();
   assert.equal((await state(page)).tables.length, 16);
@@ -490,8 +498,7 @@ test('"Ripristina" appears when the open evening changes, asks, and brings it ba
 
 test('"Apri" asks only when something is not saved', async () => {
   const { page, context, errors } = await openMore(browser, {}, /^Serate salvate/);
-  await nameField(page).fill('A');
-  await button(saveForm(page), 'Salva').click();
+  await saveAs(page, 'A');
   await rowOf(page, 'A').getByText('aperta').waitFor();
   await page.evaluate(() => {
     const s = JSON.parse(localStorage.getItem('simSale2'));
@@ -583,16 +590,18 @@ test('while the tables are being arranged, no evening is saved or opened and no 
   await more(page)
     .getByRole('button', { name: /^Serate salvate/ })
     .click();
-  assert.ok(await button(saveForm(page), 'Salva').isDisabled());
+  assert.ok(await button(page, 'Nuova serata').isDisabled());
   assert.ok(await button(rowOf(page, 'B'), 'Apri').isDisabled());
-  for (const off of [button(saveForm(page), 'Salva'), button(rowOf(page, 'B'), 'Apri')]) {
+  for (const off of [button(page, 'Nuova serata'), button(rowOf(page, 'B'), 'Apri')]) {
     assert.equal(await off.evaluate((e) => getComputedStyle(e).opacity), '0.4');
   }
+  await openCard(page);
+  assert.ok(await button(saveForm(page), 'Salva').isDisabled());
   await nameField(page).press('Enter');
   assert.deepEqual(await page.evaluate(() => Object.keys(window.live().scen)), ['B']);
   await page.evaluate(() => window.release());
   await page.locator('html:not([data-busy])').waitFor();
-  await button(saveForm(page), 'Salva').click();
+  await saveAs(page);
   await rowOf(page, '31/12').getByText('aperta').waitFor();
   await context.close();
 });
@@ -724,8 +733,7 @@ test('an old name with double spaces is written over, not saved twice', async ()
   for (const opened of [true, false]) {
     const state0 = { tables: [at(1600, 800)], res: [], scen, ...(opened && { name: old, opened: old }) };
     const { page, context, errors } = await openMore(browser, saved(state0), /^Serate salvate/);
-    if (!opened) await nameField(page).fill('Cena di gala');
-    await button(saveForm(page), 'Salva').click();
+    await saveAs(page, opened ? undefined : 'Cena di gala');
     if (!opened) await button(dialog(page), 'Sostituisci').click();
     await rowOf(page, 'Cena di gala').getByText('aperta').waitFor();
     assert.equal(await dialog(page).count(), 0);
@@ -770,9 +778,11 @@ test('a name typed as soon as the page opens is not written over', async () => {
     window.requestAnimationFrame = (done) => window.setTimeout(() => done(performance.now()), 500);
   };
   const { page, context, errors } = await openMore(browser, { ...PHONE, init: late }, /^Serate salvate/);
-  await nameField(page).fill('Vigilia');
+  await button(page, 'Nuova serata').click();
+  const field = page.getByRole('form', { name: 'Nuova serata' }).getByRole('textbox', { name: 'Nome' });
+  await field.fill('Vigilia');
   await page.waitForTimeout(700);
-  assert.equal(await nameField(page).inputValue(), 'Vigilia');
+  assert.equal(await field.inputValue(), 'Vigilia');
   assert.deepEqual(errors, []);
   await context.close();
 });

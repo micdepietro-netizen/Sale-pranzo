@@ -659,6 +659,23 @@ function nameShared(name) {
   delete ctx.S.opened;
 }
 
+/**
+ * Puts an evening made by this page on the server, without touching the screen:
+ * open it after. With keep, one of that name stays as it is and the answer says so.
+ */
+export async function createEvening(name, doc, keep) {
+  await settled(name);
+  const { session, config } = live;
+  // The open one is replaced: what waits for it goes, the news is not for this page.
+  if (!keep && session.name === name) {
+    session.close();
+    detach();
+  }
+  const r = await live.api.put({ name, by: config.name, client: senderOf(config), doc, keep });
+  if (!r.kept) await store().drop(session.server, name);
+  return !r.kept;
+}
+
 /** Salva la pianta come serata del server e la apre per modificarla insieme. */
 export async function saveEvening(name) {
   await settled(name);

@@ -1,7 +1,10 @@
 // The saved evenings: the server's while connected, this device's otherwise.
+import { entryOf } from '../../state/entries.js';
 import { deleteEvening, eveningNames, loadEvening, saveEvening } from '../../state/evenings.js';
-import { ctx, forgetArrangement, forgetHistory, rebuildFloor, rememberEvening } from '../context.js';
+import { toDoc } from '../../sync/doc.js';
+import { ctx, forgetArrangement, forgetHistory, rebuildFloor, rememberDate, rememberEvening } from '../context.js';
 import {
+  createEvening,
   deleteEvening as deleteShared,
   leftShared,
   openEvening,
@@ -13,8 +16,19 @@ import { select } from './tables.js';
 
 /** Most recently saved first on this device; the server has its own order. */
 export async function list() {
-  if (live.api) return live.list.map(({ name, savedAt, by }) => ({ name, savedAt, by }));
-  return eveningNames(ctx.S).map((name) => ({ name, savedAt: ctx.S.scen[name].savedAt }));
+  // A server older than the dates sends neither the date nor the groups.
+  if (live.api)
+    return live.list.map(({ name, savedAt, by, date, groups }) => ({
+      name,
+      savedAt,
+      by,
+      date: entryOf({ date }, 'date'),
+      groups,
+    }));
+  return eveningNames(ctx.S).map((name) => {
+    const { savedAt, date, res } = ctx.S.scen[name];
+    return { name, savedAt, date: entryOf({ date }, 'date'), groups: res?.length };
+  });
 }
 
 /** Saves what is on screen under the name, which becomes the open evening. */
@@ -68,6 +82,42 @@ async function openShared(name) {
   } finally {
     if (busy.peek() === wait) busy.value = null;
   }
+}
+
+/** Changes the date of the open evening, saved or not; "Annulla" takes it back. */
+export function setDate(date) {
+  if (date === ctx.S.sim.date) return;
+  rememberDate(date);
+  ctx.S.sim.date = date;
+  ctx.refresh();
+}
+
+/**
+ * Opens a new evening without reservations and tables, with the rooms and the
+ * settings of the open one. On the server it exists at once: false when keep and
+ * one of that name is there already, and then nothing changes.
+ */
+export async function create(name, date, keep) {
+  if (busy.peek()) return true;
+  const { S } = ctx;
+  const next = { ...S, tables: [], res: [], sim: { ...S.sim, date } };
+  if (live.api) {
+    if (!(await createEvening(name, toDoc(next), keep))) return false;
+    await openShared(name);
+    return true;
+  }
+  select(-1);
+  const opened = rememberEvening(S.scen[name] ? undefined : name);
+  leftShared();
+  Object.assign(S, { tables: next.tables, res: next.res, name, opened: name });
+  S.sim.date = date;
+  delete S.sim.sharedAs;
+  delete S.unarranged;
+  forgetArrangement();
+  saveEvening(S, name);
+  opened();
+  ctx.refresh();
+  return true;
 }
 
 export async function remove(name) {

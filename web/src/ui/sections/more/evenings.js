@@ -2,10 +2,11 @@
 import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import { shortDateTime } from '../../../core/format.js';
-import { list, remove, save } from '../../actions/evenings.js';
+import { create, list, remove, save, setDate } from '../../actions/evenings.js';
+import { isUnsaved } from '../../../state/evenings.js';
 import { ask } from '../../controls/Confirm.jsx';
 import { ctx, rev } from '../../context.js';
-import { live } from '../../live/state.js';
+import { live, sharing } from '../../live/state.js';
 
 /** What the server answered to the last request, '' when it went well. */
 export const problem = signal('');
@@ -21,6 +22,9 @@ export async function attempt(work) {
     return false;
   }
 }
+
+/** The card asked for: 'new', 'open' for the open evening, or null. */
+export const card = signal(null);
 
 /** The name of the evening that is open, '' when none of the list is. */
 export const openName = () => (live.api ? (live.session?.name ?? '') : ctx.S.name);
@@ -88,4 +92,49 @@ export async function saveAs(typed) {
   await save(name);
   if (old !== undefined && old !== name) await remove(old);
   return name;
+}
+
+/**
+ * "Crea la serata". What is on screen and saved nowhere is asked about first, and
+ * so is an evening of the same name. True when the new one is open.
+ */
+export async function createNew(typed, date) {
+  const name = live.api ? typed.trim() : collapse(typed);
+  if (
+    !sharing() &&
+    isUnsaved(ctx.S) &&
+    !(await ask({
+      title: 'Creare la nuova serata?',
+      text: 'Hai modifiche non salvate. Creare lo stesso?',
+      action: 'Crea',
+    }))
+  )
+    return false;
+  const replace = () =>
+    ask({
+      title: live.api ? `Esiste già la serata «${name}» sul server.` : `Sostituire «${name}»?`,
+      text: live.api
+        ? 'Sostituirla per tutti con una serata vuota?'
+        : 'Esiste già una serata con questo nome: al suo posto viene salvata una serata vuota.',
+      action: 'Sostituisci',
+    });
+  let keep = true;
+  if ((await list()).some((e) => e.name === name)) {
+    if (!(await replace())) return false;
+    keep = false;
+  }
+  let made = false;
+  if (!(await attempt(async () => (made = await create(name, date, keep))))) return false;
+  // Made meanwhile by another device.
+  if (!made && (await replace())) return attempt(() => create(name, date, false));
+  return made;
+}
+
+/**
+ * "Salva" of the open evening's card: the date changes, then it is saved as
+ * "Salva" does, under another name too. False when nothing was saved.
+ */
+export async function saveOpen(name, date) {
+  if (date !== undefined) setDate(date);
+  return (await saveAs(name)) !== undefined;
 }

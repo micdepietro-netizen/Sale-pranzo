@@ -42,9 +42,12 @@ async function evenings(page) {
 
 /** Saves what is on screen on the server under the name. */
 async function share(page, name) {
-  await evenings(page);
-  await page.getByRole('textbox', { name: 'Nome della serata' }).fill(name);
-  await page.getByRole('form', { name: 'Salva la serata' }).getByRole('button', { name: 'Salva' }).click();
+  await tab(page, 'Altro');
+  await back(page);
+  await page.locator('.open-edit').click();
+  const card = page.getByRole('form', { name: 'Serata aperta' });
+  await card.getByRole('textbox', { name: 'Nome' }).fill(name);
+  await card.getByRole('button', { name: 'Salva' }).click();
   await row(page, name).getByText('aperta', { exact: true }).waitFor();
   await back(page);
 }

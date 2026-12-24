@@ -106,15 +106,21 @@ export function rememberList() {
 
 /**
  * Remembers the whole evening on screen for «Annulla», before another is opened.
- * Whether it has unsaved changes follows from what comes back.
+ * Whether it has unsaved changes follows from what comes back. made: a saved
+ * evening that the step creates, dropped with it while it is still empty.
  */
-export function rememberEvening() {
+export function rememberEvening(made) {
   const { tables, res, zones, p, name, opened } = ctx.S;
   const notes = [ctx.unplaced, ctx.autoSplit];
   // Of the settings, only those that an evening keeps.
   const rules = { doors: p.doors, party: p.party, merge: p.merge };
   const kept = readEntries(ctx.S);
-  return listStep({ tables, res, zones, rules, kept, name, opened: opened ?? null, notes });
+  return listStep({ tables, res, zones, rules, kept, name, opened: opened ?? null, notes, made });
+}
+
+/** Remembers the date of the open evening, for "Annulla" before it changes to next. */
+export function rememberDate(next) {
+  push({ date: [ctx.S.sim.date ?? null, next] }, []);
 }
 
 /**
@@ -173,7 +179,9 @@ function sayBlocked(list) {
 
 /** Puts back everything the step kept, for a step made on this device alone. */
 function goBack(step) {
-  const { tables, res, rules, kept, zones, name, opened, notes } = Array.isArray(step) ? { tables: step } : step;
+  const { tables, res, rules, kept, zones, name, opened, notes, made } = Array.isArray(step) ? { tables: step } : step;
+  const empty = made !== undefined && ctx.S.scen[made];
+  if (empty && !empty.tables.length && !empty.res.length) delete ctx.S.scen[made];
   if (tables) ctx.S.tables = tables;
   if (res) ctx.S.res = res;
   if (zones) ctx.S.zones = zones;
@@ -216,6 +224,13 @@ export function undo() {
     const step = ctx.history.pop();
     const entry = steps.pop();
     waiting = false;
+    if (step.date) {
+      // The same for a shared evening: not over a date that someone else set since.
+      const [was, set] = step.date;
+      if (ctx.S.sim.date !== set) continue;
+      writeEntries(ctx.S, { date: was }, ['date']);
+      break;
+    }
     if (!entry.changes) {
       goBack(step);
       // Back on the evening that was being recorded without the server.
