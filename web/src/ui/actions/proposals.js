@@ -70,11 +70,12 @@ panel.subscribe((open) => {
 /** The groups with a table who must still have one after a plan. */
 const seatedNow = () => new Set(ctx.S.tables.map((t) => t.p).filter((p) => p != null && resById(p)));
 
-function keepsEveryone(tables) {
+/** Whether all of `had` still have a table, those gone apart. */
+function keepsEveryone(tables, had = seatedNow()) {
   const seated = new Set(tables.map((t) => t.p));
   const now = presentMinute();
-  return [...seatedNow()].every(
-    (id) => seated.has(id) || (now !== null && presence(resById(id), ctx.S.sim, now) === 'gone'),
+  return [...had].every(
+    (id) => !resById(id) || seated.has(id) || (now !== null && presence(resById(id), ctx.S.sim, now) === 'gone'),
   );
 }
 
@@ -123,7 +124,8 @@ function apply(plan, step) {
 /** Applies a plan of the search on screen; false when it may not be. */
 function show(at, plan) {
   // Under a finger the plan waits for the next one.
-  if (at !== run || press.peek() === 'drag' || evening() !== at.key || !keepsEveryone(plan.tables)) return false;
+  if (at !== run || press.peek() === 'drag' || evening() !== at.key || !keepsEveryone(plan.tables, at.had))
+    return false;
   at.applying = true;
   try {
     apply(plan, at);
@@ -172,7 +174,8 @@ export function confirmMoves() {
 /** The first one is on the page; with `best` another plan takes its place. */
 function choose(at, first, others) {
   const best = others.find((p) => p.best);
-  const rest = others.filter((p) => p !== best);
+  // A plan that cannot go on the page never enters the list.
+  const rest = others.filter((p) => p !== best && keepsEveryone(p.tables, at.had));
   if (best && show(at, best)) card({ list: [best, first, ...rest] });
   else card({ list: [first, ...rest] });
 }
@@ -239,7 +242,9 @@ function start(done, again = 0) {
   proposals.value = null;
   busy.value = { progress: null };
   const kind = underWay() || seatedNow().size ? 'updateEvening' : 'planEvening';
-  run = { kind, input: question(), S: ctx.S, name: ctx.S.name, undos, key: evening(), again, done };
+  // Who had a table when the button was pressed: the others may get one and lose it
+  // again from one proposal to another.
+  run = { had: seatedNow(), kind, input: question(), S: ctx.S, name: ctx.S.name, undos, key: evening(), again, done };
   search(run, done);
 }
 

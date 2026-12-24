@@ -2,6 +2,7 @@
 // who changes table and "Rifai da zero".
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { fullEvening, tightEvening } from '../../test/evenings.js';
 import browserHelpers from '../browser.cjs';
 
 const { idle, launch, openApp } = browserHelpers;
@@ -41,6 +42,30 @@ const places = async (page) => (await state(page)).tables.map((t) => [t.p, t.x, 
 async function searched(page) {
   await region(page).waitFor();
   await page.getByText('Cerco altre proposte').waitFor({ state: 'detached', timeout: 60000 });
+}
+
+/**
+ * Stands between the engine and the page: `edit` gets each message of the worker
+ * and passes on what it likes with `send`.
+ */
+const between = (edit) => ({
+  routes: (page) =>
+    page.addInitScript(`{
+      const edit = ${edit};
+      const Real = window.Worker;
+      window.Worker = class extends Real {
+        set onmessage(send) {
+          super.onmessage = (event) => edit(event.data, (data) => send({ data }));
+        }
+      };
+    }`),
+});
+const at = (time) => new Date(`2026-12-24T${time}:00+01:00`);
+/** The people of the evening who have a table on the plan. */
+async function atTables(page) {
+  const { tables, res } = await state(page);
+  const seated = new Set(tables.map((t) => t.p));
+  return res.filter((r) => seated.has(r.id)).reduce((sum, r) => sum + +r.p, 0);
 }
 
 test('without the number of tables the options ask for it, then arrange', async () => {
@@ -232,6 +257,25 @@ test('"Rifai da zero" says who changes and asks first', async () => {
   assert.notDeepEqual(await places(page), before);
   await button(page, 'Annulla').click();
   assert.deepEqual(await places(page), before);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('54: on an overfull evening each proposal shown is the one on the plan', async () => {
+  const { reservations, stock } = tightEvening(3);
+  const { page, context, errors } = await openApp(browser, { ...PHONE, ...saved([], reservations, { stock }) });
+  await arrange(page).click();
+  await searched(page);
+  const next = button(region(page), 'Proposta successiva');
+  for (;;) {
+    const [, seated] = /(\d+)\s+seduti/.exec(await region(page).innerText());
+    assert.equal(await atTables(page), +seated, await region(page).innerText());
+    if (!(await next.isEnabled())) break;
+    await next.click();
+  }
+  const shown = await places(page);
+  await button(region(page), 'Tieni questa').click();
+  assert.deepEqual(await places(page), shown);
   assert.deepEqual(errors, []);
   await context.close();
 });
