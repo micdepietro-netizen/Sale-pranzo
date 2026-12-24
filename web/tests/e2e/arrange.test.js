@@ -225,15 +225,16 @@ test('a calculation that fails leaves the plan and says so for a moment', async 
   await main(page).click();
   const notice = page.locator('.notice');
   await notice.getByText('Non sono riuscito a disporre i tavoli. Riprova.').waitFor();
-  assert.equal(await notice.getAttribute('role'), 'status');
+  // What goes by itself has its own region, which screen readers hear.
+  const said = notice.getByRole('status');
   await page.evaluate(() => delete performance.now);
   assert.deepEqual((await state(page)).tables, before);
   assert.equal(await busy(page), false);
   assert.equal(await main(page).innerText(), 'Disponi i tavoli');
-  const [pill, dock] = [await notice.locator('span').boundingBox(), await main(page).boundingBox()];
+  const [pill, dock] = [await said.locator('span').boundingBox(), await main(page).boundingBox()];
   assert.ok(pill.y + pill.height <= dock.y, 'above the tools');
   const start = Date.now();
-  await notice.locator('span').waitFor({ state: 'detached', timeout: 10000 });
+  await said.locator('span').waitFor({ state: 'detached', timeout: 10000 });
   assert.ok(Date.now() - start > 2500);
   await context.close();
 });
