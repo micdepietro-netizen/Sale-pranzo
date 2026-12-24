@@ -909,3 +909,69 @@ test('the knob of a switch that is on stands out from its track, light and dark'
     await app.context.close();
   }
 });
+
+/** Text a long press would select, outside the fields and the errors of the text pages. */
+function selectable() {
+  const found = [];
+  const select = (element) => {
+    for (let e = element; e; e = e.parentElement) {
+      const value = getComputedStyle(e).userSelect;
+      if (value !== 'auto') return value;
+    }
+    return 'auto';
+  };
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const element = node.parentElement;
+    const text = node.textContent.trim();
+    if (!text || element.closest('style, script, textarea, option, .text-error')) continue;
+    if (element.checkVisibility() && select(element) !== 'none') found.push(`selectable: "${text.slice(0, 30)}"`);
+  }
+  for (const field of document.querySelectorAll('input:not([type="checkbox"]), textarea, .text-error'))
+    if (field.checkVisibility() && select(field) === 'none') found.push(`cannot be selected: ${field.localName}`);
+  return [...new Set(found)];
+}
+
+for (const size of [PHONE, TABLET]) {
+  test(`only the text of the fields and of errors can be selected, ${size.name}`, async () => {
+    await everywhere(size, {}, (page) => page.evaluate(selectable));
+  });
+}
+
+test('light: a control under the sheet leaves no color in it, the plan shows at its top edge', async () => {
+  const app = await open(PHONE, { colorScheme: 'light' });
+  await show(app, ['sheet of a table', touchTable]);
+  await settled(app.page);
+  const sheet = await dialog(app.page).boundingBox();
+  const shot = async (css) => {
+    const style = css && (await app.page.addStyleTag({ content: css }));
+    const data = await app.page.screenshot({ animations: 'disabled', scale: 'css' });
+    await style?.evaluate((e) => e.remove());
+    return data.toString('base64');
+  };
+  const worst = (one, other, area) =>
+    app.page.evaluate(
+      async ({ one, other, area }) => {
+        const pixels = async (data) => {
+          const image = new Image();
+          image.src = 'data:image/png;base64,' + data;
+          await image.decode();
+          const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
+          context.drawImage(image, 0, 0);
+          return context.getImageData(area.x, area.y, area.width, area.height).data;
+        };
+        const [a, b] = [await pixels(one), await pixels(other)];
+        return a.reduce((max, v, i) => Math.max(max, Math.abs(v - b[i])), 0);
+      },
+      { one, other, area },
+    );
+  const whole = await shot();
+  // Only what is painted through the glass: the words and pictures of the sheet do not change.
+  const inside = { x: sheet.x + 4, y: sheet.y + 4, width: sheet.width - 8, height: sheet.height - 8 };
+  const button_ = await worst(whole, await shot('.dock { visibility: hidden !important; }'), inside);
+  assert.ok(button_ <= 8, `the button under the sheet shifts a color by ${button_}`);
+  const edge = { x: sheet.x + 40, y: sheet.y + 2, width: sheet.width - 80, height: 6 };
+  const plan = await worst(whole, await shot('.plan { visibility: hidden !important; }'), edge);
+  assert.ok(plan >= 4, `the plan is not seen at the top edge: ${plan}`);
+  await app.context.close();
+});

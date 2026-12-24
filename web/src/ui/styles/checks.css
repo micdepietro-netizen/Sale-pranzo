@@ -2,7 +2,7 @@
 
 /* Over walls and tables the red words need the ground of a sheet. */
 button.evening-name:has(.bad) {
-  background: var(--glass-sheet);
+  background: var(--glass-sheet-top);
 }
 @media (prefers-reduced-transparency: reduce) {
   button.evening-name:has(.bad) {

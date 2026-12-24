@@ -380,7 +380,11 @@
   /* A place to touch of 44 px, in the room of one line. */
   position: relative;
   min-height: 44px;
-  margin-block: -10px;
+  /* Up into the free room of the handle; below, the frame needs its own. */
+  margin-block: -6px 0;
+}
+.panel-title h2:has(.booking-name) + p {
+  margin-top: 5px;
 }
 .booking-time,
 .booking-select select,

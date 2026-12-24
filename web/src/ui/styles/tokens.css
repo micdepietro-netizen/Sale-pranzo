@@ -6,7 +6,9 @@
   --text-2: light-dark(#4d565a, #aeb8bb);
   --card: light-dark(#ffffff, #20292c);
   --glass: light-dark(rgb(255 255 255 / 62%), rgb(58 70 75 / 52%));
-  --glass-sheet: light-dark(rgb(250 252 252 / 88%), rgb(40 50 54 / 92%));
+  --glass-sheet: light-dark(rgb(250 252 252 / 97%), rgb(40 50 54 / 92%));
+  /* The top edge of a sheet, where the plan is still faintly seen. */
+  --glass-sheet-top: light-dark(rgb(250 252 252 / 88%), rgb(40 50 54 / 92%));
   --glass-solid: light-dark(rgb(250 252 252 / 97%), rgb(40 50 54 / 97%));
   --glass-shine: light-dark(rgb(255 255 255 / 95%), rgb(255 255 255 / 34%));
   --glass-edge: light-dark(rgb(20 30 35 / 16%), rgb(0 0 0 / 50%));

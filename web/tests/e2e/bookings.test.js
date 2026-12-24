@@ -156,7 +156,9 @@ test('every field writes the field of today, within its limits', async () => {
   const time = panel(page).getByLabel('Ora di arrivo');
   await time.fill('22:15');
   assert.equal((await of()).t, '22:15');
+  // "Clear" in Android's time picker: the field keeps the focus and shows the saved time again.
   await time.fill('');
+  assert.equal(await time.inputValue(), '22:15');
   await time.blur();
   assert.equal((await of()).t, '22:15');
   assert.equal(await time.inputValue(), '22:15');
@@ -443,6 +445,36 @@ test('with the keyboard open the field being written stays in sight', async () =
     assert.equal(seen, true);
   }
   await finish(app);
+});
+
+test('the frame of the focused name has its own room, on a phone and on a tablet', async () => {
+  for (const size of [PHONE, TABLET]) {
+    const app = await open(size, three());
+    const { page } = app;
+    await row(page, 'Verdi').click();
+    const name = panel(page).getByRole('textbox', { name: 'Nome' });
+    await name.focus();
+    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+    const room = await name.evaluate((e) => {
+      const style = getComputedStyle(e);
+      const out = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+      const box = e.getBoundingClientRect();
+      const sheet = e.closest('.panel').getBoundingClientRect();
+      // The handle of a phone sheet is over the name.
+      const handle = e.closest('.panel').querySelector('.panel-handle').getBoundingClientRect();
+      return {
+        outline: style.outlineStyle,
+        below: e.closest('.panel-title').querySelector('p').getBoundingClientRect().top - (box.bottom + out),
+        above: box.top - out - (handle.height ? handle.bottom : sheet.top),
+        height: box.height,
+      };
+    });
+    assert.notEqual(room.outline, 'none');
+    assert.ok(room.below >= 0, `the frame cuts the line under the name by ${-room.below} px`);
+    assert.ok(room.above >= 0, `the frame covers the handle by ${-room.above} px`);
+    assert.ok(room.height >= 44);
+    await finish(app);
+  }
 });
 
 test('a name of 80 characters pushes nothing off screen', async () => {
