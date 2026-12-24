@@ -37,10 +37,9 @@ export function fullEvening(seed) {
   return { reservations };
 }
 
+/** Plans kept here for good: those of the golden tests are recorded again when the engine changes. */
 function recorded(name) {
-  const saved = JSON.parse(
-    readFileSync(new URL(`../tests/golden/results/${name}.json`, import.meta.url), 'utf8'),
-  ).layout;
+  const saved = JSON.parse(readFileSync(new URL(`recorded/${name}.json`, import.meta.url), 'utf8')).layout;
   return layoutFromText(JSON.stringify(saved.layout ?? saved));
 }
 
