@@ -235,6 +235,9 @@ export function PlanSection() {
   const floorFull = useFloorPassages(floor.indexes, !!floor.live, roadOn);
   const passages = usePassages(floor.live ? (floorFull ?? A) : passable, roadOn && press.value !== 'drag');
   const checking = panel.value?.kind === 'checks';
+  // The chart is drawn again after a change of the tables, not under a finger.
+  const chartVersion = useRef(ctx.version);
+  if (press.value !== 'drag') chartVersion.current = ctx.version;
   // A table touched on a phone takes the place of the chart.
   useLayoutEffect(() => {
     if (touched && !tablet) timeOpen.value = false;
@@ -455,7 +458,9 @@ export function PlanSection() {
           <ArrangeButton docked={tablet && options} />
         </Tools>
       )}
-      {charted && <PlanTime strip={tablet && compact.value ? space?.strip : undefined} />}
+      {charted && (
+        <PlanTime version={chartVersion.current} strip={tablet && compact.value ? space?.strip : undefined} />
+      )}
       {tablet && charted ? null : tablet ? (
         <Legend
           seats={seats}
