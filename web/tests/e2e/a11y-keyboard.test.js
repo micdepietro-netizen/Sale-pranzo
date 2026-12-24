@@ -250,6 +250,95 @@ test('the main button is told from the one that deletes, and from its sheet, lig
   assert.ok(apart.dark >= apart.light, `${apart.dark} < ${apart.light}`);
 });
 
+/** The faces with a main button, and with a quiet or a small one beside it. */
+const BUTTONS = [
+  ...SCENES.filter(([name]) => [...MAIN, 'pasted text with a wrong time', 'altro'].includes(name)),
+  [
+    'new evening',
+    async (page) => {
+      await more(page, /^Serate salvate/);
+      await button(page, 'Nuova serata').click();
+    },
+  ],
+];
+
+/** What is the same in every main button, and in the letters of the quiet one. */
+const buttonLooks = (page) =>
+  page.evaluate(() => {
+    const seen = (at) => [...document.querySelectorAll(at)].filter((e) => e.getClientRects().length);
+    const look = (e) => {
+      const s = getComputedStyle(e);
+      const height = e.getBoundingClientRect().height;
+      return { height, letters: [s.fontSize, s.fontWeight].join(), radius: s.borderTopLeftRadius };
+    };
+    return {
+      main: seen('.pri').map((e) => ({
+        ...look(e),
+        color: [getComputedStyle(e).backgroundColor, getComputedStyle(e).color].join(),
+        // Inside the button only the shine and the edge; the third falls on the plan.
+        shadows: getComputedStyle(e).boxShadow.split(/,(?![^(]*\))/).length,
+        floats: !!e.closest('.dock'),
+      })),
+      quiet: seen('.second').map(look),
+      small: seen('.mini').map(look),
+    };
+  });
+
+for (const size of [PHONE, TABLET])
+  test(`the main button is the same everywhere, the quiet one has its letters, ${size.name}`, async () => {
+    const app = await open(size);
+    let main;
+    const quiet = [];
+    for (const scene of BUTTONS) {
+      const [name] = scene;
+      await show(app, scene);
+      const found = await buttonLooks(app.page);
+      for (const { shadows, floats, ...look } of found.main) {
+        main ??= look;
+        assert.deepEqual(look, main, name);
+        assert.equal(shadows, floats ? 3 : 2, `${name}: only over the plan it casts a shadow`);
+      }
+      for (const { height, letters, radius } of found.quiet)
+        assert.deepEqual([height, letters, radius], [48, main.letters, main.radius], name);
+      for (const { height, letters } of found.small) assert.deepEqual([height, letters], [34, main.letters], name);
+      quiet.push(...found.quiet);
+    }
+    assert.equal(main.height, 52);
+    assert.equal(main.letters, '16px,650');
+    assert.ok(quiet.length);
+    await app.context.close();
+  });
+
+test('on a small phone the words of the buttons stay on one line, and whole in larger letters', async () => {
+  const app = await open({ ...PHONE, viewport: { width: 360, height: 740 } });
+  for (const scene of BUTTONS) {
+    const [name] = scene;
+    await show(app, scene);
+    for (const size of ['100%', '130%']) {
+      const wrong = await app.page.evaluate((fontSize) => {
+        document.documentElement.style.fontSize = fontSize;
+        return [...document.querySelectorAll('.pri, .second, .mini')]
+          .map((e) => (e.matches('.split') ? e.firstElementChild : e))
+          .filter((e) => {
+            const range = document.createRange();
+            const words = [...e.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.data.trim());
+            if (!words || !e.getClientRects().length) return false;
+            range.selectNodeContents(words);
+            const [box, text] = [e, range].map((x) => x.getBoundingClientRect());
+            const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+            const cut =
+              text.left < box.left || text.right > box.right || text.top < box.top || text.bottom > box.bottom;
+            const asOthers = lines === 1 && getComputedStyle(e).fontSize === '16px';
+            return cut || (fontSize === '100%' && !asOthers);
+          })
+          .map((e) => e.textContent);
+      }, size);
+      assert.deepEqual(wrong, [], `${name}, ${size}`);
+    }
+  }
+  await app.context.close();
+});
+
 test('the marked distance has the color of the current section, light and dark', async () => {
   for (const colorScheme of ['light', 'dark']) {
     const app = await open(PHONE, { colorScheme });

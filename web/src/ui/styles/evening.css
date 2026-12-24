@@ -588,12 +588,7 @@
   color: var(--text-2);
 }
 .evening-empty button {
-  min-height: 52px;
+  width: auto;
   margin-top: 8px;
-  padding: 0 24px;
-  border-radius: var(--radius-capsule);
-  background: var(--action);
-  color: var(--on-room);
-  box-shadow: inset 0 0 0 1px var(--action-edge);
-  font-weight: 650;
+  padding-inline: 24px;
 }

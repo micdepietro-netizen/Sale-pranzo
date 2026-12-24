@@ -17,11 +17,10 @@ const PHONE = { width: 412, height: 915 };
 const look = (locator, names) =>
   locator.evaluate((el, list) => Object.fromEntries(list.map((n) => [n, getComputedStyle(el)[n]])), names);
 
-const MAIN = ['minHeight', 'borderTopLeftRadius', 'backgroundColor', 'color', 'fontWeight', 'fontFamily'];
+const MAIN = ['minHeight', 'borderTopLeftRadius', 'backgroundColor', 'color', 'fontSize', 'fontWeight', 'fontFamily'];
 const wordsOf = (labels) => labels.map((l) => l.firstChild.textContent.trim());
-/** The light edge of a main button, there in the dark theme. */
-const edgeOf = async (locator) =>
-  (await look(locator, ['boxShadow'])).boxShadow.match(/rgba?\([^)]*\) 0px 0px 0px 1px inset/)?.[0];
+/** The shine and the edge inside a main button. */
+const edgeOf = async (locator) => (await look(locator, ['boxShadow'])).boxShadow.match(/.* inset/)?.[0];
 const COLORS = ['backgroundColor', 'color', 'fontFamily'];
 const FIELD = [...COLORS, 'height', 'borderTopLeftRadius', 'fontSize', 'paddingLeft'];
 

@@ -53,7 +53,7 @@ function Form() {
       <p class="more-problem" role="alert">
         {busy ? 'Verifica del codice…' : error}
       </p>
-      <button type="submit" class="primary" disabled={busy}>
+      <button type="submit" class="pri" disabled={busy}>
         Collega
       </button>
     </form>
@@ -68,7 +68,7 @@ export function ServerForm() {
     <div class="card server-form">
       <p>{state === 'collegato' ? 'Collegato al server.' : state}</p>
       {!live.config.fromApp && (
-        <button type="button" onClick={disconnect}>
+        <button type="button" class="second" onClick={disconnect}>
           Scollega
         </button>
       )}

@@ -62,29 +62,6 @@
   font-size: 0.8125rem;
   color: var(--text-2);
 }
-.who-moves > .pri,
-.who-moves > .second {
-  flex: none;
-}
-/* The scrolling panel would cut the shadow into a box. */
-.panel .who-moves > .pri,
-.panel .proposal-list > .pri,
-.panel .arrange > .pri,
-.move-foot > .pri {
-  box-shadow:
-    inset 0 1px 0 var(--action-shine),
-    inset 0 0 0 1px var(--action-edge);
-}
-.second {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  min-height: 48px;
-  border-radius: var(--radius-capsule);
-  background: var(--fill);
-  font-weight: 600;
-}
 
 /* The card of a phone takes the place of the tools. */
 .proposal-card {
@@ -199,12 +176,6 @@
   margin-top: 4px;
   font-size: 0.8125rem;
 }
-.proposal-card > .pri {
-  flex: none;
-}
-.proposal-list > .pri {
-  flex: none;
-}
 .proposal-box {
   flex: none;
   display: block;
@@ -292,9 +263,6 @@
   50% {
     outline-color: transparent;
   }
-}
-.arrange > .second {
-  flex: none;
 }
 
 /* "Rifai da zero": the rows scroll, what is around them stays. */

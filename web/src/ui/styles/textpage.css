@@ -51,20 +51,13 @@
 .text-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 .text-actions button {
   flex: 1;
-  min-height: 52px;
-  padding: 0 14px;
-  border-radius: 26px;
-  background: var(--card);
-  font-weight: 650;
-}
-.text-actions .act {
-  background: var(--action);
-  color: var(--on-room);
-  box-shadow: inset 0 0 0 1px var(--action-edge);
+  /* With large text they take a second line rather than cut a word. */
+  min-width: max-content;
 }
 /* A full page on a tablet is one column in the middle; in Altro it has its own, beside the list. */
 .wide :is(.text-page:not(.more *), .half-hours) > * {

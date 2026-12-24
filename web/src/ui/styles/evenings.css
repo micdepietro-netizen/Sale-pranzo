@@ -1,19 +1,4 @@
 /* Serate salvate: the new evening, the card with date and name, the rows. */
-.new-evening {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 52px;
-  border-radius: 26px;
-  background: var(--action);
-  color: var(--on-room);
-  box-shadow: inset 0 0 0 1px var(--action-edge);
-  font-size: 1.0625rem;
-  font-weight: 650;
-}
-
 /* The empty page is as tall as the screen, for the middle of its free room. */
 .more:has(.empty),
 .more-page:has(.empty),
@@ -96,20 +81,12 @@
 }
 .card.evening-card > .evening-card-actions {
   display: flex;
+  align-items: center;
   gap: 8px;
 }
 .evening-card-actions button {
   flex: auto;
-  min-height: 52px;
-  padding: 0 16px;
-  border-radius: 26px;
-  background: var(--fill);
-  font-weight: 650;
-}
-.evening-card-actions .primary {
-  background: var(--action);
-  color: var(--on-room);
-  box-shadow: inset 0 0 0 1px var(--action-edge);
+  width: auto;
 }
 
 .more .evening-row {

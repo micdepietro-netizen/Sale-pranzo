@@ -54,11 +54,11 @@ export function TextPage({ title, text, onLoad, onClose, busy, beside }) {
         {error}
       </p>
       <div class="text-actions">
-        <button type="button" onClick={copy}>
+        <button type="button" class="second" onClick={copy}>
           {copied ? 'Copiato' : 'Copia'}
         </button>
         {onLoad && (
-          <button type="button" class="act" onClick={load} disabled={busy}>
+          <button type="button" class="pri" onClick={load} disabled={busy}>
             Carica dal testo
           </button>
         )}

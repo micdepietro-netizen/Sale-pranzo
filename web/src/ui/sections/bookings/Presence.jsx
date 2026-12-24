@@ -8,7 +8,7 @@ import { groupName } from '../../plan/labels.js';
 
 function Button({ icon, text, main, onClick }) {
   return (
-    <button type="button" class={main ? 'pri presence-main' : 'presence-other'} onClick={onClick}>
+    <button type="button" class={main ? 'pri' : 'second'} onClick={onClick}>
       <Icon name={icon} />
       {text}
     </button>

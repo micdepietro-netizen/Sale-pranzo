@@ -68,7 +68,7 @@ export function ExamplePage({ initial, onGenerate, onClose }) {
         <Count label="Variante casuale" min="1" max="9999" value={gen.seed} onInput={set('seed')} />
       </div>
       <div class="text-actions">
-        <button type="button" class="act" onClick={() => onGenerate(gen)}>
+        <button type="button" class="pri" onClick={() => onGenerate(gen)}>
           Genera e sostituisci
         </button>
       </div>

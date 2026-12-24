@@ -136,12 +136,6 @@
   background: var(--fill);
   font-weight: 650;
 }
-.move-foot > .pri {
-  flex: 1 0 100%;
-}
-.move-card > .pri {
-  flex: none;
-}
 .moves:has(> .empty) {
   display: flex;
   flex-direction: column;

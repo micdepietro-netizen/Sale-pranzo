@@ -154,7 +154,7 @@ export function EveningsPage() {
   const top = useRef(null);
   const close = () => {
     card.value = null;
-    requestAnimationFrame(() => top.current?.querySelector('.new-evening')?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => top.current?.querySelector(':scope > .pri')?.focus({ preventScroll: true }));
   };
 
   const onOpen = async (other, from) => {
@@ -213,7 +213,7 @@ export function EveningsPage() {
           onCancel={close}
         />
       ) : (
-        <button type="button" class="new-evening" disabled={!!busy.value} onClick={() => (card.value = 'new')}>
+        <button type="button" class="pri" disabled={!!busy.value} onClick={() => (card.value = 'new')}>
           <Icon name="plus" />
           Nuova serata
         </button>

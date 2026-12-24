@@ -238,7 +238,7 @@ function Empty() {
     <div class="empty evening-empty">
       <h2 class="empty-title">Nessuna prenotazione</h2>
       <p>La serata si vede quando ci sono i gruppi.</p>
-      <button type="button" onClick={() => (section.value = 'bookings')}>
+      <button type="button" class="pri" onClick={() => (section.value = 'bookings')}>
         Vai a Prenotazioni
       </button>
     </div>

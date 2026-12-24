@@ -16,8 +16,7 @@ function Confirm({ title, text, content, action, main, onAnswer }) {
       <h2>{title}</h2>
       {text && <p>{text}</p>}
       {content}
-      {/* The main action takes its color from the rule of the server form. */}
-      <form method="dialog" class={main ? 'server-form' : undefined}>
+      <form method="dialog">
         <button autofocus>Annulla</button>
         <button value="yes" class={main ? 'primary' : 'act'}>
           {action}

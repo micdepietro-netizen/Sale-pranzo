@@ -161,7 +161,7 @@
   border-radius: 17px;
   background: var(--fill);
   color: var(--text);
-  font-size: 0.90625rem;
+  font-size: 1rem;
   font-weight: 650;
   position: relative;
 }
