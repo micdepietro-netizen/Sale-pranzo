@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Places } from '../../src/engine/place.js';
-import { planEvening, solve } from '../../src/engine/plan.js';
+import { IDLE_BEFORE_BUILD, planEvening, solve } from '../../src/engine/plan.js';
 import { Search } from '../../src/engine/search.js';
 import { checkEvening } from '../../src/evening/check.js';
 import { interval, moments } from '../../src/evening/timeline.js';
@@ -141,6 +141,20 @@ function assertHolds(plan, { reservations, env, limits }) {
 
 /** Smaller is better, as plans are compared: people, moves. */
 const worth = (plan) => [-plan.people, plan.moves.length];
+
+test('with a build to come the rounds give up sooner on finding something better', (t) => {
+  // One module: a group of 19:30 stays out, the one of 22:00 uses the table again.
+  const res = saletta([4, '19:30'], [4, '19:30'], [4, '22:00']);
+  const { specOf } = Search.prototype;
+  let built;
+  t.mock.method(Search.prototype, 'specOf', function (group) {
+    built ??= this.places.work;
+    return specOf.call(this, group);
+  });
+  const { first } = planned(res, { stock: 1, maxMoves: 4 }, { work: undefined });
+  const waited = built - first.work;
+  assert.ok(waited >= IDLE_BEFORE_BUILD && waited < IDLE_BEFORE_BUILD + 200000, `${waited}`);
+});
 
 /** Every plan of a random evening holds up, is no worse than the one before, and comes out the same again. */
 function holdsThroughout(reservations, stock, fields) {

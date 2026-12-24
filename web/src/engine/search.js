@@ -8,7 +8,7 @@ import { heightOf, widthOf } from '../tables/shape.js';
 import { buildChains, groupOf } from './chains.js';
 import { freePlaces, tile, wholeStands } from './fixed.js';
 import { Judge, records } from './judge.js';
-import { Places } from './place.js';
+import { Places, capacity, leanFor } from './place.js';
 import { scoreOf, single, tableRange } from './unit.js';
 
 /** Work done on improving the first plan before the search stops. */
@@ -44,8 +44,6 @@ export class Search {
       tables.filter((t) => t.lock),
       tables,
     );
-    const free = freePlaces(this.fixed, reservations, this.env, this.sim);
-    this.places = new Places(this.env, this.fixed, limits.stock, free);
     this.work = Number.isFinite(work) ? work : DEFAULT_WORK;
     this.judge = new Judge(this.fixed, reservations, this.env, this.sim, this.limits);
 
@@ -59,9 +57,12 @@ export class Search {
       const group = groupOf(r, sim);
       if (taken.has(r.id)) this.seatedByHand += +r.p > 0 ? +r.p : 0;
       else if (!group) this.refused.set(r.id, +r.p > 0 && Number.isFinite(+r.p) ? 'time' : 'people');
-      else if (group.p <= this.places.capacity(group.room)) this.groups.push(group);
+      else if (group.p <= capacity(this.env, group.room)) this.groups.push(group);
       else this.refused.set(r.id, 'room');
     }
+    // The aisles are chosen once, for the groups there are to place.
+    const free = freePlaces(this.fixed, reservations, this.env, this.sim);
+    this.places = new Places(this.env, this.fixed, limits.stock, free, leanFor(this.groups));
   }
 
   get units() {

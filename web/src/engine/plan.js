@@ -15,6 +15,9 @@ export { DEFAULT_WORK } from './search.js';
 /** Work without a better arrangement after which the search ends. */
 export const IDLE_WORK = 1500000;
 
+/** The same when the evening is then built by arrival, which finds what more rounds would not. */
+export const IDLE_BEFORE_BUILD = 500000;
+
 /** Rounds without a single table after which there is nothing to try. */
 const EMPTY_ROUNDS = 8;
 
@@ -32,11 +35,13 @@ const EMPTY_ROUNDS = 8;
  * The records without lock must be passed too: without them shared tables look
  * like tables set up during service, and many people lose their place. A stock
  * warning caused only by widening is accepted: those tables were in the input.
+ * The aisles may run along the walls only when the groups are large (leanFor).
  * The first plan is always finished; only then does the limit of work apply.
  * A second first plan, room by room, follows when something is left to improve.
  * The search ends after IDLE_WORK without a better arrangement. When it leaves
  * a group out, and tables can be used again, the evening is also built by
- * arrival, with at most ARRIVAL_WORK of the same work; a plan is better with
+ * arrival, with at most ARRIVAL_WORK of the same work, and the search waits only
+ * IDLE_BEFORE_BUILD; a plan is better with
  * more people, then fewer moves, fewer divided groups and fewer empty seats.
  * @param {{reservations:object[],tables:object[],env:object,sim:{open:string,reset:number|string},
  *   limits:{stock:number|null,maxMoves:number|null},work:number,seed:number}} input
@@ -85,8 +90,10 @@ export function* planEvening(input) {
   places.budget -= kept;
   let empty = 0;
   let better = places.work;
+  // A build is to follow while someone is out and work was kept for it.
+  const patience = () => (kept && !search.everyone(best.score) ? IDLE_BEFORE_BUILD : IDLE_WORK);
   for (let i = 1; !places.spent && !search.complete(base.score) && empty < EMPTY_ROUNDS; i++) {
-    if (places.work - better >= IDLE_WORK) break;
+    if (places.work - better >= patience()) break;
     const was = base;
     empty = (yield* search.round(i)) ? 0 : empty + 1;
     yield* places.breathe();

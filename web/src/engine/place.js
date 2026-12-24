@@ -21,11 +21,23 @@ const LIST_COST = 150;
 /** Work between two pauses, with room for the largest step, a full analyze, before the next one. */
 const BREATH = 20000;
 
+/** Mean people of a group to place from which the aisles may run along the walls. */
+export const LARGE_MEAN = 8;
+
 /**
- * How far the reserved aisle is kept from the walls: not at all, which leaves
- * the middle of the rooms to the tables. One for all of them: each way has its own.
+ * How far the reserved aisle is kept from the walls for smaller groups, and for
+ * one more reservation. One for all the aisles: each way has its own.
  */
-export const LEAN = 0;
+export const LEAN = 4;
+
+/** The same for large groups: not at all, which leaves the middle of the rooms to their tables. */
+export const WALL_LEAN = 0;
+
+/** The lean of an evening, by the mean size of the groups to place. */
+export function leanFor(groups) {
+  const people = groups.reduce((s, g) => s + g.p, 0);
+  return groups.length && people >= LARGE_MEAN * groups.length ? WALL_LEAN : LEAN;
+}
 
 /** Whether position a comes before b when scanning in this order. */
 function before(a, b, order) {
@@ -33,16 +45,31 @@ function before(a, b, order) {
   return order & 1 ? d > 0 : d < 0;
 }
 
+/** The room groups a request may go to: the requested room first, then those joined to it. */
+function roomsFor(p, order, room) {
+  const rooms = room < 0 ? order : [room, ...order.filter((r) => r !== room && roomGroup(r, p) === roomGroup(room, p))];
+  return roomGroups(rooms, p);
+}
+
+/** The people of the largest room group a request may go to. */
+export function capacity(env, room) {
+  const sets = roomsFor(env.p, fillOrder(env.order, ROOMS), room);
+  return Math.max(...sets.map((rooms) => roughCapacity(rooms, env.zones)));
+}
+
 export class Places {
-  /** fixed: tables that stay; stock: modules owned, null for no limit; free: see freePlaces. */
-  constructor(env, fixed, stock, free = []) {
+  /**
+   * fixed: tables that stay; stock: modules owned, null for no limit; free: see
+   * freePlaces; lean: see leanFor.
+   */
+  constructor(env, fixed, stock, free = [], lean = LEAN) {
     this.env = env;
     this.free = free;
     // No limit until the search sets one.
     this.budget = Infinity;
     // Whether a group takes any number of tables of one room before the next room is looked at.
     this.byRoom = false;
-    this.space = new Space(env, LEAN);
+    this.space = new Space(env, lean);
     this.lists = new Set();
     // Shape and room pairs with no position left: true until a table is taken out.
     this.failed = new Set();
@@ -103,17 +130,8 @@ export class Places {
     return found;
   }
 
-  /** The room groups a request may go to: the requested room first, then those joined to it. */
   #rooms(room) {
-    const { p } = this.env;
-    const rooms =
-      room < 0 ? this.order : [room, ...this.order.filter((r) => r !== room && roomGroup(r, p) === roomGroup(room, p))];
-    return roomGroups(rooms, p);
-  }
-
-  /** The people of the largest room group a request may go to. */
-  capacity(room) {
-    return Math.max(...this.#rooms(room).map((rooms) => roughCapacity(rooms, this.env.zones)));
+    return roomsFor(this.env.p, this.order, room);
   }
 
   /** A position in room r for one of the specs, the first spec that has one. */

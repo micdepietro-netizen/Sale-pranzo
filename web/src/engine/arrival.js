@@ -69,8 +69,7 @@ class Build {
   /** A table already there, at most `excess` modules larger than the group needs. */
   ready(group, excess) {
     if (!this.own.length) return false;
-    const { env } = this.search;
-    const { places } = this.search;
+    const { env, places } = this.search;
     places.charge(COST.record * this.own.length);
     const there = {
       tables: this.own,

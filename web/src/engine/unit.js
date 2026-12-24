@@ -62,7 +62,7 @@ export function holds({ tables }, chain, p) {
  */
 function fewest({ chain, tables }, p) {
   const { least, most } = tableRange(chain);
-  if (!p.rows || roomGroup(roomOfTable(tables[0], p.merge), p) !== roomGroup(QUADRATA, p)) return least;
+  if (!p.rows || roomOfTable(tables[0], p.merge) !== QUADRATA) return least;
   const row = rowCapacity(p);
   return Math.ceil(chain.people / most) <= row ? Math.max(least, Math.ceil(chain.people / row)) : least;
 }
