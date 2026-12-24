@@ -9,6 +9,7 @@ import { buildChains, groupOf } from './chains.js';
 import { freePlaces, tile, wholeStands } from './fixed.js';
 import { Judge, records } from './judge.js';
 import { Places, capacity, leanFor } from './place.js';
+import { tiedTo } from './ties.js';
 import { scoreOf, single, tableRange } from './unit.js';
 
 /** Work done on improving the first plan before the search stops. */
@@ -40,8 +41,13 @@ export class Search {
     this.limits = { ...limits };
     this.seed = seed;
     this.rnd = seeded(seed);
+    // For this run the records tied to a fixed one are fixed too. They keep their
+    // place in the input, and leave without the lock put on them here.
+    const tied = tiedTo(tables);
+    const held = tables.filter((t) => tied.has(t));
+    this.lent = held.flatMap((t, i) => (t.lock ? [] : [i]));
     this.fixed = wholeStands(
-      tables.filter((t) => t.lock),
+      held.map((t) => (t.lock ? t : { ...t, lock: true })),
       tables,
     );
     this.work = Number.isFinite(work) ? work : DEFAULT_WORK;
@@ -161,8 +167,13 @@ export class Search {
     return tableSpecs({ p, sh, cap }, this.env.p)[0];
   }
 
-  /** The plan of these records, where the groups of the units are seated. */
+  /**
+   * The plan of these records, the fixed ones first, where the groups of the
+   * units are seated. The records are this plan's own: the lock lent to some is
+   * taken off them.
+   */
   report(tables, units, moves) {
+    for (const i of this.lent) delete tables[i].lock;
     const seated = new Set(units.flatMap((u) => u.chain.groups.map((g) => g.id)));
     const taken = new Set(this.fixed.map((t) => t.p));
     const missing = this.reservations

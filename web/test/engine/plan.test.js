@@ -242,15 +242,16 @@ test('fixed tables stay where they are and keep their groups, even too close to 
 const ONE = { stock: 1, maxMoves: 4 };
 const lone = (fields) => table({ x: 1600, y: 800, lock: true, ...fields });
 
-/** Nothing is wrong that the fixed tables do not have by themselves. */
+/** A warning without the names of the tables in it. */
+const unnamed = (w) => w.replace(/^[SRQ]\d+: /, '').replace(/ (?:[SRQ]\d+|\?)$/, '');
+
+/** Nothing is wrong that the input does not have already. */
 function assertNothingNew(plan, input) {
-  const alone = checkEvening(input.tables, input.reservations, input.env, SIM, input.limits);
-  const out = check(plan, input);
+  const had = new Set(check(input, input).warnings.map(unnamed));
   assert.deepEqual(
-    out.general.filter((w) => !alone.general.includes(w)),
+    check(plan, input).warnings.filter((w) => !had.has(unnamed(w))),
     [],
   );
-  assert.ok(out.byTable.slice(input.tables.length).every((texts) => !texts.length));
 }
 
 /** The records at the place of the first one, in time order. */
@@ -402,12 +403,14 @@ for (const seed of [1, 3]) {
     const input = inputFor(reservations, { tables, work: DEFAULT_WORK });
     const { best } = solve(input);
     assert.ok(best.people >= before.people, `${best.people} of ${before.people}`);
-    assertNothingNew(best, { ...input, tables: best.tables.filter((t) => t.lock) });
+    assertNothingNew(best, input);
     assertSeats(best, input);
+    // The locked records keep their order; those tied to them stand among them, without lock.
+    const kept = best.tables.filter((t) => t.lock);
     tables
       .filter((t) => t.lock)
       .forEach((t, i) => {
-        const { s, e, ...rest } = best.tables[i];
+        const { s, e, ...rest } = kept[i];
         const { s: s0, e: e0, ...same } = t;
         assert.deepEqual(rest, same, `${s0} ${e0} became ${s} ${e}`);
       });
@@ -442,11 +445,18 @@ test('a change of group on the same table is not the table leaving', () => {
 
 test('a fixed table that comes with no record before it is offered only from then', () => {
   const fixed = lone({ s: 1260 });
-  // Touching, but another shape: not the same table.
+  const reservations = [group(1, 4, { t: '19:30', d: 60 }), group(2, 4, { t: '21:00', d: 60 })];
+  assert.deepEqual(only(reservations, [fixed]).missing, [{ id: 1, why: 'room' }]);
+  // Touching, but another shape: not the same table. It is set up with the fixed
+  // one, so it stays, and whoever comes first sits at it.
   const other = lone({ k: 2, e: 1260, lock: false });
-  const best = only([group(1, 4, { t: '19:30', d: 60 }), group(2, 4, { t: '21:00', d: 60 })], [fixed, other]);
-  assert.deepEqual(best.missing, [{ id: 1, why: 'room' }]);
+  const input = inputFor(reservations, { tables: [fixed, other], limits: ONE });
+  const { best } = solve(input);
+  assertNothingNew(best, input);
+  assert.deepEqual(best.missing, []);
   assert.deepEqual(turns(best, fixed), [
+    [null, undefined, 1170, false],
+    [1, 1170, 1260, false],
     [2, 1260, 1340, false],
     [null, 1340, undefined, true],
   ]);

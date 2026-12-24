@@ -28,7 +28,7 @@ const end = (record) => record.e ?? Infinity;
  * same table that follow or precede it without a break, fixed or not. Where one
  * group takes over from another the table is not taken away.
  */
-function chainOf(record, records) {
+export function chainOf(record, records) {
   const key = placeKey(record);
   const same = records.filter((t) => placeKey(t) === key);
   let [from, to] = [start(record), end(record)];

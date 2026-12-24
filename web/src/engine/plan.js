@@ -25,9 +25,12 @@ const EMPTY_ROUNDS = 8;
  * Plans the evening. Yields a valid plan each time it finds a better one, the
  * first as soon as one exists, and null now and then so that a page can breathe.
  * Records with lock are fixed tables: place, shape and group stay, and their
- * groups are not planned again. Their free time is offered to other groups, on
- * records without lock at the same place; only s and e of the fixed records
- * change, and they never leave out the time of their own group. An s or e that
+ * groups are not planned again. For the run, what they are tied to is fixed too
+ * (tiedTo): the other tables of their groups, and the records within 200 cm set
+ * up or taken apart at the same minute, and so on; these come out without lock.
+ * The free time of all of them is offered to other groups, on records without
+ * lock at the same place; only their s and e change, and they never leave out
+ * the time of their own group. An s or e that
  * meets another record of the same table, locked or not, is a change of group:
  * the table stands on, and the fixed record covers that time when nobody else
  * does. Otherwise the table is set up or taken apart then, and is offered only
