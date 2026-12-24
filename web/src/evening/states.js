@@ -88,7 +88,8 @@ export function seatedByRoom(tables, reservations, env, sim, { at, now, evening 
 /**
  * The last minute of the chart: when the last group at a table goes away. With
  * everybody gone it follows the present minute until the closing time, which is
- * also its end while nobody has a table. It is at least an hour long.
+ * also its end while nobody has a table. A whole minute, from an hour to a day
+ * after the opening, whatever duration a reservation says.
  * @param {object} evening of eveningOf
  * @param {{open:string,last:string,close:string,reset:number|string}} sim
  * @param {number|null} now the present minute, or null on another day
@@ -98,11 +99,12 @@ export function chartEnd({ reservations, own, env }, sim, now) {
   const close = toMinutes(sim.close) < open ? toMinutes(sim.close) + 1440 : toMinutes(sim.close) || open;
   const gone = reservations
     .filter((r) => own(r.id).some((t) => roomOfTable(t, env.p.merge) >= 0))
-    .flatMap((r) => interval(r, { ...sim, now })?.to ?? []);
+    .map((r) => interval(r, { ...sim, now })?.to)
+    .filter(Number.isFinite);
   const end = gone.length
     ? Math.max(...gone, Math.min(now ?? 0, close))
     : Math.max(close, (eveningMinutes(sim.last, open) || 0) + 30);
-  return Math.max(open + 60, end);
+  return Math.min(open + 1440, Math.max(open + 60, Math.ceil(end)));
 }
 
 /**

@@ -144,4 +144,10 @@ test('the chart ends when the last group at a table goes away', () => {
   assert.equal(end([], null, { ...sim, close: '00:30' }), 1470);
   assert.equal(end([], null, { ...sim, last: '23:30' }), 1440);
   assert.equal(end([{ ...early, d: 15 }]), 20 * 60 + 30);
+  // A wrong duration: a day at most, and whole minutes.
+  assert.equal(end([{ ...early, d: 1e9 }]), 1170 + 1440);
+  assert.equal(end([{ ...early, d: 'abc' }]), 21 * 60);
+  assert.equal(end([{ ...early, d: Infinity }, late]), 24 * 60 + 15);
+  assert.equal(end([{ ...early, d: Infinity }]), 1410);
+  assert.equal(end([{ ...early, d: 100.4 }]), 1271);
 });
