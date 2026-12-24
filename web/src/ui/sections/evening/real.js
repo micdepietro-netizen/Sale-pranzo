@@ -2,6 +2,7 @@
 // in the shape data.js gives for the others, so that the views draw both alike.
 import { decimal, eveningMinutes, hhmm, toMinutes } from '../../../core/format.js';
 import { ROOMS } from '../../../plan/rooms.js';
+import { peopleAt, recordsOf } from '../../../evening/groups.js';
 import { seatedOver, tableStates } from '../../../evening/states.js';
 import { interval } from '../../../evening/timeline.js';
 import { groupName, peopleText } from '../../plan/labels.js';
@@ -41,7 +42,13 @@ function rowsOf({ tables, res }, geometry, evening, sim) {
       bar.from = Math.min(bar.from, from);
       bar.to = Math.max(bar.to, to);
     } else {
-      groups.set(r.id, { id: r.id, from, to, people: t.pp ?? count(r), name: groupName(r.n) });
+      groups.set(r.id, {
+        id: r.id,
+        from,
+        to,
+        people: peopleAt(t, r, recordsOf(r.id, others, from)),
+        name: groupName(r.n),
+      });
     }
   });
   return [...rows.values()]
