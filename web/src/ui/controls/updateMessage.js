@@ -1,6 +1,8 @@
 // The message of a page that must, or can, be updated, and what its button
 // does. No DOM here: appUpdate.js ties it to the page.
 
+import { DATA_FORMAT } from '../../sync/api.js';
+
 /** How often the app is asked how the update is going. */
 const LOOK_MS = 500;
 
@@ -64,6 +66,11 @@ export function updateMessage({ ask, app, location, say, redraw, later = (fn, ms
     return typeof app.appVersion === 'function' ? 'old' : 'browser';
   };
   const oldApp = () => kind() === 'old' && /^https?:$/.test(location.protocol);
+  /**
+   * The server's page shown inside an app whose own copy is of an older format:
+   * it works, but the app is to be updated.
+   */
+  const staleApp = () => kind() === 'app' && app.dataFormat?.() < DATA_FORMAT;
   const look = () => JSON.parse(app.updateState());
 
   async function confirm(question) {
@@ -138,16 +145,16 @@ export function updateMessage({ ask, app, location, say, redraw, later = (fn, ms
 
     /** At the start of the page. */
     start() {
-      if (oldApp()) open();
-      else if (kind() === 'app' && look().state !== 'idle') follow();
+      if (kind() === 'app' && look().state !== 'idle') follow();
+      else if (oldApp() || staleApp()) open();
     },
 
     /** What Altro says, with the row that opens the message; null for nothing. */
     info() {
-      if (!refused && !oldApp()) return null;
+      if (!refused && !oldApp() && !staleApp()) return null;
       if (kind() === 'trial') return { refused, why: TRIAL, action: null };
       const { why, row } = QUESTIONS[kind()];
-      return { refused, why, action: row };
+      return { refused, why: refused ? why : OLD_APP, action: row };
     },
   };
 }

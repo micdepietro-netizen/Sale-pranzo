@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { DATA_FORMAT } from '../../src/sync/api.js';
 import { updateMessage } from '../../src/ui/controls/updateMessage.js';
 
 /** An app that goes through states, one for each look. */
@@ -185,4 +186,33 @@ test('the progress stays until the update ends, without being said again', async
   await s.run();
   assert.match(s.asked[0].text, /Alla fine l’app si chiude: riaprila\.$/);
   assert.deepEqual(s.notes, ['Installo l’app nuova…', '']);
+});
+
+test('an app older than the page it shows is offered the update', async () => {
+  const app = fakeApp([], { dataFormat: () => DATA_FORMAT - 1 });
+  const s = setup({ app, answers: [false] });
+  s.message.start();
+  await s.run();
+  assert.equal(s.asked.length, 1);
+  assert.equal(s.asked[0].action, 'Aggiorna');
+  // The server takes this page: nothing is said of changes that stay here.
+  assert.deepEqual(s.message.info(), { refused: false, why: 'C’è un’app nuova da installare.', action: 'Aggiorna l’app' });
+});
+
+test('an app of the same format as the page is offered nothing', async () => {
+  const s = setup({ app: fakeApp([], { dataFormat: () => DATA_FORMAT }) });
+  s.message.start();
+  await s.run();
+  assert.equal(s.asked.length, 0);
+  assert.equal(s.message.info(), null);
+});
+
+test('the app is looked at only after a pause', async () => {
+  let looks = 0;
+  const app = fakeApp([], { updateState: () => (looks++, JSON.stringify({ state: 'installing' })) });
+  const s = setup({ app });
+  s.message.start();
+  await s.run();
+  // One look to see that an update is under way, then one for each timer.
+  assert.ok(looks <= 52, `${looks} looks for 50 timers`);
 });

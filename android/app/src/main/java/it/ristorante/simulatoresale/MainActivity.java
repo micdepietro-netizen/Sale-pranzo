@@ -533,6 +533,12 @@ public class MainActivity extends ComponentActivity {
       return "Versione " + versionName();
     }
 
+    /** The data format of the page this APK carries: the server's page compares it with its own. */
+    @JavascriptInterface
+    public int dataFormat() {
+      return getResources().getInteger(R.integer.data_format);
+    }
+
     @JavascriptInterface
     public boolean canUpdate() {
       return canSelfUpdate();
