@@ -1,0 +1,174 @@
+// Accessibility: text at 200%, touch targets, the keyboard and the focus.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  PHONE,
+  SCENES,
+  TABLET,
+  button,
+  cutText,
+  dialog,
+  everywhere,
+  more,
+  open,
+  outOfReach,
+  settled,
+  show,
+  smallTargets,
+  unreached,
+  useBrowser,
+} from './a11y.kit.mjs';
+
+useBrowser();
+
+for (const size of [PHONE, TABLET]) {
+  test(`with text at 200% every control is reached and no text is lost, ${size.name}`, async () => {
+    const app = await open(size);
+    app.large = true;
+    const failures = [];
+    for (const scene of SCENES) {
+      try {
+        await show(app, scene);
+        for (const f of [...(await app.page.evaluate(cutText)), ...(await outOfReach(app.page))])
+          failures.push(`${scene[0]}: ${f}`);
+      } catch (error) {
+        failures.push(`${scene[0]}: ${error.message.split('\n')[0]}`);
+      }
+    }
+    await app.context.close();
+    assert.deepEqual(failures, []);
+  });
+
+  test(`touch targets are large enough, ${size.name}`, async () => {
+    await everywhere(size, {}, smallTargets);
+  });
+
+  test(`everything is reached with the Tab and arrow keys, ${size.name}`, async () => {
+    await everywhere(size, {}, unreached);
+  });
+}
+
+/** [what opens, on which scene, the button that opens it, the sizes]. */
+const OPENERS = [
+  ['the sheet of a table', 'plan', (page) => page.locator('[data-table="Q2"]')],
+  ['the options of arranging', 'plan', (page) => button(page, 'Opzioni per disporre'), ['phone']],
+  ['the list of checks', 'plan', (page) => page.getByRole('button', { name: /problemi/ })],
+  ['the sheet of a booking', 'bookings', (page) => page.getByRole('button', { name: /Bianchi/ })],
+  ['the sort menu', 'bookings', (page) => button(page, 'Ordina')],
+  ['the menu of the bookings', 'bookings', (page) => button(page, 'Altre azioni')],
+  ['the options from the bookings', 'bookings', (page) => button(page, 'Opzioni per disporre')],
+  ['the question before deleting a booking', 'sheet of a booking', (page) => button(dialog(page), 'Elimina')],
+  [
+    'the question before emptying the plan',
+    'arranging options',
+    (page) => page.getByRole('button', { name: 'Svuota la pianta' }),
+  ],
+  [
+    'the question before deleting an evening',
+    'saved evenings',
+    (page) => page.getByRole('button', { name: /^Altre azioni per/ }),
+  ],
+  ['the table every half hour', 'serata, summary', (page) => button(page, 'Tabella ogni 30 minuti')],
+  ['the saved evenings', 'altro', (page) => page.getByRole('button', { name: /^Serate salvate/ }), ['phone']],
+  ['the minimum spaces', 'altro', (page) => page.getByRole('button', { name: /^Spazi minimi/ }), ['phone']],
+  ['the layout as text', 'altro', (page) => page.getByRole('button', { name: /^(Disposizione|Copia o carica)/ })],
+];
+
+/** Where the focus is: in what was opened, or the name of what has it. */
+const focus = () => {
+  const e = document.activeElement;
+  const layer = e.closest('dialog.confirm, .menu, [role="dialog"], .half-hours, .more-page');
+  return layer ? 'inside' : (e.getAttribute('aria-label') ?? e.textContent).trim().slice(0, 40);
+};
+
+for (const size of [PHONE, TABLET]) {
+  test(`the focus goes into what opens and comes back when it closes, ${size.name}`, async () => {
+    const app = await open(size);
+    const failures = [];
+    for (const [what, scene, opener, sizes] of OPENERS) {
+      if (sizes && !sizes.includes(size.name)) continue;
+      try {
+        await show(
+          app,
+          SCENES.find(([name]) => name === scene),
+        );
+        const button_ = opener(app.page);
+        await button_.focus();
+        const before = await app.page.evaluate(focus);
+        await app.page.keyboard.press('Enter');
+        // The dots of a saved evening show "Elimina", which asks.
+        if (what === 'the question before deleting an evening') await app.page.keyboard.press('Enter');
+        await settled(app.page);
+        const opened = await app.page.evaluate(focus);
+        // The list of a tablet stays in sight beside the page.
+        const beside = size === TABLET && what === 'the layout as text';
+        if (opened !== 'inside' && !beside) failures.push(`${what}: the focus stays on "${opened}"`);
+        if (await app.page.locator('.more-page, .more .text-page').count())
+          await app.page.evaluate(() => window.appBack());
+        else await app.page.keyboard.press('Escape');
+        await settled(app.page);
+        const back = await app.page.evaluate(focus);
+        const same = back === before || (what.includes('deleting an evening') && back !== '');
+        if (!same) failures.push(`${what}: the focus comes back to "${back}", not "${before}"`);
+      } catch (error) {
+        failures.push(`${what}: ${error.message.split('\n')[0]}`);
+      }
+    }
+    await app.context.close();
+    assert.deepEqual(failures, []);
+  });
+}
+
+test('a table and a free zone are put on the plan with the keyboard', async () => {
+  const app = await open(TABLET);
+  await show(app, SCENES[0]);
+  const { page } = app;
+  const tables = () => page.locator('[data-table]').count();
+  const zones = () => page.locator('[data-zone]').count();
+  const plan = page.getByRole('group', { name: /^Pianta delle tre sale/ });
+  const [had, free] = [await tables(), await zones()];
+
+  await button(page, 'Aggiungi tavolo').focus();
+  await page.keyboard.press('Enter');
+  await plan.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await tables(), had + 1);
+  assert.equal(await button(page, 'Aggiungi tavolo').getAttribute('aria-pressed'), 'false');
+  await page.keyboard.press('Escape');
+
+  await button(page, 'Zona libera').focus();
+  await page.keyboard.press('Enter');
+  await plan.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await zones(), free + 1);
+  // Chosen with Tab, deleted with the key that deletes a table.
+  await page.locator('[data-zone]').last().focus();
+  await page.keyboard.press('Delete');
+  assert.equal(await zones(), free);
+  await app.context.close();
+});
+
+/** The knob is drawn by the track itself, so it is compared apart. */
+test('the knob of a switch that is on stands out from its track, light and dark', async () => {
+  for (const colorScheme of ['light', 'dark']) {
+    const app = await open(PHONE, { colorScheme });
+    await show(app, ['', (page) => more(page, /^Spazi minimi/)]);
+    const ratio = await app.page
+      .locator('[aria-checked="true"] > .knob')
+      .first()
+      .evaluate((e) => {
+        const luminance = (color) => {
+          const [r, g, b] = color
+            .match(/[\d.]+/g)
+            .map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const [hi, lo] = [getComputedStyle(e, '::after'), getComputedStyle(e)]
+          .map((style) => luminance(style.backgroundColor))
+          .sort((a, b) => b - a);
+        return (hi + 0.05) / (lo + 0.05);
+      });
+    assert.ok(ratio >= 3, `${colorScheme}: ${ratio}`);
+    await app.context.close();
+  }
+});

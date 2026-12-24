@@ -11,10 +11,13 @@ const PIN = '123456';
 /** Costruisce il programma del server con la pagina web/dist/index.html dentro. */
 function buildServer() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sale-pranzo-'));
-  fs.copyFileSync(
-    path.join(ROOT, 'web', 'dist', 'index.html'),
-    path.join(ROOT, 'server', 'internal', 'web', 'assets', 'index.html'),
-  );
+  // About 10 MB of program and data: gone with the test process.
+  process.once('exit', () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
+  // Two test files may build at once: the page takes its place whole, never half written.
+  const web = path.join(ROOT, 'server', 'internal', 'web');
+  const next = path.join(web, `.index-${process.pid}.html`);
+  fs.copyFileSync(path.join(ROOT, 'web', 'dist', 'index.html'), next);
+  fs.renameSync(next, path.join(web, 'assets', 'index.html'));
   const bin = path.join(dir, 'sale-pranzo-server');
   execFileSync('go', ['build', '-o', bin, './cmd/sale-pranzo-server'], {
     cwd: path.join(ROOT, 'server'),

@@ -22,6 +22,7 @@ node_modules/
 
 # Files copied into the server build by the release workflow
 server/internal/web/assets/index.html
+server/internal/web/.index-*.html
 server/internal/web/assets/*.apk
 server/internal/install/payload/assets/sale-pranzo-server
 coverage/

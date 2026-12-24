@@ -2,14 +2,18 @@
 // eseguono, e fallisce sotto la soglia minima.
 // Uso: node web/tests/ui-coverage.mjs [soglia percentuale delle righe]
 // In more than one part, each on its own machine:
-//   node web/tests/ui-coverage.mjs --part 2/4            runs that part and keeps what it measured
+//   node web/tests/ui-coverage.mjs --part 2/8            runs that part, two files at a time, and keeps what it measured
 //   node web/tests/ui-coverage.mjs <minimum> --join dir  joins the parts found under dir and checks
 import { spawnSync } from 'node:child_process';
 import { readdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
+import { run } from 'node:test';
+import { spec } from 'node:test/reporters';
+import { finished } from 'node:stream/promises';
 import { parseArgs } from 'node:util';
-import { partOf } from './parts.mjs';
+import { LANES, partOf } from './parts.mjs';
+import { timeLine } from './times.mjs';
 
 const require = createRequire(import.meta.url);
 const { CoverageReport } = require('monocart-coverage-reports');
@@ -21,10 +25,29 @@ const { values, positionals } = parseArgs({
 });
 const minimum = Number(positionals[0] || 0);
 const env = { ...process.env, COVERAGE: '1' };
-const run = (args) => {
+const node = (args) => {
   const r = spawnSync(process.execPath, args, { stdio: 'inherit', env });
   if (r.status !== 0) process.exit(r.status ?? 1);
 };
+
+/**
+ * Runs the files of a part, started in the order given, and says how long each
+ * took. The command line of node would sort them by name.
+ */
+async function together(files) {
+  Object.assign(process.env, env);
+  const tests = run({ files: files.map((f) => resolve(f)), concurrency: LANES });
+  let failed = false;
+  tests.on('test:fail', ({ todo }) => (failed ||= !todo));
+  tests.on('test:summary', ({ file, duration_ms, success }) => {
+    if (file) console.log(timeLine(basename(file), duration_ms / 1000));
+    failed ||= !success;
+  });
+  const report = tests.compose(spec);
+  report.pipe(process.stdout, { end: false });
+  await finished(report);
+  if (failed) process.exit(1);
+}
 
 /** Checks the measure against the minimum; inputDir: the parts to join, when there are. */
 async function report(inputDir) {
@@ -40,7 +63,7 @@ if (values.join) {
   if (!parts.length) throw new Error(`no parts under ${values.join}`);
   await report(parts.map((d) => join(values.join, d.name)));
 } else {
-  let files = ['web/tests/e2e/*.test.js'];
+  let files;
   if (values.part) {
     const [index, count] = values.part.split('/').map(Number);
     if (!(index >= 1 && index <= count)) throw new Error(`not a part: ${values.part}`);
@@ -48,9 +71,12 @@ if (values.join) {
     console.log(`Part ${values.part}: ${files.join(' ')}`);
   }
   rmSync(options.outputDir, { recursive: true, force: true });
-  run(['web/build.mjs']);
-  run(['--test', '--test-concurrency=1', ...files]);
-  if (values.part)
+  node(['web/build.mjs']);
+  if (files) {
+    await together(files);
     await new CoverageReport({ ...options, reports: [['raw', { outputDir: 'raw', merge: true }]] }).generate();
-  else await report();
+  } else {
+    node(['--test', '--test-concurrency=1', 'web/tests/e2e/*.test.js']);
+    await report();
+  }
 }

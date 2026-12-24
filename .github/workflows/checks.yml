@@ -101,15 +101,16 @@ jobs:
       - name: Test dei moduli, copertura minima 95%
         run: npm run test:unit
 
-  # The longest check: its files are divided among machines working together.
+  # The longest check: its files are divided among machines working together,
+  # each running two files at a time.
   web-ui-part:
     name: Web · pagina nel browser ${{ matrix.part }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: ["1/4", "2/4", "3/4", "4/4"]
+        part: ["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
