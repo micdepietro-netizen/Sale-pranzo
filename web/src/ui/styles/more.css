@@ -108,6 +108,10 @@
   overflow: hidden;
   list-style: none;
 }
+.more fieldset.card {
+  min-width: 0;
+  border: 0;
+}
 .more .card + .card {
   margin-top: 12px;
 }

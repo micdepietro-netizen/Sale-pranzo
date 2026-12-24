@@ -97,14 +97,17 @@ async function at(page, y) {
   assert.equal((await box(page)).y, y);
 }
 
-test('past a third of the sheet closes it as the X does', async () => {
+test('past half of the sheet closes it as the X does', async () => {
   for (const options of SIZES) {
     const { page, context, errors, touch } = await open(options);
     const b = await box(page);
     const from = await handle(page);
-    await hold(page, touch, from, b.height * 0.5);
+    // Short of half it goes back, past a third too.
+    await drag(page, touch, from, b.height * 0.45);
+    await at(page, b.y);
+    await hold(page, touch, from, b.height * 0.55);
     // It follows the finger.
-    assert.ok(Math.abs((await box(page)).y - b.y - b.height * 0.5) < 2);
+    assert.ok(Math.abs((await box(page)).y - b.y - b.height * 0.55) < 2);
     await pause(page, 150);
     await touch.end();
     await closed(page);
@@ -134,7 +137,7 @@ test('the heading drags too, and a short drag puts the sheet back', async () => 
     await at(page, b.y);
     await drag(page, touch, await handle(page), b.height * 0.28);
     await at(page, b.y);
-    await drag(page, touch, from, b.height * 0.4);
+    await drag(page, touch, from, b.height * 0.6);
     await closed(page);
     await context.close();
   }
@@ -293,7 +296,7 @@ test('the sheet of a group closes, and the row gets the focus back', async () =>
   for (const options of SIZES) {
     const { page, context, touch, row, errors } = await openBooking(options);
     const b = await box(page);
-    await drag(page, touch, await handle(page), b.height * 0.5);
+    await drag(page, touch, await handle(page), b.height * 0.6);
     await closed(page);
     assert.ok(await row.evaluate((e) => e === document.activeElement));
     assert.deepEqual(errors, []);
@@ -316,7 +319,7 @@ test('a tap on the name edits it, and a drag on the edited name stays put', asyn
 test('a drag that begins on the name, not being edited, closes', async () => {
   const { page, context, touch } = await openBooking();
   const b = await box(page);
-  await drag(page, touch, await middle(name(page)), b.height * 0.5);
+  await drag(page, touch, await middle(name(page)), b.height * 0.6);
   await closed(page);
   await context.close();
 });
@@ -327,7 +330,7 @@ test('a name written and not yet saved is saved, as with the X', async () => {
   await touch.tap(await middle(name(page)));
   await name(page).fill('Bianchi');
   assert.equal((await saved(page)).n, 'Rossi');
-  await drag(page, touch, await handle(page), b.height * 0.5);
+  await drag(page, touch, await handle(page), b.height * 0.6);
   await closed(page);
   assert.equal((await saved(page)).n, 'Bianchi');
   await context.close();
@@ -350,7 +353,7 @@ test('the options of arranging close in Pianta and in Prenotazioni', async () =>
       const b = await box(page);
       await drag(page, touch, await handle(page), b.height * 0.2);
       await at(page, b.y);
-      await drag(page, touch, await middle(panel(page).getByRole('heading')), b.height * 0.5);
+      await drag(page, touch, await middle(panel(page).getByRole('heading')), b.height * 0.6);
       await closed(page);
       assert.ok(await arrow.evaluate((e) => e === document.activeElement));
       assert.deepEqual(errors, []);
@@ -536,7 +539,7 @@ test('the sheet of the arranging options never moves the view', async () => {
     await settled(page);
     assert.equal(await view(page), own);
     const b = await box(page);
-    await drag(page, touch, await handle(page), b.height * 0.5);
+    await drag(page, touch, await handle(page), b.height * 0.6);
     await closed(page);
     assert.equal(await view(page), own);
     assert.deepEqual(errors, []);

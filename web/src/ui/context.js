@@ -57,6 +57,33 @@ export function rememberZones() {
   canUndo.value = true;
 }
 
+/**
+ * Remembers the list and the tables for «Annulla», before another list takes
+ * their place.
+ */
+export function rememberList() {
+  const { tables, res } = ctx.S;
+  ctx.history.push({ tables, res, notes: [ctx.unplaced, ctx.autoSplit] });
+  canUndo.value = true;
+}
+
+/**
+ * Remembers the whole evening on screen for «Annulla», before another is opened.
+ * Whether it has unsaved changes follows from what comes back.
+ */
+export function rememberEvening() {
+  const { tables, res, zones, p, name, opened } = ctx.S;
+  const notes = [ctx.unplaced, ctx.autoSplit];
+  ctx.history.push({ tables, res, zones, rules: p, name, opened: opened ?? null, notes });
+  canUndo.value = true;
+}
+
+/** Empties «Annulla». */
+export function forgetHistory() {
+  ctx.history.clear();
+  canUndo.value = false;
+}
+
 /** Drops the last step without going back to it. */
 export function forget() {
   ctx.history.pop();
@@ -66,10 +93,20 @@ export function forget() {
 export function undo() {
   const step = ctx.history.pop();
   if (!step) return;
-  const { tables, rules, zones } = Array.isArray(step) ? { tables: step } : step;
+  const { tables, res, rules, zones, name, opened, notes } = Array.isArray(step) ? { tables: step } : step;
   if (tables) ctx.S.tables = tables;
+  if (res) ctx.S.res = res;
   if (zones) ctx.S.zones = zones;
-  Object.assign(ctx.S.p, rules);
+  if (notes) [ctx.unplaced, ctx.autoSplit] = notes;
+  if (name !== undefined) {
+    ctx.S.name = name;
+    if (opened === null) delete ctx.S.opened;
+    else ctx.S.opened = opened;
+  }
+  if (rules) {
+    Object.assign(ctx.S.p, rules);
+    rebuildFloor();
+  }
   ctx.sel = -1;
   canUndo.value = !ctx.history.empty;
   refresh();

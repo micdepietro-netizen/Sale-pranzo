@@ -3,6 +3,7 @@
 import { eveningMinutes, toMinutes } from '../core/format.js';
 import { ROOMS, roomIndex } from '../plan/rooms.js';
 import { fillOrder } from '../plan/rules.js';
+import { readTime } from '../reservations/model.js';
 
 /**
  * @param {object[]} tables
@@ -32,15 +33,20 @@ export function simulate(tables, analysis, reservations, sim) {
     }))
     .filter((t) => t.ok);
   const use = tables.map(() => []);
+  // A group whose time cannot be read never arrives: it has no result.
   const arrivals = reservations
-    .map((r, k) => ({
-      k,
-      id: r.id,
-      arr: Math.max(open, eveningMinutes(r.t, open)),
-      p: Math.max(1, +r.p || 1),
-      d: Math.max(15, +r.d || 90),
-      room: roomIndex(r.r),
-    }))
+    .flatMap((r, k) => {
+      const time = readTime(r.t);
+      if (!time) return [];
+      return {
+        k,
+        id: r.id,
+        arr: Math.max(open, eveningMinutes(time, open)),
+        p: Math.max(1, +r.p || 1),
+        d: Math.max(15, +r.d || 90),
+        room: roomIndex(r.r),
+      };
+    })
     .sort((a, b) => a.arr - b.arr || a.k - b.k);
   const out = reservations.map(() => null);
 

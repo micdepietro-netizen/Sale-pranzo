@@ -1,6 +1,6 @@
 // The saved evenings. Promises, as the ones shared on a server will be.
 import { deleteEvening, eveningNames, loadEvening, saveEvening } from '../../state/evenings.js';
-import { ctx, forgetArrangement, rebuildFloor, remember } from '../context.js';
+import { ctx, forgetArrangement, rebuildFloor, rememberEvening } from '../context.js';
 import { busy } from '../view.js';
 import { select } from './tables.js';
 
@@ -20,7 +20,7 @@ export async function save(name) {
 export async function open(name) {
   if (busy.peek() || !ctx.S.scen[name]) return;
   select(-1);
-  remember();
+  rememberEvening();
   loadEvening(ctx.S, name);
   ctx.S.name = name;
   ctx.S.opened = name;

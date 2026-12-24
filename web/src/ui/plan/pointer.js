@@ -219,8 +219,9 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
     lastTap = { time: e.timeStamp, at };
     if (still) return;
     select(-1);
-    // The sheet of the arranging options closes as the one of a table does.
-    if (panel.peek()?.kind === 'arrange' && !wide.peek()) panel.value = null;
+    // The sheets of the arranging options and of the checks close as the one of
+    // a table does.
+    if (['arrange', 'checks'].includes(panel.peek()?.kind) && !wide.peek()) panel.value = null;
   }
 
   /** The pointer is lifted, or the system took it. */

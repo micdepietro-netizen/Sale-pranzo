@@ -9,8 +9,8 @@ const SHAPES = ['A', 'I', 'L', 'U'];
 const ROOM_KEYS = ['S', 'R', 'Q'];
 
 /** "20:30", "20.30", "20h30", "2030", "930", "20h" or "20" as HH:MM; null when it is not a time. */
-function readTime(written) {
-  const m = /^(\d{1,2})(?:[:.,h]?(\d{2})|h)?$/i.exec(written);
+export function readTime(written) {
+  const m = /^(\d{1,2})(?:[:.,h]?(\d{2})|h)?$/i.exec(String(written).trim());
   if (!m || +m[1] > 23 || +(m[2] ?? 0) > 59) return null;
   return `${m[1].padStart(2, '0')}:${m[2] ?? '00'}`;
 }
@@ -69,8 +69,10 @@ export function formatReservations(list) {
 export function sortReservations(list, key, roomOf) {
   const name = (a, b) => String(a.n).localeCompare(String(b.n), 'it', { sensitivity: 'base' });
   const people = (a, b) => (+b.p || 0) - (+a.p || 0);
+  const unread = (r) => (readTime(r.t) ? 0 : 1);
   const cmp = {
-    ora: (a, b) => String(a.t).localeCompare(String(b.t)) || String(a.n).localeCompare(String(b.n), 'it'),
+    ora: (a, b) =>
+      unread(a) - unread(b) || String(a.t).localeCompare(String(b.t)) || String(a.n).localeCompare(String(b.n), 'it'),
     nome: name,
     persone: people,
     sala: (a, b) => roomOf(a) - roomOf(b) || people(a, b),

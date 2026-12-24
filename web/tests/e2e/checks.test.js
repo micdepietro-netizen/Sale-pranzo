@@ -651,3 +651,23 @@ test('the mark of a problem and a number do not touch', async () => {
     await context.close();
   }
 });
+
+test('opening "Controlli" leaves the add and zone modes, and a tap on the empty plan closes it', async () => {
+  // Two passages too narrow: the capsule opens the list.
+  const tables = [800, 1300].flatMap((y) => [at(1600, y), at(1600 + 160 + 90 + 20, y)]);
+  for (const name of ['Aggiungi tavolo', 'Zona libera']) {
+    const { page, context, errors } = await openApp(browser, { ...PHONE, ...plan(tables) });
+    await button(page, name).click();
+    assert.equal(await button(page, name).getAttribute('aria-pressed'), 'true');
+    await capsule(page).click();
+    await settled(page);
+    assert.equal(await checks(page).count(), 1);
+    assert.equal(await button(page, name).getAttribute('aria-pressed'), 'false');
+    const fingertip = await fingers(page);
+    await fingertip.tap({ x: 30, y: 200 });
+    await settled(page);
+    assert.equal(await checks(page).count(), 0);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});

@@ -1,5 +1,6 @@
 // Ripristino di uno stato salvato, anche nei formati delle versioni precedenti.
 import { clone } from '../core/clone.js';
+import { readTime } from '../reservations/model.js';
 import { DEFAULT_GEN, DEFAULT_SIM, DEFAULT_SPACING, DEFAULT_ZONES, VERSION, initialState } from './defaults.js';
 
 /** Completa un tavolo salvato con i campi aggiunti nel tempo. */
@@ -15,6 +16,15 @@ export function normalizeTable(t) {
   t.mir = t.mir || 0;
   if (t.in === undefined) t.in = 1;
   return t;
+}
+
+/**
+ * Writes the time of a reservation as HH:MM. Older versions kept it as pasted;
+ * one that cannot be understood stays as it is.
+ */
+export function normalizeReservation(r) {
+  r.t = readTime(r.t) ?? r.t;
+  return r;
 }
 
 /** Aggiorna uno stato salvato da una versione precedente. Modifica s. */
@@ -63,6 +73,7 @@ export function restore(saved) {
       gen: { ...DEFAULT_GEN, ...saved.gen },
     };
     s.tables.forEach(normalizeTable);
+    s.res.forEach(normalizeReservation);
   }
   migrate(s);
   if (!Array.isArray(s.zones)) s.zones = clone(DEFAULT_ZONES);

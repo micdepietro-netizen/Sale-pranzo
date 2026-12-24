@@ -3,12 +3,13 @@ import { eveningMinutes, hhmm, toMinutes } from '../../core/format.js';
 import { ROOMS } from '../../plan/rooms.js';
 import { reservationsFromPlan } from '../../reservations/fromplan.js';
 import { generateReservations } from '../../reservations/generate.js';
-import { newReservation, sortReservations } from '../../reservations/model.js';
+import { newReservation, readTime, sortReservations } from '../../reservations/model.js';
 import { DEFAULT_SIM } from '../../state/defaults.js';
-import { ctx, forgetArrangement, remember, resById, rev } from '../context.js';
+import { ctx, forgetArrangement, rememberList, resById, rev } from '../context.js';
 import { newReservationId } from '../live/connection.js';
 import { save } from '../storage.js';
-import { busy, panel, room, section, wide } from '../view.js';
+import { busy, camera, panel, room, section, wide } from '../view.js';
+import { chosen } from '../plan/home.js';
 import { select } from './tables.js';
 
 const SHAPE_NAMES = { I: 'in linea', L: 'a L', U: 'a U' };
@@ -20,8 +21,8 @@ const peopleOf = (list) => list.reduce((sum, r) => sum + (+r.p || 0), 0);
  * be read, which an older list may hold, comes last.
  */
 const inEvening = (time, open) => {
-  const minutes = eveningMinutes(time, open);
-  return Number.isNaN(minutes) ? Number.MAX_SAFE_INTEGER : minutes;
+  const read = readTime(time);
+  return read ? eveningMinutes(read, open) : Number.MAX_SAFE_INTEGER;
 };
 
 /** The reservations of each arrival time, earliest first. */
@@ -43,18 +44,18 @@ export function bookingState(r, k, { S, A, SIM, unplaced }) {
   // On an empty plan the simulation loses everybody: nothing was tried.
   const reason = S.tables.length ? out?.lost : undefined;
   if (reason || unplaced.includes(r.id)) {
-    const note = reason ? 'senza tavolo, ' + reason : 'senza tavolo';
+    const why = reason ?? (!readTime(r.t) && 'orario non valido');
+    const note = why ? 'senza tavolo, ' + why : 'senza tavolo';
     return { mark: '!', room: -1, state: 'lost', note };
   }
-  const arrival = eveningMinutes(r.t, SIM.open);
-  const end = out?.e ?? arrival + +r.d;
-  const note = [
-    out?.s > Math.max(SIM.open, arrival) && 'al tavolo alle ' + hhmm(out.s),
-    'fino alle ' + hhmm(end),
-    ROOMS.find((R) => R.k === r.r)?.name,
-    SHAPE_NAMES[r.sh],
-    r.tv > 1 && `su ${r.tv} tavoli`,
-  ]
+  const time = readTime(r.t);
+  let when = ['orario non valido'];
+  if (time) {
+    const arrival = eveningMinutes(time, SIM.open);
+    const late = out?.s > Math.max(SIM.open, arrival) && 'al tavolo alle ' + hhmm(out.s);
+    when = [late, 'fino alle ' + hhmm(out?.e ?? arrival + +r.d)];
+  }
+  const note = [...when, ROOMS.find((R) => R.k === r.r)?.name, SHAPE_NAMES[r.sh], r.tv > 1 && `su ${r.tv} tavoli`]
     .filter(Boolean)
     .join(', ');
   if (!own.length) return { mark: '', room: -1, state: 'none', note };
@@ -160,6 +161,7 @@ export function remove(id) {
 /** Puts a new list in place of the old one, whose tables become free. */
 export function replace(list) {
   if (busy.peek()) return;
+  rememberList();
   ctx.S.res = list;
   ctx.S.tables.forEach((t) => (t.p = null));
   forgetArrangement();
@@ -168,7 +170,7 @@ export function replace(list) {
 
 export function listFromPlan() {
   if (!ctx.S.tables.length || busy.peek()) return;
-  remember();
+  rememberList();
   ctx.S.res = reservationsFromPlan(ctx.S.tables, ctx.A.g, ctx.S.res, newReservationId);
   forgetArrangement();
   ctx.refresh();
@@ -190,7 +192,10 @@ export function example(gen) {
 export function seeInPlan(i) {
   panel.value = null;
   const r = ctx.A.g[i].r;
-  if (!wide.peek() && r >= 0) room.value = r;
+  if (!wide.peek() && r >= 0) {
+    room.value = r;
+    camera.value = chosen(camera.peek());
+  }
   select(i);
   section.value = 'plan';
 }

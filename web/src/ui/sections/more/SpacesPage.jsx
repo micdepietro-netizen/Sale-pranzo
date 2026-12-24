@@ -7,6 +7,7 @@ import { Row } from '../../controls/Rows.jsx';
 import { Stepper } from '../../controls/Stepper.jsx';
 import { Switch } from '../../controls/Switch.jsx';
 import { ctx, rev } from '../../context.js';
+import { busy } from '../../view.js';
 import { SpacesDrawing } from './SpacesDrawing.jsx';
 
 const STEP = 5;
@@ -88,6 +89,7 @@ export function SpacesPage() {
   const { p } = ctx.S;
   const [hot, setHot] = useState(null);
   const rules = (key) => (on) => {
+    if (busy.peek()) return;
     p[key] = on;
     ctx.refresh();
   };
@@ -98,9 +100,11 @@ export function SpacesPage() {
       <div class="card drawing-card">
         <SpacesDrawing p={{ ...p, side: valueOf(p, 'side'), wallc: valueOf(p, 'wallc') }} hot={hot} label={label} />
       </div>
-      <div class="card space-list">{SPACES.map(row)}</div>
+      <fieldset class="card space-list" disabled={!!busy.value}>
+        {SPACES.map(row)}
+      </fieldset>
       <div class="spaces-rest">
-        <div class="card">
+        <fieldset class="card" disabled={!!busy.value}>
           <Switch
             label="Regole da festa"
             note={`${p.frow} cm tra le file, ${p.fside} cm ai lati, senza corsia`}
@@ -114,7 +118,7 @@ export function SpacesPage() {
             checked={!!p.wall}
             onChange={rules('wall')}
           />
-        </div>
+        </fieldset>
         <RoomSizes />
       </div>
     </div>

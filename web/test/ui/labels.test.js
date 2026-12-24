@@ -157,8 +157,8 @@ test('distances between tables and to the walls, as data', () => {
     [{ x1: 1700, y1: 850, x2: 1720, y2: 850, cm: 20, bad: true, tables: [0, 1] }],
   );
   // 1600 is 143 cm from the left wall of Quadrata, too far to be written.
-  const walls = allDistances([geom(0, 1500, 800)], { seat: 45 });
-  assert.deepEqual(walls, [{ x1: 1457, y1: 850, x2: 1500, y2: 850, cm: 43, bad: false, tables: [0] }]);
+  const walls = allDistances([geom(0, 1500, 900)], { seat: 45 });
+  assert.deepEqual(walls, [{ x1: 1457, y1: 950, x2: 1500, y2: 950, cm: 43, bad: false, tables: [0] }]);
 });
 
 /** What analyze says, for tables called Q2, Q3 and Q4. */
