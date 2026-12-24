@@ -20,7 +20,8 @@ async function start(page) {
 
 /** Smette di registrare e conserva i dati per il rapporto. */
 async function stop(page) {
-  if (!enabled) return;
+  // A test that closes the page, as a person would, leaves nothing to read.
+  if (!enabled || page.isClosed()) return;
   const data = await page.coverage.stopJSCoverage();
   await new CoverageReport(options).add(data);
 }
