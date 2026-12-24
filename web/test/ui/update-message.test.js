@@ -61,7 +61,7 @@ test('in a browser the action loads the page again', async () => {
   await s.run();
   assert.equal(s.asked.length, 1);
   assert.equal(s.asked[0].action, 'Ricarica');
-  assert.equal(s.asked[0].main, true);
+  assert.equal(s.asked[0].danger, undefined);
   assert.deepEqual(s.gone, ['reload']);
 });
 
