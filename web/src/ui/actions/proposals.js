@@ -244,6 +244,7 @@ async function search(at, done) {
   };
   try {
     const last = await planner.plan(input, { kind, onPlan });
+    if (at.replaced) return;
     onPlan(last);
     if (at !== run) return first(false);
     if (!proposals.peek()) {
@@ -272,6 +273,7 @@ async function search(at, done) {
     );
     card({ searching: false });
   } catch (error) {
+    if (at.replaced) return;
     if (error.name !== 'AbortError') {
       console.error(error);
       notice.value = FAILED;
@@ -331,13 +333,14 @@ function askAgain(at) {
   const searching = !proposals.peek() || proposals.peek().searching;
   const over = ctx.S !== at.S || ctx.S.name !== at.name || undos !== at.undos;
   run = null;
+  // Asked again, the old search says no more: its answer is the new one's.
+  const again = searching && !over && at.again < AGAIN;
+  if (again) at.replaced = true;
   queueMicrotask(() => {
     if (searching) thePlanner().cancel();
     proposals.value = null;
-    if (searching && !over) {
-      if (at.again < AGAIN) return start(at.done, { again: at.again + 1 });
-      notice.value = CHANGED;
-    }
+    if (again) return start(at.done, { again: at.again + 1 });
+    if (searching && !over) notice.value = CHANGED;
     busy.value = null;
     at.done(false);
   });

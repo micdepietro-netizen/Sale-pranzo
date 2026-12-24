@@ -4,8 +4,12 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { fullEvening, tightEvening } from '../../test/evenings.js';
 import browserHelpers from '../browser.cjs';
+import serverHelpers from '../server.cjs';
+import sharing from './sharing.cjs';
 
 const { idle, launch, openApp } = browserHelpers;
+const { buildServer, startServer } = serverHelpers;
+const { connect, openShared, share, tab } = sharing;
 
 const PHONE = { viewport: { width: 412, height: 915 }, device: { hasTouch: true, isMobile: true } };
 const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: true, isMobile: true } };
@@ -368,4 +372,40 @@ test('56: only the tables still to be carried are counted', async () => {
   await region(page).waitFor();
   assert.match(await region(page).innerText(), /(^|\n)0\s+da spostare/);
   await context.close();
+});
+
+/** Anna on a phone and Marco on a tablet, on the same evening of a real server. */
+async function together(engine) {
+  const server = await startServer(buildServer());
+  const url = server.url + '/app';
+  const anna = await openApp(browser, {
+    ...PHONE,
+    url,
+    ...saved([], tightEvening(3).reservations, { stock: 8 }),
+    ...engine,
+  });
+  const marco = await openApp(browser, { ...TABLET, url });
+  await connect(anna.page, 'Anna', 'Telefono');
+  await share(anna.page, 'Prova');
+  await connect(marco.page, 'Marco', 'Tablet');
+  await openShared(marco.page, 'Prova');
+  await tab(marco.page, 'Pianta');
+  const change = () => button(marco.page, 'Un tavolo in più').click();
+  const close = async () => {
+    await anna.context.close();
+    await marco.context.close();
+    await server.stop();
+  };
+  return { page: anna.page, change, close };
+}
+
+test('57: another device changes the evening before the first plan, the page still goes to Pianta', async () => {
+  const { page, change, close } = await together(
+    between((data, send) => setTimeout(() => send(data), data.type === 'ready' ? 0 : 2500)),
+  );
+  await tab(page, 'Prenotazioni');
+  await page.locator('.split-main:visible').click();
+  await change();
+  await page.getByRole('tab', { name: 'Pianta', selected: true }).waitFor({ timeout: 15000 });
+  await close();
 });
