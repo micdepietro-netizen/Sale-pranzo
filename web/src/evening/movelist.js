@@ -52,16 +52,22 @@ function groupsOf(records, byId, sim) {
 }
 
 /**
- * The groups at the tables of `set` now: "Fatto" says they have gone, also when
- * it is pressed before the minute of the set-up.
+ * The groups at the tables of `set` now that sat there before the minute of the
+ * set-up: "Fatto" says they have gone, also when it is pressed before that
+ * minute. Pressed late, a group come afterwards is another matter.
  */
-function occupants(set, { names, tables, minute }) {
+function occupants(set, at, { names, tables, minute }) {
   if (!minute) return [];
   const arriving = set.news.map((t) => t.p);
   const found = unique([...set.moves.map((x) => x.old), ...set.olds]).flatMap((t) => {
     const holder = minute.use(t).holder;
     const stays = holder?.status === 'late' || holder?.status === 'seated';
-    return stays && !arriving.includes(holder.id)
+    // Seated before that minute, at a table that stood there before it.
+    const earlier =
+      stays &&
+      holder.from < at &&
+      minute.evening.own(holder.id).some((u) => (u.s ?? -Infinity) < at && minute.evening.near(t).has(u));
+    return earlier && !arriving.includes(holder.id)
       ? [{ table: names[tables.indexOf(t)], id: holder.id, name: holder.name }]
       : [];
   });
@@ -135,7 +141,7 @@ function entryOf(set, at, context) {
   const whom = groups.length ? ` per ${list(groups.map((g) => g.name))}` : '';
   const records = set.news.map((t) => tables.indexOf(t));
   const done = records.length > 0 && set.news.every((t) => t.done);
-  const occupied = done ? [] : occupants(set, context);
+  const occupied = done ? [] : occupants(set, at, context);
   const note = occupied.map((x) => `al tavolo ${x.table} c'è ancora ${x.name}`).join(', ');
   const coming = done ? null : awaited(set, at, context);
   return {

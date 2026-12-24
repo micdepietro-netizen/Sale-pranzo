@@ -47,3 +47,18 @@ test('bug 64: "Fatto" early also names who is still awaited at the tables to mov
   const [arrived] = listOf(tables, [{ ...reservations[0], arr: 1270 }], 1270);
   assert.equal(arrived.coming, undefined);
 });
+
+test('bug 78: "Fatto" pressed late does not name a group that came after the minute of the move', () => {
+  const reservations = [booking(2, 'Neri', '22:00', 90, 4, { arr: 1320 })];
+  const tables = [
+    at(1100, { k: 2, e: 1300 }),
+    at(1360, { e: 1300 }),
+    at(1100, { k: 3, s: 1300 }),
+    // Set up where the table taken away stood, for who comes later.
+    at(1360, { s: 1315, p: 2 }),
+  ];
+  const [entry] = listOf(tables, reservations, 1350);
+  assert.equal(entry.at, 1300);
+  assert.deepEqual(entry.occupied, []);
+  assert.equal(entry.note, null);
+});
