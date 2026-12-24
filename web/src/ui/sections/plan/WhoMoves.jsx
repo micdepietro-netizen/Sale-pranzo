@@ -10,6 +10,7 @@ import { Icon } from '../../controls/Icon.jsx';
 import { Panel } from '../../controls/Panel.jsx';
 import { ctx, env, resById, rev } from '../../context.js';
 import { presentMinute } from '../../moment.js';
+import { groupName, peopleText } from '../../plan/labels.js';
 import { wide } from '../../view.js';
 
 const CLASSES = { S: 'saletta', R: 'rettangolare', Q: 'quadrata' };
@@ -60,7 +61,7 @@ function Change({ from, to, signs }) {
   );
 }
 
-const people = (r) => `${r.p} persone${r.t ? ` alle ${r.t}` : ''}`;
+const people = (r) => `${peopleText(r.p)}${r.t ? ` alle ${r.t}` : ''}`;
 
 /**
  * One row for each group: from which table to which. Without `from` the group
@@ -73,7 +74,7 @@ function Movers({ rows, signs }) {
       {rows.map(({ r, from, to }) => (
         <li key={r.id}>
           <span class="who-name">
-            <b>{r.n}</b>
+            <b>{groupName(r.n)}</b>
             <small>{from ? people(r) : 'finora senza tavolo'}</small>
           </span>
           {from ? <Change from={from} to={to} signs={signs} /> : chips(to)}

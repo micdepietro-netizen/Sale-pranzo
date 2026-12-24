@@ -398,6 +398,16 @@ test('bug 45: the bar of a late group is still there, red whenever its table on 
   await context.close();
 });
 
+test('bug 45: once marked gone, the late group is over on its bar too', async () => {
+  const state = moving(example);
+  state.res.find((r) => r.n === 'Colombo').left = 1265;
+  const { context, section } = await open(state, TABLET);
+  const bar = section.locator('.times .bar').filter({ hasText: 'Colombo' });
+  assert.match(await bar.getAttribute('class'), /\bpast\b/);
+  assert.equal(await section.locator('.times .bar.late').count(), 0);
+  await context.close();
+});
+
 test('on another day no bar is late', async () => {
   const { context, section } = await open(moving(example, '2026-12-20'), TABLET);
   await section.locator('.times .bar').first().waitFor();

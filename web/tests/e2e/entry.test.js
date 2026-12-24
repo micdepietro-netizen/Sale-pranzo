@@ -18,19 +18,24 @@ const look = (locator, names) =>
   locator.evaluate((el, list) => Object.fromEntries(list.map((n) => [n, getComputedStyle(el)[n]])), names);
 
 const MAIN = ['minHeight', 'borderTopLeftRadius', 'backgroundColor', 'color', 'fontWeight', 'fontFamily'];
+/** The light edge of a main button, there in the dark theme. */
+const edgeOf = async (locator) =>
+  (await look(locator, ['boxShadow'])).boxShadow.match(/rgba?\([^)]*\) 0px 0px 0px 1px inset/)?.[0];
 const COLORS = ['backgroundColor', 'color', 'fontFamily'];
 
 /** The app itself, to compare with. */
 async function appLook(colorScheme) {
   const { page, context } = await openApp(browser, { viewport: PHONE, device: { colorScheme } });
   const main = await look(page.locator('.split.pri'), MAIN);
+  const edge = await edgeOf(page.locator('.split.pri'));
+  assert.ok(edge);
   const body = await look(page.locator('body'), COLORS);
   await tab(page, 'Altro');
   await button(page, 'Impostazioni collegamento').click();
   const field = await look(page.getByLabel('Indirizzo del server'), COLORS);
   const card = await look(page.locator('.server-form'), ['backgroundColor', 'borderTopLeftRadius']);
   await context.close();
-  return { main, body, field, card };
+  return { main, edge, body, field, card };
 }
 
 async function open(url, options) {
@@ -49,6 +54,7 @@ for (const colorScheme of ['light', 'dark']) {
     assert.deepEqual(await look(setup.page.locator('body'), COLORS), app.body);
     assert.deepEqual(await look(setup.page.locator('form'), Object.keys(app.card)), app.card);
     assert.deepEqual(await look(setup.page.locator('#save'), MAIN), app.main);
+    assert.equal(await edgeOf(setup.page.locator('#save')), app.edge);
     for (const input of await setup.page.locator('input').all()) {
       assert.deepEqual(await look(input, COLORS), app.field);
       assert.deepEqual(await look(input, ['height', 'borderTopLeftRadius', 'fontSize']), {
@@ -64,6 +70,7 @@ for (const colorScheme of ['light', 'dark']) {
     assert.equal((await look(page.locator('html'), COLORS)).backgroundColor, app.body.backgroundColor);
     assert.equal((await look(page.locator('body'), COLORS)).color, app.body.color);
     assert.deepEqual(await look(page.getByRole('link', { name: 'Apri il simulatore' }), MAIN), app.main);
+    assert.equal(await edgeOf(page.getByRole('link', { name: 'Apri il simulatore' })), app.edge);
     await first.close();
   });
 }

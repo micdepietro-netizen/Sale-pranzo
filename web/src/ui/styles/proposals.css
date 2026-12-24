@@ -298,10 +298,13 @@
 .confirm .who-list {
   /* Keeps the hidden texts inside the scrolled box. */
   position: relative;
-  /* About two rows, on the lowest screens. */
-  min-height: 116px;
+  min-height: 56px;
   overflow: auto;
   overscroll-behavior: contain;
+}
+/* About two rows, on the lowest screens. */
+.confirm .who-list:has(> li + li) {
+  min-height: 116px;
 }
 /* The last row on screen fades while others are below it. */
 @supports (animation-timeline: scroll()) {

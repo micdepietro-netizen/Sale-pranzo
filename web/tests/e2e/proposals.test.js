@@ -371,7 +371,7 @@ test('"Rifai da zero" shows the tables with the signs of who changes table, the 
 test('"Rifai da zero": where the tables of a group leave its name no room, they go under it', async () => {
   const { page, context } = await openApp(browser, {
     viewport: { width: 320, height: 700 },
-    ...saved([table(1600, 3, 1), table(2000, 3, 1)], [group(1, 'Rossi', 2)], { stock: 30 }),
+    ...saved([table(1600, 3, 1), table(2000, 3, 1)], [group(1, '', 1)], { stock: 30 }),
   });
   await button(page, 'Opzioni per disporre').click();
   await button(page, 'Rifai da zero').click();
@@ -383,6 +383,9 @@ test('"Rifai da zero": where the tables of a group leave its name no room, they 
   );
   assert.equal(name.width, all.width);
   assert.ok(signs.top >= name.bottom && signs.right === all.right);
+  assert.match(await row.innerText(), /^Senza nome\s+1 persona\b/);
+  // One group alone: its box is no higher than its row.
+  assert.equal(await row.evaluate((li) => li.parentElement.getBoundingClientRect().height), all.height);
   await context.close();
 });
 
