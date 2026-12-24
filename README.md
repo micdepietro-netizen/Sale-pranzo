@@ -4,6 +4,7 @@ Simulatore per l'occupazione delle tre sale da pranzo del ristorante: **Saletta*
 
 ## Cosa fa
 
+- Quattro sezioni, dalla barra in basso: Pianta, Prenotazioni, Serata e Altro. Sul telefono i pannelli salgono dal basso; sul tablet, in orizzontale, stanno a destra. Tema chiaro o scuro come il dispositivo.
 - Pianta in scala delle tre sale, con zoom e quote in cm tra tavoli e muri.
 - Tavoli da 80 × 80 cm componibili: in linea, a L o a U (ferro di cavallo), con o senza capotavola.
 - Controllo degli spazi: passaggio tra le sedie, passaggio sul lato, spazio dietro le sedie contro il muro, corsia dagli ingressi. Le regole da festa hanno valori a parte.
@@ -24,13 +25,22 @@ Simulatore per l'occupazione delle tre sale da pranzo del ristorante: **Saletta*
   - `src/sim/`: simulazione della serata.
   - `src/reservations/`, `src/state/`: prenotazioni, stato salvato, serate.
   - `src/sync/`: modifica condivisa con il server (documento della serata, modifiche, conferme e nuovi tentativi).
-  - `src/ui/`: la pagina (disegno, pannelli, interazione), più `page.html` e `styles.css`.
+  - `src/ui/`: la pagina (Preact). `main.jsx` la avvia, `App.jsx` è la struttura con le sezioni, `context.js` tiene lo stato e l'annulla, `view.js` quello che è a schermo.
+    - `sections/plan/`, `sections/bookings/`, `sections/evening/`, `sections/more/`: le quattro sezioni.
+    - `plan/`: il disegno della pianta, i gesti, la vista, le scritte, le distanze e i passaggi.
+    - `actions/`: quello che si fa a tavoli, prenotazioni, serate e disposizione, e la stampa.
+    - `controls/`: i controlli comuni (pannelli, menu, interruttori, conferme, avvisi).
+    - `live/`: il collegamento al server.
+    - `styles/`: gli stili; i colori stanno solo in `tokens.css`.
+  - `src/page.html`, `src/styles.css`: il modello della pagina e l'elenco degli stili.
+  - `src/setup/`: la pagina di configurazione dell'app Android.
   - `build.mjs`: unisce tutto in `web/dist/index.html`, un file unico.
-  - `test/`: test dei moduli di calcolo. `tests/e2e/`: test della pagina nel browser. `tests/golden/`: i casi reali con i risultati registrati.
+  - `test/`: test dei moduli di calcolo e, in `test/ui/`, dei file puri della pagina. `tests/e2e/`: test della pagina nel browser, divisi per sezione. `tests/golden/`: i casi reali con i risultati registrati.
 - `server/`: server delle serate e installer per Debian.
 - `android/`: app Android.
   - Al primo avvio chiede nome del dispositivo, nome della persona, IP Tailscale del server e codice di 6 cifre, e li verifica sul server.
   - Poi apre il simulatore dal server (sempre l'ultima versione); se il server non risponde usa la copia che ha dentro.
+  - Tema chiaro o scuro come il dispositivo, verticale sui telefoni e orizzontale sui tablet; il tasto indietro torna di un passo nella pagina.
   - `web/src/setup/`: la pagina di configurazione. `Config.java`: i dati del collegamento, con i test JUnit.
 
 ## Comandi
@@ -39,10 +49,10 @@ Serve Node.js (ultima versione). Prima volta: `npm ci`.
 
 - `npm run build`: costruisce `web/dist/index.html`.
 - `npm run lint`: ESLint, Prettier e validazione HTML.
-- `npm run test:unit`: test dei moduli di calcolo, con copertura minima del 95% delle righe.
+- `npm run test:unit`: test dei moduli di calcolo e dei file puri della pagina, con copertura minima del 95% delle righe (interfaccia esclusa).
 - `npm run test:ui`: test della pagina nel browser (Playwright), compresa la prova di due dispositivi con il server vero (serve Go).
 - `npm run coverage:ui`: come sopra, misurando la copertura dell'interfaccia (minimo 95%).
-- `npm run test:golden`: confronta la disposizione automatica con i risultati registrati sui casi reali (127, 150 e 92 persone, festa, capienza, serata). Dura alcuni minuti.
+- `npm run test:golden`: usa la pagina come farebbe una persona e confronta quello che mostra con i risultati registrati sui casi reali (127, 150 e 92 persone, festa, capienza, serata). Dura alcuni minuti.
 
 Per usare un Chromium già installato: `CHROMIUM_PATH=/percorso/chromium`.
 
@@ -154,6 +164,9 @@ Servono Java 25, Gradle 9 e l'Android SDK (piattaforma 37.2, build-tools 37). Te
 3. Aumenta `versionCode` e `versionName` in `android/app/build.gradle`.
 4. Dalla cartella principale `npm run build`, poi da `android/`: `gradle assembleRelease`. La build copia `web/dist/index.html` negli asset.
 5. L'APK è in `android/app/build/outputs/apk/release/app-release.apk`.
+
+Con la pagina nuova va installato l'APK nuovo su ogni dispositivo.
+Con quello vecchio la pagina funziona, ma le barre restano color vino e l'app resta sempre chiara.
 
 ## Release
 
