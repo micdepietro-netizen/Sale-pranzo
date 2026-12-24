@@ -4,7 +4,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { APP, launch } = require('../browser.cjs');
+const { APP, launch, idle } = require('../browser.cjs');
 const scenarios = require('./scenarios.cjs');
 
 const page = process.argv[2] && !process.argv[2].startsWith('--') ? path.resolve(process.argv[2]) : APP;
@@ -38,14 +38,15 @@ function sameData(a, b) {
     p.on('pageerror', (e) => errors.push(e.message));
     await p.route(/^https?:/, (r) => r.abort());
     await p.goto('file://' + page, { waitUntil: 'domcontentloaded' });
-    await p.waitForFunction(
-      () =>
-        document.getElementById('busy').textContent === '' && document.querySelectorAll('#plan g[data-i]').length > 0,
-      null,
-      { timeout: 600000 },
-    );
+    await idle(p);
+    await p.locator('[data-table]').first().waitFor();
     const t0 = Date.now();
-    const got = await s.run(p);
+    let got;
+    try {
+      got = await s.run(p);
+    } catch (e) {
+      errors.push(e.message);
+    }
     const ms = Date.now() - t0;
     await ctx.close();
     if (errors.length) {
