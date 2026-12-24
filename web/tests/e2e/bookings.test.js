@@ -512,6 +512,36 @@ test('on a tablet, two columns, and the arrivals on the right until a group is t
   await finish(app);
 });
 
+test('on a tablet the arrivals are the same panel as the options that take their place', async () => {
+  for (const colorScheme of ['light', 'dark']) {
+    const app = await open({ ...TABLET, device: { ...TABLET.device, colorScheme } }, three());
+    const { page } = app;
+    const look = (panel) =>
+      panel.evaluate((e) => {
+        const styles = (element, names) => names.map((name) => `${name}: ${getComputedStyle(element)[name]}`);
+        const { x, y, width } = e.getBoundingClientRect();
+        const text = ['fontSize', 'fontWeight', 'color'];
+        return {
+          place: { x, y, width },
+          glass: styles(e, ['backgroundImage', 'boxShadow', 'borderRadius', 'padding']),
+          // The filter has the size of its panel in its name.
+          blurred: getComputedStyle(e).backdropFilter !== 'none',
+          title: styles(e.querySelector('h2'), text),
+          card: styles(e.querySelector('.card'), ['backgroundColor', 'borderRadius', 'padding', 'margin']),
+          line: styles(e.querySelector('.card > * + *'), ['borderTop']),
+          row: styles(e.querySelector('.row'), [...text, 'minHeight', 'padding']),
+        };
+      });
+    const arrivals = section(page).getByRole('region', { name: 'Arrivi', exact: true });
+    const found = await look(arrivals);
+    assert.equal(found.blurred, true);
+    await button(section(page), 'Opzioni per disporre').click();
+    assert.deepEqual(found, await look(panel(page)));
+    assert.equal(await arrivals.count(), 0);
+    await finish(app);
+  }
+});
+
 test('after "Elimina" the focus goes to the next row, then to "Aggiungi"', async () => {
   const app = await open(PHONE, three());
   const { page } = app;

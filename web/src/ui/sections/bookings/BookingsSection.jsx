@@ -20,6 +20,8 @@ import { ask } from '../../controls/Confirm.jsx';
 import { useGlass } from '../../controls/glass.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { Menu } from '../../controls/Menu.jsx';
+import { Panel } from '../../controls/Panel.jsx';
+import { Row } from '../../controls/Rows.jsx';
 import { TextPage } from '../../controls/TextPage.jsx';
 import { ctx, rev } from '../../context.js';
 import { newReservationId } from '../../live/connection.js';
@@ -176,17 +178,17 @@ function Empty({ onAdd }) {
 
 function Totals({ res }) {
   return (
-    <div class="bookings-totals">
-      <h2>Arrivi</h2>
-      <ul>
-        {groupByTime(res).map(({ time, people }) => (
-          <li key={time}>
-            <span>{time}</span>
-            <b>{count(people, 'persona', 'persone')}</b>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <Panel title="Arrivi" docked>
+      <div class="panel-content">
+        <ul class="card bookings-totals">
+          {groupByTime(res).map(({ time, people }) => (
+            <li key={time}>
+              <Row text={time} value={count(people, 'persona', 'persone')} />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Panel>
   );
 }
 

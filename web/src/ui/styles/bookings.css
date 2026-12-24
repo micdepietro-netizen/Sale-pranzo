@@ -366,33 +366,8 @@
 }
 
 .bookings-totals {
-  position: absolute;
-  top: var(--top);
-  right: var(--right);
-  width: var(--panel-width);
-  max-height: calc(100% - var(--top) - var(--bottom));
-  overflow: auto;
-  padding: var(--panel-padding);
-  border-radius: var(--radius-panel);
-  background: var(--card);
-}
-.bookings-totals h2 {
-  margin: 0 0 8px;
-  font-size: 1.3125rem;
-}
-.bookings-totals ul {
   margin: 0;
-  padding: 0;
   list-style: none;
-}
-.bookings-totals li {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 9px 0;
-}
-.bookings-totals li + li {
-  border-top: 1px solid var(--fill);
 }
 
 /* The name looks like the title of the panel. */
