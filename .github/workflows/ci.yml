@@ -68,7 +68,8 @@ jobs:
 
   build:
     name: Build
-    needs: [version, checks]
+    # Beside the checks, not after them: "CI result" waits for both.
+    needs: [version]
     uses: ./.github/workflows/build.yml
     with:
       version: ${{ needs.version.outputs.version }}

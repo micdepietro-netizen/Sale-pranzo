@@ -202,7 +202,7 @@ La release viene pubblicata quando la pull request viene fusa in `main`.
 
 4. La CI apre la pull request verso `main`, con titolo `Release v3.0.1`.
    Se la pull request è già aperta, cambia solo il titolo.
-5. La CI fa i controlli, poi compila web, APK, server e installer.
+5. La CI fa i controlli e intanto compila web, APK, server e installer.
    L'APK viene firmato con una chiave di prova usa e getta, solo per provare la firma.
    L'installer viene provato su un Debian pulito.
    L'aggiornamento automatico viene provato su un Debian con systemd, con un GitHub finto e una chiave usa e getta.
