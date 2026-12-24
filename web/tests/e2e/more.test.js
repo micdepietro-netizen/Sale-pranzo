@@ -507,6 +507,8 @@ test('on a tablet Escape closes the layout page, and the focus goes back to its 
   await page.waitForFunction(() => document.activeElement.matches('.text-page h2'));
   await page.keyboard.press('Escape');
   await layoutText(page).waitFor({ state: 'hidden' });
+  // The page goes away first, then the focus comes back.
+  await page.waitForFunction(() => /^Copia o carica/.test(document.activeElement.textContent));
   assert.ok(await isFocused(more(page).getByRole('button', { name: /^Copia o carica/ })));
   assert.deepEqual(errors, []);
   await context.close();
