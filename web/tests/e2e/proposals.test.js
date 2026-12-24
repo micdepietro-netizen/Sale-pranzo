@@ -507,3 +507,43 @@ test('62: a failed search for others, and a proposal that cannot be applied, say
   await page.locator('.notice').getByText('Rossi resterebbe senza tavolo').waitFor({ timeout: 5000 });
   await context.close();
 });
+
+test('63: better plans reach the plan at most every half second, the last one always', async () => {
+  const { page, context } = await openApp(browser, {
+    ...PHONE,
+    ...saved([], GROUPS, { stock: 30 }),
+    // After the first plan, six more 30 ms apart, each with a table shifted a little.
+    ...between((data, send) => {
+      window.queue ??= Promise.resolve();
+      const wait = () => new Promise((done) => setTimeout(done, 30));
+      window.queue = window.queue.then(async () => {
+        send(data);
+        if (data.type !== 'plan' || window.burst) return;
+        window.burst = true;
+        for (let n = 1; n <= 6; n++) {
+          await wait();
+          const plan = structuredClone(data.plan);
+          plan.tables[0].x += 5 * n;
+          send({ ...data, plan });
+        }
+      });
+    }),
+  });
+  await page.evaluate(() => {
+    window.changes = [];
+    let last = '[]';
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      const tables = key === 'simSale2' && JSON.stringify(JSON.parse(value).tables);
+      if (tables && tables !== last) window.changes.push([performance.now(), (last = tables)]);
+      set.call(this, key, value);
+    };
+  });
+  await arrange(page).click();
+  await searched(page);
+  const changes = await page.evaluate(() => window.changes);
+  const gaps = changes.slice(1).map((c, i) => Math.round(c[0] - changes[i][0]));
+  // The alternative found at the end may take the place of the best one at once.
+  assert.ok(gaps.slice(0, -1).every((g) => g >= 450) && gaps.length <= 3, `gaps ${gaps}`);
+  await context.close();
+});

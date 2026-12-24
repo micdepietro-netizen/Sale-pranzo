@@ -17,6 +17,8 @@ import { select } from './tables.js';
 
 const FAILED = 'Non sono riuscito a disporre i tavoli. Riprova.';
 const CHANGED = 'La serata è cambiata mentre disponevo i tavoli. Riprova.';
+/** Milliseconds a plan stays on the page before a better one takes its place. */
+const PACE = 500;
 /** Times a question is asked again because the evening changed meanwhile. */
 const AGAIN = 2;
 
@@ -250,13 +252,33 @@ async function search(at, done) {
     done(ok);
     done = () => {};
   };
+  // When the last plan went on the page, and the one waiting to.
+  let shownAt = -Infinity;
+  let next = null;
+  let timer = 0;
+  const wait = () => shownAt + PACE - performance.now();
   const onPlan = (plan) => {
-    if (!show(at, plan)) return;
+    // Stopped by hand, what is shown stays.
+    if (proposals.peek()?.stopped || !show(at, plan)) return;
+    shownAt = performance.now();
     proposals.value = { list: [plan], shown: 0, searching: true, update: kind === 'updateEvening' };
     first(true);
   };
+  const paced = (plan) => {
+    next = plan;
+    if (timer) return;
+    const show = () => {
+      timer = 0;
+      onPlan(next);
+    };
+    if (wait() > 0) timer = setTimeout(show, wait());
+    else show();
+  };
   try {
-    const last = await planner.plan(input, { kind, onPlan });
+    const last = await planner.plan(input, { kind, onPlan: paced });
+    // The last one takes the place of any still waiting, at its time.
+    clearTimeout(timer);
+    if (proposals.peek() && wait() > 0) await new Promise((done) => setTimeout(done, wait()));
     if (at.replaced) return;
     onPlan(last);
     if (at !== run) return first(false);
