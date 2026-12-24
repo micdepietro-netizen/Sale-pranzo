@@ -25,6 +25,11 @@ const PAGES = {
   // Its own page, with its header and way back.
   layout: { title: 'Copia o carica la disposizione', Text: LayoutText },
 };
+/** What was written in the text of the layout, until its page is closed. */
+let written;
+page.subscribe((id) => {
+  if (id !== 'layout') written = undefined;
+});
 function LayoutText({ title }) {
   const load = (text) => {
     const error = loadLayout(text);
@@ -35,7 +40,8 @@ function LayoutText({ title }) {
   return (
     <TextPage
       title={title}
-      text={layoutToText(ctx.S.tables)}
+      text={written ?? layoutToText(ctx.S.tables)}
+      onWrite={(text) => (written = text)}
       onLoad={load}
       onClose={() => (page.value = null)}
       busy={!!busy.value}

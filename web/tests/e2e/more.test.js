@@ -637,6 +637,141 @@ test('the back arrow is the same on every inner page', async () => {
     }
 });
 
+/** Without a clipboard the copied text has a page of its own. */
+const noClipboard = () => Object.defineProperty(navigator, 'clipboard', { value: undefined });
+/** The pages that fill the screen, with the button that must stay in sight. */
+const FULL = {
+  'Copia o carica la disposizione': 'Carica dal testo',
+  'Incolla prenotazioni': 'Carica dal testo',
+  'Copia come testo': 'Copia',
+  'Genera un esempio': 'Genera e sostituisci',
+};
+const boxOf = (locator) => locator.evaluate((e) => e.getBoundingClientRect().toJSON());
+
+test('the bar stays in sight on every inner page, and the buttons are above it', async () => {
+  // As it is, with large text, and with the height that a keyboard leaves.
+  const sizes = [
+    [PHONE, PHONE.viewport],
+    [PHONE, { width: 360, height: 740 }],
+    [PHONE, { width: 360, height: 420 }],
+    [TABLET, TABLET.viewport],
+    [TABLET, { width: 1280, height: 440 }],
+  ];
+  for (const [options, viewport] of sizes) {
+    const { page, context, errors } = await openApp(browser, { ...options, init: noClipboard });
+    for (const [title, go] of Object.entries(INNER)) {
+      await go(page);
+      await heading(page, title).waitFor();
+      await page.setViewportSize(viewport);
+      const where = `${title}, ${viewport.width} x ${viewport.height}`;
+      const covered = await page.getByRole('tab').evaluateAll((tabs) =>
+        tabs
+          .filter((tab) => {
+            const { x, y, width, height } = tab.getBoundingClientRect();
+            return tab.closest('[inert]') || !tab.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+          })
+          .map((tab) => tab.textContent),
+      );
+      assert.deepEqual(covered, [], where);
+      if (FULL[title]) {
+        const bar = await boxOf(page.getByRole('tablist'));
+        const act = await boxOf(button(page, FULL[title]));
+        const beside = act.left > bar.right;
+        assert.ok(act.bottom <= (beside ? viewport.height : bar.top), `${where}: ${act.bottom}, ${bar.top}`);
+        const field = page.locator('.text-page textarea, .text-page .card');
+        assert.ok((await boxOf(field)).height >= 90, where);
+      }
+      await page.setViewportSize(options.viewport);
+      await page.evaluate(() => window.appBack());
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('a page left by the bar is found again with what was written in it, until it is closed', async () => {
+  for (const options of [PHONE, TABLET]) {
+    const { page, context, errors } = await openApp(browser, { ...options, init: noClipboard });
+    for (const title of Object.keys(FULL)) {
+      const inPage = page.locator('.text-page');
+      const field =
+        title === 'Genera un esempio' ? inPage.getByLabel('Gruppi', { exact: true }) : inPage.getByRole('textbox');
+      await INNER[title](page);
+      const first = await field.inputValue();
+      await field.fill('12');
+      const home = title.startsWith('Copia o carica') ? 'Altro' : 'Prenotazioni';
+      for (const other of ['Serata', 'Pianta']) {
+        await tab(page, other).click();
+        assert.equal(await tab(page, other).getAttribute('aria-selected'), 'true');
+        assert.equal(await inPage.count(), 0);
+        await tab(page, home).click();
+        assert.equal(await field.inputValue(), '12', title);
+      }
+      assert.equal(await page.evaluate(() => window.appBack()), true);
+      await inPage.waitFor({ state: 'detached' });
+      assert.equal(await tab(page, home).getAttribute('aria-selected'), 'true');
+      // Closed by the person: it starts again.
+      await INNER[title](page);
+      assert.equal(await field.inputValue(), first, title);
+      await page.evaluate(() => window.appBack());
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('the keys go from a page to the bar, not to the list it covers', async () => {
+  const { page, context, errors } = await openApp(browser, PHONE);
+  await INNER['Incolla prenotazioni'](page);
+  await page.waitForFunction(() => document.activeElement.ariaLabel === 'Indietro');
+  assert.equal(await page.locator('.bookings-list').isVisible(), false);
+  const onTab = (name) => isFocused(tab(page, name));
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
+  assert.ok(await onTab('Prenotazioni'));
+  // The arrows of the bar go on through the page left open.
+  await page.keyboard.press('ArrowRight');
+  assert.ok(await onTab('Serata'));
+  await page.keyboard.press('ArrowLeft');
+  await heading(page, 'Incolla prenotazioni').waitFor();
+  assert.ok(await onTab('Prenotazioni'));
+  await page.keyboard.press('ArrowLeft');
+  assert.ok(await onTab('Pianta'));
+  await page.keyboard.press('ArrowRight');
+  await page.getByRole('textbox', { name: 'Incolla prenotazioni' }).press('Escape');
+  await page.locator('.text-page').waitFor({ state: 'detached' });
+  assert.ok(await page.locator('.bookings-list').isVisible());
+  assert.ok(await onTab('Prenotazioni'));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a page over the sheet of a group leaves the bar free, and the sheet is there when it closes', async () => {
+  const { page, context, errors } = await openApp(browser, PHONE);
+  await tab(page, 'Prenotazioni').click();
+  await page.locator('.booking-row').first().click();
+  const sheet = page.locator('.panel');
+  await sheet.waitFor();
+  const paste = async () => {
+    await button(page, 'Altre azioni').click();
+    await page.getByRole('menuitem', { name: 'Incolla prenotazioni' }).click();
+    await heading(page, 'Incolla prenotazioni').waitFor();
+  };
+  await paste();
+  assert.equal(await sheet.isVisible(), false);
+  await page.evaluate(() => window.appBack());
+  await sheet.waitFor();
+  await paste();
+  // Leaving the section closes the sheet, not the page.
+  await tab(page, 'Serata').click();
+  await tab(page, 'Prenotazioni').click();
+  await heading(page, 'Incolla prenotazioni').waitFor();
+  await button(page, 'Indietro').click();
+  await page.locator('.text-page').waitFor({ state: 'detached' });
+  assert.equal(await sheet.count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('on a tablet every full page is one column of 640 in the middle, in Altro as wide as its pages', async () => {
   const init = () => Object.defineProperty(navigator, 'clipboard', { value: undefined });
   /** Left edge and width of what the page of a title is made of. */

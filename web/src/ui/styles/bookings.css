@@ -434,7 +434,10 @@ label.row:has(.pill, .booking-select) .stepper-name {
   height: 17px;
 }
 .example-page .card {
-  flex: none;
+  /* With little height the fields scroll, and the button stays. */
+  flex: 0 1 auto;
+  min-height: 7em;
+  overflow-y: auto;
   background: var(--card);
 }
 

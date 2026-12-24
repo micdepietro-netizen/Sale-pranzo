@@ -51,7 +51,12 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const KINDS = ['booking', 'sort', 'more', 'paste', 'copy', 'example', 'arrange'];
 const bookingOf = (open) => (open?.kind === 'booking' ? open : (open?.under ?? null));
 const shut = () => (panel.value = bookingOf(panel.peek()));
-const over = (kind, extra) => (panel.value = { kind, under: bookingOf(panel.peek()), close: shut, ...extra });
+/** The pages over the whole section: they leave the bar in sight. */
+const PAGES = ['paste', 'copy', 'example'];
+/** The page left open with the section, and what was written in it. */
+let left = null;
+const over = (kind) =>
+  (panel.value = { kind, under: bookingOf(panel.peek()), close: shut, page: PAGES.includes(kind) });
 
 function closeBooking() {
   // Saves the field being written.
@@ -226,14 +231,18 @@ export function BookingsSection() {
   useEffect(() => {
     recallMarks().catch((error) => console.warn(error));
   }, []);
-  // Leaving the section closes what it opened.
-  useEffect(
-    () => () => {
-      if (KINDS.includes(panel.peek()?.kind)) panel.value = null;
+  // Leaving the section closes what it opened, but a page is found again as it
+  // was, as those of Altro.
+  useLayoutEffect(() => {
+    if (left) panel.value = left;
+    left = null;
+    return () => {
+      const open = panel.peek();
+      if (open?.page) left = { ...open, under: null };
+      if (KINDS.includes(open?.kind)) panel.value = null;
       moving.value = null;
-    },
-    [],
-  );
+    };
+  }, []);
   // A calculation still waiting is done before the page or the section is left.
   useEffect(() => {
     const hidden = () => document.visibilityState === 'hidden' && flushCount();
@@ -310,7 +319,7 @@ export function BookingsSection() {
       await navigator.clipboard.writeText(text);
       setMessage('Prenotazioni copiate');
     } catch {
-      over('copy', { text });
+      over('copy');
     }
   };
 
@@ -431,10 +440,31 @@ export function BookingsSection() {
         />
       )}
       {open?.kind === 'paste' && (
-        <TextPage title="Incolla prenotazioni" text="" onLoad={load} onClose={shut} busy={!!busy.value} />
+        <TextPage
+          title="Incolla prenotazioni"
+          text={open.text ?? ''}
+          onWrite={(text) => (open.text = text)}
+          onLoad={load}
+          onClose={shut}
+          busy={!!busy.value}
+        />
       )}
-      {open?.kind === 'copy' && <TextPage title="Copia come testo" text={open.text} onClose={shut} />}
-      {open?.kind === 'example' && <ExamplePage initial={gen} onGenerate={generate} onClose={shut} />}
+      {open?.kind === 'copy' && (
+        <TextPage
+          title="Copia come testo"
+          text={open.text ?? formatReservations(res)}
+          onWrite={(text) => (open.text = text)}
+          onClose={shut}
+        />
+      )}
+      {open?.kind === 'example' && (
+        <ExamplePage
+          initial={open.gen ?? gen}
+          onWrite={(written) => (open.gen = written)}
+          onGenerate={generate}
+          onClose={shut}
+        />
+      )}
     </div>
   );
 }

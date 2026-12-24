@@ -8,7 +8,8 @@ export const progress = signal('');
 export const section = signal('plan');
 /**
  * null, {kind:'table'}, {kind:'arrange'}, {kind:'checks'} or {kind:'booking', id}.
- * close(), if there, is how it is closed; a new focus moves the focus to it.
+ * close(), if there, is how it is closed; a new focus moves the focus to it;
+ * page is true for a page over the whole section.
  */
 export const panel = signal(null);
 /** The chart of the time is open in Pianta. */
@@ -24,8 +25,8 @@ export const wide = signal(false);
 export const compact = signal(false);
 /** A tablet with a narrower panel on the right. */
 export const narrow = signal(false);
-/** A phone sheet covers the bottom of the screen. */
-export const sheet = computed(() => !wide.value && panel.value !== null);
+/** A phone sheet covers the bottom of the screen. A page leaves the bar in sight. */
+export const sheet = computed(() => !wide.value && panel.value !== null && !panel.value.page);
 /** A tablet held upright: the app only asks to turn it. */
 export const upright = signal(false);
 export const road = signal(false);

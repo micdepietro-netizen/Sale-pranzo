@@ -71,9 +71,9 @@
 .more.two .more-fade {
   width: calc(var(--bar-width) + 8px);
 }
-/* Over the fade, under a text page. Only here: elsewhere a sheet covers the bar. */
-.shell:has(.more) .tabbar {
-  z-index: 2;
+/* Over the fade and over a text page. Only here: elsewhere a sheet covers the bar. */
+.shell:has(.more, .text-page) .tabbar {
+  z-index: 3;
 }
 /* Beside the list, not over it. */
 .more.two .text-page {
@@ -81,6 +81,8 @@
   left: calc(var(--bar-width) + 24px);
   padding-left: 12px;
   padding-right: 24px;
+  padding-bottom: var(--bottom);
+  border-bottom: 0;
 }
 /* The layout is one long line. */
 .more .text-page textarea {

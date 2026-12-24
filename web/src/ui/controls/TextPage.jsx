@@ -1,27 +1,30 @@
 // A full page with a text to read, copy, or change and load back.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { Back } from './Back.jsx';
+import { usePageFocus } from './pageFocus.js';
 
 /**
  * onLoad(text), if there, may return (or resolve to) the error to show; when
  * the text is good the caller closes the page. onClose is the way back.
+ * onWrite(text) is told what is written, to be kept if the section is left.
  * beside: the list that opened the page stays in sight, so there is no arrow.
  */
-export function TextPage({ title, text, onLoad, onClose, busy, beside }) {
+export function TextPage({ title, text, onWrite, onLoad, onClose, busy, beside }) {
+  const page = useRef(null);
   const area = useRef(null);
   const start = useRef(null);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    const opener = document.activeElement;
-    start.current.focus({ preventScroll: true });
-    return () => opener?.isConnected && opener.focus({ preventScroll: true });
-  }, []);
+  usePageFocus(page, start);
 
   const changed = () => {
     setError('');
     setCopied(false);
+  };
+  const write = () => {
+    changed();
+    onWrite?.(area.current.value);
   };
   const copy = async () => {
     changed();
@@ -41,7 +44,7 @@ export function TextPage({ title, text, onLoad, onClose, busy, beside }) {
   };
 
   return (
-    <div class="text-page" role="dialog" aria-label={title} onKeyDown={onKeyDown}>
+    <div class="text-page" role="dialog" aria-label={title} onKeyDown={onKeyDown} ref={page}>
       <header>
         {!beside && <Back onClick={onClose} button={start} />}
         {/* Without the arrow the title takes the focus, which Escape needs in the page. */}
@@ -49,7 +52,7 @@ export function TextPage({ title, text, onLoad, onClose, busy, beside }) {
           {title}
         </h2>
       </header>
-      <textarea aria-label={title} spellcheck={false} defaultValue={text} onInput={changed} ref={area} />
+      <textarea aria-label={title} spellcheck={false} defaultValue={text} onInput={write} ref={area} />
       <p class="text-error" role="alert">
         {error}
       </p>
