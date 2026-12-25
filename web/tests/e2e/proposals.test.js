@@ -905,7 +905,7 @@ test('81: "Annulla" also takes back what the arrangement said of the groups left
   await shared.close();
 });
 
-// Seventeen of eighteen groups have a table, and the last one gets in only from nothing.
+// Seventeen of eighteen groups have a table, and the last one gets in only if others move.
 test('"Disponi i tavoli" proposes who changes table to seat the one left out', async () => {
   const reservations = bookings(EIGHTEEN);
   const tables = standing().map((t, i) => ({ ...t, id: `t${i}` }));
@@ -915,7 +915,7 @@ test('"Disponi i tavoli" proposes who changes table to seat the one left out', a
   const { page, context, errors } = await openApp(browser, { ...PHONE, init });
   const before = await places(page);
   const yes = page.getByRole('button', { name: 'Cambia e aggiungi G18', exact: true });
-  const no = button(page, 'Annulla, lascia tutto com’è');
+  const no = page.locator('.who-moves').getByRole('button', { name: 'Annulla', exact: true });
 
   await arrange(page).click();
   await no.click();
