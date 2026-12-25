@@ -251,7 +251,7 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
    */
   const markByHand = (i) => {
     if (i === ctx.sel) return;
-    current().leave();
+    current().leave?.();
     select(i);
   };
   /** Every other action on the plan takes the mark away. */
