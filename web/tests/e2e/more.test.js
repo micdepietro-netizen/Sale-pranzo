@@ -80,7 +80,7 @@ test('the list, a page, and the back button', async () => {
   await heading(page, 'Altro').waitFor();
   assert.equal(await tab(page, 'Altro').getAttribute('aria-selected'), 'true');
   assert.equal(await page.evaluate(() => window.appBack()), true);
-  assert.equal(await tab(page, 'Pianta').getAttribute('aria-selected'), 'true');
+  assert.equal(await tab(page, 'Live').getAttribute('aria-selected'), 'true');
   await tab(page, 'Altro').click();
   await more(page)
     .getByRole('button', { name: /^Serate salvate/ })
@@ -499,7 +499,7 @@ test('on a tablet the list stays on the left and the page opens on the right', a
   await heading(page, 'Spazi minimi').waitFor();
   assert.equal(await tab(page, 'Altro').getAttribute('aria-selected'), 'true');
   assert.equal(await page.evaluate(() => window.appBack()), true);
-  assert.equal(await tab(page, 'Pianta').getAttribute('aria-selected'), 'true');
+  assert.equal(await tab(page, 'Live').getAttribute('aria-selected'), 'true');
   assert.deepEqual(errors, []);
   await context.close();
 });

@@ -4,7 +4,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { formatReservations, parseReservations } from '../../../reservations/model.js';
 import {
   add,
-  bookingState,
   columnsOf,
   example,
   flushCount,
@@ -13,7 +12,6 @@ import {
   remove,
   replace,
   sorted,
-  timedState,
 } from '../../actions/bookings.js';
 import { ArrangeButton } from '../../controls/ArrangeButton.jsx';
 import { ask } from '../../controls/Confirm.jsx';
@@ -25,14 +23,13 @@ import { Row } from '../../controls/Rows.jsx';
 import { TextPage } from '../../controls/TextPage.jsx';
 import { ctx, rev } from '../../context.js';
 import { newReservationId } from '../../live/connection.js';
-import { statesNow } from '../../actions/presence.js';
-import { answerOf, recallMarks, refusal, write } from '../../actions/seating.js';
-import { isTimed } from '../../moment.js';
+import { recallMarks, refusal, write } from '../../actions/seating.js';
 import { busy, moving, notice, panel, section, wide } from '../../view.js';
 import { ArrangePanel } from '../plan/ArrangePanel.jsx';
 import { WhoMoves } from '../plan/WhoMoves.jsx';
 import { BookingPanel } from './BookingPanel.jsx';
 import { BookingRow } from './BookingRow.jsx';
+import { listStates } from './listStates.js';
 import { ExamplePage } from './ExamplePage.jsx';
 
 const ORDERS = [
@@ -213,17 +210,7 @@ export function BookingsSection() {
   const open = panel.value;
   const chosen = bookingOf(open);
   const touched = chosen ? res.find((r) => r.id === chosen.id) : null;
-  // With a date or times, each row says where the group is at the present minute.
-  const rowsNow = isTimed(ctx.S) ? statesNow() : null;
-  const stateOf = (r, k) => {
-    const state = rowsNow ? timedState(r, rowsNow.get(r.id), ctx) : bookingState(r, k, ctx);
-    const said = answerOf(r.id);
-    // No "!" while there is a place that it gets when it is left.
-    if (said === 'free' && state.state === 'lost') return { ...state, state: 'none', mark: '', note: 'senza tavolo' };
-    if (said !== 'misfit') return state;
-    return { ...state, unfit: true, note: 'il suo tavolo non va più bene' };
-  };
-  const states = new Map(res.map((r, k) => [r, stateOf(r, k)]));
+  const states = listStates();
   const lost = [...states.values()].filter((s) => s.state === 'lost').length;
 
   const root = useRef(null);

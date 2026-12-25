@@ -1,4 +1,5 @@
 // Lucide icons; only the ones imported here end up in the page.
+import bell from 'lucide-static/icons/concierge-bell.svg';
 import info from 'lucide-static/icons/info.svg';
 import clock from 'lucide-static/icons/clock-3.svg';
 import ellipsis from 'lucide-static/icons/ellipsis.svg';
@@ -44,6 +45,7 @@ const road =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 3 3.5 21M15.5 3l5 18M12 4v2.6M12 10.4v3.2M12 17.6V21"/></svg>';
 
 const ICONS = {
+  'concierge-bell': bell,
   bookmark,
   'calendar-days': calendar,
   'chevron-right': chevronRight,

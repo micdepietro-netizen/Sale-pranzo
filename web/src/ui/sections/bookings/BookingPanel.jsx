@@ -13,7 +13,7 @@ import { groupName, peopleText } from '../../plan/labels.js';
 import { picture } from '../plan/TablePanel.jsx';
 import { written } from '../../actions/seating.js';
 import { markClass } from './BookingRow.jsx';
-import { Presence } from './Presence.jsx';
+import { LateNotice } from './Presence.jsx';
 import { TableAnswer } from './TableAnswer.jsx';
 
 const SHAPES = [
@@ -190,7 +190,7 @@ export function BookingPanel({ booking: r, state, open, row, onClose, onRemove, 
       disabled={!!busy.value}
     >
       <div class="panel-content booking-content" key={r.id} ref={content}>
-        <Presence id={r.id} />
+        <LateNotice id={r.id} />
         <div class="card">
           <Counter
             name="Persone"

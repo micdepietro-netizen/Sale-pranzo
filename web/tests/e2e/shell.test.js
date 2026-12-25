@@ -1,4 +1,4 @@
-// The shell of the app: the four sections, the bottom bar, the saved section,
+// The shell of the app: the five sections, the bottom bar, the section it opens on,
 // the theme, the embedded font, the back button and the upright tablet message.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -6,7 +6,7 @@ import browserHelpers from '../browser.cjs';
 
 const { launch, openApp } = browserHelpers;
 
-const NAMES = ['Pianta', 'Prenotazioni', 'Serata', 'Altro'];
+const NAMES = ['Live', 'Pianta', 'Prenotazioni', 'Serata', 'Altro'];
 const SIZES = [
   { width: 412, height: 892 },
   { width: 1280, height: 800 },
@@ -34,9 +34,9 @@ async function assertOpen(page, open) {
 }
 
 for (const viewport of SIZES) {
-  test(`four sections that never scroll the page, at ${viewport.width} x ${viewport.height}`, async () => {
+  test(`five sections that never scroll the page, at ${viewport.width} x ${viewport.height}`, async () => {
     const { page, context, errors } = await openApp(browser, { viewport });
-    assert.equal(await page.getByRole('tab').count(), 4);
+    assert.equal(await page.getByRole('tab').count(), 5);
     await assertOpen(page, 'Pianta');
     for (const name of NAMES) {
       await tab(page, name).click();
@@ -51,23 +51,24 @@ for (const viewport of SIZES) {
   });
 }
 
-test('after a reload the same section is open', async () => {
-  const { page, context, errors } = await openApp(browser);
+test('after a reload the app is on Live, and the section left is still saved for older versions', async () => {
+  const { page, context, errors } = await openApp(browser, { live: true });
   await tab(page, 'Prenotazioni').click();
-  await page.reload();
-  await assertOpen(page, 'Prenotazioni');
   const { section, tab: old } = await saved(page);
   assert.deepEqual([section, old], ['bookings', 'layout']);
+  await page.reload();
+  await assertOpen(page, 'Live');
   assert.deepEqual(errors, []);
   await context.close();
 });
 
-test("a state of today's page opens on its section, with every table and the evening 31/12", async () => {
+test("a state of today's page opens on Live, with every table and the evening 31/12", async () => {
   const old = { ver: 6, p: {}, tables: [{ id: 'a', x: 700, y: 700, k: 2 }], res: [], tab: 'sim' };
   const { page, context, errors } = await openApp(browser, {
+    live: true,
     init: [(s) => localStorage.getItem('simSale2') ?? localStorage.setItem('simSale2', s), JSON.stringify(old)],
   });
-  await assertOpen(page, 'Serata');
+  await assertOpen(page, 'Live');
   const now = await saved(page);
   assert.equal(now.tables.length, 1);
   assert.equal(now.name, '31/12');
@@ -240,12 +241,14 @@ test('a button that is off fades whole, the same way everywhere', async () => {
       const where = `${colorScheme}, ${viewport.width}`;
 
       const some = await open(evening([group], 'bookings'));
+      await tab(some.page, 'Prenotazioni').click();
       const whole = await painted(some.page);
       assert.deepEqual(whole.slice(1), [null, null], where);
       await some.context.close();
 
       const none = await open(evening([], 'bookings'));
       const { page } = none;
+      await tab(page, 'Prenotazioni').click();
       const off = { main: await opacity(button(page, 'Disponi i tavoli')) };
       assert.notEqual(off.main, '1');
       // Only its own half: the arrow beside it is on, as wine as ever.
@@ -280,11 +283,11 @@ test('the font is inside the page', async () => {
   await context.close();
 });
 
-test('the back button returns to Pianta, then has nothing left to do', async () => {
+test('the back button returns to Live, then has nothing left to do', async () => {
   const { page, context } = await openApp(browser);
   await tab(page, 'Altro').click();
   assert.equal(await page.evaluate(() => window.appBack()), true);
-  await assertOpen(page, 'Pianta');
+  await assertOpen(page, 'Live');
   assert.equal(await page.evaluate(() => window.appBack()), false);
   await context.close();
 });
@@ -317,7 +320,7 @@ test('no turn message with a mouse, or on a phone', async () => {
   ]) {
     const { page, context } = await openApp(browser, options);
     assert.equal(await page.getByText('Gira il tablet').isVisible(), false);
-    assert.equal(await page.getByRole('tab').count(), 4);
+    assert.equal(await page.getByRole('tab').count(), 5);
     await context.close();
   }
 });
@@ -345,16 +348,16 @@ test('the arrows, Home and End move between the tabs', async () => {
   for (const [key, name] of [
     ['ArrowRight', 'Prenotazioni'],
     ['End', 'Altro'],
-    ['ArrowRight', 'Pianta'],
+    ['ArrowRight', 'Live'],
     ['ArrowLeft', 'Altro'],
-    ['Home', 'Pianta'],
+    ['Home', 'Live'],
   ]) {
     await page.keyboard.press(key);
     await assertOpen(page, name);
     assert.ok(await tab(page, name).evaluate((e) => e === document.activeElement), `${key} focuses ${name}`);
   }
   // The Tab key enters the bar on the open section only.
-  assert.deepEqual(await page.getByRole('tab').evaluateAll((all) => all.map((e) => e.tabIndex)), [0, -1, -1, -1]);
+  assert.deepEqual(await page.getByRole('tab').evaluateAll((all) => all.map((e) => e.tabIndex)), [0, -1, -1, -1, -1]);
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -371,8 +374,8 @@ test('inside Claude: starts from the data the page was given, and offers its sta
     res: [{ id: 1, n: 'Rossi', t: '20:30', p: 6, d: 120, r: '' }],
     tab: 'sim',
   };
-  const { page, context, errors } = await openApp(browser, { init: [insideClaude, [data]] });
-  await assertOpen(page, 'Serata');
+  const { page, context, errors } = await openApp(browser, { live: true, init: [insideClaude, [data]] });
+  await assertOpen(page, 'Live');
   assert.equal(await page.evaluate(() => window.__snapshot().res[0].n), 'Rossi');
   assert.deepEqual(errors, []);
   await context.close();
@@ -380,8 +383,8 @@ test('inside Claude: starts from the data the page was given, and offers its sta
 
 test('inside Claude: with no data the page was given, it opens what this device saved', async () => {
   const stored = JSON.stringify({ tables: [], res: [{ id: 1, n: 'Bianchi' }], tab: 'bookings' });
-  const { page, context, errors } = await openApp(browser, { init: [insideClaude, [{}, stored]] });
-  await assertOpen(page, 'Prenotazioni');
+  const { page, context, errors } = await openApp(browser, { live: true, init: [insideClaude, [{}, stored]] });
+  await assertOpen(page, 'Live');
   assert.equal(await page.evaluate(() => window.__snapshot().res[0].n), 'Bianchi');
   assert.deepEqual(errors, []);
   await context.close();

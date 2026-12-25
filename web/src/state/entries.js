@@ -137,5 +137,7 @@ export function cleanTable(t) {
 export function cleanReservation(r) {
   cleanPair(r, 'arr', 'left');
   if (r.left < r.arr) delete r.left;
+  // Who sent the group away goes with the departure it wrote.
+  if ('sentBy' in r && !('left' in r)) delete r.sentBy;
   return r;
 }

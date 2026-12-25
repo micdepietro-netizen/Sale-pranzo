@@ -10,7 +10,7 @@ import { mode, page, panel, section, timeOpen, wide } from '../../view.js';
 import { TimePill } from './TimePill.jsx';
 
 /** "gio 31/12" for an evening of another day, or else nothing. */
-function otherDay(date) {
+export function otherDay(date) {
   if (!date || presentMinute() !== null) return '';
   const [y, m, d] = date.split('-').map(Number);
   const weekday = ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab'][new Date(y, m - 1, d).getDay()];
@@ -27,7 +27,7 @@ function status(wrong, notes, note) {
   return { kind: 'ok', text: 'Passaggi rispettati' + counted };
 }
 
-function Glass({ as: Tag = 'div', children, ...props }) {
+export function Glass({ as: Tag = 'div', children, ...props }) {
   const ref = useGlass();
   return (
     <Tag {...props} ref={ref}>

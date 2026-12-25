@@ -4,10 +4,12 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { ROOMS } from '../../src/plan/rooms.js';
 import browserHelpers from '../browser.cjs';
+import liveHelpers from './live.cjs';
 import { moving } from './serata.kit.mjs';
 import timed from './timed.cjs';
 
 const { launch, openApp } = browserHelpers;
+const { mark: inLive } = liveHelpers;
 const { PHONE, TABLET, NOW, timedState } = timed;
 
 let browser;
@@ -250,24 +252,24 @@ for (const size of [PHONE, TABLET]) {
     ]) {
       assert.match(await row(page, name).textContent(), new RegExp(note));
     }
-    await row(page, 'Giordano').click();
-    await button(panel(page), 'Arrivato').click();
+    const booked = () => page.getByRole('tab', { name: 'Prenotazioni', exact: true }).click();
+    await inLive(page, 'Giordano', 'Arrivato');
     assert.equal((await state(page)).res.find((r) => r.id === 3).arr, 1270);
-    await button(panel(page), 'Andato via').waitFor();
 
+    await booked();
     await row(page, 'Colombo').click();
     await panel(page).getByText('Doveva liberare alle 20:45').waitFor();
     await panel(page).getByText('Qui alle 21:50 arriva Gallo, in 5.').waitFor();
+    await close(page);
     // Gallo comes while Colombo are still there: they have gone by now.
-    await row(page, 'Gallo').click();
-    await button(panel(page), 'Arrivato').click();
+    await inLive(page, 'Gallo', 'Arrivato');
     const res = (await state(page)).res;
     assert.equal(res.find((r) => r.id === 17).left, 1270);
     assert.equal(res.find((r) => r.id === 19).arr, 1270);
+    await booked();
     assert.match(await row(page, 'Colombo').textContent(), /andato via alle 21:10/);
 
     // One "Annulla" takes both back.
-    await close(page);
     await page.getByRole('tab', { name: 'Pianta', exact: true }).click();
     await button(page, 'Annulla').click();
     const confirm = page.locator('dialog.confirm');
@@ -302,7 +304,11 @@ for (const colorScheme of ['light', 'dark']) {
     assert.equal(await paint(panel(page).getByText('Doveva liberare alle 20:45'), 'color'), late);
     const badge = () => paint(panel(page).locator('.badge'), 'backgroundColor');
     assert.equal(await badge(), red);
-    await button(panel(page), 'Andato via').click();
+    await close(page);
+    // Colombo are marked as arrived: their row says they can only leave.
+    await inLive(page, 'Colombo', 'Andato via');
+    await page.getByRole('tab', { name: 'Prenotazioni', exact: true }).click();
+    await row(page, 'Colombo').click();
     assert.equal(await badge(), room);
     await close(page);
     assert.equal(await paint(mark('Colombo'), 'backgroundColor'), room);

@@ -277,7 +277,7 @@ test('the table every 30 minutes opens as a page, and back closes it first', asy
   await section.getByRole('button', { name: 'Indietro' }).click();
   await shown.waitFor({ state: 'hidden' });
   assert.equal(await page.evaluate(() => window.appBack()), true);
-  assert.equal(await page.getByRole('tab', { name: 'Pianta' }).getAttribute('aria-selected'), 'true');
+  assert.equal(await page.getByRole('tab', { name: 'Live' }).getAttribute('aria-selected'), 'true');
   assert.deepEqual(errors, []);
   await context.close();
 });

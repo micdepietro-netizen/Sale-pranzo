@@ -15,7 +15,7 @@ import { tableText, groupName } from '../../plan/labels.js';
 import { busy, panel, wide } from '../../view.js';
 import { SeatsDialog } from './SeatsDialog.jsx';
 import { headsOf, TableDrawing } from './TableDrawing.jsx';
-import { Presence } from '../bookings/Presence.jsx';
+import { LateNotice } from '../bookings/Presence.jsx';
 
 const ROOM_CLASSES = ['saletta', 'rettangolare', 'quadrata'];
 const LONGEST = 14;
@@ -304,7 +304,7 @@ export function TablePanel({ lowered, onCover, svgRef }) {
           <Groups table={t} onDone={show(null)} />
         ) : (
           <>
-            {res && <Presence id={res.id} />}
+            {res && <LateNotice id={res.id} />}
             <Controls
               table={t}
               seats={g.ch}

@@ -1,13 +1,15 @@
-// The shell: the four sections and the bottom bar.
+// The shell: the five sections and the bottom bar.
 import { Notice } from './controls/Notice.jsx';
 import { TabBar } from './controls/TabBar.jsx';
 import { BookingsSection } from './sections/bookings/BookingsSection.jsx';
 import { EveningSection } from './sections/evening/EveningSection.jsx';
+import { LiveSection } from './sections/live/LiveSection.jsx';
 import { MoreSection } from './sections/more/MoreSection.jsx';
 import { PlanSection } from './sections/plan/PlanSection.jsx';
 import { compact, narrow, section, upright, wide } from './view.js';
 
 export const SECTIONS = [
+  { id: 'live', name: 'Live', icon: 'concierge-bell' },
   { id: 'plan', name: 'Pianta', icon: 'map' },
   { id: 'bookings', name: 'Prenotazioni', icon: 'notebook-text' },
   { id: 'evening', name: 'Serata', icon: 'clock-3' },
@@ -34,6 +36,7 @@ export function App() {
               aria-labelledby={'tab-' + id}
               hidden={section.value !== id}
             >
+              {id === 'live' && section.value === id && <LiveSection />}
               {id === 'plan' && <PlanSection />}
               {id === 'bookings' && section.value === id && <BookingsSection />}
               {/* Only while shown: leaving it stops the animation. */}

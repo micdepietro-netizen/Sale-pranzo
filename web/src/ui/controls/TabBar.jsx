@@ -1,4 +1,4 @@
-// The bottom bar with the four sections.
+// The bottom bar with the five sections.
 import { section, sheet } from '../view.js';
 import { useGlass } from './glass.js';
 import { Icon } from './Icon.jsx';

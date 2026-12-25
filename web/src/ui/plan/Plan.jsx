@@ -85,7 +85,7 @@ function zoneWord([x, y, w, h]) {
   return [x + w / 2 - (width * size) / 2, y + h / 2 - size * 0.65, width * size, size * 1.3];
 }
 
-/** still: on paper and in Serata a zone is only drawn. */
+/** still: on paper, in Serata and in Live a zone is only drawn. */
 function Zones({ zones, paper, still }) {
   return zones.map((z, i) => (
     <g
@@ -401,7 +401,8 @@ function useKeptFocus() {
  * fading and faded while stale. print, the settings, draws the whole building
  * for paper, with its distances, names and scale, and nothing to touch; camera
  * and distances are then not used. With live, of atMinute.js, only the tables
- * with an entry are drawn, each as its entry says.
+ * with an entry are drawn, each as its entry says. look: nothing on it can be
+ * changed, so a free zone is only drawn.
  */
 export function Plan({
   tables,
@@ -425,6 +426,7 @@ export function Plan({
   moment,
   live = null,
   print,
+  look = false,
 }) {
   const paper = !!print;
   const { x, y, k } = paper ? { x: 0, y: 0, k: 1 / PAPER.unit } : camera;
@@ -469,7 +471,7 @@ export function Plan({
             />
           )}
         </Building>
-        <Zones zones={zones} paper={paper} still={paper || !!moment} />
+        <Zones zones={zones} paper={paper} still={paper || !!moment || look} />
         {order.map((i) => (
           <Table key={i} index={i} view={views[i]} paper={paper} signature={JSON.stringify(views[i])} />
         ))}

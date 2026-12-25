@@ -151,7 +151,8 @@ function usePassages(A, on) {
 
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-function Rooms({ seats, away }) {
+/** value is the room shown; onChoose gets the one touched. */
+export function Rooms({ seats, away, value, onChoose }) {
   const glass = useGlass();
   // Under the capsule, which large text makes taller.
   useLayoutEffect(() => {
@@ -172,12 +173,8 @@ function Rooms({ seats, away }) {
           key={c.id}
           type="button"
           class={c.class}
-          aria-pressed={room.value === c.id ? 'true' : 'false'}
-          onClick={() => {
-            select(-1);
-            room.value = c.id;
-            camera.value = chosen(camera.peek());
-          }}
+          aria-pressed={value === c.id ? 'true' : 'false'}
+          onClick={() => onChoose(c.id)}
         >
           {c.name}
           {c.seats !== undefined && (
@@ -214,6 +211,12 @@ function Legend({ seats, seated, tables, modules, strip }) {
       </ul>
     </div>
   );
+}
+
+function chooseRoom(id) {
+  select(-1);
+  room.value = id;
+  camera.value = chosen(camera.peek());
 }
 
 export function PlanSection() {
@@ -392,6 +395,9 @@ export function PlanSection() {
       keep = rects;
       to = fit(keep);
     }
+    // A tall sheet may leave a strip the table only fits in drawn tiny, or not at
+    // all: it keeps its place.
+    if (now.area.tight && (!to || to.k < from.k * 0.4)) return;
     // Where nothing clears every control, at least out from under the panel.
     let placed = to ?? reveal(from, bb, now.area);
     // Another table comes to the middle of the space left free above the sheet,
@@ -488,7 +494,7 @@ export function PlanSection() {
           strip={compact.value ? space?.strip : undefined}
         />
       ) : (
-        <Rooms seats={seats} away={!!area?.crowded} />
+        <Rooms seats={seats} away={!!area?.crowded} value={room.value} onChoose={chooseRoom} />
       )}
       {options && !(proposing && tablet) && <ArrangePanel docked={tablet} />}
       {proposing && <Proposals />}

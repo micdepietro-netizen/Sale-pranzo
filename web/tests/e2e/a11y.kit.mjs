@@ -105,6 +105,24 @@ export const saved = async (page) => {
 /** Every face of the app: [name, how to get there, options]. */
 export const SCENES = [
   ['plan', async () => {}],
+  ['live', (page) => tab(page, 'Live')],
+  [
+    'list of Live',
+    async (page) => {
+      await tab(page, 'Live');
+      const list = page.getByRole('radio', { name: 'Elenco' });
+      if (await list.count()) await list.click();
+    },
+  ],
+  [
+    'sheet of Live',
+    async (page) => {
+      await tab(page, 'Live');
+      await page.locator('.live-section [data-table="Q2"]').focus();
+      await page.keyboard.press('Enter');
+      await dialog(page).waitFor();
+    },
+  ],
   ['plan of an empty evening', async () => {}, { data: EMPTY }],
   [
     'plan, road and add table',

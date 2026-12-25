@@ -5,9 +5,11 @@ import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
 import { table } from '../../test/helpers.js';
 import { faint } from './a11y.kit.mjs';
+import liveHelpers from './live.cjs';
 import { moving } from './serata.kit.mjs';
 
 const { launch, openApp } = browserHelpers;
+const { row, openList, mark } = liveHelpers;
 
 const PHONE = { viewport: { width: 412, height: 892 }, device: { hasTouch: true, isMobile: true } };
 const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: true, isMobile: true } };
@@ -388,12 +390,9 @@ const booked = (page, name) =>
     .filter({ has: page.getByText(name, { exact: true }) })
     .click();
 
-test('bug 43: "Arrivato" on a table where another group sits marks it gone, and says so', async () => {
+test('bug 43: "Arrivato" on a table where another group sits marks it gone', async () => {
   const { page, context, errors } = await open(sameTable());
-  await booked(page, 'Neri');
-  const panel = page.getByRole('dialog');
-  assert.ok(await panel.getByText('Colombo risulta andato via', { exact: true }).isVisible());
-  await panel.getByRole('button', { name: 'Arrivato', exact: true }).click();
+  await mark(page, 'Neri', 'Arrivato');
   const state = await saved(page);
   assert.equal(state.res[0].arr, 1270);
   assert.equal(state.res[1].left, 1270);
@@ -405,12 +404,11 @@ test('bug 44: "È ancora qui" takes "Andato via" back, also after a reload', asy
   const state = sameTable();
   state.res[1].left = 1260;
   const { page, context, errors } = await open(state);
-  await booked(page, 'Colombo');
-  await page.getByRole('dialog').getByRole('button', { name: 'È ancora qui' }).click();
+  await mark(page, 'Colombo', 'È ancora qui');
   const after = await saved(page);
   assert.equal(after.res[1].left, undefined);
   assert.equal(after.res[1].arr, 1245);
-  assert.equal(await page.getByRole('dialog').getByRole('button', { name: 'Andato via' }).count(), 1);
+  assert.equal(await row(page, 'Colombo').getByRole('button', { name: 'Andato via' }).count(), 1);
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -420,10 +418,9 @@ test('bug 65: "È ancora qui" says who sits there now instead of seating two gro
   state.res[0].arr = 1262;
   state.res[1].left = 1260;
   const { page, context, errors } = await open(state);
-  await booked(page, 'Colombo');
-  const panel = page.getByRole('dialog');
-  assert.ok(await panel.getByText('Al suo tavolo ora c’è Neri', { exact: true }).isVisible());
-  assert.equal(await panel.getByRole('button', { name: 'È ancora qui' }).count(), 0);
+  await openList(page);
+  assert.ok(await row(page, 'Colombo').getByText('Al suo tavolo ora c’è Neri', { exact: true }).isVisible());
+  assert.equal(await row(page, 'Colombo').getByRole('button', { name: 'È ancora qui' }).count(), 0);
   assert.equal((await saved(page)).res[1].left, 1260);
   assert.deepEqual(errors, []);
   await context.close();

@@ -15,7 +15,8 @@ const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: tru
 
 let browser;
 before(async () => {
-  browser = await launch();
+  // The view is tested with a strip of plan over the sheet: see browser.cjs.
+  browser = Object.assign(await launch(), { shortSheet: true });
 });
 after(async () => {
   await browser.close();
@@ -433,7 +434,7 @@ test('a sheet lowered by a table being dragged does not react', async () => {
   const second = { x: low.x + low.width / 2, y: low.y + 20, id: 2 };
   await touch.start({ ...finger, y: finger.y + 30 }, second);
   await touch.move({ ...finger, y: finger.y + 30 }, { ...second, y: second.y + 60 });
-  assert.equal((await box(page)).y, low.y);
+  assert.equal(Math.round((await box(page)).y), Math.round(low.y));
   await touch.end();
   assert.equal(await panel(page).count(), 1);
   await context.close();

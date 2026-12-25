@@ -4,7 +4,7 @@ Simulatore per l'occupazione delle tre sale da pranzo del ristorante: **Saletta*
 
 ## Cosa fa
 
-- Quattro sezioni, dalla barra in basso: Pianta, Prenotazioni, Serata e Altro. Sul telefono i pannelli salgono dal basso; sul tablet, in orizzontale, stanno a destra. Tema chiaro o scuro come il dispositivo.
+- Cinque sezioni, dalla barra in basso: Live, Pianta, Prenotazioni, Serata e Altro. L'app si apre sempre su Live, la sezione del cameriere: si segna chi è arrivato e chi è andato via, dalla pianta o dall'elenco, senza poter toccare la pianificazione. Sul telefono i pannelli salgono dal basso; sul tablet, in orizzontale, stanno a destra. Tema chiaro o scuro come il dispositivo.
 - Pianta in scala delle tre sale, con zoom e quote in cm tra tavoli e muri.
 - Tavoli da 80 × 80 cm componibili: in linea, a L o a U (ferro di cavallo), con o senza capotavola.
 - Controllo degli spazi: passaggio tra le sedie, passaggio sul lato, spazio dietro le sedie contro il muro, corsia dagli ingressi. Le regole da festa hanno valori a parte.
@@ -26,7 +26,7 @@ Simulatore per l'occupazione delle tre sale da pranzo del ristorante: **Saletta*
   - `src/reservations/`, `src/state/`: prenotazioni, stato salvato, serate.
   - `src/sync/`: modifica condivisa con il server (documento della serata, modifiche, conferme e nuovi tentativi).
   - `src/ui/`: la pagina (Preact). `main.jsx` la avvia, `App.jsx` è la struttura con le sezioni, `context.js` tiene lo stato e l'annulla, `view.js` quello che è a schermo.
-    - `sections/plan/`, `sections/bookings/`, `sections/evening/`, `sections/more/`: le quattro sezioni.
+    - `sections/live/`, `sections/plan/`, `sections/bookings/`, `sections/evening/`, `sections/more/`: le cinque sezioni.
     - `plan/`: il disegno della pianta, i gesti, la vista, le scritte, le distanze e i passaggi.
     - `actions/`: quello che si fa a tavoli, prenotazioni, serate e disposizione, e la stampa.
     - `controls/`: i controlli comuni (pannelli, menu, interruttori, conferme, avvisi).

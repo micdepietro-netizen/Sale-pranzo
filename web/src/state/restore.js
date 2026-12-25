@@ -63,18 +63,6 @@ export function migrate(s) {
   return s;
 }
 
-const SECTIONS = ['plan', 'bookings', 'evening', 'more'];
-const OLD_SECTIONS = { layout: 'plan', sim: 'evening' };
-
-/** Section of the app for a saved tab name, old or new. */
-export function sectionOf(tab) {
-  const name = OLD_SECTIONS[tab] ?? tab;
-  return SECTIONS.includes(name) ? name : 'plan';
-}
-
-/** Section of the app for a saved state. */
-export const savedSection = (saved) => sectionOf(saved?.section ?? saved?.tab);
-
 /** Stato da usare all'avvio: quello salvato se valido, altrimenti quello iniziale. */
 export function restore(saved) {
   const base = initialState();
@@ -99,9 +87,11 @@ export function restore(saved) {
   return s;
 }
 
-/** Parte dello stato da salvare. */
-export function snapshot(s, tab) {
-  const section = sectionOf(tab);
+/**
+ * Parte dello stato da salvare. The section is not read back: the app opens on
+ * Live. It is written for the versions before that, which read it.
+ */
+export function snapshot(s, section) {
   return {
     ver: s.ver,
     name: s.name,

@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
+import liveHelpers from './live.cjs';
 
+const { nothingToClose } = liveHelpers;
 const { fingers, launch, openApp, openCard } = browserHelpers;
 
 // Taller than most: the card leaves the other tables and some plan in sight.
@@ -370,7 +372,7 @@ test('back with a table marked is back with nothing open, and undo takes its dra
   const a = await app(PHONE);
   const { page, tap, drag } = a;
   await tap(await middle(page, 'Q1'));
-  assert.equal(await page.evaluate(() => window.appBack()), false);
+  await nothingToClose(page);
   await drag(await middle(page, 'Q1'), -60, 0);
   await page.getByRole('button', { name: 'Annulla' }).click();
   assert.equal((await saved(page))[0].x, TABLES[0].x);

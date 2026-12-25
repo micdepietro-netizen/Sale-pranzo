@@ -43,7 +43,10 @@
   width: var(--bar-width);
 }
 .tabbar button {
-  flex: 1;
+  /* Five names: a long one takes the room a short one leaves. */
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 1px;
   min-height: 58px;
   border-radius: 29px;
   display: flex;
@@ -51,7 +54,7 @@
   align-items: center;
   justify-content: center;
   gap: 3px;
-  /* Large text stops where the longest name fills its place. */
+  /* Large text stops where the five names fill the bar. */
   font-size: min(0.71875rem, 3.5vw);
   font-weight: 600;
 }
@@ -78,7 +81,9 @@
   left: 8px;
   right: 8px;
   bottom: max(8px, env(safe-area-inset-bottom, 0px));
-  max-height: 80%;
+  /* As high as its content asks, up to under the controls at the top: the
+     capsule of Pianta and a gap, more with large text. It scrolls only there. */
+  max-height: calc(100% - var(--top) - 3.75rem - max(8px, env(safe-area-inset-bottom, 0px)));
   border-radius: var(--radius-sheet);
   display: flex;
   flex-direction: column;

@@ -6,11 +6,13 @@ import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
 import serverHelpers from '../server.cjs';
 import sharing from './sharing.cjs';
+import liveHelpers from './live.cjs';
 import timed from './timed.cjs';
 
 const { launch, openApp, idle } = browserHelpers;
 const { buildServer, startServer } = serverHelpers;
 const { button, saved, tab } = sharing;
+const { mark } = liveHelpers;
 const { PHONE, TABLET, timedState, openTimed } = timed;
 
 let browser;
@@ -169,15 +171,11 @@ test('"Festa" with the doors open forgets the times of moves that no longer exis
 test('"Andato via" frees the table, and "È ancora qui" takes it back', async () => {
   const app = await openTimed(browser, PHONE);
   const { page } = app;
-  await tab(page, 'Prenotazioni');
-  await page.getByRole('tabpanel', { name: 'Prenotazioni' }).getByText('Riva', { exact: true }).click();
-  const sheet = page.getByRole('dialog');
   const riva = async () => (await saved(page)).res.find((r) => r.n === 'Riva');
-  await button(sheet, 'Andato via').click();
-  await button(sheet, 'È ancora qui').waitFor();
+  // Seated by the clock alone.
+  await mark(page, 'Riva', 'Andato via');
   assert.equal((await riva()).left, 21 * 60 + 10);
-  await button(sheet, 'È ancora qui').click();
-  await button(sheet, 'Andato via').waitFor();
+  await mark(page, 'Riva', 'È ancora qui');
   assert.equal((await riva()).left, undefined);
   await end(app);
 });

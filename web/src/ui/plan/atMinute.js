@@ -21,7 +21,7 @@ const underFinger = (at, now) =>
   built.records.every((t, i) => t === ctx.S.tables[i]);
 
 /** tableStates of the evening on screen at the minute shown, or null when it is not timed. */
-function statesNow(at = shownMinute()) {
+export function statesAt(at = shownMinute()) {
   const { S, version } = ctx;
   if (!isTimed(S)) return null;
   const now = presentMinute();
@@ -55,10 +55,10 @@ export function floorGeometry(indexes) {
 }
 
 /** The indexes of the tables on the floor at the minute shown, or null for all of them. */
-export const standing = () => statesNow()?.map((s) => s.i) ?? null;
+export const standing = () => statesAt()?.map((s) => s.i) ?? null;
 
 /** The states of the tables whose group is past its time at the minute: the red ones. */
-export const lateTables = (at) => (statesNow(at) ?? []).filter((s) => s.state === 'late');
+export const lateTables = (at) => (statesAt(at) ?? []).filter((s) => s.state === 'late');
 
 /** The records on the floor at the minute shown. */
 export function floorTables() {
@@ -109,7 +109,7 @@ function drawn(state, g, table, divided) {
  * Serata, which keeps its time within the evening, says which minute.
  */
 export function drawnNow(at) {
-  const states = statesNow(at);
+  const states = statesAt(at);
   if (!states) return null;
   const { S } = ctx;
   const live = new Array(S.tables.length).fill(null);

@@ -399,3 +399,8 @@
 .more.two .spaces-rest .more-group {
   padding-top: 12px;
 }
+/* The count of the wait is read, though the button is off. */
+.updates-actions .mini:disabled {
+  opacity: 1;
+  color: var(--text-2);
+}
