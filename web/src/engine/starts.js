@@ -6,7 +6,7 @@ import { proven } from './prove.js';
 import { EMPTY_ROUNDS, MUST, Search } from './search.js';
 
 /** The most work of all the other starts together. */
-export const STARTS_WORK = 1500000;
+export const STARTS_WORK = 4000000;
 /** Work without a better arrangement after which a start is given up. */
 const START_IDLE = 300000;
 /** Chains a round of a start takes away, at most. */

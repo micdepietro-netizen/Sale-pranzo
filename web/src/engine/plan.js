@@ -64,8 +64,8 @@ export const IDLE_BEFORE_BUILD = 500000;
  *   table comes from storage. Groups left out at the end are tried against the
  *   wall (last.js): their ids are in plan.wall. work is the number of positions
  *   tried after the first plan before stopping, the checks counting as many,
- *   DEFAULT_WORK when not a finite number; the other starts may take as much
- *   again, at most STARTS_WORK
+ *   DEFAULT_WORK when not a finite number; the other starts may take twice as
+ *   much, at most STARTS_WORK
  * @returns {Generator<Plan|null,Plan>} the best plan, with all the work done
  */
 export function* planEvening(input) {
@@ -81,7 +81,10 @@ function* planned(input) {
   if (alone === plan) return found;
   // The wall may give more to what the search alone had found: never seat fewer than it.
   const before = yield* againstWall(asked, alone);
-  return before.people > found.people ? { ...before, work: plan.work } : found;
+  // Those who must keep a table count before the people, as in the search.
+  const held = ({ tables }) => new Set(tables.map((t) => t.p).filter((p) => input.must?.has(p))).size;
+  const better = held(before) - held(found) || before.people - found.people;
+  return better > 0 ? { ...before, work: plan.work } : found;
 }
 
 /** What the other starts and the wall read once the search is over: the panel changes the input during the pauses. */
@@ -190,7 +193,8 @@ function* fromNothing(input, asked) {
   const found = best;
   let done = places.work;
   if (input.starts !== false && !search.everyone(best.score)) {
-    const limit = Math.min(STARTS_WORK, search.work);
+    // A small search gets small starts.
+    const limit = Math.min(STARTS_WORK, 2 * search.work);
     done = yield* otherStarts(asked, done, limit, () => search.everyone(best.score), offer);
   }
   const plan = { ...clone(best.plan), work: done };

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { redoEvening, updateEvening } from '../../src/engine/keep.js';
-import { solve } from '../../src/engine/plan.js';
+import { DEFAULT_WORK, solve } from '../../src/engine/plan.js';
 import { STARTS_WORK } from '../../src/engine/starts.js';
 import { checkEvening } from '../../src/evening/check.js';
 import { seeded } from '../../src/reservations/generate.js';
@@ -81,8 +81,9 @@ test('with tables on the plan the one left out is seated by proposing who change
   for (const { id, to } of out.proposal.changes) {
     assert.deepEqual(places(to, id), places(out.proposal.tables, id));
   }
-  // It is what starting again gives.
-  assert.deepEqual(last(redoEvening(input)).out.tables, out.proposal.tables);
+  // One room at a time is enough here: starting from nothing would move nearly everybody.
+  assert.ok(out.proposal.changes.length <= 4, `${out.proposal.changes.length} groups move`);
+  assert.equal(last(redoEvening(input)).out.missing.length, 0);
 });
 
 test('nothing is proposed when starting from nothing seats nobody more', () => {
@@ -131,4 +132,31 @@ test('the wall never leaves the plan of other starts behind the one of the searc
   // Here another start seats more than the search, and the wall then adds less to it.
   const input = inputOf(crowded(13), { doors: true, merge: false, rows: true });
   assert.ok(solve(input).best.people >= solve({ ...input, starts: false }).best.people);
+});
+
+test('the work stays within its limits when somebody stays out whatever is tried', () => {
+  const late = { id: 19, n: 'G19', p: 60, t: '20:30', d: 120, r: '', cap: '', sh: 'A', tv: 1 };
+  const input = inputOf(bookings(EIGHTEEN).concat(late), WIDE);
+  const { first, best } = solve(input);
+  assert.ok(best.missing.length > 0);
+  // The first plan, the search, the starts, and the first plan of a last one.
+  assert.ok(best.work <= first.work + DEFAULT_WORK + STARTS_WORK + 500000, `work ${best.work}`);
+});
+
+test('nothing is planned again when the tables of 80 x 80 are not enough for anybody more', () => {
+  const reservations = [1, 2, 3].map((id) => ({ id, n: `G${id}`, p: 4, t: '20:30', d: 120, r: '', sh: 'A' }));
+  // Two tables of 80 x 80 hold two groups of four and never a third one.
+  const input = inputOf(reservations, {}, { limits: { stock: 2, maxMoves: 4 } });
+  const tables = solve(input).best.tables;
+  const steps = (fields) => {
+    const run = updateEvening({ ...input, tables, work: 1, ...fields });
+    let n = 0;
+    let step = run.next();
+    for (; !step.done; step = run.next()) n++;
+    return { n, out: step.value };
+  };
+  const { n, out } = steps();
+  assert.equal(out.missing.length, 1);
+  assert.equal(out.proposal, null);
+  assert.equal(n, steps({ fromNothing: false }).n);
 });
