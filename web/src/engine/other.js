@@ -68,6 +68,8 @@ export function* alternatives(input, plan) {
       limits: { ...input.limits, maxMoves },
       seed: input.seed + i + 1,
       work,
+      // These are for a choice, not to seat one more.
+      starts: false,
     });
     let step = run.next();
     for (; !step.done; step = run.next()) yield null;
