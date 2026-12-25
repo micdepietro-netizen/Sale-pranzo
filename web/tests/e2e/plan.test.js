@@ -872,11 +872,13 @@ test('a touched free table keeps an outline in the room color inside the white o
 
 test('the outline of a touched table keeps its width at every zoom', async () => {
   const { page, context } = await openApp(browser, PHONE);
-  await table(page, 'Q2').focus();
-  await page.keyboard.press('Enter');
+  // Marked by one click: the sheet of its card would hide "Tutte".
+  await table(page, 'Q2').click();
   const home = await outlineWidth(page, 'Q2');
   await button(page, 'Tutte').click();
   await settled(page);
+  // The whole plan was asked for: the mark went away, a click puts it back.
+  await table(page, 'Q2').click();
   for (const width of [home, await outlineWidth(page, 'Q2')]) assert.ok(width >= 2.5 && width < 3.5, String(width));
   await context.close();
 });
