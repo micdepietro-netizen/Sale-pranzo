@@ -307,7 +307,7 @@ test('X, an empty spot, Escape and the back button close and deselect', async ()
   assert.equal(await tabs.evaluate((e) => e.inert), false);
 
   await open();
-  await touch.tap({ x: 60, y: 200 });
+  await touch.tap({ x: 40, y: 150 });
   await closed();
 
   await open();
