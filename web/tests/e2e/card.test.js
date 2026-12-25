@@ -379,10 +379,12 @@ test('back with a table marked is back with nothing open, and undo takes its dra
 
 test('a tap on a table closes the sheet of the options on a phone', async () => {
   const a = await app(PHONE);
-  const { page, tap } = a;
+  const { page, tap, drag } = a;
   await page.getByRole('button', { name: 'Opzioni per disporre' }).click();
   const sheet = page.getByRole('dialog', { name: 'Come disporli' });
   await sheet.waitFor();
+  // The sheet is tall: the plan is pushed up until the table is above it.
+  await drag({ x: 300, y: 420 }, 0, -250);
   const q = await middle(page, 'Q1');
   await tap(q);
   assert.equal(await sheet.count(), 0);
