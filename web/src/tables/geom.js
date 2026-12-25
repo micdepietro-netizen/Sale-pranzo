@@ -4,7 +4,8 @@ import { bbox, behind, inter, rdist, touch } from '../core/geometry.js';
 import { sumR } from '../core/grid.js';
 import { NO_PASSAGE_BEHIND, ROOMS } from '../plan/rooms.js';
 import { roomOfTable } from './place.js';
-import { chairZones, modulesOf, rectOf } from './shape.js';
+import { MODULE, chairZones, modulesOf, rectOf, seatZones, sidesOf } from './shape.js';
+import { plain, sideSeats } from './sides.js';
 
 const anyInter = (A, B) => A.some((a) => B.some((b) => inter(a, b) > 0));
 const anyTouch = (A, B) => A.some((a) => B.some((b) => touch(a, b)));
@@ -12,7 +13,9 @@ const anyTouch = (A, B) => A.some((a) => B.some((b) => touch(a, b)));
 /**
  * @typedef {object} TableGeom
  * @property {number} r          sala, -1 fuori
- * @property {number[][]} ch     zone delle sedie che entrano, e tutte quelle scelte a mano
+ * @property {number[][]} ch     zone delle sedie che entrano; quelle scelte a mano nei tratti liberi
+ * @property {{n:number,normal:number,free:number,blocked:boolean}[]} sides for each side of
+ *   sidesOf: its seats, those of the normal rule, the free cm, and whether it has none free
  * @property {number} n          posti
  * @property {number} plan       sedie previste
  * @property {number[][]} m      moduli
@@ -22,22 +25,59 @@ const anyTouch = (A, B) => A.some((a) => B.some((b) => touch(a, b)));
  * @property {string} id         nome del tavolo
  */
 
+/**
+ * The stretches of a side where there is room, as [from, to] in cm along it: the
+ * modules whose normal chair `fits`, whatever heads, inner side and corners say.
+ */
+export function freeStretches(t, side, chair, fits) {
+  const out = [];
+  seatZones(t, side, side.length / MODULE, chair).forEach((z, i) => {
+    if (!fits(z)) return;
+    const from = i * MODULE;
+    if (out.at(-1)?.[1] === from) out.at(-1)[1] += MODULE;
+    else out.push([from, from + MODULE]);
+  });
+  return out;
+}
+
 /** Geometria dei tavoli; floor è il pavimento, p le impostazioni (chair, merge). */
 export function geometry(tables, { p, floor }) {
   const chair = p.chair;
   const MS = tables.map(modulesOf);
   const BB = tables.map(rectOf);
-  const g = tables.map((t, i) => ({ r: roomOfTable(t, p.merge), ch: [], n: 0, m: MS[i] }));
+  // No chair goes into a wall, outside the rooms or against a table: the whole rule of room.
+  const fits = (i) => (z) =>
+    g[i].r >= 0 &&
+    !(sumR(floor.notRoomP[g[i].r], z) > 0) &&
+    !tables.some((_, j) => j !== i && rdist(z, BB[j]) <= 0 && MS[j].some((m) => inter(z, m) > 0));
+  // Asked for by the page alone, so worked out only when read.
+  const sidesAt = (i, zones) => {
+    const t = tables[i];
+    const now = sideSeats(t, zones);
+    const normal = sideSeats(t, chairZones(plain(t), chair).filter(fits(i)));
+    return sidesOf(t).map((side, k) => {
+      const free = freeStretches(t, side, chair, fits(i)).reduce((s, [a, b]) => s + b - a, 0);
+      return { n: now[k], normal: normal[k], free, blocked: !free };
+    });
+  };
+  const g = tables.map((t, i) => ({
+    r: roomOfTable(t, p.merge),
+    ch: [],
+    n: 0,
+    m: MS[i],
+    get sides() {
+      return sidesAt(i, this.ch);
+    },
+  }));
   tables.forEach((t, i) => {
     const planned = chairZones(t, chair);
     g[i].plan = planned.length;
-    for (const z of planned) {
-      // A chosen seat counts wherever it falls: the person has decided.
-      if (!z[5]) {
-        if (g[i].r < 0 || sumR(floor.notRoomP[g[i].r], z) > 0) continue;
-        if (tables.some((_, j) => j !== i && rdist(z, BB[j]) <= 0 && MS[j].some((m) => inter(z, m) > 0))) continue;
-      }
-      g[i].ch.push(z);
+    g[i].ch = planned.filter((z) => !z[5] && fits(i)(z));
+    if (t.manual) {
+      sidesOf(t).forEach((side, k) => {
+        const n = t.sides?.[k];
+        if (n != null) g[i].ch.push(...seatZones(t, side, n, chair, freeStretches(t, side, chair, fits(i))));
+      });
     }
     g[i].n = g[i].ch.length;
     g[i].fp = [...MS[i], ...g[i].ch];

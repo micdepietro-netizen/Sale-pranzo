@@ -6,7 +6,7 @@ import { reservationsFromPlan } from '../../src/reservations/fromplan.js';
 import { layoutFromText, layoutToText } from '../../src/state/layouttext.js';
 import { normalizeTable } from '../../src/state/restore.js';
 import { suits } from '../../src/engine/unit.js';
-import { geometry } from '../../src/tables/geom.js';
+import { freeStretches, geometry } from '../../src/tables/geom.js';
 import { chairZones, formKey, placeKey, shape, sidesOf } from '../../src/tables/shape.js';
 import { cleanSeats, headsOn, mirror, mirrorsOf, plain, reseat, sideCount, sideSeats } from '../../src/tables/sides.js';
 import { makeEnv, table } from '../helpers.js';
@@ -172,23 +172,82 @@ test('a side nobody chose keeps the seats of the normal table, and chosen ones m
   }
 });
 
-test('chosen seats count against a wall, a table or outside the rooms', () => {
-  const env = makeEnv();
-  // Its top side is on the wall of the Rettangolare, another table is right below.
+const env = makeEnv();
+/** Seats, free centimeters and blocked, side by side. */
+const room = (g) => g.sides.map((s) => [s.n, s.free, s.blocked]);
+
+test('a side against a wall or outside the rooms is blocked, its number only remembered', () => {
+  // The top side is on the wall of the Rettangolare.
   const spot = { x: 1400, y: 75, k: 2, h: [0, 0] };
-  const below = table({ x: 1400, y: 155, k: 2 });
-  const [normal] = geometry([table(spot), below], env);
-  assert.equal(normal.n, 0);
   const own = manual([3, 3, 0, 0], spot);
-  const [g] = geometry([own, below], env);
-  assert.equal(g.n, 6);
-  assert.equal(g.fp.length, 2 + 6);
-  assert.equal(geometry([{ ...own, x: -900 }], env)[0].n, 6);
-  const { V } = analyze([own, below], env);
-  assert.ok(V[0].some((m) => m.startsWith('Sedie a meno di')));
-  // A side with no seats against the wall says nothing.
-  const clear = analyze([manual([0, 3, 0, 0], spot)], env);
-  assert.deepEqual(clear.V, [[]]);
+  const [g] = geometry([own], env);
+  assert.deepEqual(g.sides[0], { n: 0, normal: 0, free: 0, blocked: true });
+  assert.deepEqual(g.sides[1], { n: 3, normal: 2, free: 160, blocked: false });
+  // A head that is off has room all the same.
+  assert.deepEqual(g.sides[2], { n: 0, normal: 0, free: 80, blocked: false });
+  assert.equal(g.n, 3);
+  assert.equal(g.fp.length, 2 + 3);
+  assert.deepEqual(analyze([own], env).V, [[]]);
+  assert.equal(geometry([{ ...own, x: -900 }], env)[0].n, 0);
+  // Moved away from the wall, the number comes back.
+  assert.equal(geometry([{ ...own, y: 300 }], env)[0].n, 6);
+});
+
+test('a table of another group against the whole side blocks it until it goes away', () => {
+  const own = manual([3, 3, 0, 0], { x: 1600, y: 900, k: 2, p: 1 });
+  const other = table({ x: 1600, y: 980, k: 2, p: 2 });
+  const [g] = geometry([own, other], env);
+  assert.deepEqual(g.sides[1], { n: 0, normal: 0, free: 0, blocked: true });
+  assert.equal(g.n, 3);
+  assert.deepEqual(own.sides, [3, 3, 0, 0]);
+  assert.equal(geometry([own, { ...other, y: 1200 }], env)[0].n, 6);
+});
+
+test('a side covered in part keeps its number on the free stretch, shared among the pieces', () => {
+  const own = manual([11, null, null, null], { x: 1500, y: 900, k: 6, h: [0, 0] });
+  const above = (x) => table({ x, y: 820 });
+  const top = (others) => {
+    const [g] = geometry([own, ...others], env);
+    return { side: g.sides[0], zones: g.ch.filter((z) => z[4] === 0) };
+  };
+  // Two modules covered at the right end: 11 seats on the other 320 cm.
+  const part = top([above(1820), above(1900)]);
+  assert.deepEqual(part.side, { n: 11, normal: 4, free: 320, blocked: false });
+  assert.deepEqual(part.zones[0].slice(0, 3), [1500, 855, 320 / 11]);
+  assert.ok(part.zones.every((z) => z[0] + z[2] <= 1820.001));
+  // Two free pieces, of 80 and 320 cm: two seats and nine.
+  const two = top([above(1580)]);
+  assert.deepEqual(two.side, { n: 11, normal: 5, free: 400, blocked: false });
+  assert.deepEqual([two.zones.filter((z) => z[0] < 1580).length, two.zones.filter((z) => z[0] >= 1660).length], [2, 9]);
+  // Half a module covered takes the whole module, as for a normal chair.
+  assert.equal(top([above(1860)]).side.free, 320);
+  // One seat goes to the larger piece.
+  const one = geometry([{ ...own, sides: [1, null, null, null] }, above(1580)], env)[0];
+  assert.deepEqual(
+    one.ch.filter((z) => z[4] === 0).map((z) => [z[0], z[2]]),
+    [[1660, 320]],
+  );
+});
+
+test('the free stretches are the modules where a normal chair fits', () => {
+  const t = table({ x: 1600, y: 900, k: 3, h: [0, 0] });
+  const [side] = sidesOf(t);
+  assert.deepEqual(
+    freeStretches(t, side, 45, () => true),
+    [[0, 240]],
+  );
+  assert.deepEqual(
+    freeStretches(t, side, 45, (z) => z[0] !== 1680),
+    [
+      [0, 80],
+      [160, 240],
+    ],
+  );
+  assert.deepEqual(
+    freeStretches(t, side, 45, () => false),
+    [],
+  );
+  assert.deepEqual(room(geometry([t], env)[0])[0], [3, 240, false]);
 });
 
 test('22 people on 22 chosen seats miss none, and the warnings follow a change of seats', () => {

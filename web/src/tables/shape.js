@@ -178,16 +178,31 @@ export function sideOfZone(t, [x, y, w, h, d]) {
   return sidesOf(t).findIndex((side) => onSide(side, [at[0] - t.x, at[1] - t.y], d));
 }
 
-/** n chair zones evenly along the whole side; the sixth element marks a chosen one. */
-function chosenZones(t, { from, d, length }, n, chair) {
-  const step = length / n;
+/**
+ * n chair zones on the stretches of a side, [from, to] in cm from its `from`
+ * end: shared among them by their length, the largest remainders first, and
+ * even within each. The sixth element marks a chosen seat.
+ */
+export function seatZones(t, { from, d, length }, n, chair, stretches = [[0, length]]) {
+  const total = stretches.reduce((s, [a, b]) => s + b - a, 0);
+  if (!total) return [];
+  const shares = stretches.map(([a, b]) => Math.floor((n * (b - a)) / total));
+  const left = n - shares.reduce((s, x) => s + x, 0);
+  stretches
+    .map(([a, b], i) => ({ i, rest: (n * (b - a)) % total }))
+    .sort((p, q) => q.rest - p.rest || p.i - q.i)
+    .slice(0, left)
+    .forEach(({ i }) => shares[i]++);
   const x = t.x + from[0];
   const y = t.y + from[1];
-  return Array.from({ length: n }, (_, i) =>
-    d % 2
-      ? [d === 1 ? x : x - chair, y + i * step, chair, step, d, 1]
-      : [x + i * step, d === 2 ? y : y - chair, step, chair, d, 1],
-  );
+  return stretches.flatMap(([a, b], k) => {
+    const step = (b - a) / shares[k];
+    return Array.from({ length: shares[k] }, (_, i) =>
+      d % 2
+        ? [d === 1 ? x : x - chair, y + a + i * step, chair, step, d, 1]
+        : [x + a + i * step, d === 2 ? y : y - chair, step, chair, d, 1],
+    );
+  });
 }
 
 /** The number chosen for each side of a manual table, null or missing where nobody chose. */
@@ -214,7 +229,8 @@ export const modulesOf = (t) => shape(t).c.map(([i, j]) => [t.x + MODULE * i, t.
  * lato interno di L e U restano senza sedie; due sedie che si contendono
  * l'angolo interno diventano una.
  * On a manual table a side with a number has exactly that many zones, whatever
- * h and in say; the other sides keep the zones of the normal table.
+ * h and in say; the other sides keep the zones of the normal table. Nothing is
+ * known here of the room: geometry() puts the chosen seats where there is room.
  */
 export function chairZones(t, chair) {
   const s = shape(t);
@@ -241,7 +257,7 @@ export function chairZones(t, chair) {
   const free = (i) => chosen[i] == null;
   return [
     ...out.filter((z) => free(sideOfZone(t, z))),
-    ...sidesOf(t).flatMap((side, i) => (free(i) ? [] : chosenZones(t, side, chosen[i], chair))),
+    ...sidesOf(t).flatMap((side, i) => (free(i) ? [] : seatZones(t, side, chosen[i], chair))),
   ];
 }
 

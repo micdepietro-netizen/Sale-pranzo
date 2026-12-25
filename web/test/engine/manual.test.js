@@ -94,3 +94,11 @@ test('a manual table of a group that moves leaves the seats behind', () => {
   const { best } = solve(input);
   assert.ok(best.tables.every((t) => !t.manual));
 });
+
+test('a neighbour against part of a side takes no chosen seat, against all of it takes them', () => {
+  const input = inputFor([BIG, group(2, 2, '19:30', { d: 60 })]);
+  const at = (x) => [tight(), table({ x, y: 820, h: [0, 0], p: 2 })];
+  assert.equal(seatsOfGroup(at(1700), 1, input.env), 22);
+  const all = [tight(), table({ x: 1540, y: 820, k: 9, h: [0, 0], p: 2 })];
+  assert.equal(seatsOfGroup(all, 1, input.env), 11);
+});

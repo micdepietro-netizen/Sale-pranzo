@@ -26,8 +26,8 @@ const first = async (page) => (await page.evaluate(() => JSON.parse(localStorage
 const widths = (scope) => scope.locator('.chair').evaluateAll((all) => all.map((e) => +e.getAttribute('width')));
 
 test('the plan and the print draw the chosen seats, narrower where they are close', async () => {
-  const init = [saved.init, () => (window.print = () => {})];
-  const { page, context, errors } = await openApp(browser, { init });
+  const { page, context, errors } = await openApp(browser, saved);
+  await page.evaluate(() => (window.print = () => {}));
   const chosen = 240 / 7;
   for (const scope of [page.locator('svg.plan [data-table]'), page.locator('#printView .table')]) {
     if (!(await scope.count())) await page.getByRole('button', { name: 'Stampa' }).click();
@@ -47,7 +47,7 @@ test('a longer arm keeps the numbers, another shape forgets them', async () => {
   const panel = page.getByRole('dialog');
   await panel.getByRole('button', { name: 'Aggiungi un modulo' }).last().click();
   assert.deepEqual([(await first(page)).a, (await first(page)).sides], [3, l.sides]);
-  await panel.getByRole('button', { name: 'A U', exact: true }).click();
+  await panel.getByRole('radio', { name: 'A U', exact: true }).click();
   const after = await first(page);
   assert.deepEqual([after.sh, after.manual, after.sides], ['U', undefined, undefined]);
   await page.getByRole('button', { name: 'Annulla' }).click();
