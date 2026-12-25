@@ -48,10 +48,16 @@ const row = (page, name) => section(page).getByRole('listitem').getByRole('butto
 const arrivals = (page) => section(page).getByRole('heading', { name: 'Arrivi' });
 const back = (page) => page.evaluate(() => window.appBack());
 const state = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('simSale2')));
-/** Nothing is open: back has nowhere to go from Pianta. */
+/** Nothing is open: back has nowhere to go from Live, where it leads. */
+const nothingLeft = async (page) => {
+  assert.equal(await current(page), 'Live');
+  assert.equal(await back(page), false);
+};
+/** Nothing is open on Pianta: back only goes to Live. */
 const nothingOpen = async (page) => {
   assert.equal(await current(page), 'Pianta');
-  assert.equal(await back(page), false);
+  assert.equal(await back(page), true);
+  await nothingLeft(page);
 };
 
 test('the arrow opens the options, on a phone as a sheet and on a tablet beside the list', async () => {
@@ -139,7 +145,11 @@ test('nothing open in one section follows to another, on a tablet', async () => 
       const { page } = app;
       await act(page);
       await go(page, to);
-      if (to !== 'Pianta') assert.equal(await back(page), true, `${what}, ${to}`);
+      if (to !== 'Pianta') {
+        assert.equal(await back(page), true, `${what}, ${to}`);
+        assert.equal(await current(page), 'Live', `${what}, ${to}`);
+        await go(page, 'Pianta');
+      }
       assert.equal(await current(page), 'Pianta', `${what}, ${to}`);
       // The plan keeps the touched table: its panel is back with it, in sight.
       if (what === 'a table') {
@@ -147,13 +157,13 @@ test('nothing open in one section follows to another, on a tablet', async () => 
         assert.equal(await back(page), true, `${what}, ${to}`);
         assert.equal(await page.getByRole('dialog').count(), 0, `${what}, ${to}`);
       }
-      assert.equal(await back(page), false, `${what}, ${to}`);
+      await nothingOpen(page);
       await finish(app);
     }
   }
 });
 
-test('on a phone back closes the sheet of each section, then goes to Pianta, with nothing left', async () => {
+test('on a phone back closes the sheet of each section, then goes to Live, with nothing left', async () => {
   for (const act of [(page) => row(page, 'Verdi').click(), (page) => arrow(page).click()]) {
     const app = await open(PHONE);
     const { page } = app;
@@ -162,13 +172,13 @@ test('on a phone back closes the sheet of each section, then goes to Pianta, wit
     assert.equal(await back(page), true);
     assert.equal(await current(page), 'Prenotazioni');
     assert.equal(await back(page), true);
-    await nothingOpen(page);
+    await nothingLeft(page);
     await finish(app);
   }
   for (const tab of ['Serata', 'Altro']) {
     const app = await open(PHONE, tab);
     assert.equal(await back(app.page), true);
-    await nothingOpen(app.page);
+    await nothingLeft(app.page);
     await finish(app);
   }
 });
