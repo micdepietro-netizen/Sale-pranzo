@@ -23,6 +23,7 @@ import ruler from 'lucide-static/icons/ruler.svg';
 import check from 'lucide-static/icons/check.svg';
 import chevronLeft from 'lucide-static/icons/chevron-left.svg';
 import flip from 'lucide-static/icons/flip-horizontal-2.svg';
+import flipVertical from 'lucide-static/icons/flip-vertical-2.svg';
 import lock from 'lucide-static/icons/lock.svg';
 import minus from 'lucide-static/icons/minus.svg';
 import rotateBack from 'lucide-static/icons/rotate-ccw.svg';
@@ -61,6 +62,7 @@ const ICONS = {
   check: check,
   'chevron-left': chevronLeft,
   'flip-horizontal-2': flip,
+  'flip-vertical-2': flipVertical,
   lock: lock,
   minus: minus,
   'rotate-ccw': rotateBack,

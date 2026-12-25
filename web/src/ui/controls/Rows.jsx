@@ -2,8 +2,9 @@
 import { Icon } from './Icon.jsx';
 
 /** icon: a name, or a drawn sign. pressed: true or false for the lines of a list where
-    one is the chosen one, with the check mark. */
-export function Row({ icon, text, note, value, current, pressed, onClick }) {
+    one is the chosen one, with the check mark. disabled: a button that cannot be used
+    now. popup: what it opens, as aria-haspopup. */
+export function Row({ icon, text, note, value, current, pressed, disabled, popup, onClick }) {
   const Tag = onClick ? 'button' : 'div';
   return (
     <Tag
@@ -11,7 +12,9 @@ export function Row({ icon, text, note, value, current, pressed, onClick }) {
       class="row"
       aria-current={current ? 'page' : undefined}
       aria-pressed={pressed}
-      onClick={onClick}
+      aria-disabled={disabled ? 'true' : undefined}
+      aria-haspopup={popup}
+      onClick={disabled ? undefined : onClick}
     >
       {icon && (typeof icon === 'string' ? <Icon name={icon} /> : <span class="icon">{icon}</span>)}
       <span class="row-text">

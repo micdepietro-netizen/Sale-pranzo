@@ -70,8 +70,9 @@ export const halfHoursOpen = signal(false);
 
 /** One step back; false when there is nowhere to go, so the Android app can close. */
 export function back() {
-  // A question on top is answered first, as "Annulla".
-  const question = globalThis.document?.querySelector('dialog.confirm[open]');
+  // A question on top is answered first, as "Annulla"; then a popup, as its X.
+  const doc = globalThis.document;
+  const question = doc?.querySelector('dialog.confirm[open]') ?? doc?.querySelector('dialog.seats[open]');
   if (question) {
     question.close();
     return true;
