@@ -10,6 +10,10 @@ const { APP, fingers, launch, openApp } = browserHelpers;
 
 const PHONE = { viewport: { width: 412, height: 892 }, device: { hasTouch: true, isMobile: true } };
 const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: true, isMobile: true } };
+// The card of a straight table holds 250 px more of switches than it used to:
+// on a screen as much taller, the plan above the sheet keeps the same room.
+const TALL = { viewport: { width: 412, height: 1142 }, device: { hasTouch: true, isMobile: true } };
+const TALL_SMALL = { viewport: { width: 360, height: 990 }, device: { hasTouch: true, isMobile: true } };
 
 let browser;
 before(async () => {
@@ -104,7 +108,7 @@ test('length, heads, shape, rotate, fixed, group and delete change the table', a
     await more.click();
     assert.match(await text(), /240 cm/);
     assert.match(await text(), /8 posti/);
-    if (!phone) assert.match(await text(), /3 moduli/);
+    assert.match(await sheet.getByRole('group', { name: 'Moduli' }).textContent(), /3 Moduli/);
     await less.click();
     const head = button(sheet, 'Capotavola a sinistra');
     await head.click();
@@ -114,7 +118,7 @@ test('length, heads, shape, rotate, fixed, group and delete change the table', a
 
     const arm = () => sheet.getByRole('group', { name: /^Bracci/ });
     const inner = sheet.getByRole('switch', { name: 'Sedie anche sul lato interno' });
-    const mirror = button(sheet, 'Specchia');
+    const mirror = button(sheet, 'Orizzontale');
     const only = async () => [await arm().count(), await mirror.count(), await inner.count()];
     assert.deepEqual(await only(), [0, 0, 0]);
     const shape = (name) => sheet.getByRole('radiogroup', { name: 'Forma' }).getByRole('radio', { name });
@@ -122,7 +126,7 @@ test('length, heads, shape, rotate, fixed, group and delete change the table', a
     assert.deepEqual(await only(), [1, 1, 1]);
     assert.equal(await arm().getAttribute('aria-label'), 'Braccio');
     await button(arm(), 'Aggiungi un modulo').click();
-    assert.match(await arm().textContent(), /240 cm/);
+    assert.match(await arm().textContent(), /3 Braccio/);
     assert.equal((await first(page)).a, 3);
     await button(arm(), 'Togli un modulo').click();
     await mirror.click();
@@ -185,7 +189,7 @@ test('the steppers stop at their limits and keep the keyboard focus', async () =
   await context.close();
 });
 
-test('head seats: in the drawing, and as switches on a tablet', async () => {
+test('head seats: in the drawing and as switches', async () => {
   for (const options of [PHONE, TABLET]) {
     const { page, context, errors } = await openApp(browser, { ...options, ...one([at(1600, 800, { rot: 1 })]) });
     await tap(page, table(page, 'Q1'));
@@ -199,8 +203,7 @@ test('head seats: in the drawing, and as switches on a tablet', async () => {
     assert.equal(await top.getAttribute('aria-pressed'), 'false');
     await top.click();
     assert.deepEqual((await first(page)).h, [1, 1]);
-    if (options === PHONE) assert.equal(await sheet.getByRole('switch').count(), 0);
-    else {
+    {
       const bottom = sheet.getByRole('switch', { name: 'Capotavola in basso' });
       await bottom.click();
       assert.equal(await button(sheet, 'Capotavola in basso').getAttribute('aria-pressed'), 'false');
@@ -252,7 +255,7 @@ test('a U with two modules on the long side has no head seats', async () => {
 });
 
 test('a drag on a phone leaves only the header of the sheet, then it comes back', async () => {
-  const { page, context, errors } = await openApp(browser, { ...PHONE, ...one([at(1600, 800)]) });
+  const { page, context, errors } = await openApp(browser, { ...TALL, ...one([at(1600, 800)]) });
   const touch = await fingers(page);
   await tap(page, table(page, 'Q1'));
   const whole = await panel(page).boundingBox();
@@ -265,10 +268,10 @@ test('a drag on a phone leaves only the header of the sheet, then it comes back'
   const low = await panel(page).boundingBox();
   assert.equal(low.height, whole.height);
   const heading = await panel(page).getByRole('heading').boundingBox();
-  assert.ok(heading.y + heading.height <= 892, 'the title is on screen');
+  assert.ok(heading.y + heading.height <= 1142, 'the title is on screen');
   const shape = await panel(page).getByRole('radiogroup').boundingBox();
-  assert.ok(shape.y >= 892, 'the rest is not');
-  assert.ok(892 - low.y < 110, `${892 - low.y} px left`);
+  assert.ok(shape.y >= 1142, 'the rest is not');
+  assert.ok(1142 - low.y < 110, `${1142 - low.y} px left`);
   assert.equal(await view(), before, 'the plan stays still');
   // Down to where the sheet was: it must not cover the table when it is back.
   await touch.move({ x: from.x, y: 700 });
@@ -674,7 +677,10 @@ test('another table touched while the sheet is up comes to the middle of the fre
 test('another table comes as close to the middle as the limit of the view allows', async () => {
   const corner = at(75, 75, { k: 1 });
   const first = at(300, 200, { k: 1 });
-  const { page, context, errors, touch, open } = await quadrata([first, corner], {}, PHONE, 'Saletta');
+  // On its side: under the tall card of a straight table an upright phone has so
+  // little plan left that the limit lets even this one reach the middle.
+  const sideways = { ...PHONE, viewport: { width: 740, height: 360 } };
+  const { page, context, errors, touch, open } = await quadrata([first, corner], {}, sideways, 'Saletta');
   await open(first);
   const before = await fromMiddle(page, corner);
   await open(corner);
@@ -716,7 +722,7 @@ test('after a pinch on the touched table the scale is the one of the fingers unt
 const NEAR_BY = at(1650, 1100, { k: 1 });
 
 test('a table touched after a pinch starts from the scale of the fingers', async () => {
-  const { page, context, errors, touch, open, close } = await quadrata([LONG, NEAR_BY], {}, PHONE);
+  const { page, context, errors, touch, open, close } = await quadrata([LONG, NEAR_BY], {}, TALL);
   await open(LONG);
   const small = await scale(page);
   const { x, y } = await modulePoint(page, LONG);
@@ -886,7 +892,7 @@ test('dragging the table and the arrow keys keep the scale', async () => {
 });
 
 test('after a pan by hand a drag of the table moves no view', async () => {
-  const { page, context, errors, touch, open } = await quadrata([LITTLE]);
+  const { page, context, errors, touch, open } = await quadrata([LITTLE], {}, TALL_SMALL);
   await open(LITTLE);
   await touch.drag({ x: 60, y: 250 }, { x: 90, y: 270 });
   await settled(page);
@@ -1217,7 +1223,7 @@ test('a table dragged during a glide is dropped in sight at the right scale', as
 });
 
 test('a drag of the table during the glide that shrinks it ends at the scale chosen for it', async () => {
-  const { page, context, errors } = await gliding(SMALL, [LONG]);
+  const { page, context, errors } = await gliding(TALL_SMALL, [LONG]);
   await tapModule(page, LONG);
   const small = await scale(page);
   await button(panel(page), 'Chiudi').click();
