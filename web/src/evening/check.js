@@ -4,7 +4,7 @@ import { analyze } from '../checks/analyze.js';
 import { hhmm, toMinutes } from '../core/format.js';
 import { formKey, modulesOf } from '../tables/shape.js';
 import { movesBetween, seatedAt } from './moves.js';
-import { overruns } from './now.js';
+import { after, overruns } from './now.js';
 import { interval, moments } from './timeline.js';
 
 /** The checks that depend only on where the tables are, kept in layouts. */
@@ -101,7 +101,10 @@ export function checkEvening(tables, reservations, env, sim, limits, layouts = n
     warnings.add(text);
     general.add(text);
   };
-  const groups = new Map(reservations.map((r) => [r.id, { name: r.n, time: interval(r, sim) }]));
+  const byId = new Map(reservations.map((r) => [r.id, r]));
+  const groups = new Map(
+    reservations.map((r) => [r.id, { name: r.n, time: interval(r, sim), sat: r.arr != null || r.left != null }]),
+  );
   const spans = moments(tables);
   const standing = spans.map((span) => span.idx.map((i) => tables[i]));
 
@@ -137,7 +140,15 @@ export function checkEvening(tables, reservations, env, sim, limits, layouts = n
     if (!group?.time) continue;
     const { from, ready } = group.time;
     // Stated as what must hold, so that a time that is not a number fails it.
-    if (!((t.s ?? -Infinity) <= from && (late.handed.has(t) || (t.e ?? Infinity) >= ready))) notReady(group);
+    if (!((t.s ?? -Infinity) <= from)) notReady(group);
+    else if (!late.handed.has(t) && !((t.e ?? Infinity) >= ready)) {
+      // A group that has sat down has its table: the one that may not is the next.
+      if (!group.sat) notReady(group);
+      else {
+        const { next } = after(tables, t, byId, env, sim);
+        if (next && next.from < ready) notReady(groups.get(next.id));
+      }
+    }
   }
   for (const { next } of late.cases) notReady(groups.get(next));
 

@@ -56,6 +56,33 @@ test('a table taken apart too early or set up too late is not ready', () => {
   ]);
 });
 
+test('a group arrived late keeps its own table: the next one is not ready', () => {
+  // G1 sits down at 19:45 and the table is ready again at 21:05, after G2 is due.
+  const tables = [at(1600, 800, { p: 1, e: 1260 }), at(1600, 800, { p: 2, s: 1260 })];
+  const said = (marks) => check(tables, NONE, [{ ...RES[0], ...marks }, RES[1]]).warnings;
+  const next = ['G2: il suo tavolo non è pronto alle 21:00'];
+  assert.deepEqual(said({ arr: 1185 }), next);
+  // Gone, but too late all the same.
+  assert.deepEqual(said({ arr: 1185, left: 1245 }), next);
+  // Ready just in time for G2.
+  assert.deepEqual(said({ arr: 1180 }), []);
+});
+
+test('nobody is named when no group follows the one at the table', () => {
+  const reservations = [{ ...RES[0], arr: 1185 }];
+  const { warnings } = check([at(1600, 800, { p: 1, e: 1260 })], NONE, reservations);
+  assert.deepEqual(
+    warnings.filter((w) => w.includes('non è pronto')),
+    [],
+  );
+});
+
+test('a group arrived before its table was set up still is not ready for it', () => {
+  const tables = [at(1600, 800, { p: 1, s: 1170 })];
+  const { warnings } = check(tables, NONE, [{ ...RES[0], arr: 1160 }]);
+  assert.ok(warnings.includes('G1: il suo tavolo non è pronto alle 19:20'));
+});
+
 test('a group without a readable time gets no time warning', () => {
   const res = [{ ...RES[0], t: '' }, RES[1]];
   const tables = [at(1600, 800, { p: 1, e: 1240 }), at(1600, 800, { p: 1, s: 1240 })];

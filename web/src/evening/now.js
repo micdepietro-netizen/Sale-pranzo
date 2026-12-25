@@ -44,6 +44,21 @@ function takers(tables, t, env) {
 }
 
 /**
+ * Who is to use the floor of `t` after its end: whether any record stands
+ * there later, and the first group of those records.
+ * @returns {{used:boolean,next:{id:number,from:number}|undefined}}
+ */
+export function after(tables, t, byId, env, sim) {
+  const later = tables.filter((u) => u !== t && (u.e ?? Infinity) > t.e && overlap(t, u));
+  const users = [...later, ...takers(tables, t, env)].filter((u) => u.p !== t.p && byId.has(u.p));
+  const next = users
+    .map((u) => ({ id: u.p, from: interval(byId.get(u.p), sim)?.from }))
+    .filter((u) => u.from !== undefined)
+    .sort((a, b) => a.from - b.from || a.id - b.id)[0];
+  return { used: users.length > 0 || later.length > 0, next };
+}
+
+/**
  * The records of groups that stay past their estimate although their table was
  * to change hands, and the groups that find it not ready.
  * @returns {{handed:Set<object>,cases:{late:number,next:number,minutes:number}[]}}
@@ -60,14 +75,9 @@ export function overruns(tables, reservations, env, sim) {
     const span = interval(r, sim);
     // Past the estimate: without the present minute they would be gone by now.
     if (!span || sim.now <= interval(r, { ...sim, now: null }).to) continue;
-    const later = tables.filter((u) => u !== t && (u.e ?? Infinity) > t.e && overlap(t, u));
-    const users = [...later, ...takers(tables, t, env)].filter((u) => u.p !== t.p && byId.has(u.p));
-    if (!users.length && !later.length) continue;
+    const { used, next } = after(tables, t, byId, env, sim);
+    if (!used) continue;
     handed.add(t);
-    const next = users
-      .map((u) => ({ id: u.p, from: interval(byId.get(u.p), sim)?.from }))
-      .filter((u) => u.from !== undefined)
-      .sort((a, b) => a.from - b.from || a.id - b.id)[0];
     if (next && next.from < span.ready && !cases.some((c) => c.late === t.p && c.next === next.id)) {
       cases.push({ late: t.p, next: next.id, minutes: span.ready - next.from });
     }

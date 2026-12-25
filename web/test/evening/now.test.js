@@ -42,6 +42,17 @@ test('a group past its estimate makes the next one late: the check says it of th
   assert.deepEqual(lateTables(tables, reservations, env, SIM), []);
 });
 
+test('a group arrived late and then past its estimate: the next one is said once', () => {
+  const reservations = [group(1, '19:30', { arr: 1185 }), group(2, '21:00')];
+  const tables = [table({ x: 1600, y: 800, p: 1, e: 1260 }), table({ x: 1600, y: 800, p: 2, s: 1260 })];
+  const env = makeEnv({}, reservations);
+  for (const now of [1190, 1270]) {
+    assert.deepEqual(checkEvening(tables, reservations, env, at(now), LIMITS).warnings, [
+      'G2: il suo tavolo non è pronto alle 21:00',
+    ]);
+  }
+});
+
 test('late with nobody waiting for the table says nothing', () => {
   const reservations = [group(1, '19:30', { arr: 1170 })];
   const env = makeEnv({}, reservations);
