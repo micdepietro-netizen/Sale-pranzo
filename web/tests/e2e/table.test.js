@@ -5,7 +5,9 @@ import { after, before, test } from 'node:test';
 import { build } from 'esbuild';
 import { MODULE, shape } from '../../src/tables/shape.js';
 import browserHelpers from '../browser.cjs';
+import liveHelpers from './live.cjs';
 
+const { nothingToClose } = liveHelpers;
 const { APP, fingers, launch, openApp, openCard } = browserHelpers;
 
 const PHONE = { viewport: { width: 412, height: 892 }, device: { hasTouch: true, isMobile: true } };
@@ -317,7 +319,7 @@ test('X, an empty spot, Escape and the back button close and deselect', async ()
   await open();
   assert.equal(await page.evaluate(() => window.appBack()), true);
   await closed();
-  assert.equal(await page.evaluate(() => window.appBack()), false);
+  await nothingToClose(page);
   assert.deepEqual(errors, []);
   await context.close();
 });

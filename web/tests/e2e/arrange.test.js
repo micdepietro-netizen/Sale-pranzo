@@ -1,4 +1,5 @@
 // Arranging: the button, its options, the empty plan and the notice.
+import liveHelpers from './live.cjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import browserHelpers from '../browser.cjs';
@@ -28,6 +29,7 @@ import {
   useBrowser,
 } from './arrange.kit.mjs';
 
+const { nothingToClose } = liveHelpers;
 const { fingers, idle, openApp, openCard } = browserHelpers;
 
 useBrowser();
@@ -89,7 +91,7 @@ test('on a tablet the options are in the right panel while no table is touched',
   assert.equal(await button(page, 'Disponi i tavoli').count(), 1);
   assert.equal(await arrow(page).count(), 0);
   // Back has nothing to close here.
-  assert.equal(await page.evaluate(() => window.appBack()), false);
+  await nothingToClose(page);
   await openCard(page.locator('[data-table="Q2"]'));
   assert.equal(await region.count(), 0);
   await arrow(page).press('Enter');
@@ -97,7 +99,7 @@ test('on a tablet the options are in the right panel while no table is touched',
   assert.equal(await page.locator('[data-table][aria-pressed="true"]').count(), 0);
   assert.equal(await arrow(page).count(), 0);
   assert.ok(await region.evaluate((e) => e.contains(document.activeElement)), 'the keys follow');
-  assert.equal(await page.evaluate(() => window.appBack()), false);
+  await nothingToClose(page);
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -398,7 +400,8 @@ test('the options do not follow to another section', async () => {
   await leave();
   // The first step back is one that can be seen.
   assert.equal(await page.evaluate(() => window.appBack()), true);
-  assert.equal(await tab('Pianta').getAttribute('aria-selected'), 'true');
+  assert.equal(await tab('Live').getAttribute('aria-selected'), 'true');
+  await tab('Pianta').click();
 
   await leave();
   await page.setViewportSize(PHONE.viewport);

@@ -1,4 +1,5 @@
-// "Arrivato" and "Andato via", and the warning on a group past its time.
+// "Arrivato", "Andato via" and "È ancora qui" of Live, and the warning on a
+// group past its time.
 import { hhmm } from '../../../core/format.js';
 import { arrive, leave, sittingBefore, sittingNow, statesNow, stillHere } from '../../actions/presence.js';
 import { Icon } from '../../controls/Icon.jsx';
@@ -6,10 +7,11 @@ import { resById, rev } from '../../context.js';
 import { presentMinute } from '../../moment.js';
 import { groupName } from '../../plan/labels.js';
 
-function Button({ icon, text, main, onClick }) {
+/** about: the id of what names the group, where several buttons say the same. */
+function Button({ icon, text, main, about, onClick }) {
   return (
-    <button type="button" class={main ? 'pri' : 'second'} onClick={onClick}>
-      <Icon name={icon} />
+    <button type="button" class={main ? 'pri' : 'second'} aria-describedby={about} onClick={onClick}>
+      {icon && <Icon name={icon} />}
       {text}
     </button>
   );
@@ -18,15 +20,15 @@ function Button({ icon, text, main, onClick }) {
 const together = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} e ${names.at(-1)}` : names[0]);
 
 /** A group marked as gone comes back only to a free table. */
-function Gone({ id }) {
-  const names = sittingNow(id).map((r) => groupName(r.n));
+function Gone({ id, states }) {
+  const names = sittingNow(id, states).map((r) => groupName(r.n));
   if (names.length) return <p class="presence-note">Al suo tavolo ora c’è {together(names)}</p>;
   return <Button icon="rotate-ccw" text="È ancora qui" onClick={() => stillHere(id)} />;
 }
 
 /** What "Arrivato" also does, said before it is pressed. */
-function Sent({ id }) {
-  const names = sittingBefore(id).map((r) => groupName(r.n));
+function Sent({ id, states }) {
+  const names = sittingBefore(id, states).map((r) => groupName(r.n));
   if (!names.length) return null;
   return (
     <p class="presence-note">
@@ -35,37 +37,56 @@ function Sent({ id }) {
   );
 }
 
-export function Presence({ id }) {
-  // Its only prop stays the same while the evening changes.
-  void rev.value;
+/** The group and its state when there is something to mark of it, or else null. */
+function markable(id, states) {
   const r = resById(id);
   if (!r || presentMinute() === null) return null;
   // Said on the reservation itself: it holds after a reload and on every device.
-  if (r.left != null) return <Gone id={id} />;
-  const row = statesNow().get(id);
-  if (!row || row.state === 'none') return null;
-  const late = row.state === 'late';
+  if (r.left != null) return { r };
+  const row = states.get(id);
+  return !row || row.state === 'none' ? null : { r, row };
+}
+
+/** The warning on a group past its time. */
+export function LateNotice({ id, states }) {
+  // Its only prop stays the same while the evening changes.
+  void rev.value;
+  if (presentMinute() === null || resById(id)?.left != null) return null;
+  const row = (states ?? statesNow()).get(id);
+  if (row?.state !== 'late') return null;
+  return (
+    <div class="notice-box" role="status">
+      <span class="alert-mark" aria-hidden="true">
+        !
+      </span>
+      <div>
+        <b>Doveva liberare alle {hhmm(row.until)}</b>
+        {row.next && (
+          <p>
+            Qui alle {hhmm(row.next.at)} arriva {groupName(row.next.name)}, in {row.next.people}.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The warning and the buttons of the sheet of Live. */
+export function Presence({ id }) {
+  void rev.value;
+  if (presentMinute() === null) return null;
+  const states = statesNow();
+  const found = markable(id, states);
+  if (!found) return null;
+  const { r, row } = found;
+  if (!row) return <Gone id={id} states={states} />;
   return (
     <>
-      {late && (
-        <div class="notice-box" role="status">
-          <span class="alert-mark" aria-hidden="true">
-            !
-          </span>
-          <div>
-            <b>Doveva liberare alle {hhmm(row.until)}</b>
-            {row.next && (
-              <p>
-                Qui alle {hhmm(row.next.at)} arriva {groupName(row.next.name)}, in {row.next.people}.
-              </p>
-            )}
-          </div>
-        </div>
-      )}
+      <LateNotice id={id} states={states} />
       {r.arr == null ? (
         <>
           <Button main icon="log-in" text="Arrivato" onClick={() => arrive(id)} />
-          <Sent id={id} />
+          <Sent id={id} states={states} />
           {/* Seated by the clock alone, it may also have left. */}
           {row.state === 'seated' && <Button icon="log-out" text="Andato via" onClick={() => leave(id)} />}
         </>
@@ -74,4 +95,19 @@ export function Presence({ id }) {
       )}
     </>
   );
+}
+
+/** The one button of a row of the list, and what is said under the row. */
+export function rowPresence(id, states, about) {
+  const found = markable(id, states);
+  if (!found) return {};
+  const { r, row } = found;
+  const button = (text, act, main) => <Button main={main} text={text} about={about} onClick={() => act(id)} />;
+  if (!row) {
+    return sittingNow(id, states).length
+      ? { note: <Gone id={id} states={states} /> }
+      : { button: button('È ancora qui', stillHere) };
+  }
+  if (r.arr != null) return { button: button('Andato via', leave) };
+  return { button: button('Arrivato', arrive, true), note: <Sent id={id} states={states} /> };
 }

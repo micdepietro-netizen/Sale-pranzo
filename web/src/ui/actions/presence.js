@@ -25,9 +25,9 @@ function onItsTable(id, rows) {
 const sits = (row) => row.state === 'seated' || row.state === 'late';
 
 /** Who sits now where the table of group `id` is: it cannot come back to it. */
-export function sittingNow(id) {
+export function sittingNow(id, states) {
   if (presentMinute() === null) return [];
-  return onItsTable(id, [...statesNow().values()].filter(sits)).map((row) => resById(row.id));
+  return onItsTable(id, [...(states ?? statesNow()).values()].filter(sits)).map((row) => resById(row.id));
 }
 
 /**
@@ -35,9 +35,8 @@ export function sittingNow(id) {
  * it next, and whoever still sits, late or on time, where its table is. A group
  * not marked, due after this one, only sits by the clock and is left alone.
  */
-export function sittingBefore(id) {
+export function sittingBefore(id, states = statesNow()) {
   if (presentMinute() === null) return [];
-  const states = statesNow();
   const mine = states.get(id);
   const rows = [...states.values()].filter((row) => row.id !== id);
   const earlier = rows.filter((row) => sits(row) && (row.marked || row.at < mine?.at));

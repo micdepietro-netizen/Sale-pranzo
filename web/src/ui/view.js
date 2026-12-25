@@ -1,11 +1,12 @@
-// What is on screen. Nothing here is saved, except the section.
+// What is on screen. Nothing here is saved, except the section, which is only
+// written for older versions: the app opens on Live every time.
 import { computed, signal } from '@preact/signals';
 import { START } from './plan/home.js';
 
 /** How the update of the app is going: stays until it says something else. */
 export const progress = signal('');
 
-export const section = signal('plan');
+export const section = signal('live');
 /**
  * null, {kind:'table'}, {kind:'arrange'}, {kind:'checks'} or {kind:'booking', id}.
  * close(), if there, is how it is closed; a new focus moves the focus to it;
@@ -19,7 +20,7 @@ export const timeOpen = signal(false);
 // The options and the list of a section do not stay on for the next one.
 section.subscribe(() => {
   timeOpen.value = false;
-  if (['arrange', 'checks'].includes(panel.peek()?.kind)) panel.value = null;
+  if (['arrange', 'checks', 'live'].includes(panel.peek()?.kind)) panel.value = null;
 });
 /** Tablet view. */
 export const wide = signal(false);
@@ -50,6 +51,17 @@ export const sending = signal(false);
 export const lasting = signal([]);
 /** Page open in Altro: null, 'evenings', 'spaces', 'shared' or 'layout'. */
 export const page = signal(null);
+
+/** View of Live on a phone: 'plan' or 'list'. */
+export const liveView = signal('plan');
+/** Room shown on the plan of Live, which leaves Pianta as it was. */
+export const liveRoom = signal(2);
+/**
+ * The view of the plan of Live: moved is the one the person left, null for the
+ * room; lifted brings a touched table out from under its sheet. glide: the app
+ * moved it last.
+ */
+export const liveCamera = signal({ moved: null, lifted: null, glide: true });
 
 /** View of Serata: 'plan', 'tables', 'summary' or 'moves'. A tablet shows the plan always. */
 export const eveningView = signal('plan');
@@ -90,7 +102,7 @@ export function back() {
   else if (open) panel.value = null;
   // A tablet shows Spazi minimi beside the list even with no page chosen.
   else if (section.peek() === 'more' && page.peek() && !(wide.peek() && page.peek() === 'spaces')) page.value = null;
-  else if (section.peek() !== 'plan') section.value = 'plan';
+  else if (section.peek() !== 'live') section.value = 'live';
   else return false;
   return true;
 }

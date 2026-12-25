@@ -119,7 +119,7 @@ const STRIP = 140;
  * grid finds is taken from the last full one. passable is the one the passages
  * are drawn from.
  */
-function useChecked(A) {
+export function useChecked(A) {
   const full = useRef(null);
   if (A.main) full.current = A;
   return useMemo(
@@ -151,7 +151,8 @@ function usePassages(A, on) {
 
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-function Rooms({ seats, away }) {
+/** value is the room shown; onChoose gets the one touched. */
+export function Rooms({ seats, away, value, onChoose }) {
   const glass = useGlass();
   // Under the capsule, which large text makes taller.
   useLayoutEffect(() => {
@@ -172,12 +173,8 @@ function Rooms({ seats, away }) {
           key={c.id}
           type="button"
           class={c.class}
-          aria-pressed={room.value === c.id ? 'true' : 'false'}
-          onClick={() => {
-            select(-1);
-            room.value = c.id;
-            camera.value = chosen(camera.peek());
-          }}
+          aria-pressed={value === c.id ? 'true' : 'false'}
+          onClick={() => onChoose(c.id)}
         >
           {c.name}
           {c.seats !== undefined && (
@@ -214,6 +211,12 @@ function Legend({ seats, seated, tables, modules, strip }) {
       </ul>
     </div>
   );
+}
+
+function chooseRoom(id) {
+  select(-1);
+  room.value = id;
+  camera.value = chosen(camera.peek());
 }
 
 export function PlanSection() {
@@ -488,7 +491,7 @@ export function PlanSection() {
           strip={compact.value ? space?.strip : undefined}
         />
       ) : (
-        <Rooms seats={seats} away={!!area?.crowded} />
+        <Rooms seats={seats} away={!!area?.crowded} value={room.value} onChoose={chooseRoom} />
       )}
       {options && !(proposing && tablet) && <ArrangePanel docked={tablet} />}
       {proposing && <Proposals />}

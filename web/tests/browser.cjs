@@ -6,8 +6,50 @@ const coverage = require('./coverage.cjs');
 
 const APP = path.resolve(__dirname, '..', 'dist', 'index.html');
 
-function launch() {
-  return chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+/**
+ * The app opens on Live, and most tests start elsewhere: at every load goes, as
+ * soon as the page is drawn, to the section its saved state names, or else to
+ * Pianta. The app writes "live" over that name, so it is read as it is written.
+ */
+function leaveLive() {
+  const sections = { layout: 'plan', sim: 'evening', bookings: 'bookings', evening: 'evening', more: 'more' };
+  let to = 'plan';
+  const note = (state) => {
+    if (state === null) return;
+    try {
+      const { section, tab } = JSON.parse(state);
+      const name = section ?? tab;
+      if (name !== 'live') to = sections[name] ?? 'plan';
+    } catch {
+      // Not a saved state: nothing is named.
+    }
+  };
+  note(localStorage.getItem('simSale2'));
+  const { setItem } = Storage.prototype;
+  Storage.prototype.setItem = function (key, value) {
+    if (key === 'simSale2') note(value);
+    return setItem.call(this, key, value);
+  };
+  const watch = new MutationObserver(() => {
+    const tab = document.getElementById('tab-' + to);
+    if (!tab) return;
+    watch.disconnect();
+    Storage.prototype.setItem = setItem;
+    tab.click();
+  });
+  watch.observe(document, { childList: true, subtree: true });
+}
+
+/** Every context leaves Live, unless stayOnLive asks for the app as it opens. */
+async function launch() {
+  const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async ({ stayOnLive, ...options } = {}) => {
+    const context = await newContext(options);
+    if (!stayOnLive) await context.addInitScript(leaveLive);
+    return context;
+  };
+  return browser;
 }
 
 /**
@@ -15,14 +57,21 @@ function launch() {
  * senza altra rete, e aspetta che la prima
  * disposizione sia finita. init è uno script da eseguire prima della pagina,
  * anche come [funzione, argomento]. routes adds page routes before the page loads,
- * device adds browser context options such as hasTouch or colorScheme.
+ * device adds browser context options such as hasTouch or colorScheme. With
+ * live the app stays on Live, as it opens.
  * Restituisce la pagina e gli errori raccolti.
  */
 async function openApp(
   browser,
-  { file = APP, url, allow, viewport = { width: 1300, height: 1000 }, init, routes, device } = {},
+  { file = APP, url, allow, viewport = { width: 1300, height: 1000 }, init, routes, device, live } = {},
 ) {
-  const context = await browser.newContext({ viewport, timezoneId: 'Europe/Rome', locale: 'it-IT', ...device });
+  const context = await browser.newContext({
+    viewport,
+    timezoneId: 'Europe/Rome',
+    locale: 'it-IT',
+    ...device,
+    stayOnLive: live,
+  });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));

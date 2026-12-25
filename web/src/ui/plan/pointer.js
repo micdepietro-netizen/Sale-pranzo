@@ -49,9 +49,11 @@ const DOUBLE_PX = 30;
  * Listens on the drawing. current() gives the camera on screen, the area it is
  * in and, for Pianta, the camera of the chosen room. With still the drawing only
  * pans and zooms, keeping its view in the given signal instead of the one of
- * Pianta. Returns the function that stops listening.
+ * Pianta. A still drawing with onTap also says which table is touched, -1 for
+ * the empty plan, and with keys true that the keys did it. Returns the function
+ * that stops listening.
  */
-export function bindPlan(svg, current, { still = false, view = camera } = {}) {
+export function bindPlan(svg, current, { still = false, view = camera, onTap } = {}) {
   const pointers = new Map();
   let gesture = null;
   let lastTap = null;
@@ -186,7 +188,8 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
     }
     if (!table) {
       focus(svg);
-      gesture = { ...base, kind: 'pan', empty: true };
+      const on = still && e.target.closest('[data-table]');
+      gesture = { ...base, kind: 'pan', empty: true, on: on ? +on.dataset.index : null };
       return;
     }
     const i = +table.dataset.index;
@@ -296,7 +299,10 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
       keep.chosen();
       return;
     }
-    if (still) return;
+    if (still) {
+      onTap?.(-1);
+      return;
+    }
     select(-1);
     shutSheets();
   }
@@ -341,7 +347,11 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
         if (!cancelled) deleteZone(gesture.erase);
       } else if (drawn) addZone(drawn);
     } else if (gesture.empty && tapped) {
-      tap(e, gesture.at);
+      // A table of a still drawing: two taps on it do not move the view.
+      if (onTap && gesture.on !== null) {
+        lastTap = null;
+        onTap(gesture.on);
+      } else tap(e, gesture.at);
     }
     if (gesture.table && tapped) tapTable(e, gesture);
     gesture = null;
@@ -380,7 +390,15 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
 
   function key(e) {
     lastTap = null;
-    if (still || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (still) {
+      const on = e.target.closest('[data-table]');
+      if (on && (e.key === 'Enter' || e.key === ' ')) onTap?.(+on.dataset.index, true);
+      else if (e.key === 'Escape') onTap?.(-1);
+      else return;
+      e.preventDefault();
+      return;
+    }
     // Nothing changes under a drag; Tab still moves the focus.
     if (gesture?.kind === 'drag') {
       if (e.key !== 'Tab') e.preventDefault();

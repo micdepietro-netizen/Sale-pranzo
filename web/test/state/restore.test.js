@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DEFAULT_SPACING, SAMPLE_PARTIES, VERSION, initialState } from '../../src/state/defaults.js';
-import { migrate, normalizeTable, restore, savedSection, sectionOf, snapshot } from '../../src/state/restore.js';
+import { migrate, normalizeTable, restore, snapshot } from '../../src/state/restore.js';
 
 test('initial state: 17 sample groups, 127 people, real spacing', () => {
   const s = initialState();
@@ -82,31 +82,18 @@ test('snapshot has what is saved, nothing else', () => {
   ]);
 });
 
-test('old section names are read as the new ones', () => {
-  assert.deepEqual(['layout', 'sim', 'plan', 'more', undefined, 'x'].map(sectionOf), [
-    'plan',
-    'evening',
-    'plan',
-    'more',
-    'plan',
-    'plan',
-  ]);
-});
-
 test('the section is saved also with a name that v3.0.1 knows', () => {
-  const saved = ['plan', 'bookings', 'evening', 'more'].map((name) => snapshot(initialState(), name));
+  const saved = ['live', 'plan', 'bookings', 'evening', 'more'].map((name) => snapshot(initialState(), name));
   // v3.0.1 has "layout" and "sim" only: any other name shows nothing there.
   assert.deepEqual(
     saved.map((s) => s.tab),
-    ['layout', 'layout', 'sim', 'layout'],
+    ['layout', 'layout', 'layout', 'sim', 'layout'],
   );
-  assert.deepEqual(saved.map(savedSection), ['plan', 'bookings', 'evening', 'more']);
-  assert.deepEqual([{ tab: 'sim' }, { tab: 'more' }, {}, undefined].map(savedSection), [
-    'evening',
-    'more',
-    'plan',
-    'plan',
-  ]);
+  // The versions that open where they were left read it.
+  assert.deepEqual(
+    saved.map((s) => s.section),
+    ['live', 'plan', 'bookings', 'evening', 'more'],
+  );
 });
 
 test('the evening name is saved, and defaults to 31/12', () => {
