@@ -27,6 +27,8 @@ export const ctx = {
   SIM: null,
   /** Indice del tavolo selezionato, -1 nessuno. */
   sel: -1,
+  /** The card of the marked table is open: see actions/tables.js. */
+  card: false,
   /** Ora mostrata nella simulazione, in minuti. */
   tNow: 0,
   /** Grows at every recalculation: what is built from the evening is built again. */

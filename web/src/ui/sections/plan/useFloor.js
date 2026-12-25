@@ -4,7 +4,7 @@ import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { analyze } from '../../../checks/analyze.js';
 import { standOf } from '../../../evening/stand.js';
 import { seatedByRoom } from '../../../evening/states.js';
-import { select } from '../../actions/tables.js';
+import { follow } from '../../actions/tables.js';
 import { ctx, env } from '../../context.js';
 import { drawnNow, floorGeometry, standing } from '../../plan/atMinute.js';
 import { eveningNow, presentMinute, shownMinute } from '../../moment.js';
@@ -62,7 +62,7 @@ function useFollowing(live) {
     // A table being dragged is not let go of.
     if (!lost || press.peek() || !t) return;
     const next = standOf(ctx.S.tables, t).find((u) => live[ctx.S.tables.indexOf(u)]);
-    select(next ? ctx.S.tables.indexOf(next) : -1);
+    follow(next ? ctx.S.tables.indexOf(next) : -1);
   }, [lost, ctx.sel, dragging]);
 }
 

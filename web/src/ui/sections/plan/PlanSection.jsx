@@ -4,6 +4,7 @@ import { bbox } from '../../../core/geometry.js';
 import { ROOMS } from '../../../plan/rooms.js';
 import { modulesOf, shape as shapeOf, seatsKey } from '../../../tables/shape.js';
 import { proposals } from '../../actions/proposals.js';
+import { select } from '../../actions/tables.js';
 import { ArrangeButton } from '../../controls/ArrangeButton.jsx';
 import { useGlass } from '../../controls/glass.js';
 import { ctx, resById, rev } from '../../context.js';
@@ -173,6 +174,7 @@ function Rooms({ seats, away }) {
           class={c.class}
           aria-pressed={room.value === c.id ? 'true' : 'false'}
           onClick={() => {
+            select(-1);
             room.value = c.id;
             camera.value = chosen(camera.peek());
           }}
@@ -223,12 +225,13 @@ export function PlanSection() {
   const floor = useFloor();
   const seats = ROOMS.map((_, i) => floor.geometry.reduce((sum, g) => sum + (g.r === i ? g.n : 0), 0));
   const tablet = wide.value;
-  // What the panel of the touched table takes from the bottom of a phone.
+  // What the card of a table takes from the bottom of a phone.
   const [measured, setCovered] = useState(0);
   // Held during a drag, so that the free area does not jump under the finger.
   const cover = useRef(0);
   if (press.value !== 'drag') cover.current = measured;
   const covered = cover.current;
+  // The marked table while its card is open: a table only marked moves nothing.
   const touched = panel.value?.kind === 'table' && S.tables[ctx.sel];
   const { checked, passable } = useChecked(A);
   // Not at each pan: everything they are made from comes with a new analysis.
@@ -288,7 +291,13 @@ export function PlanSection() {
   const seenAs = (state) => (state.at || state.home ? limit(viewOf(state), area) : roomView());
   // What the listeners see is always the last render.
   const current = useRef(null);
-  current.current = () => ({ area, camera: seenAs(camera.peek()), room: roomView() });
+  current.current = () => ({
+    area,
+    camera: seenAs(camera.peek()),
+    room: roomView(),
+    // A card about to close under the finger leaves the view where it is.
+    leave: () => (visit.current = null),
+  });
   useLayoutEffect(() => {
     if (area) return bindPlan(svg.current, () => current.current());
   }, [!area]);
@@ -296,6 +305,8 @@ export function PlanSection() {
   useLayoutEffect(() => {
     if (!visit.current || touched) return;
     visit.current = null;
+    // Closed by a tap on another table: the view stays where the finger is.
+    if (S.tables[ctx.sel] && !ctx.card) return;
     camera.value = atHome(camera.peek());
   }, [!touched]);
   // A change of the size of the window starts again from home, and on a turned

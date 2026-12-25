@@ -8,12 +8,23 @@ import { busy } from '../view.js';
 
 const selected = () => ctx.S.tables[ctx.sel];
 
-/** Marks table i as touched, -1 for none. Nothing is calculated or saved. */
-export function select(i) {
-  if (i === ctx.sel) return;
+// A table is marked first, and only then has its card open: the card is always
+// that of the marked table. Nothing is calculated or saved.
+function mark(i, card) {
+  if (i === ctx.sel && card === ctx.card) return;
   ctx.sel = i;
+  ctx.card = card;
   rev.value = rev.peek() + 1;
 }
+
+/** Marks table i as touched, -1 for none. The card of another table closes. */
+export const select = (i) => mark(i, i === ctx.sel && ctx.card);
+
+/** Marks table i and opens its card. */
+export const openCard = (i) => mark(i, true);
+
+/** The marked table goes on in record i, -1 for none: its card goes with it. */
+export const follow = (i) => mark(i, i >= 0 && ctx.card);
 
 /** What one table has in common with every record of it. */
 const FORM = ['sh', 'k', 'a', 'rot', 'mir'];
@@ -58,6 +69,7 @@ export function addAt(x, y) {
   remember();
   ctx.S.tables.push(t);
   ctx.sel = ctx.S.tables.length - 1;
+  ctx.card = true;
   ctx.refresh();
   return true;
 }
