@@ -94,7 +94,10 @@ function awaited(set, at, { names, tables, byId, sim, minute }) {
       const time = r.arr == null && r.left == null && !arriving.includes(r.id) && interval(r, sim);
       const status = time && minute.groupStatus(r)?.status;
       if (!(status === 'booked' || status === 'expected') || time.from >= at) return [];
-      const own = minute.evening.own(r.id).filter((t) => standsAt(t, time.from));
+      const all = minute.evening.own(r.id);
+      // A table given to a group already late stands from then only.
+      const first = Math.max(time.from, Math.min(...all.map((t) => t.s ?? -Infinity)));
+      const own = all.filter((t) => standsAt(t, first));
       const old = olds.find((o) => own.some((t) => minute.evening.near(o).has(t)));
       return old ? [{ from: time.from, table: names[tables.indexOf(old)], name: nameOf(r) }] : [];
     })
