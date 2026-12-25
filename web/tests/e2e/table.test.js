@@ -123,7 +123,7 @@ test('length, heads, shape, rotate, fixed, group and delete change the table', a
     const inner = sheet.getByRole('switch', { name: 'Sedie anche sul lato interno' });
     const mirror = button(sheet, 'Orizzontale');
     const only = async () => [await arm().count(), await mirror.count(), await inner.count()];
-    assert.deepEqual(await only(), [0, 0, 0]);
+    assert.deepEqual(await only(), [1, 1, 1], 'also a line, whose arm cannot be changed');
     const shape = (name) => sheet.getByRole('radiogroup', { name: 'Forma' }).getByRole('radio', { name });
     await shape('A L').click();
     assert.deepEqual(await only(), [1, 1, 1]);
@@ -148,7 +148,7 @@ test('length, heads, shape, rotate, fixed, group and delete change the table', a
     await shape('A U').press('ArrowLeft');
     await shape('A L').press('ArrowLeft');
     await shape('In linea').and(page.locator('[aria-checked="true"]')).waitFor();
-    assert.deepEqual(await only(), [0, 0, 0]);
+    assert.deepEqual(await only(), [1, 1, 1]);
 
     await button(sheet, 'Fissa').click();
     assert.equal(await button(sheet, 'Fissato').getAttribute('aria-pressed'), 'true');

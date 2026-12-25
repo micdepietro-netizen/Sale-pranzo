@@ -157,42 +157,37 @@ function Controls({ table: t, seats, room, free, onGroup, groupButton, onDelete,
             max={LONGEST}
             set={(k) => modify((u) => (u.k = k))}
           />
-          {sh !== 'I' && (
-            <Modules
-              name={sh === 'U' ? 'Bracci' : 'Braccio'}
-              value={s.a}
-              min={1}
-              max={LONGEST_ARM}
-              set={(a) => modify((u) => (u.a = a))}
-            />
-          )}
+          {/* A line has no arm: its buttons stay in their place and cannot be used. */}
+          <Modules
+            name={sh === 'U' ? 'Bracci' : 'Braccio'}
+            value={s.a}
+            min={1}
+            max={sh === 'I' ? 0 : LONGEST_ARM}
+            set={(a) => modify((u) => (u.a = a))}
+          />
         </div>
-        {sh !== 'I' && (
-          <div class="sizes-line">
-            {MIRRORS.map(([axis, name, icon]) => (
-              <button
-                key={axis}
-                type="button"
-                class="flip"
-                aria-pressed={mirrored[axis] ? 'true' : 'false'}
-                onClick={() => modify((u) => mirror(u, axis))}
-              >
-                <Icon name={icon} />
-                {name}
-              </button>
-            ))}
-          </div>
-        )}
+        <div class="sizes-line">
+          {MIRRORS.map(([axis, name, icon]) => (
+            <button
+              key={axis}
+              type="button"
+              class="flip"
+              aria-pressed={mirrored[axis] ? 'true' : 'false'}
+              onClick={() => modify((u) => mirror(u, axis))}
+            >
+              <Icon name={icon} />
+              {name}
+            </button>
+          ))}
+        </div>
       </div>
       <div class="card">
-        {sh !== 'I' && (
-          <Switch
-            label="Sedie anche sul lato interno"
-            checked={t.in !== 0}
-            disabled={manual}
-            onChange={(on) => change((u) => (u.in = on ? 1 : 0))}
-          />
-        )}
+        <Switch
+          label="Sedie anche sul lato interno"
+          checked={t.in !== 0}
+          disabled={manual}
+          onChange={(on) => change((u) => (u.in = on ? 1 : 0))}
+        />
         {headsOf(t).map(({ head, name }) => (
           <Switch key={head} label={name} checked={!!t.h[head]} disabled={manual} onChange={() => toggleHead(head)} />
         ))}
