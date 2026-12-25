@@ -68,6 +68,10 @@ jobs:
           pattern: "{installer-linux-*,apk}"
           path: dist
           merge-multiple: true
+      - name: Name the APK with its version
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: mv dist/simulatore-sale.apk "dist/simulatore-sale-$VERSION.apk"
       # The first line states the version, so the server refuses an old signed
       # release presented as a new one. sha256sum -c ignores it.
       - name: Checksums
@@ -77,7 +81,7 @@ jobs:
         run: |
           {
             echo "# sale-pranzo $VERSION"
-            sha256sum sale-pranzo-installer-linux-amd64 sale-pranzo-installer-linux-arm64 simulatore-sale.apk
+            sha256sum sale-pranzo-installer-linux-amd64 sale-pranzo-installer-linux-arm64 "simulatore-sale-$VERSION.apk"
           } >SHA256SUMS
           cat SHA256SUMS
       - name: Sign with the restaurant key
@@ -109,6 +113,10 @@ jobs:
           pattern: "{installer-linux-*,apk,sums}"
           path: dist
           merge-multiple: true
+      - name: Name the APK with its version
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: mv dist/simulatore-sale.apk "dist/simulatore-sale-$VERSION.apk"
       - name: Checksums of every file
         working-directory: dist
         run: sha256sum -c SHA256SUMS
@@ -132,6 +140,10 @@ jobs:
           pattern: "{installer-linux-*,apk,sums}"
           path: dist
           merge-multiple: true
+      - name: Name the APK with its version
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: mv dist/simulatore-sale.apk "dist/simulatore-sale-$VERSION.apk"
       - name: Note della release
         env:
           VERSION: ${{ needs.version.outputs.version }}
@@ -149,6 +161,6 @@ jobs:
             --generate-notes \
             dist/sale-pranzo-installer-linux-amd64 \
             dist/sale-pranzo-installer-linux-arm64 \
-            dist/simulatore-sale.apk \
+            "dist/simulatore-sale-$VERSION.apk" \
             dist/SHA256SUMS \
             dist/SHA256SUMS.sig

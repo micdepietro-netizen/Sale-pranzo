@@ -69,9 +69,10 @@ func TestAppPageAndApk(t *testing.T) {
 	if r.code != http.StatusOK || r.body != "<html>app</html>" || !strings.HasPrefix(r.header.Get("Content-Type"), "text/html") {
 		t.Fatalf("app: %d %q %v", r.code, r.body, r.header)
 	}
+	a.Version = "v4.1.1"
 	r = serve(a, "GET", "/"+apkName)
 	if r.code != http.StatusOK || r.header.Get("Content-Type") != "application/vnd.android.package-archive" ||
-		!strings.Contains(r.header.Get("Content-Disposition"), apkName) || r.header.Get("Cache-Control") != "no-cache" {
+		r.header.Get("Content-Disposition") != `attachment; filename="simulatore-sale-v4.1.1.apk"` || r.header.Get("Cache-Control") != "no-cache" {
 		t.Fatalf("apk: %d %v", r.code, r.header)
 	}
 }

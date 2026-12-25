@@ -7,7 +7,7 @@ fail=0
 for want in \
   "curl -fLO https://github.com/owner/repo/releases/download/v3.0.0/sale-pranzo-installer-linux-amd64" \
   "./sale-pranzo-installer-linux-amd64" \
-  "simulatore-sale.apk" \
+  "simulatore-sale-v3.0.0.apk" \
   "sha256sum -c SHA256SUMS" \
   "si aggiorna da solo ogni giorno alle 7:00 (ora di Roma)" \
   "installato a mano una volta" \
