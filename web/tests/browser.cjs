@@ -12,6 +12,9 @@ const APP = path.resolve(__dirname, '..', 'dist', 'index.html');
  * Pianta. The app writes "live" over that name, so it is read as it is written.
  */
 function leaveLive() {
+  // A blank page has no storage. And where the Android app sends what waits, a
+  // click of the test would count as work of a person: it stays as it opens.
+  if (location.protocol === 'about:' || location.hash === '#send') return;
   const sections = { layout: 'plan', sim: 'evening', bookings: 'bookings', evening: 'evening', more: 'more' };
   let to = 'plan';
   const note = (state) => {
