@@ -2,7 +2,6 @@
 import { useRef } from 'preact/hooks';
 import { select } from '../../actions/tables.js';
 import { useGlass } from '../../controls/glass.js';
-import { hhmm } from '../../../core/format.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { ctx, rev } from '../../context.js';
 import { press } from '../../plan/pointer.js';
@@ -11,7 +10,7 @@ import { mode, page, panel, section, timeOpen, wide } from '../../view.js';
 import { TimePill } from './TimePill.jsx';
 
 /** "gio 31/12" for an evening of another day, or else nothing. */
-function otherDay(date) {
+export function otherDay(date) {
   if (!date || presentMinute() !== null) return '';
   const [y, m, d] = date.split('-').map(Number);
   const weekday = ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab'][new Date(y, m - 1, d).getDay()];
@@ -28,7 +27,7 @@ function status(wrong, notes, note) {
   return { kind: 'ok', text: 'Passaggi rispettati' + counted };
 }
 
-function Glass({ as: Tag = 'div', children, ...props }) {
+export function Glass({ as: Tag = 'div', children, ...props }) {
   const ref = useGlass();
   return (
     <Tag {...props} ref={ref}>
@@ -41,10 +40,9 @@ function Glass({ as: Tag = 'div', children, ...props }) {
  * wrong: the problems of the plan. notes: how many things are only good to know.
  * note: a line about the connection, shown when the plan has no problem.
  * onShow(tables) moves the view to them. compact leaves the second line to
- * screen readers, but for the mark of a problem. look: of Live, where nothing
- * opens from it and the time is the present one, or none.
+ * screen readers, but for the mark of a problem.
  */
-export function EveningCapsule({ wrong, notes, note, compact, onShow, look }) {
+export function EveningCapsule({ wrong, notes, note, compact, onShow }) {
   // Redraw when ctx changes.
   void rev.value;
   const { kind, text } = status(wrong, notes, note);
@@ -89,11 +87,11 @@ export function EveningCapsule({ wrong, notes, note, compact, onShow, look }) {
   };
   const small = compact ? ' compact' : '';
   // The capsule is the button, unless the time stands in it too.
-  const lines = (
-    <>
+  const name = (Button, props) => (
+    <Button type="button" onClick={open} {...props}>
       <span class="evening-title">
         <b>{ctx.S.name}</b>
-        {!look && <Icon name="chevron-down" />}
+        <Icon name="chevron-down" />
       </span>
       <span class={'evening-state ' + kind}>
         {kind === 'ok' && <Icon name="check" />}
@@ -104,39 +102,8 @@ export function EveningCapsule({ wrong, notes, note, compact, onShow, look }) {
         )}
         <span>{text}</span>
       </span>
-    </>
-  );
-  const name = (Button, props) => (
-    <Button type="button" onClick={open} {...props}>
-      {lines}
     </Button>
   );
-  const spoken = (
-    <p class="sr-only" role="status">
-      {said.current}
-    </p>
-  );
-  if (look) {
-    const now = presentMinute();
-    return (
-      <>
-        {now === null ? (
-          <Glass key="name" class="glass capsule evening-name look">
-            {lines}
-          </Glass>
-        ) : (
-          <Glass key="timed" class="glass capsule name-capsule">
-            <div class="evening-name look">{lines}</div>
-            <div class="time-pill">
-              <b>{hhmm(now)}</b>
-              <small>adesso</small>
-            </div>
-          </Glass>
-        )}
-        {spoken}
-      </>
-    );
-  }
   return (
     <>
       {timed ? (
@@ -147,7 +114,9 @@ export function EveningCapsule({ wrong, notes, note, compact, onShow, look }) {
       ) : (
         name(Glass, { key: 'name', as: 'button', class: 'glass capsule evening-name' + small })
       )}
-      {spoken}
+      <p class="sr-only" role="status">
+        {said.current}
+      </p>
     </>
   );
 }

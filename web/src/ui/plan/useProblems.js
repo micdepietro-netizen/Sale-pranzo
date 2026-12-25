@@ -74,7 +74,7 @@ function eveningAnalysis(made, floor) {
 }
 
 /** The groups past their time now, each at its table. */
-function lateNow() {
+export function lateNow() {
   const now = presentMinute();
   if (now === null) return [];
   const states = tableStates(ctx.S.tables, ctx.S.res, env(), ctx.S.sim, { at: now, now, evening: eveningNow() });

@@ -7,7 +7,7 @@ import liveHelpers from './live.cjs';
 import timed from './timed.cjs';
 
 const { launch, openApp, idle, fingers } = browserHelpers;
-const { live, row, openList, mark } = liveHelpers;
+const { live, row, openList, settle, mark } = liveHelpers;
 const { PHONE, TABLET, timedState, openTimed } = timed;
 
 const NARROW = { viewport: { width: 360, height: 740 }, device: { hasTouch: true, isMobile: true } };
@@ -120,7 +120,7 @@ test('at the top the evening, the present minute, the two views and the rooms', 
   const { page } = app;
   const top = live(page).locator('.top-row');
   assert.match(await top.textContent(), /24\/12.*R5: in ritardo.*21:10adesso/);
-  assert.equal(await top.getByRole('button').count(), 0, 'nothing opens from the capsule');
+  assert.equal(await top.locator('.capsule').first().getByRole('button').count(), 1, 'the late table');
   const views = live(page).getByRole('radiogroup', { name: 'Live' });
   assert.equal(await views.getByRole('radio', { name: 'Pianta' }).getAttribute('aria-checked'), 'true');
   const box = await views.boundingBox();
@@ -199,9 +199,11 @@ test('a touched table has its sheet, with the buttons of its group and nothing o
     ['Chiudi', 'Andato via'],
   );
   assert.equal(await still(page), start);
+  await settle(page);
   await button(panel, 'Andato via').click();
   await button(panel, 'È ancora qui').waitFor();
   assert.equal((await group(page, 'Colombo')).left, 1270);
+  await settle(page);
   await button(panel, 'È ancora qui').click();
   await button(panel, 'Andato via').waitFor();
   assert.equal((await group(page, 'Colombo')).left, undefined);
@@ -289,8 +291,14 @@ test('the list: who is late, who is to arrive, who sits and who has gone', async
   assert.equal(await row(page, 'Giordano').locator('small').textContent(), '9 persone alle 21:00');
   assert.equal(await row(page, 'Colombo').locator('small').textContent(), '6 persone, fino alle 20:45');
   assert.equal(await row(page, 'Testa').locator('small').textContent(), '4 persone, andato via alle 20:40');
-  assert.equal(await row(page, 'Riva').getByRole('button').textContent(), 'Arrivato');
-  assert.ok(await row(page, 'Gallo').getByText('Colombo risulta andato via', { exact: true }).isVisible());
+  // Seated by the clock alone: it can only leave. Gone by the clock alone, "È
+  // ancora qui" would change nothing: it has "Arrivato".
+  const all = live(page).locator('.live-groups section').filter({ hasText: 'Seduti' }).getByRole('button');
+  assert.deepEqual([...new Set(await all.allInnerTexts())], ['Andato via']);
+  assert.equal(await row(page, 'Riva').getByRole('button').getAttribute('class'), 'second');
+  assert.equal(await row(page, 'Testa').getByRole('button').textContent(), 'È ancora qui');
+  // What "Arrivato" also does is said in the sheet, not here, where it reads as done.
+  assert.equal(await live(page).getByText('risulta andato via').count(), 0);
 
   // A press is one step: Gallo sit down, Colombo have gone, one "Annulla" undoes both.
   await mark(page, 'Gallo', 'Arrivato');
@@ -304,11 +312,11 @@ test('the list: who is late, who is to arrive, who sits and who has gone', async
   assert.equal((await group(page, 'Gallo')).arr, undefined);
   assert.equal((await group(page, 'Colombo')).left, undefined);
 
-  await mark(page, 'Riva', 'Arrivato');
   await mark(page, 'Riva', 'Andato via');
+  assert.equal((await group(page, 'Riva')).left, 1270);
   await mark(page, 'Riva', 'È ancora qui');
   const riva = await group(page, 'Riva');
-  assert.equal(riva.arr, 1270);
+  assert.equal(riva.arr, undefined);
   assert.equal(riva.left, undefined);
   await end(app);
 });
@@ -320,10 +328,12 @@ test('on a tablet the plan and the list are both there, and a touched table take
   const list = live(page).getByRole('region', { name: 'Live', exact: true });
   await list.getByText('21:10, 85 seduti').waitFor();
   await tap(page, 'Q7');
+  await settle(page);
   await button(sheet(page), 'Arrivato').click();
   await button(sheet(page), 'Andato via').waitFor();
   assert.equal(await list.count(), 0);
   await button(sheet(page), 'Chiudi').click();
+  await settle(page);
   await row(page, 'Giordano').getByRole('button', { name: 'Andato via' }).click();
   assert.equal((await group(page, 'Giordano')).left, 1270);
   await end(app);
@@ -333,7 +343,8 @@ test('an evening of another day has no buttons, and everybody is to arrive', asy
   const state = await timedState(browser, { date: '2026-12-31' });
   const app = await open({ state });
   const { page } = app;
-  assert.equal(await live(page).locator('.time-pill').count(), 0);
+  // The minute the plan shows, written as Pianta writes a chosen one.
+  assert.match(await live(page).locator('.time-pill').innerText(), /^\d\d:\d\d\s+scelta$/);
   await live(page).locator('.plan [data-table]').first().focus();
   await page.keyboard.press('Enter');
   assert.equal(await sheet(page).getByRole('button').count(), 1, 'only X');
@@ -378,5 +389,155 @@ test('the cards of Pianta and Prenotazioni say who is late, and mark nobody', as
   await tab(page, 'Prenotazioni').click();
   await page.locator('#section-bookings').getByText('Colombo', { exact: true }).click();
   await none();
+  await end(app);
+});
+
+test('a gone group known only by the clock keeps "Arrivato"', async () => {
+  const app = await open();
+  const { page } = app;
+  await openList(page);
+  assert.equal(await row(page, 'Testa').getByRole('button').textContent(), 'Arrivato');
+  await end(app);
+});
+
+/** A second press this long after the first, as a hand that taps twice. */
+for (const gap of [80, 150, 250]) {
+  for (const [kind, size] of [
+    ['a phone', PHONE],
+    ['a tablet', TABLET],
+  ]) {
+    test(`two presses ${gap} ms apart are one, ${kind}, sheet and list`, async () => {
+      const app = await open({ size });
+      const { page } = app;
+      const touch = await fingers(page);
+      const centre = async (locator) => {
+        const box = await locator.boundingBox();
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      };
+      const twice = async (locator) => {
+        await settle(page);
+        const at = await centre(locator);
+        await touch.tap(at);
+        await page.waitForTimeout(gap);
+        await touch.tap(at);
+        await page.waitForTimeout(200);
+      };
+      await tap(page, 'Q7');
+      await twice(button(sheet(page), 'Arrivato'));
+      const giordano = await group(page, 'Giordano');
+      assert.deepEqual([giordano.arr, giordano.left], [1270, undefined], 'sheet');
+      await button(sheet(page), 'Chiudi').click();
+      if (size === PHONE) await openList(page);
+      // The row leaves and the next one takes its place.
+      await twice(row(page, 'Marino').getByRole('button'));
+      assert.equal((await group(page, 'Marino')).arr, 1270, 'list');
+      assert.equal((await group(page, 'Bruno')).arr, undefined, 'the next row');
+      await end(app);
+    });
+  }
+
+  test(`a double tap ${gap} ms apart on a low table marks nobody, 360 x 740`, async () => {
+    const app = await open({ size: NARROW });
+    const { page } = app;
+    await still(page);
+    const before = (await saved(page)).res;
+    const touch = await fingers(page);
+    const at = await middle(page, 'Q6');
+    await touch.tap(at);
+    await page.waitForTimeout(gap);
+    await touch.tap(at);
+    await page.waitForTimeout(700);
+    assert.deepEqual((await saved(page)).res, before);
+    await end(app);
+  });
+}
+
+test('who is late is all the capsule says, and a touch leads to the table', async () => {
+  const app = await open();
+  const { page } = app;
+  const rooms = live(page).getByRole('group', { name: 'Sale', exact: true });
+  await rooms.getByRole('button', { name: /^Saletta/ }).click();
+  const off = async () => {
+    const box = await table(page, 'R5').locator('.top').boundingBox();
+    return box.x + box.width > 412 || box.x < 0;
+  };
+  await still(page);
+  assert.ok(await off());
+  await live(page)
+    .getByRole('button', { name: /R5: in ritardo/ })
+    .click();
+  await still(page);
+  assert.ok(!(await off()));
+  assert.equal(await live(page).locator('.plan .alarm').count(), 0, 'no problem of space');
+  await end(app);
+});
+
+test('with no reservations the list says so', async () => {
+  const state = await timedState(browser);
+  state.res = [];
+  state.tables = [];
+  const app = await open({ state });
+  await openList(app.page);
+  assert.ok(await live(app.page).getByText('Nessuna prenotazione', { exact: true }).isVisible());
+  await end(app);
+});
+
+test('pressed with the keys, the focus stays at that place of the list', async () => {
+  const app = await open();
+  const { page } = app;
+  await openList(page);
+  await settle(page);
+  await row(page, 'Giordano').getByRole('button').focus();
+  await page.keyboard.press('Enter');
+  await row(page, 'Marino').locator('button:focus').waitFor();
+  await end(app);
+});
+
+for (const [name, size, large] of [
+  ['a tablet', TABLET, false],
+  ['a small tablet with large text', { viewport: { width: 960, height: 600 }, device: TABLET.device }, true],
+  ['a narrow phone with large text', NARROW, true],
+]) {
+  test(`the rows keep name and times whole, ${name}`, async () => {
+    const app = await open({ size });
+    const { page } = app;
+    if (large) await page.addStyleTag({ content: 'html { font-size: 130% }' });
+    await openList(page);
+    const bad = await live(page)
+      .locator('.live-groups .booking-row')
+      .evaluateAll((rows) =>
+        rows.flatMap((row) => {
+          const b = row.querySelector('b');
+          const small = row.querySelector('small');
+          const lines = small.getBoundingClientRect().height / parseFloat(getComputedStyle(small).lineHeight);
+          return b.scrollWidth > b.clientWidth || lines > 1.5 ? [b.textContent] : [];
+        }),
+      );
+    assert.deepEqual(bad, []);
+    // The letters of the buttons of the whole app.
+    const font = await live(page)
+      .locator('.live-groups button')
+      .first()
+      .evaluate(
+        (e) =>
+          parseFloat(getComputedStyle(e).fontSize) / parseFloat(getComputedStyle(document.documentElement).fontSize),
+      );
+    assert.equal(font, 1);
+    await end(app);
+  });
+}
+
+test('the second line of the capsule stays on one, 360 x 740 with large text', async () => {
+  const app = await open({ size: NARROW });
+  const { page } = app;
+  await page.addStyleTag({ content: 'html { font-size: 130% }' });
+  const line = await live(page).locator('.evening-state span').boundingBox();
+  assert.ok(line.height < 30, `${line.height}`);
+  const views = await live(page).getByRole('radiogroup').boundingBox();
+  assert.ok(views.x + views.width <= 360);
+  const cut = await live(page)
+    .getByRole('radio')
+    .evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent));
+  assert.deepEqual(cut, []);
   await end(app);
 });

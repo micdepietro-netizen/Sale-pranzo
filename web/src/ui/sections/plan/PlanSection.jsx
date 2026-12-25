@@ -119,7 +119,7 @@ const STRIP = 140;
  * grid finds is taken from the last full one. passable is the one the passages
  * are drawn from.
  */
-export function useChecked(A) {
+function useChecked(A) {
   const full = useRef(null);
   if (A.main) full.current = A;
   return useMemo(

@@ -15,9 +15,13 @@ async function openList(page) {
   if (await list.count()) await list.click();
 }
 
+/** Longer than the moment a press does nothing for after a mark or a new sheet. */
+const settle = (page) => page.waitForTimeout(600);
+
 /** Presses the button of the row of a group: "Arrivato", "Andato via" or "È ancora qui". */
 async function mark(page, name, button) {
   await openList(page);
+  await settle(page);
   await row(page, name).getByRole('button', { name: button, exact: true }).click();
 }
 
@@ -31,4 +35,4 @@ async function nothingToClose(page) {
   await tab(page, 'Pianta');
 }
 
-module.exports = { live, row, openList, mark, nothingToClose };
+module.exports = { live, row, openList, settle, mark, nothingToClose };

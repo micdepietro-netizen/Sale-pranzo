@@ -172,8 +172,7 @@ test('"Andato via" frees the table, and "È ancora qui" takes it back', async ()
   const app = await openTimed(browser, PHONE);
   const { page } = app;
   const riva = async () => (await saved(page)).res.find((r) => r.n === 'Riva');
-  // Seated by the clock alone: the row has "Arrivato" first.
-  await mark(page, 'Riva', 'Arrivato');
+  // Seated by the clock alone.
   await mark(page, 'Riva', 'Andato via');
   assert.equal((await riva()).left, 21 * 60 + 10);
   await mark(page, 'Riva', 'È ancora qui');

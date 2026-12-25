@@ -7,10 +7,24 @@ import { resById, rev } from '../../context.js';
 import { presentMinute } from '../../moment.js';
 import { groupName } from '../../plan/labels.js';
 
+/**
+ * For this long after a mark, or after a sheet has come up or changed, a press
+ * is taken for the second of two and does nothing: what was under the finger may
+ * have just been replaced.
+ */
+const QUIET_MS = 500;
+let quietUntil = 0;
+export const hush = () => (quietUntil = performance.now() + QUIET_MS);
+
 /** about: the id of what names the group, where several buttons say the same. */
 function Button({ icon, text, main, about, onClick }) {
+  const press = () => {
+    if (performance.now() < quietUntil) return;
+    hush();
+    onClick();
+  };
   return (
-    <button type="button" class={main ? 'pri' : 'second'} aria-describedby={about} onClick={onClick}>
+    <button type="button" class={main ? 'pri' : 'second'} aria-describedby={about} onClick={press}>
       {icon && <Icon name={icon} />}
       {text}
     </button>
@@ -97,7 +111,11 @@ export function Presence({ id }) {
   );
 }
 
-/** The one button of a row of the list, and what is said under the row. */
+/**
+ * The one button of a row of the list, and what is said under the row. Who sits,
+ * marked or by the clock alone, can only leave: "Arrivato" would move the end of
+ * its time. It is in the sheet, with what else it does.
+ */
 export function rowPresence(id, states, about) {
   const found = markable(id, states);
   if (!found) return {};
@@ -108,6 +126,6 @@ export function rowPresence(id, states, about) {
       ? { note: <Gone id={id} states={states} /> }
       : { button: button('È ancora qui', stillHere) };
   }
-  if (r.arr != null) return { button: button('Andato via', leave) };
-  return { button: button('Arrivato', arrive, true), note: <Sent id={id} states={states} /> };
+  if (r.arr != null || row.state === 'seated' || row.state === 'late') return { button: button('Andato via', leave) };
+  return { button: button('Arrivato', arrive, true) };
 }

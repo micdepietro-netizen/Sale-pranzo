@@ -101,6 +101,24 @@
 .shell:not(.wide) .panel-content:has(.sizes) {
   gap: 8px;
 }
+/* A short phone: a lower drawing and closer controls, so that the card fits. */
+@media (max-height: 780px) {
+  .shell:not(.wide) .panel-content:has(.sizes) {
+    gap: 6px;
+  }
+  .shell:not(.wide) .panel-content .art-box {
+    width: min(172px, 100%);
+  }
+  .shell:not(.wide) .panel-content:has(.sizes) .segmented {
+    min-height: 54px;
+  }
+  .shell:not(.wide) .panel-content:has(.sizes) .row {
+    min-height: 44px;
+  }
+  .shell:not(.wide) .panel-content .sizes .stepper {
+    min-height: 48px;
+  }
+}
 
 .row[aria-disabled='true'] {
   opacity: 0.42;
@@ -135,7 +153,8 @@
   width: auto;
   max-width: none;
   height: fit-content;
-  max-height: calc(100% - 16px - env(safe-area-inset-top, 0px));
+  /* As high as the sheet of a phone may rise: see controls.css. */
+  max-height: calc(100% - var(--top) - 3.75rem - max(8px, env(safe-area-inset-bottom, 0px)));
   margin: 0;
   padding: 0 var(--panel-padding) var(--panel-padding);
   border: 0;

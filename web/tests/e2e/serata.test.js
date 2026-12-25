@@ -390,10 +390,8 @@ const booked = (page, name) =>
     .filter({ has: page.getByText(name, { exact: true }) })
     .click();
 
-test('bug 43: "Arrivato" on a table where another group sits marks it gone, and says so', async () => {
+test('bug 43: "Arrivato" on a table where another group sits marks it gone', async () => {
   const { page, context, errors } = await open(sameTable());
-  await openList(page);
-  assert.ok(await row(page, 'Neri').getByText('Colombo risulta andato via', { exact: true }).isVisible());
   await mark(page, 'Neri', 'Arrivato');
   const state = await saved(page);
   assert.equal(state.res[0].arr, 1270);

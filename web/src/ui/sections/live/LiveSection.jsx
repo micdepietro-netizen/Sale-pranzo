@@ -9,17 +9,16 @@ import { useGlass } from '../../controls/glass.js';
 import { Panel } from '../../controls/Panel.jsx';
 import { Segmented } from '../../controls/Segmented.jsx';
 import { ctx, resById, rev } from '../../context.js';
-import { connectionNote, othersOnEvening } from '../../live/state.js';
+import { othersOnEvening } from '../../live/state.js';
 import { isTimed, presentMinute } from '../../moment.js';
 import { drawnNow, floorGeometry, statesAt } from '../../plan/atMinute.js';
-import { limit, reveal, roomCamera } from '../../plan/camera.js';
+import { bringIn, limit, reveal, roomCamera } from '../../plan/camera.js';
 import { Plan } from '../../plan/Plan.jsx';
 import { bindPlan } from '../../plan/pointer.js';
 import { tabletSpace } from '../../plan/tablet.js';
-import { useProblems } from '../../plan/useProblems.js';
 import { compact, liveCamera, liveRoom, liveView, narrow, panel, wide } from '../../view.js';
-import { EveningCapsule } from '../plan/EveningCapsule.jsx';
-import { Rooms, useChecked, useSize } from '../plan/PlanSection.jsx';
+import { Rooms, useSize } from '../plan/PlanSection.jsx';
+import { LiveCapsule } from './LiveCapsule.jsx';
 import { LiveList, liveSummary } from './LiveList.jsx';
 import { closeSheet, LiveSheet } from './LiveSheet.jsx';
 
@@ -71,7 +70,7 @@ function floorNow() {
   const indexes = states?.map((s) => s.i) ?? null;
   const all = floorGeometry(indexes);
   const floor = indexes ?? S.tables.map((_, i) => i);
-  return { states, indexes: floor, all, live: states && drawnNow(at), geometry: floor.map((i) => all[i]) };
+  return { at, states, indexes: floor, all, live: states && drawnNow(at), geometry: floor.map((i) => all[i]) };
 }
 
 // A pan or a zoom: the view is where the person leaves it.
@@ -94,9 +93,7 @@ function LivePlan({ floor, open, selected }) {
   const [ref, size] = useSize();
   const svg = useRef(null);
   const [covered, setCovered] = useState(0);
-  const { S, A } = ctx;
-  const { checked } = useChecked(A);
-  const { wrong, list, marked } = useProblems(checked, floor);
+  const { S } = ctx;
   const seats = ROOMS.map((_, r) => floor.geometry.reduce((sum, g) => sum + (g.r === r ? g.n : 0), 0));
   const space = size && tablet ? tabletSpace(size.w, size.h, { small: compact.value, narrow: narrow.value }) : null;
   const base =
@@ -156,7 +153,12 @@ function LivePlan({ floor, open, selected }) {
     if (to !== at) lift(to);
   }, [!open, open && selected, sheet && covered]);
 
-  const showTables = (indexes) => lift(reveal(seen(), bbox(indexes.map((i) => floor.all[i].bb)), area));
+  // Where the person asks to look, so it is kept as the view they have chosen.
+  const showTables = (indexes) => {
+    closeSheet();
+    const to = bringIn(seen(), bbox(indexes.map((i) => floor.all[i].bb)), base);
+    liveCamera.value = { moved: to, lifted: null, glide: true };
+  };
 
   return (
     <div class="plan-section live-section" ref={ref}>
@@ -173,19 +175,12 @@ function LivePlan({ floor, open, selected }) {
           resById={resById}
           zones={S.zones}
           others={othersOnEvening().map(({ name, sel }) => ({ name, sel }))}
-          problems={marked}
           doorsOpen={S.p.doors}
           svgRef={svg}
         />
       )}
       <div class="top-row">
-        <EveningCapsule
-          look
-          wrong={wrong}
-          notes={list.length - wrong.length}
-          note={connectionNote()}
-          onShow={showTables}
-        />
+        <LiveCapsule at={floor.at} onShow={showTables} />
         {!tablet && <Views />}
       </div>
       {!tablet && <Rooms seats={seats} away={false} value={liveRoom.value} onChoose={chooseRoom} />}

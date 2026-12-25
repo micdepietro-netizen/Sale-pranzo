@@ -13,7 +13,7 @@
   min-height: 44px;
   border-radius: 22px;
   padding: 0 4px;
-  font-size: min(0.84375rem, 3.8vw);
+  font-size: min(0.84375rem, 3.4vw);
 }
 .live-page .live-views {
   position: relative;
@@ -26,7 +26,10 @@
 }
 .live-section .top-row .capsule {
   flex: none;
-  max-width: 62%;
+  max-width: 72%;
+}
+.live-section .evening-state span {
+  white-space: nowrap;
 }
 .live-groups {
   margin: 0;
@@ -41,13 +44,32 @@
 .live-groups .booking-row > button {
   flex: none;
   width: auto;
-  margin: 0;
   min-height: 44px;
   padding: 0 14px;
   border-radius: 22px;
-  font-size: 0.875rem;
-  font-weight: 650;
   white-space: nowrap;
+}
+/* With no room for both on a line, as on a tablet or with large text, the button
+   goes under the text. */
+.live-groups .booking-row {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.live-groups .booking-text {
+  flex: 1 1 7.5em;
+}
+.wide .live-groups .booking-text {
+  flex-basis: 11em;
+}
+.live-groups .booking-row > button {
+  margin-left: auto;
+}
+/* In the panel of a tablet: as the other boxes there, and in line with its title. */
+.wide .live-groups .bookings-card {
+  background: var(--fill);
+}
+.wide .live-groups .bookings-time {
+  padding-inline: 0;
 }
 .live-groups .presence-note {
   margin: 0 8px 8px;

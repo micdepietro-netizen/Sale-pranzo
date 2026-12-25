@@ -64,6 +64,19 @@ for (const [width, height] of [
   });
 }
 
+test('on a short phone the card of a table and the seats by side fit, 360 x 740', async () => {
+  const { page, context, errors } = await open(360, 740);
+  await openCard(page.locator('#section-plan [data-table="Q2"]'));
+  await page.waitForTimeout(500);
+  assert.equal((await measure(page)).hidden, 0);
+  await sheet(page).getByRole('switch', { name: 'Manuale' }).setChecked(true);
+  await sheet(page).getByRole('button', { name: 'Posti per lato' }).click();
+  const top = await page.locator('dialog.seats').evaluate((d) => d.getBoundingClientRect().top);
+  assert.ok(top >= LIMIT - 1, `the popup stops where the sheet does, ${top}`);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('a phone held sideways and large text: the sheet still leaves the capsule', async () => {
   for (const [width, height, large] of [
     [740, 360, false],

@@ -1,4 +1,5 @@
 // The groups of the evening by what a waiter has to do with them.
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { hhmm } from '../../../core/format.js';
 import { liveList } from '../../../evening/livelist.js';
 import { seatedByRoom } from '../../../evening/states.js';
@@ -56,6 +57,25 @@ function LiveRow({ part, booking: r, state, states }) {
   );
 }
 
+/**
+ * A button pressed with the keys may leave with its row: the focus stays at that
+ * place of the list.
+ */
+function useKeptPlace() {
+  const list = useRef(null);
+  const at = useRef(null);
+  const buttons = () => [...list.current.querySelectorAll('button')];
+  useLayoutEffect(() => {
+    if (at.current === null || list.current.contains(document.activeElement)) return;
+    const all = buttons();
+    all[Math.min(at.current, all.length - 1)]?.focus();
+    at.current = null;
+  });
+  // Only a press of the keys has no count of clicks.
+  const onClickCapture = (e) => (at.current = e.detail === 0 ? buttons().indexOf(e.target.closest('button')) : null);
+  return { ref: list, onClickCapture };
+}
+
 export function LiveList() {
   // Without props, only this says that the evening has changed.
   void rev.value;
@@ -63,8 +83,16 @@ export function LiveList() {
   const states = presentMinute() === null ? null : statesNow();
   const list = liveList(S.res, states, S.sim);
   const marks = listStates();
+  const kept = useKeptPlace();
+  if (!S.res.length) {
+    return (
+      <div class="empty bookings-empty">
+        <p class="empty-title">Nessuna prenotazione</p>
+      </div>
+    );
+  }
   return (
-    <fieldset class="live-groups" disabled={!!busy.value}>
+    <fieldset class="live-groups" disabled={!!busy.value} {...kept}>
       {PARTS.filter(([part]) => list[part].length).map(([part, title]) => (
         <section key={part} aria-label={title}>
           <header class="bookings-time">
