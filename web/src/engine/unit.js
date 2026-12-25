@@ -5,7 +5,8 @@ import { split } from '../layout/specs.js';
 import { QUADRATA } from '../plan/rooms.js';
 import { MAX_PER_TABLE, roomGroup } from '../plan/rules.js';
 import { roomOfTable } from '../tables/place.js';
-import { chairZones } from '../tables/shape.js';
+import { chairZones, seatsKey } from '../tables/shape.js';
+import { headsOn } from '../tables/sides.js';
 import { joinChain } from './chains.js';
 
 /** How many more tables than needed a divided group may get. */
@@ -25,14 +26,15 @@ export function tableRange({ people, tv }) {
 /** The chain of one group. */
 export const single = (group) => joinChain({ groups: [], people: 0, room: -1, sh: 'A', cap: '', tv: group.tv }, group);
 
-/** Seats of the tables already counted: a placed table never changes. */
+/** Seats of the tables already counted: a placed table changes only in its chosen seats. */
 const counted = new WeakMap();
 
 /** Seats planned at each table. */
 export const seatsOf = (tables, { chair }) =>
   tables.map((t) => {
     let known = counted.get(t);
-    if (known?.chair !== chair) counted.set(t, (known = { chair, n: chairZones(t, chair).length }));
+    const key = chair + seatsKey(t);
+    if (known?.key !== key) counted.set(t, (known = { key, n: chairZones(t, chair).length }));
     return known.n;
   });
 
@@ -44,7 +46,7 @@ export const seatsOf = (tables, { chair }) =>
 export function suits(t, chain, p, cap = chain.cap || (p.comfort === 'comodo' ? 'no' : '')) {
   return (
     (chain.sh === 'A' || t.sh === chain.sh) &&
-    (!cap || t.h.every((h) => h === +(cap === 'si'))) &&
+    (!cap || headsOn(t).every((h) => h === +(cap === 'si'))) &&
     (chain.room < 0 || roomGroup(roomOfTable(t, p.merge), p) === roomGroup(chain.room, p))
   );
 }

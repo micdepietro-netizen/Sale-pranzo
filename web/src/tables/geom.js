@@ -12,7 +12,7 @@ const anyTouch = (A, B) => A.some((a) => B.some((b) => touch(a, b)));
 /**
  * @typedef {object} TableGeom
  * @property {number} r          sala, -1 fuori
- * @property {number[][]} ch     zone delle sedie che entrano
+ * @property {number[][]} ch     zone delle sedie che entrano, e tutte quelle scelte a mano
  * @property {number} n          posti
  * @property {number} plan       sedie previste
  * @property {number[][]} m      moduli
@@ -32,8 +32,11 @@ export function geometry(tables, { p, floor }) {
     const planned = chairZones(t, chair);
     g[i].plan = planned.length;
     for (const z of planned) {
-      if (g[i].r < 0 || sumR(floor.notRoomP[g[i].r], z) > 0) continue;
-      if (tables.some((_, j) => j !== i && rdist(z, BB[j]) <= 0 && MS[j].some((m) => inter(z, m) > 0))) continue;
+      // A chosen seat counts wherever it falls: the person has decided.
+      if (!z[5]) {
+        if (g[i].r < 0 || sumR(floor.notRoomP[g[i].r], z) > 0) continue;
+        if (tables.some((_, j) => j !== i && rdist(z, BB[j]) <= 0 && MS[j].some((m) => inter(z, m) > 0))) continue;
+      }
       g[i].ch.push(z);
     }
     g[i].n = g[i].ch.length;

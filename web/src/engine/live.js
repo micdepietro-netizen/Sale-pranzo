@@ -59,7 +59,8 @@ function* seat(tables, list, own, input, layouts) {
   for (const ways of ['plain', 'wall']) {
     for (const { r } of list) {
       if (out.some((t) => t.p === r.id)) continue;
-      const got = fit(out, r, { ...input, tables: out }, { own: own.get(r.id) ?? [], times: false, ways, layouts });
+      const how = { own: own.get(r.id) ?? [], held: input.tables, times: false, ways, layouts };
+      const got = fit(out, r, { ...input, tables: out }, how);
       work += got.work;
       if (got.tables) {
         out = got.tables;

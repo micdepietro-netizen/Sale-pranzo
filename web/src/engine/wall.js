@@ -10,7 +10,7 @@ import { ROOMS } from '../plan/rooms.js';
 import { MAX_PER_TABLE, SPECS, fillOrder, roomGroup, seatGap, wallClearance } from '../plan/rules.js';
 import { footprintGap, tooCloseToWall } from '../tables/geom.js';
 import { roomOfTable } from '../tables/place.js';
-import { chairZones, heightOf, modulesOf, widthOf } from '../tables/shape.js';
+import { chairZones, heightOf, modulesOf, seatsKey, widthOf } from '../tables/shape.js';
 import { moments } from '../evening/timeline.js';
 import { LEAN } from './lean.js';
 
@@ -27,7 +27,7 @@ export function wallTurns(group, env) {
     for (const spec of tableSpecs({ p, sh: group.sh, cap: group.cap }, env.p).slice(0, SPECS)) {
       for (const [rot, mir] of orientations(spec)) {
         const probe = { ...spec, x: 0, y: 0, rot, mir };
-        const key = [probe.sh, probe.k, probe.a, rot, mir, probe.h, probe.in].join();
+        const key = [probe.sh, probe.k, probe.a, rot, mir, probe.h, probe.in, seatsKey(probe)].join();
         if (turns.has(key)) continue;
         const offsets = modulesOf(probe).map(([x, y]) => [x, y]);
         turns.set(key, { probe, offsets, n: offsets.length, w: widthOf(probe), h: heightOf(probe) });

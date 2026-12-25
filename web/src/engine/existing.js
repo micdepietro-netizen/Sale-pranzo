@@ -4,6 +4,7 @@ import { moments, standsAt } from '../evening/timeline.js';
 import { lexLess } from '../layout/specs.js';
 import { geometry } from '../tables/geom.js';
 import { placeKey } from '../tables/shape.js';
+import { plain } from '../tables/sides.js';
 import { heldFor, joined } from './fixed.js';
 import { suits } from './unit.js';
 
@@ -22,9 +23,11 @@ export function byPlace(tables) {
 
 /**
  * The fewest chairs that fit at a table while the group would hold it, 0 when it
- * does not stand all that time.
+ * does not stand all that time. `dress` gives each record with the seats it has
+ * for the group asked about: by default the normal ones.
  */
-export function chairCounter(tables, env) {
+export function chairCounter(tables, env, dress = plain) {
+  const dressed = tables.map(dress);
   const spans = moments(tables);
   const counted = [];
   return (place, { from, ready }) => {
@@ -33,7 +36,7 @@ export function chairCounter(tables, env) {
       if (!(span.from < ready && from < span.to)) return;
       const here = place.find((t) => standsAt(t, Math.max(span.from, from)));
       counted[k] ??= geometry(
-        span.idx.map((i) => tables[i]),
+        span.idx.map((i) => dressed[i]),
         env,
       );
       fewest = Math.min(fewest, here ? counted[k][span.idx.indexOf(tables.indexOf(here))].n : 0);
@@ -78,7 +81,7 @@ function standingWith(place, { from, ready }) {
  * ending when it arrives. `fixed` tells that this is the group's own fixed
  * table: then its record stays fixed.
  */
-function seatAt(tables, place, { before, after }, group, fixed) {
+function seatAt(tables, place, { before, after }, group, fixed, dress = plain) {
   const here = standingWith(place, group);
   const prev = here.includes(before?.record) ? before : null;
   const next = here.includes(after?.record) ? after : null;
@@ -102,7 +105,7 @@ function seatAt(tables, place, { before, after }, group, fixed) {
     // A fixed one is never lost: with nothing outside it stands for no time.
     return kept.length || !t.lock || fixed ? kept : [setUpAt(t, e)];
   });
-  const record = { ...here[0], h: [...here[0].h], p: group.id };
+  const record = { ...dress(here[0]), h: [...here[0].h], p: group.id };
   delete record.s;
   delete record.e;
   if (fixed) record.lock = true;
@@ -119,7 +122,7 @@ function seatAt(tables, place, { before, after }, group, fixed) {
  * fewer than the tables asked for.
  * @param {string[]} mine the places of those tables
  */
-export function* onOwn({ tables, places, chairs, groups, fixedOwn, p }, mine, group) {
+export function* onOwn({ tables, places, chairs, groups, fixedOwn, dress, p }, mine, group) {
   // A stay of no minutes takes no time of any table: there is nothing to record.
   if (mine.length < group.tv || group.from === group.ready) return;
   let seats = 0;
@@ -127,11 +130,11 @@ export function* onOwn({ tables, places, chairs, groups, fixedOwn, p }, mine, gr
   for (const key of mine) {
     const place = places.get(key);
     // A table it had that is no longer in the list takes nobody.
-    const gap = place && suits(place[0], group, p, group.cap) && gapAt(place, group, groups);
+    const gap = place && suits(dress(place[0]), group, p, group.cap) && gapAt(place, group, groups);
     const here = gap ? chairs(place, group) : 0;
     if (!here) return;
     seats += here;
-    out = seatAt(out, place, gap, group, fixedOwn.has(key));
+    out = seatAt(out, place, gap, group, fixedOwn.has(key), dress);
   }
   if (mine.length && seats >= group.p) yield out;
 }
@@ -141,12 +144,12 @@ export function* onOwn({ tables, places, chairs, groups, fixedOwn, p }, mine, gr
  * comfort 'comodo' and no request, tables without heads; then fewest empty
  * seats, least time unused next to another group, position.
  */
-export function* reused({ tables, places, chairs, groups, fixedOwn, p }, group) {
+export function* reused({ tables, places, chairs, groups, fixedOwn, dress = plain, p }, group) {
   if (group.tv > 1 || group.from === group.ready) return;
   const headsLast = p.comfort === 'comodo' && !group.cap;
   const found = [];
   for (const place of places.values()) {
-    const [t] = place;
+    const t = dress(place[0]);
     if (!suits(t, group, p, group.cap)) continue;
     const gap = gapAt(place, group, groups);
     if (!gap) continue;
@@ -159,5 +162,7 @@ export function* reused({ tables, places, chairs, groups, fixedOwn, p }, group) 
   }
   // Equal scores keep the order of the list.
   found.sort((a, b) => lexLess(b.score, a.score) - lexLess(a.score, b.score));
-  for (const { place, gap } of found) yield seatAt(tables, place, gap, group, fixedOwn.has(placeKey(place[0])));
+  for (const { place, gap } of found) {
+    yield seatAt(tables, place, gap, group, fixedOwn.has(placeKey(place[0])), dress);
+  }
 }

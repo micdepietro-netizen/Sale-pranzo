@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { bbox } from '../../../core/geometry.js';
 import { ROOMS } from '../../../plan/rooms.js';
-import { modulesOf, shape as shapeOf } from '../../../tables/shape.js';
+import { modulesOf, shape as shapeOf, seatsKey } from '../../../tables/shape.js';
 import { proposals } from '../../actions/proposals.js';
 import { ArrangeButton } from '../../controls/ArrangeButton.jsx';
 import { useGlass } from '../../controls/glass.js';
@@ -317,7 +317,9 @@ export function PlanSection() {
   // and when the table, the panel or the screen changes, but never under a
   // finger. A tablet has no use for the form of the table: only where it is.
   const form =
-    touched && !tablet ? JSON.stringify([touched.sh, touched.k, touched.a, touched.rot, touched.in, touched.h]) : '';
+    touched && !tablet
+      ? JSON.stringify([touched.sh, touched.k, touched.a, touched.rot, touched.in, touched.h, seatsKey(touched)])
+      : '';
   const inSight =
     touched && base && (tablet || covered) ? [ctx.sel, bb, form, covered, base.w, base.h, tablet].join() : '';
   const due = press.value ? null : inSight;

@@ -108,12 +108,15 @@ function Zones({ zones, paper, still }) {
   ));
 }
 
-/** A chair drawn inside its zone, facing the table. */
+/** A chair drawn in the middle of its zone, facing the table; narrower where seats are close. */
 export function chair([x, y, w, h, side]) {
-  if (side === 0) return [x + 20, y + h - 36, 40, 28];
-  if (side === 2) return [x + 20, y + 8, 40, 28];
-  if (side === 3) return [x + w - 36, y + 20, 28, 40];
-  return [x + 8, y + 20, 28, 40];
+  const length = side % 2 ? h : w;
+  const wide = Math.min(40, length * 0.75);
+  const off = (length - wide) / 2;
+  if (side === 0) return [x + off, y + h - 36, wide, 28];
+  if (side === 2) return [x + off, y + 8, wide, 28];
+  if (side === 3) return [x + w - 36, y + off, 28, wide];
+  return [x + 8, y + off, 28, wide];
 }
 
 /** Font size of a line: px on screen at any zoom, but never more than max centimeters. */

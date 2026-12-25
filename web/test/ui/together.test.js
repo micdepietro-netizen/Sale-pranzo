@@ -107,3 +107,25 @@ test('two equal tables on one place, on an evening without times, stay two', () 
   deleteSelected();
   assert.equal(ctx.S.tables.length, 2 - 1);
 });
+
+test('chosen seats stay of one record, and go from all of them when the sides are others', () => {
+  start();
+  const chosen = () => ctx.S.tables.slice(0, 2).map((t) => [t.manual, t.sides?.join()]);
+  const l = { sh: 'L', k: 3, a: 2 };
+  for (const t of ctx.S.tables.slice(0, 2)) Object.assign(t, l);
+  Object.assign(ctx.S.tables[0], { manual: 1, sides: [1, 2, 3, 4, 5, 6] });
+  Object.assign(ctx.S.tables[1], { sides: [6, 5, 4, 3, 2, 1] });
+  refresh();
+  const was = chosen();
+  rotate();
+  modify((t) => t.k++);
+  assert.deepEqual(chosen(), was);
+  // Down to one module an L is a line, with four sides.
+  modify((t) => (t.k = 1));
+  assert.deepEqual(chosen(), [
+    [undefined, undefined],
+    [undefined, undefined],
+  ]);
+  undo();
+  assert.deepEqual(chosen(), was);
+});

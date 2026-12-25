@@ -14,7 +14,7 @@ import { QUADRATA, ROOMS, roomAt } from '../plan/rooms.js';
 import { seatGap, wallClearance } from '../plan/rules.js';
 import { tooCloseToWall } from '../tables/geom.js';
 import { roomOfTable } from '../tables/place.js';
-import { MODULE, chairZones, heightOf, modulesOf, placeKey, widthOf } from '../tables/shape.js';
+import { MODULE, chairZones, formKey, heightOf, modulesOf, seatsKey, widthOf } from '../tables/shape.js';
 
 /** Bit of a module position: the module itself is valid. Bit 2 << d: so is its chair on side d. */
 const MODULE_OK = 1;
@@ -239,14 +239,14 @@ export class Space {
     const chairs = r < 0 ? [] : chairZones(table, this.chair).filter((z) => !sumR(this.notRoomP[r], z));
     const rects = joinedRects([...modulesOf(table), ...chairs]);
     this.#count(rects, 1);
-    this.placed.push({ table, key: placeKey(table), rects });
+    this.placed.push({ table, key: formKey(table), rects });
   }
 
   /** Undoes add() of the same table object, or else of an equal one, with all the fields (see add). */
   remove(table) {
     let i = this.placed.findLastIndex((x) => x.table === table);
     if (i < 0) {
-      const key = placeKey(table);
+      const key = formKey(table);
       i = this.placed.findLastIndex((x) => x.key === key);
     }
     if (i < 0) throw new Error('Table not in the space');
@@ -372,7 +372,7 @@ export class Space {
 
   /** What does not change for a spec, built on first use. */
   #shape(spec) {
-    const key = [spec.sh, spec.k, spec.a, spec.rot, spec.mir, spec.h, spec.in].join();
+    const key = [spec.sh, spec.k, spec.a, spec.rot, spec.mir, spec.h, spec.in, seatsKey(spec)].join();
     let shape = this.shapes.get(key);
     if (shape) return shape;
     const origin = { ...spec, x: 0, y: 0 };

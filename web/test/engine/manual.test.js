@@ -1,0 +1,96 @@
+// Seats chosen by hand belong to their group alone: the engine keeps them with
+// it and never seats anybody else that close.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { fitGroup } from '../../src/engine/insert.js';
+import { redoEvening, updateEvening } from '../../src/engine/keep.js';
+import { solve } from '../../src/engine/plan.js';
+import { seatsOf } from '../../src/engine/unit.js';
+import { table } from '../helpers.js';
+import { assertClean, group, inputFor, own, seatsOfGroup, spot } from './insert.kit.js';
+
+const SIDES = [11, 11, 0, 0];
+/** Nine modules in line with 22 seats by hand: 20 as made. */
+const tight = (fields) => table({ x: 1540, y: 900, k: 9, manual: 1, sides: SIDES, p: 1, lock: true, ...fields });
+const BIG = group(1, 22, '19:30', { d: 60 });
+const chosen = (t) => [...spot(t), t.manual, t.sides];
+const KEPT = [1540, 900, 1, SIDES];
+
+const last = (run) => {
+  for (let step = run.next(); ; step = run.next()) if (step.done) return step.value;
+};
+
+test('"Disponi" and "Rifai" leave a fixed manual table, which serves its 22', () => {
+  const reservations = [BIG, group(2, 4, '19:30')];
+  const input = inputFor(reservations, { tables: [tight()] });
+  for (const run of [updateEvening, redoEvening]) {
+    const out = last(run(input));
+    assert.deepEqual(out.missing, [], run.name);
+    assert.deepEqual(own(out.tables, 1).map(chosen), [KEPT]);
+    assert.equal(own(out.tables, 1)[0].lock, true);
+    assertClean(out.tables, reservations, input);
+  }
+  const { best } = solve(input);
+  assert.deepEqual(own(best.tables, 1).map(chosen), [KEPT]);
+  assert.equal(own(best.tables, 2).length, 1);
+});
+
+test('a second group of 22 is not put on it later, one of 18 is, with the normal seats', () => {
+  // All the modules there are stand in that table.
+  const input = inputFor([BIG], { tables: [tight()], limits: { stock: 9, maxMoves: 0 } });
+  for (const d of [group(2, 22, '22:00'), group(2, 21, '22:00')]) {
+    assert.equal(fitGroup(input.tables, d, input).tables, null, `${d.p}`);
+  }
+  const later = group(2, 18, '22:00');
+  const out = fitGroup(input.tables, later, input).tables;
+  const [mine] = own(out, 2);
+  assert.deepEqual([...spot(mine), mine.manual, mine.sides], [1540, 900, undefined, undefined]);
+  assert.deepEqual(seatsOf([mine], input.env.p), [20]);
+  assert.deepEqual(own(out, 1).map(chosen), [KEPT]);
+  assertClean(out, [BIG, later], input);
+  // The same when the evening is planned.
+  for (const [p, seated] of [
+    [18, 1],
+    [22, 0],
+  ]) {
+    const reservations = [BIG, group(2, p, '22:00')];
+    const { best } = solve(inputFor(reservations, { tables: [tight()], limits: { stock: 9, maxMoves: 0 } }));
+    assert.equal(own(best.tables, 2).length, seated, `${p}`);
+    assert.ok(own(best.tables, 2).every((t) => !t.manual));
+    assert.deepEqual(own(best.tables, 1).map(chosen), [KEPT]);
+  }
+});
+
+test('a free manual table is given only with the normal seats', () => {
+  const input = inputFor([], { tables: [tight({ p: null })], limits: { stock: 9, maxMoves: 0 } });
+  assert.equal(fitGroup(input.tables, group(1, 22, '20:30'), input).tables, null);
+  const out = fitGroup(input.tables, group(1, 20, '20:30'), input).tables;
+  assert.ok(own(out, 1).every((t) => !t.manual && !t.sides));
+  assert.equal(seatsOfGroup(out, 1, input.env), 20);
+});
+
+test('asked again for its own group the table keeps its seats, also free of the lock', () => {
+  const input = inputFor([BIG], { tables: [tight({ lock: undefined })], limits: { stock: 9, maxMoves: 0 } });
+  const out = fitGroup(input.tables, { ...BIG, t: '21:00' }, input).tables;
+  assert.deepEqual(own(out, 1).map(chosen), [KEPT]);
+  // More people than were chosen do not fit: other tables, with the normal seats.
+  const more = fitGroup(input.tables, { ...BIG, p: 23 }, input).tables;
+  assert.ok(own(more, 1).length > 1 && own(more, 1).every((t) => !t.manual));
+  // In the evening under way the group still to come keeps them too.
+  const later = { ...BIG, t: '21:30' };
+  const now = inputFor([later, group(2, 2, '19:30')], {
+    tables: [tight({ lock: undefined }), table({ x: 1600, y: 1300, p: 2 })],
+    now: 1180,
+    limits: { stock: 10, maxMoves: 0 },
+  });
+  const { best } = solve(now);
+  assert.deepEqual(best.missing, []);
+  assert.deepEqual(own(best.tables, 1).map(chosen), [KEPT]);
+});
+
+test('a manual table of a group that moves leaves the seats behind', () => {
+  // Without the lock, and nothing asks to keep it: the plan from nothing is normal.
+  const input = inputFor([group(1, 4, '20:30')], { tables: [tight({ p: null, lock: undefined })] });
+  const { best } = solve(input);
+  assert.ok(best.tables.every((t) => !t.manual));
+});

@@ -1,4 +1,6 @@
 // La pianta come testo, per copiarla da un dispositivo all'altro.
+import { cleanSeats } from '../tables/sides.js';
+
 const SHAPES = ['I', 'L', 'U'];
 /** A table: a place, even past the edges of the plan, and a known shape if it says one. */
 const isTable = (v) =>
@@ -18,6 +20,8 @@ export function layoutToText(tables) {
       t.a || 0,
       t.mir || 0,
       t.in === 0 ? 0 : 1,
+      // Only a manual table has it: older versions read the first ten.
+      ...(t.manual ? [t.sides] : []),
     ]),
   );
 }
@@ -26,16 +30,19 @@ export function layoutToText(tables) {
 export function layoutFromText(text) {
   const a = JSON.parse(text);
   if (!Array.isArray(a) || !a.every(isTable)) throw new Error('not a layout');
-  return a.map((v) => ({
-    x: Math.round(v[0] / 5) * 5,
-    y: Math.round(v[1] / 5) * 5,
-    k: Math.min(14, Math.max(1, +v[2] || 1)),
-    rot: (+v[3] || 0) % 4,
-    h: [+!!+v[4], +!!+v[5]],
-    sh: v[6] ?? 'I',
-    a: Math.min(10, Math.max(0, +v[7] || 0)),
-    mir: +!!+v[8],
-    in: v[9] === 0 ? 0 : 1,
-    p: null,
-  }));
+  return a.map((v) =>
+    cleanSeats({
+      x: Math.round(v[0] / 5) * 5,
+      y: Math.round(v[1] / 5) * 5,
+      k: Math.min(14, Math.max(1, +v[2] || 1)),
+      rot: (+v[3] || 0) % 4,
+      h: [+!!+v[4], +!!+v[5]],
+      sh: v[6] ?? 'I',
+      a: Math.min(10, Math.max(0, +v[7] || 0)),
+      mir: +!!+v[8],
+      in: v[9] === 0 ? 0 : 1,
+      p: null,
+      ...(v[10] !== undefined && { manual: 1, sides: v[10] }),
+    }),
+  );
 }

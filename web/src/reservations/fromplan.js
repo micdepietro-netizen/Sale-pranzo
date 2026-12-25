@@ -1,5 +1,6 @@
 // Elenco delle prenotazioni ricavato dai tavoli in pianta.
 import { ROOMS } from '../plan/rooms.js';
+import { headsOn } from '../tables/sides.js';
 import { durationFor } from './model.js';
 
 /**
@@ -10,7 +11,8 @@ export function reservationsFromPlan(tables, geom, previous, nextId) {
   const out = [];
   tables.forEach((t, i) => {
     const prev = t.p != null && previous.find((r) => r.id === t.p);
-    const cap = t.h[0] && t.h[1] ? 'si' : !t.h[0] && !t.h[1] ? 'no' : '';
+    const [a, b] = headsOn(t);
+    const cap = a && b ? 'si' : !a && !b ? 'no' : '';
     const existing = prev && out.find((x) => x.id === prev.id);
     if (existing) {
       existing.tv++;
