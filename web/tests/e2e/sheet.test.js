@@ -388,7 +388,7 @@ test('back and Escape during the drag close the sheet once', async () => {
   }
 });
 
-test('a table touched while the sheet slides away keeps its own sheet', async () => {
+test('a table touched while the sheet slides away is marked, and no sheet comes back', async () => {
   const { page, context, touch, errors } = await open();
   const other = await table(page, 'Q6').locator('.top').boundingBox();
   const b = await box(page);
@@ -398,7 +398,7 @@ test('a table touched while the sheet slides away keeps its own sheet', async ()
   await touch.tap({ x: other.x + other.width / 2, y: other.y + other.height / 2 });
   await pause(page, 500);
   await settled(page);
-  assert.equal(await panel(page).count(), 1);
+  assert.equal(await panel(page).count(), 0);
   assert.equal(await table(page, 'Q6').getAttribute('aria-pressed'), 'true');
   assert.deepEqual(errors, []);
   await context.close();
