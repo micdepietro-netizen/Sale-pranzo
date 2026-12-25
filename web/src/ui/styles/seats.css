@@ -75,13 +75,20 @@
   font-size: 0.6875rem;
 }
 .narrow .panel .card.sizes {
-  padding: 0 4px;
+  padding: 0 2px;
 }
 .narrow .sizes-line {
-  column-gap: 4px;
+  column-gap: 2px;
 }
 .narrow .sizes-line:first-child > :nth-child(2)::before {
-  left: -2px;
+  left: -1px;
+}
+.narrow .sizes .stepper {
+  gap: 1px;
+}
+/* The narrowest card: Moduli and Braccio still side by side. */
+.narrow .sizes .stepper small {
+  font-size: 0.625rem;
 }
 /* The drawing is a little smaller on a phone, so that the whole card fits. */
 .shell:not(.wide) .panel-content .art-box {
