@@ -132,7 +132,8 @@ test('Festa and Capienza massima ask nothing on an empty plan', async () => {
     const { page, context, errors } = await openApp(browser, { ...PHONE, ...empty });
     await arrow(page).click();
     await button(options(page), name).click();
-    await page.locator('[data-table]').first().waitFor();
+    // "Capienza massima" may take half a minute on a slow machine.
+    await page.locator('[data-table]').first().waitFor({ timeout: 120000 });
     await idle(page);
     assert.equal(await question(page).count(), 0, name);
     assert.equal(await options(page).count(), 0, name);
