@@ -135,8 +135,8 @@ test('until a group has a table the room is arranged as before the opening, at a
     assertArranged(best, input, now);
     assert.equal(best.people, 83);
   }
-  const { sim: _, ...undated } = late(null);
-  assert.equal(solve({ ...undated, sim: { open: '19:00', reset: 20 } }).best.people, 83);
+  const undated = late(null, { sim: { open: '19:00', reset: 20 } });
+  assert.equal(solve(undated).best.people, 83);
 });
 
 test('with no group at a table, free tables may change and fixed ones stay', () => {

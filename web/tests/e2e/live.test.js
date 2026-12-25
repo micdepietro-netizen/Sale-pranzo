@@ -649,3 +649,22 @@ test('more than an hour before, the table is free, says who comes next and marks
   await row(page, 'Bruno').getByRole('button', { name: 'Arrivato' }).waitFor();
   await end(app);
 });
+
+test('"Disponi i tavoli" in an evening begun with nobody at a table seats all, and Live has its buttons', async () => {
+  const state = await timedState(browser);
+  state.tables = [];
+  state.sim.stock = 81;
+  state.res = ['Riva', 'Ferri', 'Giordano'].map((n) => ({ ...state.res.find((r) => r.n === n), arr: undefined }));
+  const app = await openTimed(browser, { ...PHONE, state, now: '2026-12-24T20:15:00+01:00' });
+  const { page } = app;
+  await button(page, 'Disponi i tavoli').click();
+  await page.waitForFunction(() => {
+    const { tables, res } = JSON.parse(localStorage.getItem('simSale2'));
+    return res.every((r) => tables.some((t) => t.p === r.id));
+  });
+  await openList(page);
+  // Those due by now sit by the clock, the one still to come is waited for.
+  for (const name of ['Riva', 'Ferri']) await row(page, name).getByRole('button', { name: 'Andato via' }).waitFor();
+  await row(page, 'Giordano').getByRole('button', { name: 'Arrivato', exact: true }).waitFor();
+  await end(app);
+});

@@ -152,8 +152,15 @@ test('bug 37: the panel does not move while the answer is asked again', async ()
 });
 
 test('bug 39: in the evening a new booking starts from the next half hour, and a past time says so', async () => {
+  // Verdi holds the only table there is: the room is in service and has no other.
   const app = await open(
-    (s) => ({ ...s, tables: [], res: [booking(1, 'Verdi', '22:00', 2)], nid: 9, sim: { ...s.sim, stock: 60 } }),
+    (s) => ({
+      ...s,
+      tables: [table(150, 2, 1)],
+      res: [booking(1, 'Verdi', '22:00', 2)],
+      nid: 9,
+      sim: { ...s.sim, stock: 2 },
+    }),
     { now: timed.NOW },
   );
   const { page } = app;
@@ -162,6 +169,37 @@ test('bug 39: in the evening a new booking starts from the next half hour, and a
   await panel(page).getByLabel('Ora di arrivo').fill('20:30');
   await seen(panel(page).getByText('Le 20:30 sono già passate'));
   assert.equal(await panel(page).getByText('tutto pieno').count(), 0);
+  await finish(app);
+});
+
+test('in the evening, with no group at a table, a place at a past time is still found', async () => {
+  const app = await open(
+    (s) => ({ ...s, tables: [], res: [booking(1, 'Verdi', '22:00', 2)], nid: 9, sim: { ...s.sim, stock: 60 } }),
+    { now: timed.NOW },
+  );
+  const { page } = app;
+  await button(page, 'Aggiungi').click();
+  await panel(page).getByLabel('Ora di arrivo').fill('20:30');
+  await seen(panel(page).getByText("C'è posto alle 20:30"));
+  await finish(app);
+});
+
+test('in service a group added with the tables taken has a table from storage', async () => {
+  const sim = { date: '2026-12-24', stock: 60 };
+  const app = await open(
+    (s) => ({
+      ...s,
+      tables: [table(150, 2, 1)],
+      res: [booking(1, 'Verdi', '21:00', 4)],
+      nid: 9,
+      sim: { ...s.sim, ...sim },
+    }),
+    { now: timed.NOW },
+  );
+  const { page } = app;
+  await button(page, 'Aggiungi').click();
+  await panel(page).getByLabel('Ora di arrivo').fill('22:00');
+  await seen(panel(page).getByText("C'è posto alle 22:00"));
   await finish(app);
 });
 

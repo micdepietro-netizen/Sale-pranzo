@@ -58,12 +58,13 @@ export const IDLE_BEFORE_BUILD = 500000;
  * more people, then fewer moves, fewer divided groups and fewer empty seats.
  * @param {{reservations:object[],tables:object[],env:object,sim:{open:string,reset:number|string},
  *   limits:{stock:number|null,maxMoves:number|null},work:number,seed:number,starts?:boolean}} input
- *   starts: false leaves out the other starts; env as for analyze, with the room order; now is the present minute when the
- *   evening is in progress (live.js): groups at a table and all that happened
- *   before now stay, groups gone are not planned, and during service
- *   (evening/now.js) a group gets at most one table from storage. Groups left out at the end are tried against the
- *   wall (last.js): their ids are in plan.wall. work is the number of positions
- *   tried after the first plan before stopping, the checks counting as many,
+ *   starts: false leaves out the other starts; env as for analyze, with the room
+ *   order; now is the present minute when the evening is in progress (live.js):
+ *   groups at a table and all that happened before now stay, groups gone are not
+ *   planned, and during service (evening/now.js) a group gets at most one table
+ *   from storage. Groups left out at the end are tried against the wall
+ *   (last.js): their ids are in plan.wall. work is the number of positions tried
+ *   after the first plan before stopping, the checks counting as many,
  *   DEFAULT_WORK when not a finite number; the other starts may take twice as
  *   much, at most STARTS_WORK
  * @returns {Generator<Plan|null,Plan>} the best plan, with all the work done
