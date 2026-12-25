@@ -4,7 +4,7 @@ import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
 import timed from './timed.cjs';
 
-const { fingers, launch } = browserHelpers;
+const { fingers, launch, openCard } = browserHelpers;
 const { PHONE, TABLET, openTimed, timedState } = timed;
 
 let browser;
@@ -70,7 +70,7 @@ for (const [device, options] of [
 test('a table taken by another record stays touched when the time passes to it', async () => {
   const { page, context, errors } = await openTimed(browser, TABLET);
   await planOf(page).locator('.time-pill').click();
-  await table(page, 'Q2').click();
+  await openCard(table(page, 'Q2'));
   assert.ok(await page.getByRole('heading', { name: 'Ferri' }).isVisible());
   const chart = planOf(page).getByRole('slider', { name: 'Ora della serata' });
   await chart.focus();
@@ -98,7 +98,7 @@ for (const [device, options] of [
     const { page, context, errors } = await openTimed(browser, options);
     const was = await records(page, 2);
     assert.deepEqual(was[0], was[1]);
-    await table(page, 'Q2').click();
+    await openCard(table(page, 'Q2'));
     // On a phone the plan moves to bring the table out from the sheet: its end
     // is waited for, as a slow computer is still moving it here.
     let box = null;

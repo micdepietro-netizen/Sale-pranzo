@@ -4,7 +4,7 @@ import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
 import timed from './timed.cjs';
 
-const { launch, openApp } = browserHelpers;
+const { launch, openApp, openCard } = browserHelpers;
 const { PHONE, TABLET, openTimed, timedState } = timed;
 
 let browser;
@@ -164,7 +164,7 @@ test('the open chart follows the changes of the tables', async () => {
   const seated = planOf(page).locator('.plan-time header p span');
   const before = await seated.textContent();
   // Santoro are 14.
-  await planOf(page).locator('[data-table="Q1"]').click();
+  await openCard(planOf(page).locator('[data-table="Q1"]'));
   await page.getByRole('button', { name: 'Elimina', exact: true }).click();
   await page.waitForFunction(
     (text) => document.querySelector('.plan-time header p span').textContent !== text,

@@ -43,7 +43,7 @@ async function open(options = PHONE) {
   const app = await openApp(browser, options);
   const box = await table(app.page, 'Q2').locator('.top').boundingBox();
   const touch = await fingers(app.page);
-  await touch.tap({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  await touch.doubleTap({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
   await settled(app.page);
   return { ...app, touch };
 }
@@ -492,7 +492,7 @@ test('a dragged away sheet gives the view back once, when it closes', async () =
       },
       [LONG.x + MODULE * (i + 0.5), LONG.y + MODULE * (j + 0.5)],
     );
-    await touch.tap(point);
+    await touch.doubleTap(point);
     await settled(page);
     assert.equal(await panel(page).count(), 1);
     const shown = await view(page);
@@ -556,7 +556,7 @@ test('on a tablet the view stays where the panel of a table left it', async () =
   await touch.drag({ x: 100, y: 700 }, { x: 100 + 1050 - under.x, y: 700 });
   await settled(page);
   const pushed = await view(page);
-  await touch.tap(await middle(table(page, 'Q2').locator('.top')));
+  await touch.doubleTap(await middle(table(page, 'Q2').locator('.top')));
   await settled(page);
   const revealed = await view(page);
   assert.notEqual(revealed, pushed);
