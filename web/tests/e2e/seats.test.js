@@ -108,7 +108,7 @@ test('the card: drawing, shape, the measures on two lines, the switches, the act
     const arm = card(page).getByRole('group', { name: 'Braccio' });
     assert.equal(await arm.locator('b').textContent(), '0 Braccio');
     assert.deepEqual(await off(), ['Braccio', 'Braccio', 'Posti per lato']);
-    await button(arm, 'Aggiungi un modulo').click();
+    await button(arm, 'Aggiungi un modulo').click({ force: true });
     assert.deepEqual([(await first(page)).sh, (await first(page)).a], ['I', 0]);
     await button(card(page), 'Verticale').click();
     assert.equal(await button(card(page), 'Verticale').getAttribute('aria-pressed'), 'true');

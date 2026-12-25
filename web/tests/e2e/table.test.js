@@ -178,7 +178,7 @@ test('the steppers stop at their limits and keep the keyboard focus', async () =
     ...one([at(1600, 800, { k: 13 })]),
   });
   await tap(page, table(page, 'Q1'));
-  const more = button(panel(page), 'Aggiungi un modulo');
+  const more = button(panel(page).getByRole('group', { name: 'Moduli' }), 'Aggiungi un modulo');
   await more.focus();
   await page.keyboard.press('Enter');
   assert.equal(await more.getAttribute('aria-disabled'), 'true');
@@ -290,6 +290,8 @@ test('X, an empty spot, Escape and the back button close and deselect', async ()
   const { page, context, errors } = await openApp(browser, { ...PHONE, ...one([at(1600, 800)]) });
   const touch = await fingers(page);
   const open = async () => {
+    // The plan slides back under the sheet that left.
+    await settled(page);
     await tap(page, table(page, 'Q1'));
     assert.equal(await panel(page).count(), 1);
   };
