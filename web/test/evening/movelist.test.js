@@ -225,6 +225,7 @@ test('a table from storage is a row at the time its group needs it', () => {
     occupied: [],
     records: [0],
     done: false,
+    used: false,
     late: false,
     in: 30,
   };
@@ -335,6 +336,24 @@ test('the key of a row from storage follows its group, and no two rows share it'
   assert.deepEqual(keys([{ ...rossi, carried: true }]), [first]);
   const both = keys([{ ...rossi, carried: true }, fromStorage(1600, { p: 1 })]);
   assert.equal(new Set(both).size, 2);
+});
+
+test('a table from storage used by a group arrived is in the room, without "Fatto"', () => {
+  const tables = [fromStorage(1100, { p: 1, e: 1310 }), fromStorage(1100, { p: 2, s: 1310 })];
+  const rows = (marks) => {
+    const reservations = [booking(1, 'Rossi', '20:30', 60, 4, marks), booking(2, 'Bianchi', '22:10', 60, 4)];
+    return listOf(tables, reservations, 1310)
+      .filter((e) => e.kind === 'bring')
+      .map((e) => [e.title, e.done, e.used, e.records]);
+  };
+  const waiting = [['Aggiungi R1 per Rossi', false, false, [0]]];
+  assert.deepEqual(rows({}), waiting);
+  // At the table, or gone after eating there.
+  for (const marks of [{ arr: 1230 }, { arr: 1230, left: 1300 }]) {
+    assert.deepEqual(rows(marks), [['Aggiungi R1 per Rossi', true, true, [0]]]);
+  }
+  // Arrived before the table was asked for: it says nothing about the table.
+  assert.deepEqual(rows({ arr: 1210 }), waiting);
 });
 
 test('no row for a table of before the opening, nor for one no group uses', () => {

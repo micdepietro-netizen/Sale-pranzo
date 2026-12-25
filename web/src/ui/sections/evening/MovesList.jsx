@@ -46,6 +46,8 @@ export function Warnings({ entry }) {
 
 /** main: the main button of the screen; the later moves have a quiet one. */
 export function DoneButton({ entry, main, onDone }) {
+  // Done by an arrival: no mark to take back.
+  if (entry.used) return null;
   if (entry.done) {
     return (
       <button type="button" class="move-undo" aria-label={`Non fatto: ${entry.title}`} onClick={() => takeBack(entry)}>

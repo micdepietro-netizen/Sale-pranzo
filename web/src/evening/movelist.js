@@ -36,6 +36,8 @@ import { interval, moments, standsAt } from './timeline.js';
  * @property {number[]} records   indexes of the records on which "Fatto" writes
  *   done, or carried for bring
  * @property {boolean} done
+ * @property {boolean} [used]     only for bring: done because a group arrived has
+ *   used the table, so there is nothing to take back
  * @property {boolean} late       its minute is past and it is not done
  * @property {number|null} in     minutes left, while it is neither done nor late
  */
@@ -176,7 +178,8 @@ export const BRING = {
 /**
  * Who needs a table from storage first, and the minute a change of the tables
  * first uses it. Before it is carried it may be joined, divided, moved or left
- * by its group: what takes its floor or modules counts.
+ * by its group: what takes its floor or modules counts. A group marked as
+ * arrived since the table was asked for has used it, so it is in the room.
  */
 function useOf(table, { tables, names, byId, sim, env }, setups) {
   const reached = new Set([table]);
@@ -188,9 +191,10 @@ function useOf(table, { tables, names, byId, sim, env }, setups) {
     if (setups.some((s) => s.at === t.e && s.tables.includes(name))) changed = Math.min(changed, t.e);
     [...laterOn(tables, t), ...takers(tables, t, env)].forEach((u) => reached.add(u));
   }
+  const used = [...reached].some((u) => byId.get(u.p)?.arr > table.brought);
   // A group gone needs no table, unless it was brought already.
-  const coming = [...reached].filter((u) => table.carried || byId.get(u.p)?.left == null);
-  return { group: groupsOf(coming, byId, sim)[0], changed };
+  const coming = [...reached].filter((u) => used || table.carried || byId.get(u.p)?.left == null);
+  return { group: groupsOf(coming, byId, sim)[0], changed, used };
 }
 
 /** A row for the tables asked from storage at once for a group. */
@@ -200,19 +204,20 @@ function bringing(context, setups) {
   tables.forEach((t, i) => {
     // With a set-up time it is moved by a set-up, which has its own row.
     if (t.brought === undefined || t.s !== undefined) return;
-    const { group, changed } = useOf(t, context, setups);
+    const { group, changed, used } = useOf(t, context, setups);
     if (!group) return;
-    const done = !!t.carried;
+    const done = used || !!t.carried;
     // Not by the time of the row: an arrival changes it, and the row stays the same.
     const key = [t.brought, group.id, done].join();
     const at = Math.max(t.brought, Math.min(group.arrival, changed));
-    if (!rows.has(key)) rows.set(key, { at, brought: t.brought, group, done, records: [], found: [] });
+    if (!rows.has(key)) rows.set(key, { at, brought: t.brought, group, done, used, records: [], found: [] });
     const row = rows.get(key);
     row.at = Math.min(row.at, at);
     row.records.push(i);
+    row.used ||= used;
     row.found.push({ name: names[i], modules: modulesOf(t).length });
   });
-  return [...rows.values()].map(({ at, brought, group, done, records, found }) => {
+  return [...rows.values()].map(({ at, brought, group, done, used, records, found }) => {
     // Apart from the one still to do of the same group and question.
     const apart = done && rows.has([brought, group.id, false].join());
     found.sort((a, b) => byNumber(a.name, b.name));
@@ -234,6 +239,7 @@ function bringing(context, setups) {
       occupied: [],
       records,
       done,
+      used,
       late: !done && now !== null && now > at,
       in: !done && now !== null && now <= at ? at - now : null,
     };
