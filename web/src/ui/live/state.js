@@ -9,6 +9,8 @@ export const live = {
   session: null,
   /** Updates of the server, when connected. */
   updates: null,
+  /** How the count and the results of the updates reach the screen. Set by UpdatesCard.jsx. */
+  updatesUI: null,
   /** Canale degli aggiornamenti. */
   events: null,
   connected: false,

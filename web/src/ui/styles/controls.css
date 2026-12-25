@@ -449,6 +449,11 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+/* A popup of a title and its buttons alone. */
+.confirm.centered h2 {
+  text-align: center;
+  text-wrap: balance;
+}
 /* A question without a text: as far as below one. */
 .confirm h2 + form {
   margin-top: 1rem;

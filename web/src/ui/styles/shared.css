@@ -99,23 +99,27 @@
   margin: 0;
   border: 0;
 }
-.updates p {
-  margin: 4px 0 0;
-  overflow-wrap: anywhere;
-}
 .updates .updates-version {
   margin: 0;
   font-weight: 650;
-}
-.updates-warning {
-  font-size: 0.875rem;
-  color: var(--text-2);
+  overflow-wrap: anywhere;
 }
 .updates-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
   padding-top: 12px;
+}
+/* As wide as the longest of its words in every state. */
+.updates-actions .mini {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  font-variant-numeric: tabular-nums;
+}
+.updates-actions .mini::before {
+  content: attr(data-size);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
 }
 
 /* The short message of the whole app (controls/Notice.jsx). */

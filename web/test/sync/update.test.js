@@ -1,14 +1,25 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ServerError } from '../../src/sync/api.js';
-import { CHECK_LIMIT_MS, INSTALL_LIMIT_MS, POLL_MS, SILENCE_MS, Updates, view } from '../../src/sync/update.js';
+import {
+  CHECK_EVERY_S,
+  CHECK_LIMIT_MS,
+  INSTALL_LIMIT_MS,
+  POLL_MS,
+  SILENCE_MS,
+  Updates,
+  view,
+} from '../../src/sync/update.js';
 
 const answer = (status = null, version = 'v3.0.1') => ({ version, status });
 const state = (name, at, extra = {}) => ({ state: name, at, version: 'v3.0.1', latest: 'v3.0.2', error: '', ...extra });
 const down = new ServerError(0, 'Server non raggiungibile.');
 const settle = () => new Promise((r) => setImmediate(r));
 
-/** A server that gives the queued answers (the last one forever) and a clock moved by hand. */
+/**
+ * A server that gives the queued answers (the last one forever) and a clock
+ * moved by hand, with one timer for the reads and one for the count.
+ */
 function setup(...replies) {
   const server = { replies, posts: [], post: null, ping: { version: 'v3.0.1' } };
   const give = (r) => (r instanceof Error ? Promise.reject(r) : Promise.resolve(r));
@@ -20,12 +31,17 @@ function setup(...replies) {
     },
     ping: () => give(server.ping),
   };
-  const clock = { time: 0, timer: null, changes: 0 };
+  const clock = { time: 0, timer: null, tick: null, changes: 0, ticks: 0 };
+  const results = [];
   const updates = new Updates({
     api,
     onChange: () => clock.changes++,
-    later: (fn, ms) => (clock.timer = { fn, ms }),
-    cancel: () => (clock.timer = null),
+    onTick: () => clock.ticks++,
+    onResult: (r) => results.push(`${r.kind} ${r.version}`.trim()),
+    later: (fn, ms) => (clock[ms > 1000 ? 'timer' : 'tick'] = { fn, ms }),
+    cancel: (t) => {
+      for (const k of ['timer', 'tick']) if (t && clock[k] === t) clock[k] = null;
+    },
     now: () => clock.time,
   });
   /** Lets ms pass and runs the next poll. */
@@ -36,10 +52,33 @@ function setup(...replies) {
     fn();
     await settle();
   };
-  return { server, clock, updates, poll, shown: () => view(updates) };
+  /** Lets ms pass and runs the timer of the count, late or not. */
+  const tick = (ms = clock.tick.ms) => {
+    const { fn } = clock.tick;
+    clock.tick = null;
+    clock.time += ms;
+    fn();
+  };
+  const shown = () => view(updates);
+  /** The words of the button; in brackets when it cannot be pressed. */
+  const button = () => {
+    const b = shown().button;
+    return b && (b.press ? b.label : `(${b.label})`);
+  };
+  return { server, clock, results, updates, poll, tick, shown, button };
 }
 
-const buttons = (v) => ['check', 'install', 'reload'].filter((b) => v[b]);
+const CHECK = 'Controlla aggiornamenti';
+const INSTALLING = '(Aggiornamento…)';
+const tooSoon = (retryAfter) => Object.assign(new ServerError(429, 'Troppo presto.'), { retryAfter });
+
+/** Connected, and the check asked and taken. */
+async function checking(...replies) {
+  const s = setup(...replies);
+  await s.updates.refresh();
+  await s.updates.ask('check');
+  return s;
+}
 
 test('nothing is shown before the first answer', () => {
   const { shown } = setup(answer());
@@ -50,10 +89,9 @@ test('the version and the check button, with no polling', async () => {
   const s = setup(answer());
   await s.updates.refresh();
   assert.equal(s.shown().line, 'Server v3.0.1');
-  assert.equal(s.shown().message, '');
-  assert.deepEqual(buttons(s.shown()), ['check']);
-  assert.equal(s.shown().busy, false);
+  assert.equal(s.button(), CHECK);
   assert.equal(s.clock.timer, null);
+  assert.equal(s.clock.tick, null);
 });
 
 test('an older server (404) shows nothing, one without updates (503) only its version', async () => {
@@ -63,8 +101,7 @@ test('an older server (404) shows nothing, one without updates (503) only its ve
 
   const off = setup(new ServerError(503, 'Sul server non ci sono gli aggiornamenti automatici.'));
   await off.updates.refresh();
-  assert.equal(off.shown().line, 'Server v3.0.1');
-  assert.deepEqual(buttons(off.shown()), []);
+  assert.deepEqual(off.shown(), { line: 'Server v3.0.1', button: null });
 
   off.server.ping = down;
   off.updates.version = '';
@@ -81,21 +118,63 @@ test('any other error leaves things as they are', async () => {
 
 test('a check waits for a state newer than the one before the request', async () => {
   const before = state('current', 1000);
-  const s = setup(answer(before), answer(before), answer(before), answer(state('checking', 2000)));
-  await s.updates.refresh();
-  await s.updates.ask('check');
+  const s = await checking(answer(before), answer(before), answer(before), answer(state('checking', 2000)));
   assert.deepEqual(s.server.posts, ['check']);
-  assert.equal(s.shown().message, 'Controllo in corso…');
-  assert.equal(s.shown().busy, true);
-  assert.equal(s.shown().check, true);
+  assert.equal(s.button(), '(Attendi 60)');
   await s.poll();
-  assert.equal(s.shown().message, 'Controllo in corso…', 'the old state does not end the wait');
+  assert.deepEqual(s.results, [], 'the old state does not end the wait');
   await s.poll();
   s.server.replies = [answer(state('current', 3000))];
   await s.poll();
-  assert.equal(s.shown().message, 'Il server è già aggiornato.');
-  assert.equal(s.shown().busy, false);
+  assert.deepEqual(s.results, ['current v3.0.2']);
+  assert.equal(s.button(), '(Attendi 54)', 'the count goes on after the result');
   assert.equal(s.clock.timer, null, 'no polling when done');
+});
+
+test('the count follows the clock, one number a second, and ends on the check button', async () => {
+  const s = await checking(answer(), answer(), answer(state('current', 5)));
+  await s.poll();
+  s.tick();
+  assert.equal(s.button(), '(Attendi 57)');
+  assert.equal(s.clock.ticks, 1);
+  s.tick(400);
+  assert.equal(s.clock.tick.ms, 600, 'to the next number');
+  s.tick(30000);
+  assert.equal(s.button(), '(Attendi 27)', 'a device that slept');
+  s.tick(27000);
+  assert.equal(s.button(), CHECK);
+  assert.equal(s.clock.tick, null);
+});
+
+test('a check longer than the count says only to wait', async () => {
+  const s = await checking(answer());
+  s.tick(CHECK_EVERY_S * 1000);
+  assert.equal(s.button(), '(Attendi)');
+});
+
+test('the count starts from when the server took the request', async () => {
+  const s = setup(answer());
+  await s.updates.refresh();
+  const asking = s.updates.ask('check');
+  assert.equal(s.button(), '(Attendi 60)', 'at once');
+  s.clock.time = 5000;
+  await asking;
+  assert.equal(s.button(), '(Attendi 60)');
+});
+
+test('asked too soon: no result, only the seconds the server says', async () => {
+  for (const [said, wait] of [
+    [23, '(Attendi 23)'],
+    [undefined, '(Attendi 60)'],
+  ]) {
+    const s = setup(answer());
+    await s.updates.refresh();
+    s.server.post = tooSoon(said);
+    await s.updates.ask('check');
+    assert.equal(s.button(), wait);
+    assert.deepEqual(s.results, []);
+    assert.equal(s.clock.timer, null);
+  }
 });
 
 test('a second press while busy does nothing', async () => {
@@ -107,81 +186,86 @@ test('a second press while busy does nothing', async () => {
   assert.deepEqual(s.server.posts, ['check']);
 });
 
-test('a new version is announced and installed only on confirmation', async () => {
-  const s = setup(answer(), answer(), answer(state('available', 5)));
-  await s.updates.refresh();
-  await s.updates.ask('check');
+test('a new version is announced, and on the button once the popup is answered', async () => {
+  const s = await checking(answer(), answer(), answer(state('available', 5)));
   await s.poll();
-  assert.equal(s.shown().message, 'Disponibile la v3.0.2.');
-  assert.equal(s.shown().warning, 'Il server si ferma per qualche secondo.');
-  assert.deepEqual(buttons(s.shown()), ['install']);
+  assert.deepEqual(s.results, ['available v3.0.2']);
+  assert.equal(s.button(), '(Attendi 58)', 'behind the popup');
+  s.updates.answered();
+  assert.equal(s.button(), 'Aggiorna');
   assert.deepEqual(s.server.posts, ['check']);
 
   await s.updates.ask('install');
-  const installing = 'Aggiornamento in corso: il server si ferma per qualche secondo.';
-  assert.equal(s.shown().message, installing);
-  assert.deepEqual(buttons(s.shown()), ['install']);
-  assert.equal(s.shown().warning, '');
+  assert.equal(s.button(), INSTALLING);
   s.server.replies = [answer(state('checking', 6))];
   await s.poll();
-  assert.equal(s.shown().message, installing, 'the check before the install is part of it');
+  assert.equal(s.button(), INSTALLING, 'the check before the install is part of it');
   s.server.replies = [down, new ServerError(502, 'Errore 502 dal server.'), answer(state('installing', 7))];
   await s.poll();
   await s.poll(SILENCE_MS - 1);
-  assert.equal(s.shown().message, installing, 'a restarting server is not a failure');
+  assert.equal(s.button(), INSTALLING, 'a restarting server is not a failure');
   await s.poll();
   s.server.replies = [down];
   await s.poll(SILENCE_MS);
-  assert.equal(s.shown().message, installing, 'the silence starts again after an answer');
+  assert.equal(s.button(), INSTALLING, 'the silence starts again after an answer');
   s.server.replies = [answer(state('updated', 8, { version: 'v3.0.2' }), 'v3.0.2')];
   await s.poll();
-  assert.equal(s.shown().message, 'Server aggiornato alla v3.0.2.');
   assert.equal(s.shown().line, 'Server v3.0.2');
-  assert.deepEqual(buttons(s.shown()), ['reload']);
+  assert.equal(s.button(), 'Ricarica');
+  assert.deepEqual(s.results, ['available v3.0.2', 'updated v3.0.2']);
 });
 
-test('a server silent for two minutes is reported, and found again later', async () => {
+test('a popup still open when the count ends leaves the new version on the button', async () => {
+  const s = await checking(answer(), answer(), answer(state('available', 5)));
+  await s.poll();
+  s.tick(CHECK_EVERY_S * 1000);
+  assert.equal(s.button(), 'Aggiorna');
+});
+
+test('a server silent for two minutes fails the install, and is found again later', async () => {
   const s = setup(answer(), answer(), down);
   await s.updates.refresh();
   await s.updates.ask('install');
   await s.poll();
   await s.poll(SILENCE_MS);
-  assert.equal(s.shown().message, 'Il server non risponde.');
-  assert.deepEqual(buttons(s.shown()), ['check']);
+  assert.deepEqual(s.results, ['installFailed']);
+  assert.equal(s.button(), CHECK);
   assert.equal(s.clock.timer, null);
   s.server.replies = [answer(state('updated', 9), 'v3.0.2')];
   await s.updates.refresh();
-  assert.equal(s.shown().message, 'Server aggiornato alla v3.0.2.');
-  assert.deepEqual(buttons(s.shown()), ['reload']);
+  assert.equal(s.button(), 'Ricarica');
+  assert.deepEqual(s.results, ['installFailed'], 'found again without a popup');
 });
 
-test('a failed update shows the reason and the check button again', async () => {
+test('a failed check or install is announced, whatever the reason', async () => {
   const error = 'La v3.0.2 non è partita: è tornata la v3.0.1.';
   const s = setup(answer(), answer(), answer(state('failed', 5, { error })));
   await s.updates.refresh();
   await s.updates.ask('install');
   await s.poll();
-  assert.equal(s.shown().message, error);
-  assert.deepEqual(buttons(s.shown()), ['check']);
+  assert.deepEqual(s.results, ['installFailed']);
+  assert.equal(s.button(), CHECK);
 
   s.server.replies = [answer(), answer(state('failed', 6))];
   await s.updates.ask('check');
   await s.poll();
-  assert.equal(s.shown().message, 'Aggiornamento non riuscito.');
+  assert.deepEqual(s.results, ['installFailed', 'checkFailed']);
+  assert.equal(s.button(), '(Attendi 58)', 'the server took it: it still counts');
 });
 
-test('the errors of a request are shown', async () => {
+test('a check the server did not take is announced, with nothing to wait', async () => {
   const s = setup(answer());
   await s.updates.refresh();
-  s.server.post = new ServerError(429, 'Controllo appena chiesto: riprova tra un minuto.');
+  s.server.post = new ServerError(500, 'Non riesco a chiedere l’aggiornamento.');
   await s.updates.ask('check');
-  assert.equal(s.shown().message, 'Controllo appena chiesto: riprova tra un minuto.');
-  assert.deepEqual(buttons(s.shown()), ['check']);
+  assert.equal(s.button(), CHECK);
   assert.equal(s.clock.timer, null);
+  assert.equal(s.clock.tick, null);
 
   s.server.replies = [down];
   await s.updates.ask('check');
-  assert.equal(s.shown().message, 'Server non raggiungibile.');
+  assert.equal(s.button(), CHECK);
+  assert.deepEqual(s.results, ['checkFailed', 'checkFailed']);
   assert.deepEqual(s.server.posts, ['check'], 'nothing asked without the state before');
 });
 
@@ -190,46 +274,48 @@ test('a request refused because there are no updates (503) takes the button away
   await s.updates.refresh();
   s.server.post = new ServerError(503, 'Sul server non ci sono gli aggiornamenti automatici.');
   await s.updates.ask('check');
-  assert.equal(s.shown().message, 'Sul server non ci sono gli aggiornamenti automatici.');
-  assert.deepEqual(buttons(s.shown()), []);
+  assert.equal(s.button(), null);
+  assert.deepEqual(s.results, ['checkFailed']);
 });
 
-test('if another update is running (409), its state is shown', async () => {
+test('if another update is running (409), it is followed and its end announced', async () => {
   const s = setup(answer(), answer(), answer(state('installing', 5)), answer(state('current', 6)));
   await s.updates.refresh();
   s.server.post = new ServerError(409, 'Un aggiornamento è già in corso.');
   await s.updates.ask('check');
+  assert.equal(s.button(), '(Attendi)', 'not taken: nothing to count');
   await s.poll();
-  assert.match(s.shown().message, /^Aggiornamento in corso/);
+  assert.equal(s.button(), INSTALLING);
   await s.poll();
-  assert.equal(s.shown().message, 'Il server è già aggiornato.');
+  assert.equal(s.button(), CHECK);
+  assert.deepEqual(s.results, ['current v3.0.2']);
+});
+
+test('an update of others that ends a check asked here has no popup', async () => {
+  const s = await checking(answer(), answer(), answer(state('updated', 5, { version: 'v3.0.2' }), 'v3.0.2'));
+  await s.poll();
+  assert.equal(s.button(), 'Ricarica');
+  assert.deepEqual(s.results, []);
 });
 
 test('an error that is not a restart ends the wait', async () => {
-  const s = setup(answer(), answer(), new ServerError(401, 'Codice di accesso sbagliato.'));
-  await s.updates.refresh();
-  await s.updates.ask('check');
+  const s = await checking(answer(), answer(), new ServerError(401, 'Codice di accesso sbagliato.'));
   await s.poll();
-  assert.equal(s.shown().message, 'Codice di accesso sbagliato.');
+  assert.deepEqual(s.results, ['checkFailed']);
   assert.equal(s.clock.timer, null);
 
   s.server.replies = [answer(), new ServerError(404, 'Errore 404 dal server.')];
   await s.updates.ask('check');
   await s.poll();
   assert.equal(s.shown(), null);
+  assert.deepEqual(s.results, ['checkFailed', 'checkFailed']);
 });
 
-for (const [what, action, newer, ms, message] of [
-  ['a check that never starts', 'check', null, CHECK_LIMIT_MS, 'Il controllo non è partito: riprova.'],
-  ['a check that never ends', 'check', 'checking', CHECK_LIMIT_MS, 'Il controllo non è finito: riprova.'],
-  ['an install that never starts', 'install', null, CHECK_LIMIT_MS, 'L’aggiornamento non è partito: riprova.'],
-  [
-    'an install that never ends',
-    'install',
-    'installing',
-    INSTALL_LIMIT_MS,
-    'L’aggiornamento non è finito: ricontrolla.',
-  ],
+for (const [what, action, newer, ms] of [
+  ['a check that never starts', 'check', null, CHECK_LIMIT_MS],
+  ['a check that never ends', 'check', 'checking', CHECK_LIMIT_MS],
+  ['an install that never starts', 'install', null, CHECK_LIMIT_MS],
+  ['an install that never ends', 'install', 'installing', INSTALL_LIMIT_MS],
 ]) {
   test(`${what} has a time limit`, async () => {
     const s = setup(answer());
@@ -237,77 +323,70 @@ for (const [what, action, newer, ms, message] of [
     await s.updates.ask(action);
     if (newer) s.server.replies = [answer(state(newer, 5))];
     await s.poll(ms - 1);
-    assert.equal(s.shown().busy, true);
+    assert.deepEqual(s.results, []);
     await s.poll(1);
-    assert.equal(s.shown().message, message);
+    assert.deepEqual(s.results, [`${action}Failed`]);
     assert.equal(s.clock.timer, null);
   });
 }
 
-test('on connecting, a new version found by others is shown', async () => {
+test('on connecting, a new version found by others is on the button, without a popup', async () => {
   const s = setup(answer(state('available', 5)), answer(state('current', 6)));
   await s.updates.refresh();
-  assert.equal(s.shown().message, 'Disponibile la v3.0.2.');
+  assert.equal(s.button(), 'Aggiorna');
   await s.updates.refresh();
-  assert.equal(s.shown().message, '', 'no longer there');
+  assert.equal(s.button(), CHECK, 'no longer there');
+  assert.deepEqual(s.results, []);
 });
 
 test('on connecting, old results and versions already installed are not shown', async () => {
   for (const old of [state('updated', 5), state('failed', 5), state('current', 5)]) {
     const s = setup(answer(old));
     await s.updates.refresh();
-    assert.equal(s.shown().message, '');
-    assert.deepEqual(buttons(s.shown()), ['check']);
+    assert.equal(s.button(), CHECK);
+    assert.deepEqual(s.results, []);
   }
   const done = setup(answer(state('available', 5), 'v3.0.2'));
   await done.updates.refresh();
-  assert.equal(done.shown().message, '');
+  assert.equal(done.button(), CHECK);
 });
 
-test('on connecting, an update in progress is followed to its end', async () => {
+test('on connecting, an update in progress is followed to its end, without a popup', async () => {
   const s = setup(
     answer(state('installing', 5)),
     answer(state('installing', 5)),
     answer(state('updated', 6, { version: 'v3.0.2' }), 'v3.0.2'),
   );
   await s.updates.refresh();
-  assert.match(s.shown().message, /^Aggiornamento in corso/);
+  assert.equal(s.button(), INSTALLING);
   await s.updates.refresh();
   await s.poll();
   await s.poll();
-  assert.equal(s.shown().message, 'Server aggiornato alla v3.0.2.');
+  assert.equal(s.button(), 'Ricarica');
+  assert.deepEqual(s.results, []);
 
   const check = setup(answer(state('checking', 5)), answer(state('available', 6)));
   await check.updates.refresh();
-  assert.equal(check.shown().message, 'Controllo in corso…');
+  assert.equal(check.button(), '(Attendi)');
   await check.poll();
-  assert.equal(check.shown().message, 'Disponibile la v3.0.2.');
+  assert.equal(check.button(), 'Aggiorna');
+  assert.deepEqual(check.results, []);
 });
 
 test('a server found with another version asks to reload', async () => {
   const s = setup(answer(), answer(null, 'v3.0.2'));
   await s.updates.refresh();
   await s.updates.refresh();
-  assert.equal(s.shown().message, 'Server aggiornato alla v3.0.2.');
-  assert.deepEqual(buttons(s.shown()), ['reload']);
+  assert.equal(s.button(), 'Ricarica');
   await s.updates.refresh();
-  assert.deepEqual(buttons(s.shown()), ['reload'], 'until the page is loaded again');
+  assert.equal(s.button(), 'Ricarica', 'until the page is loaded again');
 });
 
-test('a note replaces the message until the next change', async () => {
-  const s = setup(answer(state('updated', 5)), answer(null, 'v3.0.2'));
-  await s.updates.refresh();
-  await s.updates.refresh();
-  s.updates.hold('Modifiche ancora in invio.');
-  assert.equal(s.shown().message, 'Modifiche ancora in invio.');
-});
-
-test('stopping ends the polling and ignores the answers still coming', async () => {
-  const s = setup(answer());
-  await s.updates.refresh();
-  await s.updates.ask('check');
+test('stopping ends the polling and the count, and ignores the answers still coming', async () => {
+  const s = await checking(answer());
   s.updates.stop();
   assert.equal(s.clock.timer, null);
+  assert.equal(s.clock.tick, null);
   const changes = s.clock.changes;
   await s.updates.refresh();
   await s.updates.ask('check');
@@ -325,6 +404,7 @@ test('stopping ends the polling and ignores the answers still coming', async () 
   late.updates.stop();
   await asking;
   assert.equal(late.clock.timer, null);
+  assert.equal(late.clock.tick, null);
 });
 
 test('a read started before a request does not overwrite it', async () => {
@@ -333,7 +413,7 @@ test('a read started before a request does not overwrite it', async () => {
   const reading = s.updates.refresh();
   const asking = s.updates.ask('check');
   await Promise.all([reading, asking]);
-  assert.equal(s.shown().message, 'Controllo in corso…');
+  assert.equal(s.button(), '(Attendi 60)');
 });
 
 test('the default timer polls by itself', async () => {
