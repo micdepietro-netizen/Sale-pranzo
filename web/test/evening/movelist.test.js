@@ -214,6 +214,7 @@ test('a table from storage is a row at the time its group needs it', () => {
   const tables = [fromStorage(1100, { p: 1 })];
   const entry = {
     kind: 'bring',
+    key: 'bring:1:1215',
     at: 1260,
     title: 'Aggiungi R1 per Rossi',
     groups: [{ id: 1, name: 'Rossi', people: 4, arrival: 1260 }],
@@ -262,7 +263,7 @@ test('one table from storage used twice is one row, for its first group', () => 
 test('with more tables each step says which one', () => {
   const reservations = [booking(1, 'Rossi', '21:00', 90, 8)];
   const [entry] = listOf([fromStorage(1100, { p: 1, k: 2 }), fromStorage(1600, { p: 1 })], reservations, 1230);
-  assert.deepEqual(texts(entry), ['Aggiungi 2 tavoli per R1', 'Aggiungi 1 tavolo per R2']);
+  assert.deepEqual(texts(entry), ['R1: aggiungi 2 tavoli', 'R2: aggiungi 1 tavolo']);
   assert.equal(entry.modules, 3);
 });
 
@@ -285,7 +286,8 @@ test('a table not yet brought and then joined or divided keeps its row', () => {
   assert.deepEqual(brought(listOf(divided, reservations, 1215)), [[1260, 'Aggiungi R1 per Rossi', [0], false]]);
   // Moved away whole: found where it went.
   const slid = [fromStorage(1100, { e: 1225 }), at(1250, { p: 1, s: 1225 })];
-  assert.deepEqual(brought(listOf(slid, reservations, 1215)), [[1260, 'Aggiungi R1 per Rossi', [0], false]]);
+  // "Sposta" carries it before its group comes: it is added by then.
+  assert.deepEqual(brought(listOf(slid, reservations, 1215)), [[1225, 'Aggiungi R1 per Rossi', [0], false]]);
   // Dragged by hand, it is the same record somewhere else.
   const dragged = [fromStorage(1600, { p: 1 })];
   assert.deepEqual(brought(listOf(dragged, reservations, 1215)), [[1260, 'Aggiungi R1 per Rossi', [0], false]]);
@@ -296,6 +298,43 @@ test('the arrival changes the time of the row, not its key', () => {
   const row = (marks) => listOf(tables, [booking(1, 'Rossi', '21:00', 90, 4, marks)], 1241)[0];
   assert.deepEqual([row({}).at, row({ arr: 1240 }).at], [1260, 1240]);
   assert.equal(keyOf(row({ arr: 1240 })), keyOf(row({})));
+});
+
+test('a table joined with a move before it is carried: it is added then, and first', () => {
+  const reservations = [booking(1, 'Rossi', '21:45', 90, 8)];
+  const tables = [fromStorage(1360, { e: 1280 }), at(1040, { k: 2, e: 1280 }), at(1040, { k: 3, s: 1280, p: 1 })];
+  assert.deepEqual(
+    listOf(tables, reservations, 1215).map((e) => [e.kind, e.at, e.records]),
+    [
+      ['bring', 1280, [0]],
+      ['join', 1280, [2]],
+    ],
+  );
+});
+
+test('the row passes to the next group when the first one is marked gone', () => {
+  const rossi = booking(1, 'Rossi', '20:30', 60, 4, { left: 1240 });
+  const tables = [fromStorage(1100, { p: 1, e: 1310 }), fromStorage(1100, { p: 2, s: 1310 })];
+  const later = [rossi, booking(2, 'Bianchi', '22:10', 60, 4)];
+  assert.deepEqual(brought(listOf(tables, later, 1245)), [[1330, 'Aggiungi R1 per Bianchi', [0], false]]);
+  assert.deepEqual(brought(listOf([fromStorage(1100, { p: 1 })], [rossi], 1245)), []);
+  // Carried already, it stays as it was done.
+  const carried = [{ ...tables[0], carried: true }, tables[1]];
+  assert.deepEqual(brought(listOf(carried, later, 1245)), [[1230, 'Aggiungi R1 per Rossi', [0], true]]);
+});
+
+test('the key of a row from storage follows its group, and no two rows share it', () => {
+  const reservations = [booking(1, 'Rossi', '21:00', 90, 8), booking(2, 'Verdi', '22:00', 90, 4)];
+  const keys = (tables) => listOf(tables, reservations, 1230).map(keyOf);
+  const rossi = fromStorage(1100, { p: 1 });
+  const verdi = fromStorage(1600, { p: 2, brought: 1220 });
+  const [first, second] = keys([rossi, verdi]);
+  assert.notEqual(first, second);
+  // Another device took the first table away: the card of Rossi does not become that of Verdi.
+  assert.deepEqual(keys([verdi]), [second]);
+  assert.deepEqual(keys([{ ...rossi, carried: true }]), [first]);
+  const both = keys([{ ...rossi, carried: true }, fromStorage(1600, { p: 1 })]);
+  assert.equal(new Set(both).size, 2);
 });
 
 test('no row for a table of before the opening, nor for one no group uses', () => {

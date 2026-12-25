@@ -233,6 +233,28 @@ test('a table from storage not yet carried keeps its row through the plans made 
   }
 });
 
+test('"Fatto" stays when the place of a table from storage passes to another group', () => {
+  const first = group(1, 2, '19:30', { arr: 1170, d: 300 });
+  const [later, sooner, last] = [
+    ['22:10', 2],
+    ['20:30', 3],
+    ['20:40', 4],
+  ].map(([t, id]) => group(id, 2, t, { d: 60 }));
+  const fit = (tables, asked, res, now) => fitGroup(tables, asked, inputFor(res, { tables, now })).tables;
+  let tables = fit([table({ x: 1600, y: 800, p: 1 })], later, [first, later], 1215);
+  tables = fit(tables, sooner, [first, later, sooner], 1216);
+  // "Fatto", then the sooner group cancels and another takes its place.
+  tables = tables.map((t) => (t.brought !== undefined && t.s === undefined ? { ...t, carried: true } : t));
+  tables = tables.map((t) => (t.p === sooner.id ? { ...t, p: null } : t));
+  const res = [first, later, last];
+  tables = fit(tables, last, res, 1220);
+  const rows = movesList(tables, res, makeEnv({}, res), at(1220), { now: 1220 }).filter((e) => e.kind === 'bring');
+  assert.deepEqual(
+    rows.map((e) => [e.groups[0].id, e.done]),
+    [[last.id, true]],
+  );
+});
+
 test('during service a divided group gets as many tables as it asked for, those of the room first', () => {
   const asked = group(2, 6, '21:00', { tv: 2 });
   const one = table({ x: 1900, y: 800 });

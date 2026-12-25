@@ -20,6 +20,7 @@ import { interval, moments, standsAt } from './timeline.js';
  *   storage with the evening begun
  * @property {number} at          minute of the set-up; for setup the start of service
  * @property {string} title
+ * @property {string} [key]       only for bring: what stays the same while the row does
  * @property {string} [detail]    only for setup
  * @property {{id:number,name:string,people:number,arrival:number}[]} groups whom it is for
  * @property {string[]} tables    names of the tables involved, before and after
@@ -168,45 +169,57 @@ const tablesText = (n) => (n === 1 ? '1 tavolo' : `${n} tavoli`);
 /** The words of the row for tables from storage; among: it has more than one step. */
 export const BRING = {
   title: (names, group) => `Aggiungi ${list(names)} per ${group}`,
-  step: (name, modules, among) => `Aggiungi ${tablesText(modules)}${among ? ` per ${name}` : ''}`,
+  step: (name, modules, among) => (among ? `${name}: aggiungi ` : 'Aggiungi ') + tablesText(modules),
   count: (modules) => `${tablesText(modules)} da aggiungere`,
 };
 
 /**
- * The first group to need a table from storage. Before it is carried it may be
- * joined, divided or left by its group: what takes its floor or modules counts.
+ * Who needs a table from storage first, and the minute a change of the tables
+ * first uses it. Before it is carried it may be joined, divided, moved or left
+ * by its group: what takes its floor or modules counts.
  */
-function firstFor(table, { tables, byId, sim, env }) {
+function useOf(table, { tables, names, byId, sim, env }, setups) {
   const reached = new Set([table]);
+  let changed = Infinity;
   // A set visits also what is added while going through it.
   for (const t of reached) {
-    if (t.e !== undefined) [...laterOn(tables, t), ...takers(tables, t, env)].forEach((u) => reached.add(u));
+    if (t.e === undefined) continue;
+    const name = names[tables.indexOf(t)];
+    if (setups.some((s) => s.at === t.e && s.tables.includes(name))) changed = Math.min(changed, t.e);
+    [...laterOn(tables, t), ...takers(tables, t, env)].forEach((u) => reached.add(u));
   }
-  return groupsOf([...reached], byId, sim)[0];
+  // A group gone needs no table, unless it was brought already.
+  const coming = [...reached].filter((u) => table.carried || byId.get(u.p)?.left == null);
+  return { group: groupsOf(coming, byId, sim)[0], changed };
 }
 
 /** A row for the tables asked from storage at once for a group. */
-function bringing(context) {
+function bringing(context, setups) {
   const { tables, names, now } = context;
   const rows = new Map();
   tables.forEach((t, i) => {
     // With a set-up time it is moved by a set-up, which has its own row.
     if (t.brought === undefined || t.s !== undefined) return;
-    const group = firstFor(t, context);
+    const { group, changed } = useOf(t, context, setups);
     if (!group) return;
     const done = !!t.carried;
     // Not by the time of the row: an arrival changes it, and the row stays the same.
     const key = [t.brought, group.id, done].join();
-    if (!rows.has(key)) rows.set(key, { at: Math.max(t.brought, group.arrival), group, done, records: [], found: [] });
+    const at = Math.max(t.brought, Math.min(group.arrival, changed));
+    if (!rows.has(key)) rows.set(key, { at, brought: t.brought, group, done, records: [], found: [] });
     const row = rows.get(key);
+    row.at = Math.min(row.at, at);
     row.records.push(i);
     row.found.push({ name: names[i], modules: modulesOf(t).length });
   });
-  return [...rows.values()].map(({ at, group, done, records, found }) => {
+  return [...rows.values()].map(({ at, brought, group, done, records, found }) => {
+    // Apart from the one still to do of the same group and question.
+    const apart = done && rows.has([brought, group.id, false].join());
     found.sort((a, b) => byNumber(a.name, b.name));
     const involved = found.map((x) => x.name);
     return {
       kind: 'bring',
+      key: `bring:${group.id}:${brought}${apart ? ':done' : ''}`,
       at,
       title: BRING.title(involved, group.name),
       groups: [group],
@@ -251,6 +264,8 @@ function preparation(service, sim, now) {
 const first = (e) => e.groups[0] ?? { arrival: Infinity, id: Infinity };
 const inOrder = (a, b) =>
   a.at - b.at ||
+  // A table from storage is in the room before what is done with it.
+  (b.kind === 'bring') - (a.kind === 'bring') ||
   first(a).arrival - first(b).arrival ||
   first(a).id - first(b).id ||
   byNumber(a.tables[0] ?? '', b.tables[0] ?? '');
@@ -281,7 +296,7 @@ export function movesList(tables, reservations, env, sim, { now, moves }) {
   const cuts = moments(tables)
     .slice(1)
     .map((span) => span.from);
-  const entries = cuts
+  const setups = cuts
     .filter((at) => at >= service)
     .flatMap((at) =>
       setUps(
@@ -291,9 +306,8 @@ export function movesList(tables, reservations, env, sim, { now, moves }) {
       ).map((set) => entryOf(set, at, context)),
     )
     // A set-up that makes no table has nothing "Fatto" could be written on.
-    .filter((entry) => entry.records.length > 0)
-    .concat(bringing(context))
-    .sort(inOrder);
+    .filter((entry) => entry.records.length > 0);
+  const entries = [...setups, ...bringing(context, setups)].sort(inOrder);
   // What the check moves before service is part of preparing the room.
   return tables.length ? [preparation(service, sim, now), ...entries] : entries;
 }

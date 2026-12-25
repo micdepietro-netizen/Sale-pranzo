@@ -94,6 +94,17 @@ test('a next group already seated or gone is not named: the one after it is', ()
   }
 });
 
+test('a next group arrived while the one before is still at the table waits for it', () => {
+  const tables = [at(1600, 800, { p: 1, e: 1260 }), at(1600, 800, { p: 2, s: 1260 })];
+  const reservations = [
+    { ...RES[0], arr: 1200, d: 90 },
+    { ...RES[1], arr: 1262 },
+  ];
+  const sim = { ...SIM, now: 1264 };
+  const { warnings } = checkEvening(tables, reservations, makeEnv({}, reservations), sim, NONE);
+  assert.deepEqual(warnings, ['G2: il suo tavolo non è pronto alle 21:02']);
+});
+
 test('a table divided between two groups at the same time: both are named', () => {
   const reservations = [{ ...RES[0], arr: 1185 }, RES[1], { ...RES[1], id: 3, n: 'G3' }];
   const tables = [

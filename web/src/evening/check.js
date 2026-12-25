@@ -145,7 +145,9 @@ export function checkEvening(tables, reservations, env, sim, limits, layouts = n
       // A group that has sat down has its table: those that may not are the next ones.
       if (!group.sat) notReady(group);
       else {
-        for (const next of after(tables, t, byId, env, sim).next) {
+        // Still at the table now, so a next group marked as arrived is waiting for it.
+        const still = sim.now != null && byId.get(t.p).left == null;
+        for (const next of after(tables, t, byId, env, sim, still).next) {
           if (next.from < ready) notReady(groups.get(next.id));
         }
       }
