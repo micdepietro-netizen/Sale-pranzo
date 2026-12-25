@@ -136,7 +136,7 @@ test('length, heads, shape, rotate, fixed, group and delete change the table', a
     const t = await first(page);
     assert.deepEqual([t.sh, t.a, t.mir, t.rot, t.in], ['L', 2, 1, 1, 0]);
     await shape('A U').click();
-    assert.deepEqual(await only(), [1, 0, 1]);
+    assert.deepEqual(await only(), [1, 1, 1], 'a U is mirrored too');
     assert.equal(await arm().getAttribute('aria-label'), 'Bracci');
     assert.equal((await first(page)).k, 3);
     await less.click();
