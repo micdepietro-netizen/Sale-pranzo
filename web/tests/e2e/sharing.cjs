@@ -8,7 +8,7 @@ const people = (page) => page.getByRole('list', { name: 'Persone collegate' }).g
 const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('simSale2')));
 
 /** Waits for a text to be on screen. */
-const says = (page, text, timeout = 60000) => page.getByText(text).first().waitFor({ state: 'visible', timeout });
+const says = (page, text, timeout = 20000) => page.getByText(text).first().waitFor({ state: 'visible', timeout });
 /** The state of shared editing is "collegato". */
 const connected = (page) =>
   page
