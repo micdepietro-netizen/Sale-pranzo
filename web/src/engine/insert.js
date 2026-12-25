@@ -238,6 +238,10 @@ function prepare(tables, reservation, input, { own, checks, layouts, held: their
 
 /** fit on records without moves marked as done to read (done.js), the other times apart. */
 function fitted(tables, reservation, input, how) {
+  const { now = null } = input;
+  // Who never came and whose time is over gets no place.
+  const over = now != null && presence(reservation, { ...input.sim, now }, now) === 'gone';
+  if (over && !tables.some((t) => t.p === reservation.id)) return { tables: null, times: [], work: 0, checks: 0 };
   const question = prepare(tables, reservation, input, how);
   if (!question) return { tables: null, times: [], work: 0 };
   const { asked, accepts, attempt, onWall, onItsOwn, work } = question;

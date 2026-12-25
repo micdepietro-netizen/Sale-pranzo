@@ -385,3 +385,16 @@ test('the sheet of a booking without a table opens with room for the answer: not
   }
   await finish(app);
 });
+
+test('opening a group that never came, its time over, brings no table from storage', async () => {
+  const res = [booking(1, 'Verdi', '20:30', 2), booking(2, 'Bassi', '19:30', 4, { d: 90 })];
+  const app = await open(small([table(150, 1, 1)], res, { date: '2026-12-24', stock: 60 }), { now: timed.NOW });
+  const { page } = app;
+  const before = (await state(page)).tables;
+  await row(page, 'Bassi').click();
+  await seen(panel(page).getByText('Le 19:30 sono già passate'));
+  await close(page);
+  await page.waitForTimeout(1500);
+  assert.deepEqual((await state(page)).tables, before);
+  await finish(app);
+});

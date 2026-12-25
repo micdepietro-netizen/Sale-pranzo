@@ -7,7 +7,7 @@ import { checkEvening } from '../../src/evening/check.js';
 import { standsAt } from '../../src/evening/timeline.js';
 import { modulesOf } from '../../src/tables/shape.js';
 import { makeEnv, table } from '../helpers.js';
-import { SIM, assertClean, group, inputFor, own, sorted, spot, stocked } from './insert.kit.js';
+import { SIM, assertClean, four, group, inputFor, own, sorted, spot, stocked } from './insert.kit.js';
 
 const modules = (tables, at) => tables.filter((t) => standsAt(t, at)).reduce((n, t) => n + modulesOf(t).length, 0);
 const at = (now) => ({ ...SIM, now });
@@ -242,6 +242,16 @@ test('who has arrived is seated before a larger group still to come', () => {
   let step = run.next();
   while (!step.done) step = run.next();
   assert.ok(own(step.value.tables, 2).length);
+});
+
+test('a group that never came, its time over, gets no place', () => {
+  const late = group(2, 4, '19:30', { d: 90 });
+  // With a free table in the room and without one.
+  for (const tables of [SET, [...SET, four({ x: 1900, p: null })]]) {
+    const out = fitGroup(tables, late, inputFor(COUPLE, { tables, now: 1275 }));
+    assert.equal(out.tables, null);
+    assert.ok(out.times.every((t) => t >= '21:15'));
+  }
 });
 
 test('who has a table never moves during service, whoever asks', () => {
