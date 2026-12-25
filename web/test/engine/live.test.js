@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fitGroup } from '../../src/engine/insert.js';
+import { updateEvening } from '../../src/engine/keep.js';
 import { planEvening, solve } from '../../src/engine/plan.js';
 import { checkEvening } from '../../src/evening/check.js';
 import { standsAt } from '../../src/evening/timeline.js';
 import { modulesOf } from '../../src/tables/shape.js';
-import { table } from '../helpers.js';
-import { SIM, assertClean, group, inputFor, own } from './insert.kit.js';
+import { makeEnv, table } from '../helpers.js';
+import { SIM, assertClean, group, inputFor, own, sorted, spot, stocked } from './insert.kit.js';
 
 const modules = (tables, at) => tables.filter((t) => standsAt(t, at)).reduce((n, t) => n + modulesOf(t).length, 0);
 const at = (now) => ({ ...SIM, now });
@@ -26,7 +27,7 @@ const evening = () => {
   return { reservations, tables };
 };
 
-test('from the opening on the tables are those in the room and groups at them stay', () => {
+test('during service the tables of the groups at them stay', () => {
   const { reservations, tables } = evening();
   const input = inputFor(reservations, { tables, now: 1215 });
   const before = structuredClone(tables);
@@ -45,8 +46,8 @@ test('a group gone is not planned and never missing', () => {
   const reservations = [group(1, 4, '19:30', { d: 60, left: 1200 }), group(2, 2, '21:00')];
   for (const now of [1150, 1215]) {
     const { best } = solve(inputFor(reservations, { now }));
-    assert.ok(!best.missing.some((m) => m.id === 1), `at ${now}`);
-    assert.equal(best.missing.length, now < 1170 ? 0 : 1);
+    assert.deepEqual([own(best.tables, 1), best.missing], [[], []], `at ${now}`);
+    assert.ok(own(best.tables, 2).length, `at ${now}`);
   }
 });
 
@@ -62,12 +63,12 @@ test('before the opening a group marked as arrived keeps its place and new table
   assertClean(best.tables, reservations, input);
 });
 
-test('during service fitGroup brings no table from storage and offers no past time', () => {
+test('during service fitGroup brings no table beyond the stock and offers no past time', () => {
   const reservations = [group(1, 4, '19:30', { d: 120 })];
   const tables = [table({ x: 1600, y: 800, k: 2, h: [0, 0], p: 1 })];
   const asked = group(2, 4, '20:30');
-  assert.ok(fitGroup(tables, asked, inputFor(reservations)).tables);
-  const out = fitGroup(tables, asked, inputFor(reservations, { now: 1225 }));
+  assert.ok(fitGroup(tables, asked, inputFor(reservations, { tables, now: 1225 })).tables);
+  const out = fitGroup(tables, asked, inputFor(reservations, { tables, now: 1225, ...stocked(2) }));
   assert.equal(out.tables, null);
   assert.ok(
     out.times.every((t) => t >= '20:25'),
@@ -96,4 +97,124 @@ test('a group whose table was still to be set up is seated again', () => {
   const tables = [table({ x: 1600, y: 800, p: null }), table({ x: 1900, y: 800, p: 1, s: 1250 })];
   const { best } = solve(inputFor(reservations, { tables, now: 1200 }));
   assert.deepEqual(best.missing, []);
+});
+
+// Eight large groups and the room still empty when the evening is under way.
+const LATE = [
+  [2, 10, '19:30', 180],
+  [3, 9, '21:45', 180],
+  [4, 8, '20:45', 150],
+  [9, 10, '19:30', 180],
+  [11, 10, '19:45', 180],
+  [12, 10, '20:30', 180],
+  [13, 10, '21:00', 180],
+  [14, 16, '22:00', 180],
+].map(([id, p, t, d]) => group(id, p, t, { d }));
+const DATED = { open: '19:00', reset: 20, date: '2026-12-25' };
+
+function late(now, fields) {
+  const env = makeEnv({ zones: [[75, 75, 210, 440]] }, LATE);
+  return inputFor(LATE, { env, sim: DATED, now, ...stocked(70), ...fields });
+}
+
+/** Every group seated, nothing said, and no table set up at a minute already past. */
+function assertArranged(plan, input, now) {
+  assert.deepEqual(plan.missing, []);
+  const seated = new Set(plan.tables.map((t) => t.p));
+  assert.ok(input.reservations.every((r) => seated.has(r.id)));
+  assert.deepEqual(checkEvening(plan.tables, input.reservations, input.env, at(now), input.limits).warnings, []);
+  assert.ok(plan.tables.every((t) => t.s === undefined || t.s >= now));
+}
+
+test('until a group has a table the room is arranged as before the opening, at any hour', () => {
+  const early = solve(late(1139)).best;
+  assertArranged(early, late(1139), 1139);
+  for (const now of [1140, 1215]) {
+    const input = late(now);
+    const { best } = solve(input);
+    assertArranged(best, input, now);
+    assert.equal(best.people, 83);
+  }
+  const { sim: _, ...undated } = late(null);
+  assert.equal(solve({ ...undated, sim: { open: '19:00', reset: 20 } }).best.people, 83);
+});
+
+test('with no group at a table, free tables may change and fixed ones stay', () => {
+  const spare = table({ x: 1600, y: 800 });
+  const fixed = table({ x: 1850, y: 800, lock: true });
+  const input = late(1215, { tables: [spare, fixed] });
+  const { best } = solve(input);
+  assertArranged(best, input, 1215);
+  assert.deepEqual(spot(best.tables.find((t) => t.lock)), [1850, 800]);
+});
+
+test('a group past its end and never marked is not planned', () => {
+  const { best } = solve(late(1351));
+  const seated = new Set(best.tables.map((t) => t.p));
+  assert.deepEqual(
+    LATE.filter((r) => !seated.has(r.id)).map((r) => r.id),
+    [2, 9],
+  );
+  assert.deepEqual(best.missing, []);
+});
+
+// One couple at its table and another coming, after the opening.
+const COUPLE = [group(1, 2, '20:30')];
+const SET = [table({ x: 1600, y: 800, p: 1 })];
+const newcomer = group(2, 2, '21:00');
+const room = (fields) => inputFor(COUPLE, { tables: SET, now: 1215, ...fields });
+
+test('during service a group with no place gets one table more, and nothing else changes', () => {
+  const out = fitGroup(SET, newcomer, room());
+  assert.equal(out.tables.length, 2);
+  assert.deepEqual(out.tables[0], SET[0]);
+  assert.equal(out.tables[1].p, 2);
+  assert.equal(out.tables[1].s, undefined);
+  assertClean(out.tables, [...COUPLE, newcomer], room());
+  const none = fitGroup(SET, newcomer, room(stocked(1)));
+  assert.equal(none.tables, null);
+});
+
+test('during service a free table is used before one is carried in', () => {
+  const tables = [...SET, table({ x: 1900, y: 800 })];
+  const out = fitGroup(tables, newcomer, room({ tables }));
+  assert.equal(out.tables.length, 2);
+  assert.deepEqual(spot(out.tables.find((t) => t.p === 2)), [1900, 800]);
+});
+
+test('during service a group gets no more than one table from storage', () => {
+  for (const asked of [group(2, 30, '21:00'), group(2, 6, '21:00', { tv: 2 })]) {
+    assert.ok(fitGroup(SET, asked, inputFor(COUPLE, { tables: SET })).tables, `${asked.p} before`);
+    assert.equal(fitGroup(SET, asked, room()).tables, null, `${asked.p} during service`);
+  }
+});
+
+test('during service "Disponi" adds a table for who is out and moves nobody', () => {
+  const reservations = [...COUPLE, newcomer, group(3, 6, '21:00')];
+  const input = inputFor(reservations, { tables: SET, now: 1215 });
+  const run = updateEvening(input);
+  let step = run.next();
+  while (!step.done) step = run.next();
+  const { missing, tables, proposal } = step.value;
+  assert.deepEqual([missing, proposal], [[], null]);
+  assert.deepEqual(own(tables, 1), SET);
+  assert.equal(tables.length, 3);
+  assertClean(tables, reservations, input);
+});
+
+test('who has a table never moves during service, whoever asks', () => {
+  const people = [2, 4, 6, 8, 3, 5];
+  for (let seed = 0; seed < 12; seed++) {
+    const reservations = people.map((_, i) =>
+      group(i + 1, people[(i + seed) % people.length], ['20:00', '20:30', '21:00'][(i * 7 + seed) % 3]),
+    );
+    const first = solve(inputFor(reservations.slice(0, 4))).best.tables;
+    const now = 1180 + seed * 15;
+    const input = inputFor(reservations, { tables: first, now });
+    const run = updateEvening(input);
+    let step = run.next();
+    while (!step.done) step = run.next();
+    const kept = step.value.tables.filter((t) => first.some((f) => f.p === t.p));
+    assert.deepEqual(sorted(kept), sorted(first), `seed ${seed}`);
+  }
 });

@@ -9,6 +9,14 @@ import { interval, standsAt } from './timeline.js';
 export const opening = (sim) => interval({ t: sim.open }, sim)?.from ?? (sim.open ? toMinutes(sim.open) || 0 : 0);
 
 /**
+ * Whether service has begun: the opening is past and some group has a table.
+ * Until then the room is still being set up, whatever the hour.
+ * @param {object[]} records the tables as they were when the question was asked
+ */
+export const inService = (records, reservations, sim, now) =>
+  now != null && now >= opening(sim) && records.some((t) => reservations.some((r) => r.id === t.p));
+
+/**
  * Where a group is at minute `now`. Marked as gone it has left; marked as arrived
  * it is there; never marked it follows the clock.
  * @returns {'gone'|'here'|'due'} due also when the time cannot be read

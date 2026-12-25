@@ -1,7 +1,7 @@
 // Planning again with tables already in the room: keeping the table of everyone
 // who has one (updateEvening), or from nothing but never worse (redoEvening).
 import { clone } from '../core/clone.js';
-import { opening, presence } from '../evening/now.js';
+import { inService, presence } from '../evening/now.js';
 import { roomOfTable } from '../tables/place.js';
 import { modulesOf, placeKey } from '../tables/shape.js';
 import { groupOf } from './chains.js';
@@ -88,8 +88,8 @@ function* oneRoom(evening, tables, input, least) {
   const { sim, env, reservations } = evening;
   let work = 0;
   let proposal = null;
-  // During service the tables are those in the room: nothing is planned again.
-  if (input.now != null && input.now >= opening(sim)) return { proposal, work };
+  // During service nothing is planned again.
+  if (inService(input.held, reservations, sim, input.now)) return { proposal, work };
   const room = (t) => roomOfTable(t, env.p.merge);
   const had = new Set(tables.map((t) => t.p).filter((p) => p != null));
   const wanted = new Set(outside(evening, tables).map(({ group }) => group.room));
@@ -170,10 +170,10 @@ function* update(given) {
       yield clone(answer());
     }
   }
+  // Before service a table left alone goes back to storage.
+  const carried = !inService(input.held, input.reservations, sim, now);
   const kept = answer();
 
-  // Before the opening a table left alone goes back to storage.
-  const carried = now == null || now < opening(sim);
   const limit = Number.isFinite(input.work) ? input.work : DEFAULT_WORK;
   const changed = yield* changeTables(evening, tables, input, { carried, limit });
   work += changed.work;
@@ -237,8 +237,8 @@ function* redo(given) {
   const input = { ...given, held: given.held ?? given.tables };
   const evening = eveningOf(input);
   const now = input.now ?? null;
-  // Before the opening a table left alone goes back to storage.
-  const carried = now == null || now < opening(evening.sim);
+  // Before service a table left alone goes back to storage.
+  const carried = !inService(input.held, input.reservations, evening.sim, now);
   const had = new Set(input.tables.map((t) => t.p).filter((p) => p != null));
   let best = evening.plan(input.tables.map(clone)).plan;
   yield clone(best);

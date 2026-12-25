@@ -1,8 +1,8 @@
-// The plan of an evening in progress. Before the opening the groups at a table
-// are fixed for the run; from the opening on the tables are those in the room,
-// and the groups still to come are seated on them one at a time, as fitGroup does.
+// The plan of an evening in progress. Before service (evening/now.js) the groups
+// at a table are fixed for the run; during service the tables in the room stay,
+// and the groups still to come are seated one at a time, as fitGroup does.
 import { clone } from '../core/clone.js';
-import { opening, presence } from '../evening/now.js';
+import { inService, presence } from '../evening/now.js';
 import { modulesOf, placeKey } from '../tables/shape.js';
 import { plain } from '../tables/sides.js';
 import { fit } from './insert.js';
@@ -73,7 +73,7 @@ function* seat(tables, list, own, input, layouts) {
   return { tables: out, work, wall };
 }
 
-/** planEvening from the opening on; yields as it does. */
+/** planEvening during service; yields as it does. */
 function* serving(input) {
   const evening = eveningOf(input);
   const state = stateOf(input.tables, evening, input.now);
@@ -104,7 +104,7 @@ function* serving(input) {
   return clone({ ...best, work });
 }
 
-/** planEvening before the opening, with the groups at a table fixed for the run. */
+/** planEvening before service, with the groups at a table fixed for the run. */
 function* waiting(input, planned) {
   const evening = eveningOf(input);
   const state = stateOf(input.tables, evening, input.now);
@@ -129,5 +129,6 @@ function* waiting(input, planned) {
 
 /** planEvening with a present minute. */
 export function fromNow(input, planned) {
-  return input.now >= opening(input.sim) ? serving(input) : waiting(input, planned);
+  const { held = input.tables, reservations, sim, now } = input;
+  return inService(held, reservations, sim, now) ? serving(input) : waiting(input, planned);
 }

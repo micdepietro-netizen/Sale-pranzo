@@ -336,7 +336,7 @@ function start(done, { again = 0, pushed = false, why = '', before = ctx.S.table
   proposals.value = null;
   busy.value = { progress: null };
   had ??= seatedNow();
-  const kind = underWay() || had.size ? 'updateEvening' : 'planEvening';
+  const kind = had.size ? 'updateEvening' : 'planEvening';
   // Who had a table when the button was pressed: the others may get one and lose it
   // again from one proposal to another.
   run = {
