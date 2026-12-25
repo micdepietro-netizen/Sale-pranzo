@@ -478,3 +478,19 @@ test('the layouts analysed for one evening serve another and change no result', 
   assert.ok(shared.warnings.length);
   assert.equal(layouts.size, size);
 });
+
+test('a table ready now serves a group late and not marked arrived, or gone after it', () => {
+  // Booked at 19:30 for 60 minutes; the table is free from 19:45.
+  const tables = [at(1600, 800, { e: 1185 }), at(1600, 800, { p: 1, s: 1185 })];
+  const said = (marks, now) =>
+    checkEvening(tables, [{ id: 1, n: 'G1', t: '19:30', d: 60, p: 2, ...marks }], makeEnv(), { ...SIM, now }, NONE)
+      .general;
+  const notReady = ['G1: il suo tavolo non è pronto alle 19:30'];
+  assert.deepEqual(said({}, 1185), []);
+  assert.deepEqual(said({}, 1300), []);
+  assert.deepEqual(said({ arr: 1186 }, 1190), []);
+  assert.deepEqual(said({ left: 1200 }, 1200), []);
+  // Not there yet, and without the present minute.
+  assert.deepEqual(said({}, 1180), notReady);
+  assert.deepEqual(said({}, null), notReady);
+});

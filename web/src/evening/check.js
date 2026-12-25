@@ -102,8 +102,16 @@ export function checkEvening(tables, reservations, env, sim, limits, layouts = n
     general.add(text);
   };
   const byId = new Map(reservations.map((r) => [r.id, r]));
+  // Late and not marked arrived, a group sits down now, or was to have left by
+  // now: its table is asked for from then; `booked` is the time it is told with.
+  const sitting = (r) => {
+    const time = interval(r, sim);
+    if (!time) return time;
+    const late = r.arr == null && sim.now > time.from;
+    return { ...time, booked: time.from, from: late ? Math.min(sim.now, time.to) : time.from };
+  };
   const groups = new Map(
-    reservations.map((r) => [r.id, { name: r.n, time: interval(r, sim), sat: r.arr != null || r.left != null }]),
+    reservations.map((r) => [r.id, { name: r.n, time: sitting(r), sat: r.arr != null || r.left != null }]),
   );
   const spans = moments(tables);
   const standing = spans.map((span) => span.idx.map((i) => tables[i]));
@@ -134,7 +142,7 @@ export function checkEvening(tables, reservations, env, sim, limits, layouts = n
 
   // A group that stays past its estimate keeps the table: the one not ready is the next.
   const late = overruns(tables, reservations, env, sim);
-  const notReady = ({ name, time }) => say(`${name}: il suo tavolo non è pronto alle ${hhmm(time.from)}`);
+  const notReady = ({ name, time }) => say(`${name}: il suo tavolo non è pronto alle ${hhmm(time.booked)}`);
   for (const t of tables) {
     const group = groups.get(t.p);
     if (!group?.time) continue;

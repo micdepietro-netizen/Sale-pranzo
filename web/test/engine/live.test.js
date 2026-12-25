@@ -6,6 +6,7 @@ import { alternatives } from '../../src/engine/other.js';
 import { planEvening, solve } from '../../src/engine/plan.js';
 import { checkEvening } from '../../src/evening/check.js';
 import { movesList } from '../../src/evening/movelist.js';
+import { tableStates } from '../../src/evening/states.js';
 import { standsAt } from '../../src/evening/timeline.js';
 import { modulesOf } from '../../src/tables/shape.js';
 import { makeEnv, table } from '../helpers.js';
@@ -358,4 +359,119 @@ test('who has a table never moves during service, whoever asks', () => {
     const kept = step.value.tables.filter((t) => first.some((f) => f.p === t.p));
     assert.deepEqual(sorted(kept), sorted(first), `seed ${seed}`);
   }
+});
+
+// 20:15: a couple on its way, and a group booked at 20:00 that is late, not
+// marked arrived and without a table. The stock has no module left to carry.
+const COMING = group(1, 2, '20:30');
+const TARDY = group(2, 4, '20:00');
+const held = table({ x: 1600, y: 800, p: 1 });
+/** The four seats that another group left at 19:50, ready at 20:10. */
+const freed = () => ({
+  reservations: [COMING, group(3, 4, '19:30', { arr: 1170, left: 1190 }), TARDY],
+  tables: [held, four({ x: 1900, p: 3 })],
+});
+const evenings = {
+  'a table freed after its time': freed,
+  'two free tables to join': () => ({
+    reservations: [COMING, { ...TARDY, p: 6 }],
+    tables: [held, table({ x: 1900, y: 800 }), table({ x: 2100, y: 800 })],
+  }),
+  'the free time of a fixed table': () => {
+    const { reservations, tables } = freed();
+    return { reservations, tables: [held, { ...tables[1], lock: true }] };
+  },
+};
+/** The group asked again with the records it got, the clock at `now`. */
+const askedAgain = (tables, reservations, r, now) =>
+  fitGroup(tables, r, inputFor(reservations, { tables, now, ...stocked(3) }));
+const warningsAt = (tables, reservations, now) =>
+  checkEvening(tables, reservations, makeEnv({}, reservations), at(now), stocked(3).limits).warnings.filter((w) =>
+    w.includes('pronto'),
+  );
+
+for (const [name, made] of Object.entries(evenings)) {
+  test(`a group late takes at once ${name}`, () => {
+    const { reservations, tables } = made();
+    const r = reservations.at(-1);
+    const out = fitGroup(tables, r, inputFor(reservations, { tables, now: 1215, ...stocked(3) }));
+    assert.ok(out.tables && !out.wall);
+    assert.equal(modules(out.tables, 1215), modules(tables, 1215), 'nothing from storage');
+    assert.equal(own(out.tables, 2).length, 1);
+    assert.deepEqual(own(out.tables, 1), [held]);
+    assert.deepEqual(warningsAt(out.tables, reservations, 1215), []);
+    // Asked again, also once its time is over, and marked arrived: the same table.
+    const arrived = reservations.map((x) => (x.id === 2 ? { ...x, arr: 1216 } : x));
+    for (const [now, res] of [
+      [1216, reservations],
+      [1260, reservations],
+      [1325, reservations],
+      [1216, arrived],
+      [1217, reservations],
+    ]) {
+      const again = askedAgain(out.tables, res, res.at(-1), now);
+      assert.ok(again.tables, `at ${now}`);
+      assert.deepEqual(own(again.tables, 2).map(spot), own(out.tables, 2).map(spot), `at ${now}`);
+      assert.deepEqual(warningsAt(out.tables, res, now), [], `at ${now}`);
+    }
+  });
+}
+
+test('a group late takes no free table it would still hold when the next group comes', () => {
+  // Booked until 22:00 it would leave the table ready at 22:20; sitting down now, at 22:35.
+  const reservations = [COMING, group(3, 4, '19:30', { arr: 1170, left: 1190 }), group(4, 4, '22:20'), TARDY];
+  const tables = [held, four({ x: 1900, p: 3, e: 1300 }), four({ x: 1900, p: 4, s: 1300 })];
+  const out = fitGroup(tables, TARDY, inputFor(reservations, { tables, now: 1215 }));
+  assert.equal(own(out.tables, 2).length, 1);
+  assert.notEqual(own(out.tables, 2)[0].x, 1900);
+  assert.equal(out.tables.length, tables.length + 1, 'one from storage');
+  const arrived = [...reservations.slice(0, 3), { ...TARDY, arr: 1216 }];
+  assert.deepEqual(warningsAt(out.tables, arrived, 1216), []);
+});
+
+test('the table of a group late is shown as its own', () => {
+  const { reservations, tables } = freed();
+  const out = fitGroup(tables, TARDY, inputFor(reservations, { tables, now: 1215 }));
+  const shown = tableStates(out.tables, reservations, makeEnv({}, reservations), at(1215), { at: 1215, now: 1215 });
+  const its = shown.filter((s) => s.who?.id === 2);
+  assert.deepEqual(
+    its.map((s) => spot(out.tables[s.i])),
+    [[1900, 800]],
+  );
+});
+
+test('a group late takes a free table before one against the wall or from storage', () => {
+  const { reservations, tables } = freed();
+  const out = fitGroup(tables, TARDY, inputFor(reservations, { tables, now: 1215 }));
+  assert.equal(modules(out.tables, 1215), modules(tables, 1215));
+  assert.equal(own(out.tables, 2)[0].x, 1900);
+});
+
+test('"Disponi" gives a group late the free table of the room', () => {
+  const { reservations, tables } = freed();
+  const run = updateEvening(inputFor(reservations, { tables, now: 1215, ...stocked(3) }));
+  let step = run.next();
+  while (!step.done) step = run.next();
+  assert.deepEqual(step.value.missing, []);
+  assert.deepEqual(own(step.value.tables, 2).map(spot), [[1900, 800]]);
+  assert.deepEqual(own(step.value.tables, 1), [held]);
+});
+
+test('a group late and divided takes the free tables of the room', () => {
+  const gone = (id) => group(id, 4, '19:30', { arr: 1170, left: 1190 });
+  const reservations = [COMING, gone(3), gone(4), group(2, 8, '20:00', { tv: 2 })];
+  const tables = [held, four({ x: 1600, y: 1200, p: 3 }), four({ x: 1900, y: 1200, p: 4 })];
+  const out = fitGroup(tables, reservations[3], inputFor(reservations, { tables, now: 1215, ...stocked(5) }));
+  assert.equal(own(out.tables, 2).length, 2);
+  assert.equal(modules(out.tables, 1215), 5);
+});
+
+test('a group late and divided takes one table of the room and one from storage', () => {
+  const reservations = [COMING, group(3, 4, '19:30', { arr: 1170, left: 1190 }), group(2, 8, '20:00', { tv: 2 })];
+  const tables = [held, four({ x: 1900, p: 3 })];
+  const out = fitGroup(tables, reservations[2], inputFor(reservations, { tables, now: 1215, ...stocked(9) }));
+  assert.equal(own(out.tables, 2).length, 2);
+  assert.equal(own(out.tables, 2).filter((t) => t.brought === 1215).length, 1, 'one from storage, not two');
+  assert.equal(own(out.tables, 2).filter((t) => t.x === 1900).length, 1);
+  assert.deepEqual(warningsAt(out.tables, reservations, 1215), []);
 });

@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
 import timed from './timed.cjs';
+import liveHelpers from './live.cjs';
 
 const { APP, launch, openApp } = browserHelpers;
 const { PHONE, TABLET, timedState } = timed;
+const { mark } = liveHelpers;
 
 let browser;
 before(async () => {
@@ -424,5 +426,29 @@ test('in service "Disponi" gives a group that asked to be divided both its table
   await button(page, 'Disponi i tavoli').click();
   await waitTables(page, 2);
   assert.equal(await tablesOf(page, 2), 2);
+  await finish(app);
+});
+
+test('in service a group late takes at once the table another group has left, also once arrived', async () => {
+  const res = [
+    booking(1, 'Verdi', '21:00', 4),
+    booking(2, 'Gialli', '19:30', 4, { arr: 1170, left: 1245 }),
+    booking(3, 'Bassi', '21:00', 4),
+  ];
+  const app = await open(small([table(150, 2, 1), table(600, 2, 2)], res, { date: '2026-12-24', stock: 60 }), {
+    now: timed.NOW,
+  });
+  const { page } = app;
+  await row(page, 'Bassi').click();
+  await seen(panel(page).getByText("C'è posto alle 21:00"));
+  await close(page);
+  await waitTables(page, 3);
+  const given = async () => (await state(page)).tables.filter((t) => t.p === 3).map((t) => [t.x, t.y, t.s]);
+  const before = await given();
+  // From when the table is ready again, 21:05.
+  assert.deepEqual(before, [[600, 200, 1265]]);
+  await mark(page, 'Bassi', 'Arrivato');
+  assert.deepEqual(await given(), before);
+  assert.equal(await page.getByText('non è pronto').count(), 0);
   await finish(app);
 });

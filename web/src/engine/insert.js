@@ -40,7 +40,8 @@ import { wallTables } from './wall.js';
  *   have their own ceilings (otherTimes).
  *   With now, the present minute: nothing moves in the past, a group already at
  *   its table only keeps it and times before now are not offered. During service
- *   a group gets at most one table from storage, a divided one those it asked for.
+ *   a group gets at most one table from storage, a divided one those it asked
+ *   for, and one late and not marked arrived takes what of the room is free now.
  * @returns {{tables:object[]|null,times:string[],wall?:boolean}} the new records, or null;
  *   wall: the new table is against the wall. Without a table, or with one only against the
  *   wall, times are the nearest one before and after with a table away from the wall (times.js)
@@ -208,14 +209,14 @@ function prepare(tables, reservation, input, { own, checks, layouts, held: their
    * During service, a group that asked to be divided: as many tables as asked,
    * in joined rooms, those of the room first and the others from storage.
    */
-  function divided(group, all) {
+  function divided(group, all, seat = group) {
     const parts = split(group.p, group.tv);
     const rooms = group.room < 0 ? [...new Map(ROOMS.map((_, r) => [roomGroup(r, env.p), r])).values()] : [group.room];
     // For each of them, the lists with no part seated, with one, with two and so on.
     const ways = rooms.map((room) => {
       const steps = [kept];
       for (const p of parts) {
-        const next = inRoom({ ...group, p, tv: 1, room }, steps.at(-1));
+        const next = inRoom({ ...seat, p, tv: 1, room }, steps.at(-1));
         if (!next) break;
         steps.push(next);
       }
@@ -254,12 +255,29 @@ function prepare(tables, reservation, input, { own, checks, layouts, held: their
     return null;
   }
 
+  /** A free table of the room for the group, one that fits or else free ones joined; or null. */
+  function joinedOrFree(group, all) {
+    const found = firstPassing(reused(there, group), all);
+    if (found || group.tv > 1) return found;
+    space ??= added ? added.emptied() : built(new Space(env, LEAN));
+    const list = reshapeFor(group, kept, { ...ctx, space });
+    return list && firstPassing([list], all);
+  }
+
   /** The first list of the ways that passes the checks, for the group as booked in r. */
   function attempt(r, group, anew) {
     byId.set(r.id, r);
     const all = [...others, r];
+    // A group late and not marked arrived sits down now, not at its time.
+    const late = serving && r.arr == null && r.left == null && group.from < now;
+    const sits = late ? { ...group, from: Math.min(now, group.to) } : null;
     let found = firstPassing(onOwn(there, mine, group), all);
+    if (sits) found ??= firstPassing(onOwn(there, mine, sits), all);
     if (seated) return found;
+    // For another table of the room it stays its whole time from now, so that
+    // "Arrivato" pressed after changes nothing.
+    const stay = now - group.from;
+    const waiting = late && now < group.to ? { ...sits, to: group.to + stay, ready: group.ready + stay } : null;
     found ??= firstPassing(reused(there, group), all);
     if (!found && anew && !serving) found = onNew(group, all);
     const minutes = readyAt.filter((at) => at <= group.from).length;
@@ -272,7 +290,8 @@ function prepare(tables, reservation, input, { own, checks, layouts, held: their
       if (list) found = firstPassing([list], all);
       else failed.add(call);
     }
-    if (serving && group.tv > 1) return found ?? (anew ? divided(group, all) : null);
+    if (waiting) found ??= joinedOrFree(waiting, all);
+    if (serving && group.tv > 1) return found ?? (anew ? divided(group, all, waiting ?? group) : null);
     if (!found && anew && serving) found = onNew(group, all);
     if (!found && anew) found = firstPassing(fromShed(built(added).squeezed(), kept), all, true);
     return found;
