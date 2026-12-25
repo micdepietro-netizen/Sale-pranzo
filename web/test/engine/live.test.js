@@ -188,6 +188,16 @@ test('during service a group that is not divided gets no more than one table fro
   assert.equal(fitGroup(SET, asked, room()).tables, null);
 });
 
+test('a table from storage during service says when it was asked for', () => {
+  const marks = (tables) => tables.filter((t) => t.p === 2).map((t) => t.brought);
+  const asked = group(2, 30, '21:00');
+  const before = fitGroup(SET, asked, inputFor(COUPLE, { tables: SET }));
+  assert.ok(marks(before.tables).every((m) => m === undefined));
+  const carried = fitGroup([SET[0]], group(2, 2, '21:00'), room({ tables: [SET[0]] }));
+  assert.deepEqual(marks(carried.tables), [room().now]);
+  assert.equal(carried.tables.filter((t) => t.brought !== undefined).length, 1);
+});
+
 test('during service a divided group gets as many tables as it asked for, those of the room first', () => {
   const asked = group(2, 6, '21:00', { tv: 2 });
   const one = table({ x: 1900, y: 800 });

@@ -173,6 +173,13 @@ function prepare(tables, reservation, input, { own, checks, layouts, held: their
     for (const list of lists) if (accepts(list, all, fresh)) return list;
     return null;
   };
+  /** The lists, their new tables on `base` marked with the minute when service asks for them. */
+  function* fromShed(lists, base) {
+    for (const list of lists) {
+      if (serving) for (const t of list.slice(base.length)) t.brought = now;
+      yield list;
+    }
+  }
   // During service storage gives a group that is not divided one table.
   function* allowed(lists) {
     for (const list of lists) if (!serving || list.length === kept.length + 1) yield list;
@@ -180,12 +187,13 @@ function prepare(tables, reservation, input, { own, checks, layouts, held: their
   /** New tables with the aisles free; keeps their maker for what follows. */
   function onNew(group, all) {
     added = built(newTables(kept, group, env, limits.stock));
-    const found = firstPassing(allowed(added.clear()), all, true);
+    const found = firstPassing(allowed(fromShed(added.clear(), kept)), all, true);
     // A side passage wider than the gap leaves places nobody can reach: once
     // more with that much between all the tables.
     const wide = accessWidth(env.p);
     if (found || wide <= seatGap(env.p)) return found;
-    return firstPassing(allowed(built(newTables(kept, group, env, limits.stock, wide)).clear()), all, true);
+    const apart = built(newTables(kept, group, env, limits.stock, wide));
+    return firstPassing(allowed(fromShed(apart.clear(), kept)), all, true);
   }
 
   /** A table of the room for one part of a divided group, taken or joined; or null. */
@@ -236,10 +244,10 @@ function prepare(tables, reservation, input, { own, checks, layouts, held: their
     const wide = accessWidth(env.p);
     for (const gap of wide > seatGap(env.p) ? [undefined, wide] : [undefined]) {
       const made = built(newTables(base, group, env, limits.stock, gap));
-      for (const list of made.clear())
+      for (const list of fromShed(made.clear(), base))
         if (list.length === base.length + group.tv && accepts(list, all, true)) return list;
       if (gap === undefined && group.tv === 1) {
-        const found = firstPassing(made.squeezed(), all, true);
+        const found = firstPassing(fromShed(made.squeezed(), base), all, true);
         if (found) return found;
       }
     }
@@ -266,7 +274,7 @@ function prepare(tables, reservation, input, { own, checks, layouts, held: their
     }
     if (serving && group.tv > 1) return found ?? (anew ? divided(group, all) : null);
     if (!found && anew && serving) found = onNew(group, all);
-    if (!found && anew) found = firstPassing(built(added).squeezed(), all, true);
+    if (!found && anew) found = firstPassing(fromShed(built(added).squeezed(), kept), all, true);
     return found;
   }
 
@@ -277,7 +285,7 @@ function prepare(tables, reservation, input, { own, checks, layouts, held: their
     const all = [...others, reservation];
     const carried = () => {
       spaces++;
-      return firstPassing(wallTables(asked, kept, env, limits.stock), all, true);
+      return firstPassing(fromShed(wallTables(asked, kept, env, limits.stock), kept), all, true);
     };
     const slid = () => {
       const list = reshapeFor(asked, kept, { ...ctx, space: space ?? built(new Space(env, LEAN)), wall: true });

@@ -101,14 +101,19 @@ export function setDate(date) {
 /**
  * Saves a copy of the evening on screen under another name and with another
  * date, and opens it. What happened on the day of the original stays with it:
- * arrivals, departures and the moves done. Without a server the original is
+ * arrivals, departures and the moves done; the tables brought from storage are
+ * there from the start. Without a server the original is
  * saved first, so that none of that is lost.
  */
 export async function saveCopy(name, date) {
   const { S } = ctx;
   const tables = structuredClone(S.tables);
   const res = structuredClone(S.res);
-  for (const t of tables) delete t.done;
+  for (const t of tables) {
+    delete t.done;
+    delete t.brought;
+    delete t.carried;
+  }
   for (const r of res) {
     delete r.arr;
     delete r.left;

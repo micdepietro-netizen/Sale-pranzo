@@ -2,7 +2,7 @@
 // after one for the preparation of the room. The moves are those of
 // checkEvening; here they are gathered and named.
 import { hhmm, toMinutes } from '../core/format.js';
-import { modulesOf } from '../tables/shape.js';
+import { modulesOf, placeKey } from '../tables/shape.js';
 import { checkEvening } from './check.js';
 import { eveningOf } from './evening.js';
 import { minuteOf, nameOf } from './groups.js';
@@ -13,9 +13,10 @@ import { interval, moments, standsAt } from './timeline.js';
 
 /**
  * @typedef {object} MoveEntry
- * @property {'setup'|'join'|'split'|'move'|'place'} kind setup: the room is
- *   prepared; join, split: fewer or more tables after; move: tables pass from
- *   one to another; place: whole tables go elsewhere
+ * @property {'setup'|'join'|'split'|'move'|'place'|'bring'} kind setup: the room
+ *   is prepared; join, split: fewer or more tables after; move: tables pass from
+ *   one to another; place: whole tables go elsewhere; bring: tables come from
+ *   storage with the evening begun
  * @property {number} at          minute of the set-up; for setup the start of service
  * @property {string} title
  * @property {string} [detail]    only for setup
@@ -30,7 +31,8 @@ import { interval, moments, standsAt } from './timeline.js';
  *   table that is to be taken apart
  * @property {string} [coming]    who is still awaited at those tables before the
  *   set-up, in a sentence
- * @property {number[]} records   indexes of the records on which "Fatto" writes done
+ * @property {number[]} records   indexes of the records on which "Fatto" writes
+ *   done, or carried for bring
  * @property {boolean} done
  * @property {boolean} late       its minute is past and it is not done
  * @property {number|null} in     minutes left, while it is neither done nor late
@@ -160,6 +162,59 @@ function entryOf(set, at, context) {
   };
 }
 
+/**
+ * A row for the tables each group waits for from storage: a place brought with
+ * the evening begun, asked of the first group that uses it.
+ */
+function bringing({ tables, names, byId, sim, now }) {
+  const places = new Map();
+  tables.forEach((t, i) => {
+    // With a set-up time it is moved by a set-up, which has its own row.
+    if (t.brought === undefined || t.s !== undefined) return;
+    const key = placeKey(t);
+    places.set(key, [...(places.get(key) ?? []), i]);
+  });
+  const rows = new Map();
+  for (const records of places.values()) {
+    const own = records.map((i) => tables[i]);
+    const [group] = groupsOf(own, byId, sim);
+    if (!group) continue;
+    const at = Math.max(own[0].brought, group.arrival);
+    const done = own.every((t) => t.carried);
+    const key = [at, group.id, done].join();
+    if (!rows.has(key)) rows.set(key, { at, group, done, records: [], found: [] });
+    const row = rows.get(key);
+    row.records.push(...records);
+    row.found.push({ name: names[records[0]], modules: modulesOf(own[0]).length });
+  }
+  return [...rows.values()].map(({ at, group, done, records, found }) => {
+    found.sort((a, b) => byNumber(a.name, b.name));
+    const involved = found.map((x) => x.name);
+    return {
+      kind: 'bring',
+      at,
+      title: `Porta ${list(involved)} per ${group.name}`,
+      groups: [group],
+      tables: involved,
+      moves: found.map(({ name, modules }, i) => ({
+        n: i + 1,
+        text:
+          modules === 1
+            ? `Porta il tavolo ${name} al suo nuovo posto.`
+            : `Porta ${modules} tavoli di ${name} al loro nuovo posto.`,
+        moves: [],
+      })),
+      modules: found.reduce((sum, x) => sum + x.modules, 0),
+      blocked: 0,
+      occupied: [],
+      records,
+      done,
+      late: !done && now !== null && now > at,
+      in: !done && now !== null && now <= at ? at - now : null,
+    };
+  });
+}
+
 /** The preparation of the room, done once service has started. */
 function preparation(service, sim, now) {
   const done = now !== null && now >= service;
@@ -225,6 +280,7 @@ export function movesList(tables, reservations, env, sim, { now, moves }) {
     )
     // A set-up that makes no table has nothing "Fatto" could be written on.
     .filter((entry) => entry.records.length > 0)
+    .concat(bringing(context))
     .sort(inOrder);
   // What the check moves before service is part of preparing the room.
   return tables.length ? [preparation(service, sim, now), ...entries] : entries;

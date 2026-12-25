@@ -17,6 +17,9 @@ export function movesNow() {
 
 export const keyOf = (entry) => `${entry.at}:${entry.records.join()}`;
 
+/** What "Fatto" writes on the records of the entry. */
+const markOf = (entry) => (entry.kind === 'bring' ? 'carried' : 'done');
+
 /** The departures written by "Fatto" here, so that taking it back takes them back too. */
 const sentAway = new Map();
 
@@ -28,10 +31,11 @@ export function markDone(entry) {
   const now = presentMinute();
   const shown = rememberList();
   const records = new Set(entry.records);
+  const mark = markOf(entry);
   // Read from the entry, made before done is written: a move done has no occupants.
   const gone = new Set(now === null ? [] : entry.occupied.map((o) => o.id));
   const left = [];
-  ctx.S.tables = ctx.S.tables.map((t, i) => (records.has(i) ? { ...t, done: true } : t));
+  ctx.S.tables = ctx.S.tables.map((t, i) => (records.has(i) ? { ...t, [mark]: true } : t));
   ctx.S.res = ctx.S.res.map((r) => {
     if (!gone.has(r.id) || r.left != null || now < r.arr) return r;
     left.push([r.id, now]);
@@ -50,7 +54,7 @@ export function takeBack(entry) {
   ctx.S.tables = ctx.S.tables.map((t, i) => {
     if (!records.has(i)) return t;
     const rest = { ...t };
-    delete rest.done;
+    delete rest[markOf(entry)];
     return rest;
   });
   ctx.S.res = ctx.S.res.map((r) => {

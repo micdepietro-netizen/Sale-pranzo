@@ -204,3 +204,66 @@ test('a table that crosses into another room takes a name of that room', () => {
   const [entry] = listOf(tables, [], 1270, { doors: true });
   assert.deepEqual(texts(entry), ['Porta il tavolo R1 al suo nuovo posto: diventa Q1.']);
 });
+
+// A table brought from storage with the evening begun: it stands all evening.
+const fromStorage = (x, fields) => at(x, { brought: 1215, ...fields });
+
+test('a table from storage is a row at the time its group needs it', () => {
+  const reservations = [booking(1, 'Rossi', '21:00', 90, 4)];
+  const tables = [fromStorage(1100, { p: 1 })];
+  const entry = {
+    kind: 'bring',
+    at: 1260,
+    title: 'Porta R1 per Rossi',
+    groups: [{ id: 1, name: 'Rossi', people: 4, arrival: 1260 }],
+    tables: ['R1'],
+    moves: [{ n: 1, text: 'Porta il tavolo R1 al suo nuovo posto.', moves: [] }],
+    modules: 1,
+    blocked: 0,
+    occupied: [],
+    records: [0],
+    done: false,
+    late: false,
+    in: 30,
+  };
+  assert.deepEqual(listOf(tables, reservations, 1230), [entry]);
+  assert.deepEqual(listOf([{ ...tables[0], carried: true }], reservations, 1270), [{ ...entry, done: true, in: null }]);
+});
+
+test('a table brought for a group already due is needed from then', () => {
+  const reservations = [booking(1, 'Rossi', '19:30', 90, 4)];
+  const [entry] = listOf([fromStorage(1100, { p: 1, k: 2 })], reservations, 1230);
+  assert.deepEqual([entry.at, entry.late, entry.modules], [1215, true, 2]);
+  assert.deepEqual(texts(entry), ['Porta 2 tavoli di R1 al loro nuovo posto.']);
+});
+
+test('the tables from storage of one group are one row, but a done one stays apart', () => {
+  const reservations = [booking(1, 'Rossi', '21:00', 90, 8, {})];
+  const tables = [fromStorage(1100, { p: 1 }), fromStorage(1500, { p: 1 })];
+  const rows = (list) => listOf(list, reservations, 1230).map((e) => [e.title, e.records, e.done]);
+  assert.deepEqual(rows(tables), [['Porta R1 e R2 per Rossi', [0, 1], false]]);
+  assert.deepEqual(rows([{ ...tables[0], carried: true }, tables[1]]), [
+    ['Porta R1 per Rossi', [0], true],
+    ['Porta R2 per Rossi', [1], false],
+  ]);
+});
+
+test('one table from storage used twice is one row, for its first group', () => {
+  const reservations = [booking(1, 'Rossi', '20:30', 30, 4), booking(2, 'Bianchi', '21:30', 30, 4)];
+  const tables = [fromStorage(1100, { p: 2, s: 1280 }), fromStorage(1100, { p: 1, e: 1280 })];
+  const bring = listOf(tables, reservations, 1215).filter((e) => e.kind === 'bring');
+  assert.deepEqual(
+    bring.map((e) => [e.at, e.title, e.records]),
+    [[1230, 'Porta R1 per Rossi', [1]]],
+  );
+});
+
+test('no row for a table of before the opening, nor for one no group uses', () => {
+  const reservations = [booking(1, 'Rossi', '21:00', 90, 4)];
+  for (const tables of [[at(1100, { p: 1 })], [fromStorage(1100)]]) {
+    assert.deepEqual(
+      listOf(tables, reservations, 1230).map((e) => e.kind),
+      ['setup'],
+    );
+  }
+});
