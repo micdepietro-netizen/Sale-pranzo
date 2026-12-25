@@ -151,3 +151,43 @@ test('one record for each evening; what waits is listed, counted and dropped', a
   assert.equal((await a.waiting(B)).length, 1);
   assert.equal((await b.waiting(A)).length, 1, 'what another open tab sends is left to it');
 });
+
+/** A storage whose page dies after k more changes: nothing later reaches it. */
+function dying(storage, k) {
+  return {
+    ...storage,
+    get length() {
+      return storage.map.size;
+    },
+    setItem: (key, v) => k-- > 0 && storage.setItem(key, v),
+    removeItem: (key) => k-- > 0 && storage.removeItem(key),
+  };
+}
+
+test('a page closed while it takes over: nothing is lost, nothing is there twice', async () => {
+  for (const k of [0, 1, 2, 3]) {
+    const storage = fakeStorage();
+    store(storage, null, 'a').write(record([op('1')]));
+    store(storage, null, 'b').write(record([op('2')]));
+    await store(dying(storage, k), null, 'c').take('31/12', A);
+    const d = store(storage, null, 'd');
+    assert.equal(d.count(A), 2, `counted after ${k} changes`);
+    assert.deepEqual(await d.waiting(A), [{ name: '31/12', count: 2 }], `listed after ${k} changes`);
+    const got = await d.take('31/12', A);
+    assert.deepEqual(got.ops, [op('1'), op('2')], `sent after ${k} changes`);
+    assert.equal(got.n, 2);
+    assert.equal(storage.map.size, 1);
+  }
+});
+
+test('no room for one more record until the old ones go: it is still kept', async () => {
+  const storage = fakeStorage();
+  store(storage, null, 'a').write(record([op('1')]));
+  const set = storage.setItem;
+  storage.setItem = (key, v) => {
+    if (storage.map.size && !storage.map.has(key)) throw new Error('QuotaExceededError');
+    set.call(storage, key, v);
+  };
+  assert.deepEqual((await store(storage, null, 'b').take('31/12', A)).ops, [op('1')]);
+  assert.deepEqual([...storage.map.keys()], [PENDING_KEY + 'b ' + A + ' 31/12']);
+});
