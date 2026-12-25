@@ -19,6 +19,8 @@ func withCORS(next http.Handler) http.Handler {
 			h.Set("Access-Control-Allow-Origin", "*")
 			h.Set("Access-Control-Allow-Headers", "content-type,x-pin,x-format")
 			h.Set("Access-Control-Allow-Methods", "GET,POST,DELETE,OPTIONS")
+			// The app's copy of the page is of another origin.
+			h.Set("Access-Control-Expose-Headers", "Retry-After")
 		}
 		next.ServeHTTP(w, r)
 	})
