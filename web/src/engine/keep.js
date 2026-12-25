@@ -3,7 +3,7 @@
 import { clone } from '../core/clone.js';
 import { opening, presence } from '../evening/now.js';
 import { roomOfTable } from '../tables/place.js';
-import { placeKey } from '../tables/shape.js';
+import { modulesOf, placeKey } from '../tables/shape.js';
 import { groupOf } from './chains.js';
 import { throughDone } from './done.js';
 import { fit } from './insert.js';
@@ -57,19 +57,22 @@ function replannable(tables, { byId, sim }, now) {
 /**
  * Whether no plan can seat one more: for every group out, it and those with a
  * table need at one minute more tables of 80 x 80 than the stock, even at four
- * seats each, the most one has.
+ * seats each, the most one has. A group too large for the table it sits at counts
+ * for that table.
  */
 function noMore(evening, tables, { limits }) {
   if (limits.stock == null) return false;
   const seated = new Set(tables.map((t) => t.p));
   const held = evening.reservations.flatMap((r) => {
     const group = seated.has(r.id) && !evening.gone(r) && groupOf(r, evening.sim);
-    return group ? [group] : [];
+    if (!group) return [];
+    const own = placesOf(tables, r.id).map((t) => modulesOf(t).length);
+    return [{ ...group, tables: Math.min(Math.ceil(group.p / 4), ...own) }];
   });
   const needed = (list) =>
     Math.max(
       ...list.map(({ from }) =>
-        list.reduce((n, g) => n + (g.from <= from && from < g.ready ? Math.ceil(g.p / 4) : 0), 0),
+        list.reduce((n, g) => n + (g.from <= from && from < g.ready ? (g.tables ?? Math.ceil(g.p / 4)) : 0), 0),
       ),
     );
   return outside(evening, tables).every(({ group }) => needed([...held, group]) > limits.stock);
@@ -280,6 +283,7 @@ function* redo(input) {
     if (done) {
       work += value.work;
       yield* offer(value, true);
+      if (value.alone) yield* offer(value.alone, true);
       // The present tables with the others entering, only when someone is still out.
       if (best.missing.some((m) => m.why === 'room')) {
         const held = yield* enterAll(input.tables);

@@ -84,7 +84,9 @@ function* planned(input) {
   // Those who must keep a table count before the people, as in the search.
   const held = ({ tables }) => new Set(tables.map((t) => t.p).filter((p) => input.must?.has(p))).size;
   const better = held(before) - held(found) || before.people - found.people;
-  return better > 0 ? { ...before, work: plan.work } : found;
+  const chosen = better > 0 ? { ...before, work: plan.work } : found;
+  // With tables to keep, the plan of the search alone may be the better one once repaired.
+  return input.must ? { ...chosen, alone: before } : chosen;
 }
 
 /** What the other starts and the wall read once the search is over: the panel changes the input during the pauses. */

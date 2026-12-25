@@ -160,3 +160,15 @@ test('nothing is planned again when the tables of 80 x 80 are not enough for any
   assert.equal(out.proposal, null);
   assert.equal(n, steps({ fromNothing: false }).n);
 });
+
+test('a group grown beyond the seats of its table does not make the others give up', () => {
+  const group = (id, p, r) => ({ id, n: `G${id}`, p, t: '20:30', d: 120, r, sh: 'A', cap: '' });
+  const before = [1, 2, 3, 4, 5].map((id) => group(id, 4, 'S')).concat(group(50, 4, 'Q'));
+  const { tables } = solve(inputOf(before, {}, { limits: { stock: 6, maxMoves: 4 } })).best;
+  assert.equal(seated(tables), 6);
+  // Twelve people at a table for four: they need it alone, not three of them.
+  const now = before.map((r) => (r.id === 50 ? { ...r, p: 12 } : { ...r, r: '' })).concat(group(99, 6, 'S'));
+  const input = inputOf(now, {}, { tables, limits: { stock: 9, maxMoves: 4 } });
+  const { out } = last(updateEvening(input));
+  assert.equal(seated((out.proposal ?? out).tables), 7);
+});

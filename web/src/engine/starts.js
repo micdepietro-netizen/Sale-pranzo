@@ -9,6 +9,8 @@ import { EMPTY_ROUNDS, MUST, Search } from './search.js';
 export const STARTS_WORK = 4000000;
 /** Work without a better arrangement after which a start is given up. */
 const START_IDLE = 300000;
+/** The usual evening makes 6 to 12 of them in the limit of work. */
+const MOST_STARTS = 20;
 /** Chains a round of a start takes away, at most. */
 const START_REMOVED = 8;
 
@@ -48,8 +50,9 @@ function ordered(groups, n, rnd) {
  */
 export function* otherStarts(input, from, limit, done, offer) {
   let work = from;
-  // A limit under the patience of one start buys none.
-  for (let n = 0; limit >= START_IDLE && work < from + limit && !done(); n++) {
+  // A limit under the patience of one start buys none. With few free tables a start
+  // is nearly all preparation, which is not counted as work: hence a number too.
+  for (let n = 0; n < MOST_STARTS && limit >= START_IDLE && work < from + limit && !done(); n++) {
     const search = new Search({ ...input, seed: input.seed + 1 + n, work: limit });
     search.removed = START_REMOVED;
     const { places } = search;
