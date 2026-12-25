@@ -218,6 +218,32 @@ test('during service the largest first are tried too when someone is left out', 
   assertClean(tables, reservations, input);
 });
 
+test('the round of the largest first takes no table from who sits now', () => {
+  const room = stocked(4);
+  const first = fitGroup([], group(1, 2, '20:30', { d: 180 }), inputFor([], room)).tables;
+  // The second couple is at the door: marked as arrived, or by the clock alone.
+  for (const marks of [{ arr: 1214 }, {}]) {
+    const reservations = [group(1, 2, '20:30', { d: 180 }), group(2, 2, '20:15', marks), group(3, 8, '22:00')];
+    const run = updateEvening(inputFor(reservations, { tables: first, now: 1215, ...room }));
+    let step = run.next();
+    while (!step.done) step = run.next();
+    const { missing, tables } = step.value;
+    assert.ok(own(tables, 2).length, JSON.stringify(marks));
+    assert.deepEqual(
+      missing.map((m) => m.id),
+      [3],
+    );
+  }
+});
+
+test('who has arrived is seated before a larger group still to come', () => {
+  const reservations = [...COUPLE, group(2, 2, '21:00', { arr: 1214 }), group(3, 8, '21:15'), group(4, 2, '21:00')];
+  const run = updateEvening(inputFor(reservations, { tables: SET, now: 1215, ...stocked(4) }));
+  let step = run.next();
+  while (!step.done) step = run.next();
+  assert.ok(own(step.value.tables, 2).length);
+});
+
 test('who has a table never moves during service, whoever asks', () => {
   const people = [2, 4, 6, 8, 3, 5];
   for (let seed = 0; seed < 12; seed++) {

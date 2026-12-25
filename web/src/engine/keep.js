@@ -174,18 +174,25 @@ function* update(given) {
   // Before service a table left alone goes back to storage.
   const carried = !inService(input.held, input.reservations, sim, now);
   // During service each group gets its table alone: by arrival the room may fill
-  // up badly, so the largest first are tried too.
+  // up badly, so those arrived and then the largest are tried too. Who sits now
+  // and has a table by arrival never loses it that way.
   if (!carried && outside(evening, tables).length) {
     let other = input.tables;
     const atWall = [];
     for (const way of ['plain', 'wall']) {
-      const list = outside(evening, other).sort((a, b) => b.group.p - a.group.p);
+      const list = outside(evening, other).sort(
+        (a, b) => (b.r.arr != null) - (a.r.arr != null) || b.group.p - a.group.p,
+      );
       const run = yield* enter(other, list, input, layouts, way);
       work += run.work;
       other = run.tables;
       atWall.push(...run.wall);
     }
-    if (evening.plan(other).plan.people > evening.plan(tables).plan.people) {
+    const holds = (list, r) => list.some((t) => t.p === r.id);
+    const drops = evening.reservations.some(
+      (r) => holds(tables, r) && !holds(other, r) && presence(r, evening.sim, now) === 'here',
+    );
+    if (!drops && evening.plan(other).plan.people > evening.plan(tables).plan.people) {
       tables = other;
       wall.splice(0, wall.length, ...atWall);
       yield clone(answer());
