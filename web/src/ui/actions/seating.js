@@ -203,7 +203,8 @@ export async function proposeMoves(id, signal) {
     tables: tables.map((t) => (t.p === id ? { ...t, p: null } : t)),
     reservations: res.filter((r) => r.id === id || hasTable(tables, r.id)),
   });
-  const plan = await thePlanner().plan(input, { kind: 'updateEvening', signal });
+  // Planning from nothing is left to "Disponi i tavoli": it moves whoever it can.
+  const plan = await thePlanner().plan({ ...input, fromNothing: false }, { kind: 'updateEvening', signal });
   const proposal = plan?.proposal;
   if (!proposal?.changes.length || !hasTable(proposal.tables, id) || proposal.wall?.includes(id)) return null;
   if (losers(tables, proposal.tables).length) return null;

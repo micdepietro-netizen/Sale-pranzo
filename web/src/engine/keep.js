@@ -56,12 +56,15 @@ function replannable(tables, { byId, sim }, now) {
  * as it has one, after each group seated, on a table of its own first and then
  * against the wall, and only then looks for a change of tables for those still
  * out (swap.js): the page shows the result and nobody waits for the rest.
+ * When someone is still out after that, it also plans from nothing as
+ * redoEvening does, unless input.fromNothing is false; that answer is proposed
+ * only when it seats more people.
  * @param {object} input as for planEvening; work is the most of the search for a change
  * @returns {Generator<object|null,object>} a plan with no group moved, and
  *   `proposal`: null, or a second plan that seats more with `changes`, the groups
- *   that had a table in input.tables and have another one, as {id, from: records,
- *   to: records}. The page asks before applying it. `redo: true` when someone is
- *   still out and redoEvening may do better
+ *   that had a table and have another one, as {id, from: records, to: records}.
+ *   The page asks before applying it. `redo: true` when someone is still out and
+ *   redoEvening may do better
  */
 export function* updateEvening(input) {
   return yield* throughDone(input, update);
@@ -118,9 +121,21 @@ function* update(input) {
   }
   // A group too large for any table is not one that planning again could seat.
   const most = capacity(evening.env, -1);
-  const out = (proposal ?? kept).missing.some((m) => m.why === 'room' && +evening.byId.get(m.id).p <= most);
-  const redo = out && replannable(input.tables, evening, now);
-  return clone({ ...kept, proposal, work, ...(redo && { redo }) });
+  const stillOut = () => (proposal ?? kept).missing.some((m) => m.why === 'room' && +evening.byId.get(m.id).p <= most);
+  if (input.fromNothing !== false && stillOut() && replannable(tables, evening, now)) {
+    // Its plans stay here: the page would put them on the floor without asking.
+    const run = redo({ ...input, tables });
+    let step = run.next();
+    for (; !step.done; step = run.next()) yield null;
+    const { work: spent, ...plan } = step.value;
+    work += spent;
+    if (plan.people > (proposal ?? kept).people) {
+      // Against the plan on the page, where those just seated have a table too.
+      proposal = { ...plan, changes: changesOf(tables, plan.tables, evening.reservations) };
+    }
+  }
+  const redoMay = stillOut() && replannable(input.tables, evening, now);
+  return clone({ ...kept, proposal, work, ...(redoMay && { redo: true }) });
 }
 
 /**

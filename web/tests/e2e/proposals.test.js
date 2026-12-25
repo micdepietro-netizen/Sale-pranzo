@@ -2,6 +2,7 @@
 // who changes table and "Rifai da zero".
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { EIGHTEEN, WIDE, bookings, standing } from '../../test/engine/starts.kit.js';
 import { fullEvening, tightEvening } from '../../test/evenings.js';
 import browserHelpers from '../browser.cjs';
 import serverHelpers from '../server.cjs';
@@ -902,4 +903,30 @@ test('81: "Annulla" also takes back what the arrangement said of the groups left
   await tab(shared.page, 'Pianta');
   await check(shared.page);
   await shared.close();
+});
+
+// Seventeen of eighteen groups have a table, and the last one gets in only from nothing.
+test('"Disponi i tavoli" proposes who changes table to seat the one left out', async () => {
+  const reservations = bookings(EIGHTEEN);
+  const tables = standing().map((t, i) => ({ ...t, id: `t${i}` }));
+  const state0 = saved(tables, reservations, { stock: 81 });
+  const whole = JSON.parse(state0.init[1]);
+  const init = [state0.init[0], JSON.stringify({ ...whole, p: WIDE, zones: [[75, 75, 210, 440]] })];
+  const { page, context, errors } = await openApp(browser, { ...PHONE, init });
+  const before = await places(page);
+  const yes = page.getByRole('button', { name: 'Cambia e aggiungi G18', exact: true });
+  const no = button(page, 'Annulla, lascia tutto com’è');
+
+  await arrange(page).click();
+  await no.click();
+  await yes.waitFor({ state: 'detached' });
+  assert.deepEqual(await places(page), before);
+
+  await arrange(page).click();
+  await yes.click();
+  await idle(page);
+  const after = await state(page);
+  assert.equal(new Set(after.tables.map((t) => t.p).filter((p) => p != null)).size, 18);
+  assert.deepEqual(errors, []);
+  await context.close();
 });

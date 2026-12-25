@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { redoEvening, updateEvening } from '../../src/engine/keep.js';
 import { solve } from '../../src/engine/plan.js';
 import { STARTS_WORK } from '../../src/engine/starts.js';
 import { checkEvening } from '../../src/evening/check.js';
 import { seeded } from '../../src/reservations/generate.js';
 import { makeEnv } from '../helpers.js';
-import { CLOSE, EIGHTEEN, TWENTY, WIDE, bookings } from './starts.kit.js';
+import { CLOSE, EIGHTEEN, TWENTY, WIDE, bookings, standing } from './starts.kit.js';
 
 const SIM = { open: '19:30', reset: 20 };
 const LIMITS = { stock: 81, maxMoves: 4 };
@@ -21,8 +22,17 @@ function inputOf(reservations, settings, fields) {
   };
 }
 
+const last = (run) => {
+  const seen = [];
+  for (let step = run.next(); ; step = run.next()) {
+    if (step.value) seen.push(step.value);
+    if (step.done) return { seen, out: step.value };
+  }
+};
+
 const seated = (tables) => new Set(tables.map((t) => t.p).filter((p) => p != null)).size;
 const warnings = (tables, input) => checkEvening(tables, input.reservations, input.env, SIM, LIMITS).warnings;
+const places = (tables, id) => tables.filter((t) => t.p === id).map((t) => [t.x, t.y, t.k]);
 
 test('when a group is left out the search tries other starts and seats everyone', () => {
   for (const [rows, free, settings] of [
@@ -47,6 +57,55 @@ test('when everyone fits the other starts change nothing', () => {
   const { best } = solve(input);
   assert.deepEqual(best.missing, []);
   assert.deepEqual(best, solve({ ...input, starts: false }).best);
+});
+
+test('with tables on the plan the one left out is seated by proposing who changes table', () => {
+  const input = inputOf(bookings(EIGHTEEN), WIDE, { tables: standing() });
+  const before = structuredClone(input.tables);
+  const without = last(updateEvening({ ...input, fromNothing: false })).out;
+  assert.equal(without.missing.length, 1);
+  assert.equal(without.proposal, null);
+
+  const { seen, out } = last(updateEvening(input));
+  assert.deepEqual(input.tables, before);
+  // Nothing moves on the plan itself, also in the plans shown meanwhile.
+  for (const plan of seen) {
+    for (const id of before.map((t) => t.p)) assert.deepEqual(places(plan.tables, id), places(before, id));
+  }
+  assert.deepEqual(out.tables, without.tables);
+  assert.deepEqual(out.proposal.missing, []);
+  assert.equal(seated(out.proposal.tables), 18);
+  assert.equal(out.redo, undefined);
+  assert.deepEqual(warnings(out.proposal.tables, input), []);
+  assert.ok(out.proposal.changes.length > 0);
+  for (const { id, to } of out.proposal.changes) {
+    assert.deepEqual(places(to, id), places(out.proposal.tables, id));
+  }
+  // It is what starting again gives.
+  assert.deepEqual(last(redoEvening(input)).out.tables, out.proposal.tables);
+});
+
+test('nothing is proposed when starting from nothing seats nobody more', () => {
+  const reservations = bookings(EIGHTEEN).concat({
+    id: 19,
+    n: 'G19',
+    p: 60,
+    t: '20:30',
+    d: 120,
+    r: '',
+    cap: '',
+    sh: 'A',
+    tv: 1,
+  });
+  const all = last(updateEvening(inputOf(reservations.slice(0, 18), WIDE, { tables: standing() }))).out;
+  const tables = all.proposal.tables;
+  const { out } = last(updateEvening(inputOf(reservations, WIDE, { tables })));
+  assert.deepEqual(
+    out.missing.map((m) => m.id),
+    [19],
+  );
+  assert.equal(out.proposal, null);
+  assert.equal(out.redo, true);
 });
 
 /** One sitting with about as many people as the rooms hold, some wishing a room or heads. */

@@ -55,7 +55,7 @@ test('the search for a change stops at its ceiling', () => {
   const couples = [1, 2, 3, 4, 5, 6].map((id) => group(id, 2, '20:30'));
   const out4 = [7, 8, 9, 10].map((id) => group(id, 8, '20:30'));
   const tables = couples.map((g, i) => table({ x: 1520 + 150 * (i % 3), y: 800 + 250 * Math.floor(i / 3), p: g.id }));
-  const input = inputFor([...couples, ...out4], { tables, limits: { stock: 6, maxMoves: 4 } });
+  const input = inputFor([...couples, ...out4], { tables, limits: { stock: 6, maxMoves: 4 }, fromNothing: false });
   const { pauses, out } = all(updateEvening(input));
   assert.equal(out.proposal, null);
   // Two ways of entering for each group out, then the changes.
@@ -177,7 +177,8 @@ test('the work of the input bounds the search for a change', () => {
   const couples = [1, 2, 3, 4, 5, 6].map((id) => group(id, 2, '20:30'));
   const out4 = [7, 8, 9, 10].map((id) => group(id, 8, '20:30'));
   const tables = couples.map((g, i) => table({ x: 1520 + 150 * (i % 3), y: 800 + 250 * Math.floor(i / 3), p: g.id }));
-  const input = inputFor([...couples, ...out4], { tables, limits: { stock: 6, maxMoves: 4 }, work: 1 });
+  const fields = { tables, limits: { stock: 6, maxMoves: 4 }, work: 1, fromNothing: false };
+  const input = inputFor([...couples, ...out4], fields);
   // Two ways of entering for each group out, then the one change that uses up the work.
   assert.ok(all(updateEvening(input)).pauses <= 2 * out4.length + 1);
 });
