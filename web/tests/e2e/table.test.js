@@ -74,7 +74,11 @@ test('touching a table opens its panel and leaves the table in sight', async () 
       assert.deepEqual(await touched(page), [id]);
       await uncovered(page, id);
       // The sheet may lie over the next one.
-      if (id === 'Q2' && options === PHONE) await button(panel(page), 'Chiudi').click();
+      if (id === 'Q2' && options === PHONE) {
+        await button(panel(page), 'Chiudi').click();
+        // The plan slides back under the tall sheet that left: only then is Q6 where it is tapped.
+        await settled(page);
+      }
     }
     // The focus stays on the plan, so the keys keep working.
     assert.equal(await page.evaluate(() => document.activeElement.dataset.table), 'Q6');
