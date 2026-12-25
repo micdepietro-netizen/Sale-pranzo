@@ -570,6 +570,8 @@ test('on a tablet Escape closes the layout page, and the focus goes back to its 
 async function arrow(page) {
   const back = button(page, 'Indietro');
   assert.equal(await back.count(), 1);
+  // The glass gets its edge one frame after the arrow appears.
+  await page.waitForFunction(() => document.querySelector('.glass.back')?.style.backdropFilter);
   await page.keyboard.press('Shift');
   await back.focus();
   return back.evaluate((e) => {
