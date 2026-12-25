@@ -62,7 +62,7 @@ export const IDLE_BEFORE_BUILD = 500000;
  *   order; now is the present minute when the evening is in progress (live.js):
  *   groups at a table and all that happened before now stay, groups gone are not
  *   planned, and during service (evening/now.js) a group gets at most one table
- *   from storage. Groups left out at the end are tried against the wall
+ *   from storage, a divided one those it asked for. Groups left out at the end are tried against the wall
  *   (last.js): their ids are in plan.wall. work is the number of positions tried
  *   after the first plan before stopping, the checks counting as many,
  *   DEFAULT_WORK when not a finite number; the other starts may take twice as

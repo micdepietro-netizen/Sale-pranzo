@@ -182,11 +182,33 @@ test('during service a free table is used before one is carried in', () => {
   assert.deepEqual(spot(out.tables.find((t) => t.p === 2)), [1900, 800]);
 });
 
-test('during service a group gets no more than one table from storage', () => {
-  for (const asked of [group(2, 30, '21:00'), group(2, 6, '21:00', { tv: 2 })]) {
-    assert.ok(fitGroup(SET, asked, inputFor(COUPLE, { tables: SET })).tables, `${asked.p} before`);
-    assert.equal(fitGroup(SET, asked, room()).tables, null, `${asked.p} during service`);
+test('during service a group that is not divided gets no more than one table from storage', () => {
+  const asked = group(2, 30, '21:00');
+  assert.ok(fitGroup(SET, asked, inputFor(COUPLE, { tables: SET })).tables);
+  assert.equal(fitGroup(SET, asked, room()).tables, null);
+});
+
+test('during service a divided group gets as many tables as it asked for, those of the room first', () => {
+  const asked = group(2, 6, '21:00', { tv: 2 });
+  const one = table({ x: 1900, y: 800 });
+  const two = table({ x: 2150, y: 800 });
+  // How many of them are carried in: none, one or both.
+  for (const [spare, carried] of [
+    [[], 2],
+    [[one], 1],
+    [[one, two], 0],
+  ]) {
+    const tables = [...SET, ...spare];
+    const out = fitGroup(tables, asked, room({ tables }));
+    assert.equal(own(out.tables, 2).length, 2, `${carried} carried`);
+    assert.equal(out.tables.length, tables.length + carried);
+    assert.deepEqual(own(out.tables, 1), SET);
+    assertClean(out.tables, [...COUPLE, asked], room());
   }
+  // One table is left in storage and two are needed.
+  assert.equal(fitGroup(SET, asked, room(stocked(2))).tables, null);
+  const tables = [...SET, one];
+  assert.ok(fitGroup(tables, asked, room({ tables, ...stocked(3) })).tables);
 });
 
 test('during service "Disponi" adds a table for who is out and moves nobody', () => {

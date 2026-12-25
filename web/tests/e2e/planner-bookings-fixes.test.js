@@ -398,3 +398,31 @@ test('opening a group that never came, its time over, brings no table from stora
   assert.deepEqual((await state(page)).tables, before);
   await finish(app);
 });
+
+/** A couple at its table and six still without one, who asked to be divided on two. */
+const divided = () =>
+  small([table(150, 1, 1)], [booking(1, 'Verdi', '21:00', 2), booking(2, 'Bassi', '22:00', 6, { tv: 2 })], {
+    date: '2026-12-24',
+    stock: 60,
+  });
+const tablesOf = async (page, id) => (await state(page)).tables.filter((t) => t.p === id).length;
+
+test('in service a group that asked to be divided has both tables from storage, in Prenotazioni', async () => {
+  const app = await open(divided(), { now: timed.NOW });
+  const { page } = app;
+  await row(page, 'Bassi').click();
+  await seen(panel(page).getByText("C'è posto alle 22:00"));
+  await close(page);
+  await waitTables(page, 2);
+  assert.equal(await tablesOf(page, 2), 2);
+  await finish(app);
+});
+
+test('in service "Disponi" gives a group that asked to be divided both its tables', async () => {
+  const app = await open(divided(), { now: timed.NOW, size: TABLET });
+  const { page } = app;
+  await button(page, 'Disponi i tavoli').click();
+  await waitTables(page, 2);
+  assert.equal(await tablesOf(page, 2), 2);
+  await finish(app);
+});

@@ -2,13 +2,15 @@
 // fits at its time without moving anyone seated, or else which nearest times
 // would do. Tried in this order: the tables it has already, the free time of
 // another one, a new table set up before service, free tables joined or split,
-// during service one new table, a new table that leaves the reserved aisle out
+// during service one new table (or, for a divided group, as many tables as it
+// asked for), a new table that leaves the reserved aisle out
 // and, when none of these has a place, a table against the wall (wall.js). During
-// service (evening/now.js) storage gives one table, only when those in the room
-// are not enough.
+// service (evening/now.js) storage gives only what those in the room cannot.
 import { inService, opening, presence } from '../evening/now.js';
 import { interval } from '../evening/timeline.js';
-import { accessWidth, seatGap } from '../plan/rules.js';
+import { split } from '../layout/specs.js';
+import { ROOMS } from '../plan/rooms.js';
+import { accessWidth, roomGroup, seatGap } from '../plan/rules.js';
 import { placeKey } from '../tables/shape.js';
 import { plain } from '../tables/sides.js';
 import { groupOf } from './chains.js';
@@ -33,12 +35,12 @@ import { wallTables } from './wall.js';
  *   this reservation had are not used for it. A question checks at most
  *   CHECKS lists in full, the evening without the group apart, and builds at most two
  *   Spaces, three when the side passage is wider than the gap, during service one
- *   more. The wall adds one
+ *   more, and for a divided group a few more. The wall adds one
  *   reshapeFor and at most 12 new tables to check, within the same CHECKS. The other times
  *   have their own ceilings (otherTimes).
  *   With now, the present minute: nothing moves in the past, a group already at
  *   its table only keeps it and times before now are not offered. During service
- *   a group gets at most one table from storage.
+ *   a group gets at most one table from storage, a divided one those it asked for.
  * @returns {{tables:object[]|null,times:string[],wall?:boolean}} the new records, or null;
  *   wall: the new table is against the wall. Without a table, or with one only against the
  *   wall, times are the nearest one before and after with a table away from the wall (times.js)
@@ -171,7 +173,7 @@ function prepare(tables, reservation, input, { own, checks, layouts, held: their
     for (const list of lists) if (accepts(list, all, fresh)) return list;
     return null;
   };
-  // During service storage gives one table, never several.
+  // During service storage gives a group that is not divided one table.
   function* allowed(lists) {
     for (const list of lists) if (!serving || list.length === kept.length + 1) yield list;
   }
@@ -184,6 +186,64 @@ function prepare(tables, reservation, input, { own, checks, layouts, held: their
     const wide = accessWidth(env.p);
     if (found || wide <= seatGap(env.p)) return found;
     return firstPassing(allowed(built(newTables(kept, group, env, limits.stock, wide)).clear()), all, true);
+  }
+
+  /** A table of the room for one part of a divided group, taken or joined; or null. */
+  function inRoom(part, tables) {
+    const own = new Map([...groups, [reservation.id, interval(byId.get(reservation.id), sim)]]);
+    const at = { ...there, tables, groups: own, places: byPlace(tables), chairs: chairCounter(tables, env, dress) };
+    const [free] = reused(at, part);
+    return free ?? reshapeFor(part, tables, { ...ctx, space: (space ??= built(new Space(env, LEAN))) });
+  }
+
+  /**
+   * During service, a group that asked to be divided: as many tables as asked,
+   * in joined rooms, those of the room first and the others from storage.
+   */
+  function divided(group, all) {
+    const parts = split(group.p, group.tv);
+    const rooms = group.room < 0 ? [...new Map(ROOMS.map((_, r) => [roomGroup(r, env.p), r])).values()] : [group.room];
+    // For each of them, the lists with no part seated, with one, with two and so on.
+    const ways = rooms.map((room) => {
+      const steps = [kept];
+      for (const p of parts) {
+        const next = inRoom({ ...group, p, tv: 1, room }, steps.at(-1));
+        if (!next) break;
+        steps.push(next);
+      }
+      return { room, steps };
+    });
+    for (let k = group.tv; k >= 0; k--) {
+      const rest = parts.slice(k);
+      // With nothing of the room, one search over all the rooms is enough.
+      for (const { room, steps } of k ? ways : [{ room: group.room, steps: [kept] }]) {
+        const base = steps[k];
+        if (!base) continue;
+        if (!rest.length) {
+          if (accepts(base, all)) return base;
+          continue;
+        }
+        const others = { ...group, p: rest.reduce((sum, p) => sum + p, 0), tv: rest.length, room };
+        const found = fromStorage(base, others, all);
+        if (found) return found;
+      }
+    }
+    return null;
+  }
+
+  /** The first list that passes with exactly `tv` new tables on this one. */
+  function fromStorage(base, group, all) {
+    const wide = accessWidth(env.p);
+    for (const gap of wide > seatGap(env.p) ? [undefined, wide] : [undefined]) {
+      const made = built(newTables(base, group, env, limits.stock, gap));
+      for (const list of made.clear())
+        if (list.length === base.length + group.tv && accepts(list, all, true)) return list;
+      if (gap === undefined && group.tv === 1) {
+        const found = firstPassing(made.squeezed(), all, true);
+        if (found) return found;
+      }
+    }
+    return null;
   }
 
   /** The first list of the ways that passes the checks, for the group as booked in r. */
@@ -204,6 +264,7 @@ function prepare(tables, reservation, input, { own, checks, layouts, held: their
       if (list) found = firstPassing([list], all);
       else failed.add(call);
     }
+    if (serving && group.tv > 1) return found ?? (anew ? divided(group, all) : null);
     if (!found && anew && serving) found = onNew(group, all);
     if (!found && anew) found = firstPassing(built(added).squeezed(), all, true);
     return found;
