@@ -142,11 +142,12 @@ export function checkEvening(tables, reservations, env, sim, limits, layouts = n
     // Stated as what must hold, so that a time that is not a number fails it.
     if (!((t.s ?? -Infinity) <= from)) notReady(group);
     else if (!late.handed.has(t) && !((t.e ?? Infinity) >= ready)) {
-      // A group that has sat down has its table: the one that may not is the next.
+      // A group that has sat down has its table: those that may not are the next ones.
       if (!group.sat) notReady(group);
       else {
-        const { next } = after(tables, t, byId, env, sim);
-        if (next && next.from < ready) notReady(groups.get(next.id));
+        for (const next of after(tables, t, byId, env, sim).next) {
+          if (next.from < ready) notReady(groups.get(next.id));
+        }
       }
     }
   }

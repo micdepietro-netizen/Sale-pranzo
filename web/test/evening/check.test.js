@@ -68,6 +68,45 @@ test('a group arrived late keeps its own table: the next one is not ready', () =
   assert.deepEqual(said({ arr: 1180 }), []);
 });
 
+test('a next group already seated or gone is not named: the one after it is', () => {
+  const reservations = [{ ...RES[0], arr: 1185 }, RES[1], { id: 3, n: 'G3', t: '21:30', d: 60, p: 4 }];
+  const tables = [
+    at(1600, 800, { p: 1, e: 1260 }),
+    at(1600, 800, { p: 2, s: 1260, e: 1270 }),
+    at(1600, 800, { p: 3, s: 1270 }),
+  ];
+  const notReady = (marks, records = tables) =>
+    check(records, NONE, [reservations[0], { ...RES[1], ...marks }, reservations[2]]).warnings.filter((w) =>
+      w.includes('non è pronto'),
+    );
+  for (const marks of [{ arr: 1262 }, { left: 1200 }]) {
+    assert.deepEqual(notReady(marks, tables.slice(0, 2)), []);
+  }
+  // G3 is due at 21:30, when the table is ready: move it a little earlier.
+  const early = { ...reservations[2], t: '21:04' };
+  for (const marks of [{ arr: 1262 }, { left: 1200 }]) {
+    assert.deepEqual(
+      check(tables, NONE, [reservations[0], { ...RES[1], ...marks }, early]).warnings.filter((w) =>
+        w.includes('non è pronto'),
+      ),
+      ['G3: il suo tavolo non è pronto alle 21:04'],
+    );
+  }
+});
+
+test('a table divided between two groups at the same time: both are named', () => {
+  const reservations = [{ ...RES[0], arr: 1185 }, RES[1], { ...RES[1], id: 3, n: 'G3' }];
+  const tables = [
+    at(1600, 800, { k: 2, p: 1, e: 1260 }),
+    at(1600, 800, { p: 2, s: 1260 }),
+    at(1680, 800, { p: 3, s: 1260 }),
+  ];
+  assert.deepEqual(
+    check(tables, NONE, reservations).warnings.filter((w) => w.includes('non è pronto')),
+    ['G2: il suo tavolo non è pronto alle 21:00', 'G3: il suo tavolo non è pronto alle 21:00'],
+  );
+});
+
 test('nobody is named when no group follows the one at the table', () => {
   const reservations = [{ ...RES[0], arr: 1185 }];
   const { warnings } = check([at(1600, 800, { p: 1, e: 1260 })], NONE, reservations);
