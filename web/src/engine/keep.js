@@ -139,7 +139,9 @@ export function* updateEvening(input) {
   return yield* throughDone(input, update);
 }
 
-function* update(input) {
+function* update(given) {
+  // Who keeps a table keeps the seats chosen for it (insert.js).
+  const input = { ...given, held: given.held ?? given.tables };
   const evening = eveningOf(input);
   const { sim, layouts } = evening;
   const now = input.now ?? null;
@@ -231,7 +233,8 @@ export function* redoEvening(input) {
   return yield* throughDone(input, redo);
 }
 
-function* redo(input) {
+function* redo(given) {
+  const input = { ...given, held: given.held ?? given.tables };
   const evening = eveningOf(input);
   const now = input.now ?? null;
   // Before the opening a table left alone goes back to storage.

@@ -1,5 +1,6 @@
 // Undo while editing together: a step is taken back as a change of the tables
 // it changed, and of nothing the others changed since.
+import { cleanSeats } from '../../tables/sides.js';
 import { clone } from '../../core/clone.js';
 import { applyOps, canonical } from '../../sync/doc.js';
 import { fieldGroups } from '../../sync/merge.js';
@@ -37,7 +38,8 @@ function restore(t, { before, after }) {
       else out[k] = clone(before[k]);
     }
   }
-  return out;
+  // What goes back may not fit what others changed since.
+  return cleanSeats(out);
 }
 
 /**

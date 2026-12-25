@@ -23,14 +23,13 @@ export function simulate(tables, analysis, reservations, sim) {
   const close = close0 + maxDuration;
   const order = fillOrder(sim.order, ROOMS);
   const usable = tables
-    .map((t, i) => ({
-      i,
-      r: g[i].r,
-      n: g[i].n,
-      p: t.p,
-      free: 0,
-      ok: g[i].r >= 0 && g[i].n > 0 && !analysis.V[i].some((v) => v.startsWith('Sovrapp') || v.startsWith('Fuori')),
-    }))
+    .map((t, i) => {
+      // Seats chosen by hand are for their group: any other finds the normal ones.
+      const normal = t.manual ? g[i].sides().reduce((s, x) => s + x.normal, 0) : g[i].n;
+      const bad = analysis.V[i].some((v) => v.startsWith('Sovrapp') || v.startsWith('Fuori'));
+      const ok = g[i].r >= 0 && Math.max(g[i].n, normal) > 0 && !bad;
+      return { i, r: g[i].r, n: g[i].n, normal, p: t.p, free: 0, ok };
+    })
     .filter((t) => t.ok);
   const use = tables.map(() => []);
   // A group whose time cannot be read never arrives: it has no result.
@@ -57,8 +56,9 @@ export function simulate(tables, analysis, reservations, sim) {
     let best = null;
     for (const x of usable) {
       const reservedForOther = x.p != null && x.p !== q.id && arrivals.some((z) => z.id === x.p && !out[z.k]);
-      if (x.free <= t && x.n >= q.p && rooms.includes(x.r) && !reservedForOther) {
-        const score = (x.n - q.p) * 10 + rooms.indexOf(x.r) + (x.p != null ? 5 : 0);
+      const seats = x.p === q.id ? x.n : x.normal;
+      if (x.free <= t && seats >= q.p && rooms.includes(x.r) && !reservedForOther) {
+        const score = (seats - q.p) * 10 + rooms.indexOf(x.r) + (x.p != null ? 5 : 0);
         if (!best || score < best[0]) best = [score, x];
       }
     }

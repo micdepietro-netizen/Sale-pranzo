@@ -5,13 +5,27 @@ import { test } from 'node:test';
 import { fitGroup } from '../../src/engine/insert.js';
 import { redoEvening, updateEvening } from '../../src/engine/keep.js';
 import { solve } from '../../src/engine/plan.js';
+import { Space } from '../../src/engine/space.js';
 import { seatsOf } from '../../src/engine/unit.js';
-import { table } from '../helpers.js';
+import { plain } from '../../src/tables/sides.js';
+import { geometry } from '../../src/tables/geom.js';
+import { makeEnv, table } from '../helpers.js';
 import { assertClean, group, inputFor, own, seatsOfGroup, spot } from './insert.kit.js';
 
 const SIDES = [11, 11, 0, 0];
 /** Nine modules in line with 22 seats by hand: 20 as made. */
-const tight = (fields) => table({ x: 1540, y: 900, k: 9, manual: 1, sides: SIDES, p: 1, lock: true, ...fields });
+const tight = (fields) =>
+  table({
+    x: 1540,
+    y: 900,
+    k: 9,
+    manual: 1,
+    sides: SIDES,
+    p: 1,
+    of: fields?.p === null ? null : 1,
+    lock: true,
+    ...fields,
+  });
 const BIG = group(1, 22, '19:30', { d: 60 });
 const chosen = (t) => [...spot(t), t.manual, t.sides];
 const KEPT = [1540, 900, 1, SIDES];
@@ -101,4 +115,63 @@ test('a neighbour against part of a side takes no chosen seat, against all of it
   assert.equal(seatsOfGroup(at(1700), 1, input.env), 22);
   const all = [tight(), table({ x: 1540, y: 820, k: 9, h: [0, 0], p: 2 })];
   assert.equal(seatsOfGroup(all, 1, input.env), 11);
+});
+
+test('a group freed for the question keeps its seats where it stays, others move', () => {
+  // As proposeMoves asks: the booking is freed, `held` says what was its own.
+  const res = [group(1, 22, '21:00', { d: 60 }), group(2, 4, '21:30', { d: 60 })];
+  for (const lock of [true, undefined]) {
+    const tables = [tight({ lock, e: 1290 }), table({ x: 1540, y: 900, k: 9, p: 2, s: 1290 })];
+    const freed = tables.map((t) => (t.p === 1 ? { ...plain(t), p: null } : t));
+    const input = inputFor(res, {
+      tables: freed,
+      held: tables,
+      fromNothing: false,
+      limits: { stock: 12, maxMoves: 0 },
+    });
+    const { proposal } = last(updateEvening(input));
+    assert.ok(proposal, String(lock));
+    assert.deepEqual(own(proposal.tables, 1).map(chosen), [KEPT]);
+    assert.deepEqual(
+      proposal.tables.filter((t) => t.p !== 1 && t.sides),
+      [],
+    );
+  }
+});
+
+test('a new group is seated also beside a table whose later group has chosen seats', () => {
+  // The first group's chairs narrow the aisle already; the second has other seats.
+  const base = { x: 1460, y: 1020, k: 6, h: [0, 0], lock: true };
+  const res = [group(1, 6, '19:30', { d: 60 }), group(2, 2, '21:30', { d: 60 })];
+  const fourth = group(3, 4, '19:30', { r: 'S' });
+  const ask = (second) => {
+    const tables = [table({ ...base, p: 1, e: 1290 }), table({ ...base, p: 2, s: 1290, ...second })];
+    const input = inputFor(res, { tables, limits: { stock: 40, maxMoves: 0 } });
+    return fitGroup(input.tables, fourth, input).tables;
+  };
+  assert.ok(ask({}));
+  assert.ok(ask({ manual: 1, sides: [6, 0, 0, 0], of: 2 }));
+});
+
+test('the room of the engine has the chosen chairs a wall leaves on a side', () => {
+  const env = makeEnv();
+  // Six modules with one side partly on a wall.
+  const at = table({ x: 1000, y: 460, k: 6, h: [0, 0] });
+  const side = geometry([at], env)[0]
+    .sides()
+    .findIndex((s) => s.free > 0 && s.free < 480);
+  assert.ok(side >= 0);
+  const own = { ...at, manual: 1, sides: [0, 0, 0, 0].map((n, i) => (i === side ? 2 : n)), of: null };
+  assert.equal(geometry([own], env)[0].n, 2);
+  const space = new Space(env, null);
+  space.add(own);
+  const chairs = space.placed[0].rects.reduce((a, [, , w, h]) => a + w * h, 0);
+  assert.ok(chairs > 6 * 80 * 80, 'the chairs take room too');
+});
+
+test('a group still to come that loses its table leaves a free one without chosen seats', () => {
+  const later = group(1, 22, '21:30', { d: 60 });
+  const input = inputFor([later], { tables: [tight({ lock: undefined })], now: 1180 });
+  const out = solve(input).best.tables;
+  assert.ok(out.every((t) => t.p === 1 || t.sides === undefined));
 });

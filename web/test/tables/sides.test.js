@@ -4,11 +4,23 @@ import { analyze } from '../../src/checks/analyze.js';
 import { checkEvening } from '../../src/evening/check.js';
 import { reservationsFromPlan } from '../../src/reservations/fromplan.js';
 import { layoutFromText, layoutToText } from '../../src/state/layouttext.js';
+import { cleanTable } from '../../src/state/entries.js';
 import { normalizeTable } from '../../src/state/restore.js';
 import { suits } from '../../src/engine/unit.js';
 import { freeStretches, geometry } from '../../src/tables/geom.js';
 import { chairZones, formKey, placeKey, shape, sidesOf } from '../../src/tables/shape.js';
-import { cleanSeats, headsOn, mirror, mirrorsOf, plain, reseat, sideCount, sideSeats } from '../../src/tables/sides.js';
+import {
+  cleanSeats,
+  headsOn,
+  mirror,
+  mirrorsOf,
+  plain,
+  reseat,
+  setGroup,
+  setSeats,
+  sideCount,
+  sideSeats,
+} from '../../src/tables/sides.js';
 import { makeEnv, table } from '../helpers.js';
 
 const SHAPES = [
@@ -28,7 +40,7 @@ const all = SHAPES.flatMap(([sh, k, a]) =>
 );
 const ends = (t) => sidesOf(t).map(({ from, to, d }) => [...from, ...to, d]);
 const lengths = (t) => sidesOf(t).map((s) => s.length);
-const manual = (sides, fields) => table({ manual: 1, sides, ...fields });
+const manual = (sides, fields) => table({ manual: 1, sides, of: fields?.p ?? null, ...fields });
 const where = (t) => `${t.sh} ${t.k} ${t.a} rot ${t.rot} mir ${t.mir}`;
 
 test('a straight table: long side on top, the one below, the left head, the right one', () => {
@@ -174,17 +186,17 @@ test('a side nobody chose keeps the seats of the normal table, and chosen ones m
 
 const env = makeEnv();
 /** Seats, free centimeters and blocked, side by side. */
-const room = (g) => g.sides.map((s) => [s.n, s.free, s.blocked]);
+const room = (g) => g.sides().map((s) => [s.n, s.free, s.blocked]);
 
 test('a side against a wall or outside the rooms is blocked, its number only remembered', () => {
   // The top side is on the wall of the Rettangolare.
   const spot = { x: 1400, y: 75, k: 2, h: [0, 0] };
   const own = manual([3, 3, 0, 0], spot);
   const [g] = geometry([own], env);
-  assert.deepEqual(g.sides[0], { n: 0, normal: 0, free: 0, blocked: true });
-  assert.deepEqual(g.sides[1], { n: 3, normal: 2, free: 160, blocked: false });
+  assert.deepEqual(g.sides()[0], { n: 0, normal: 0, free: 0, blocked: true });
+  assert.deepEqual(g.sides()[1], { n: 3, normal: 2, free: 160, blocked: false });
   // A head that is off has room all the same.
-  assert.deepEqual(g.sides[2], { n: 0, normal: 0, free: 80, blocked: false });
+  assert.deepEqual(g.sides()[2], { n: 0, normal: 0, free: 80, blocked: false });
   assert.equal(g.n, 3);
   assert.equal(g.fp.length, 2 + 3);
   assert.deepEqual(analyze([own], env).V, [[]]);
@@ -197,7 +209,7 @@ test('a table of another group against the whole side blocks it until it goes aw
   const own = manual([3, 3, 0, 0], { x: 1600, y: 900, k: 2, p: 1 });
   const other = table({ x: 1600, y: 980, k: 2, p: 2 });
   const [g] = geometry([own, other], env);
-  assert.deepEqual(g.sides[1], { n: 0, normal: 0, free: 0, blocked: true });
+  assert.deepEqual(g.sides()[1], { n: 0, normal: 0, free: 0, blocked: true });
   assert.equal(g.n, 3);
   assert.deepEqual(own.sides, [3, 3, 0, 0]);
   assert.equal(geometry([own, { ...other, y: 1200 }], env)[0].n, 6);
@@ -208,7 +220,7 @@ test('a side covered in part keeps its number on the free stretch, shared among 
   const above = (x) => table({ x, y: 820 });
   const top = (others) => {
     const [g] = geometry([own, ...others], env);
-    return { side: g.sides[0], zones: g.ch.filter((z) => z[4] === 0) };
+    return { side: g.sides()[0], zones: g.ch.filter((z) => z[4] === 0) };
   };
   // Two modules covered at the right end: 11 seats on the other 320 cm.
   const part = top([above(1820), above(1900)]);
@@ -302,23 +314,98 @@ test('what cannot be right is dropped, remembered numbers stay', () => {
     return [t.manual, t.sides];
   };
   const sides = [0, 99, null, 3];
-  assert.deepEqual(clean({ manual: 1, sides }), [1, sides]);
-  assert.deepEqual(clean({ sides }), [undefined, sides]);
-  for (const manual of [0, true, '1', null]) assert.deepEqual(clean({ manual, sides }), [undefined, sides]);
+  const none = [undefined, undefined];
+  assert.deepEqual(clean({ manual: 1, sides, of: null }), [1, sides]);
+  assert.deepEqual(clean({ manual: 1, sides, of: 4, p: 4 }), [1, sides]);
+  assert.deepEqual(clean({ sides, of: null, p: null }), [undefined, sides]);
+  for (const manual of [0, true, '1', null]) assert.deepEqual(clean({ manual, sides, of: null }), [undefined, sides]);
   for (const bad of [[1, 2], [100, 0, 0, 0], [-1, 0, 0, 0], [1.5, 0, 0, 0], ['1', 0, 0, 0], 'x', undefined]) {
-    assert.deepEqual(clean({ manual: 1, sides: bad }), [undefined, undefined], String(bad));
+    assert.deepEqual(clean({ manual: 1, sides: bad, of: null }), none, String(bad));
   }
-  assert.deepEqual(cleanSeats({ k: 1, h: [1, 1] }), { k: 1, h: [1, 1] });
+  // Chosen for another group than the record has, or for nobody knows whom.
+  for (const fields of [{ of: 1, p: 2 }, { of: 1 }, { of: null, p: 2 }, {}, { p: 2 }]) {
+    assert.deepEqual(clean({ manual: 1, sides, ...fields }), none, JSON.stringify(fields));
+  }
+  // A form that is not whole, from a text or a saved evening.
+  for (const fields of [{ rot: -1 }, { rot: 1.5 }, { rot: '1' }, { k: 2.5 }, { k: '2' }, { a: 1.5 }]) {
+    assert.deepEqual(clean({ manual: 1, sides, of: null, ...fields }), none, JSON.stringify(fields));
+  }
+  assert.deepEqual(cleanSeats({ k: 1, h: [1, 1], of: 3 }), { k: 1, h: [1, 1] });
   // Fields added by an older save, in any order.
-  const old = normalizeTable({ x: 0, y: 0, v: 1, manual: 1, sides: [1, 1, 1, 1] });
+  const old = normalizeTable({ x: 0, y: 0, v: 1, manual: 1, sides: [1, 1, 1, 1], of: null });
   assert.equal(old.manual, 1);
-  assert.equal(normalizeTable({ x: 0, y: 0, sh: 'U', k: 4, manual: 1, sides: [1, 1] }).sides, undefined);
+  const long = { x: 0, y: 0, sh: 'U', k: 4, manual: 1, sides: [1, 1], of: null };
+  assert.equal(normalizeTable(long).sides, undefined);
+});
+
+test('the seats are written with their group, and follow it or go', () => {
+  const t = table({ p: 3, pp: 2 });
+  setSeats(t, [1, 2, 3, 4]);
+  assert.deepEqual([t.manual, t.sides, t.of], [1, [1, 2, 3, 4], 3]);
+  setSeats(t, t.sides, false);
+  assert.deepEqual([t.manual, t.sides, t.of], [undefined, [1, 2, 3, 4], 3]);
+  setSeats(t, t.sides);
+  setGroup(t, 3);
+  assert.deepEqual([t.manual, t.of, t.pp], [1, 3, undefined]);
+  const seats = (p) => {
+    const own = structuredClone(t);
+    setGroup(own, p);
+    return [own.p, own.manual, own.sides, own.of];
+  };
+  assert.deepEqual(seats(5), [5, undefined, undefined, undefined]);
+  assert.deepEqual(seats(null), [null, undefined, undefined, undefined]);
+  // Chosen on a free table they wait for the first group put there.
+  const free = table({ p: undefined });
+  setGroup(free, null);
+  setSeats(free, [1, 2, 3, 4]);
+  setGroup(free, null);
+  assert.deepEqual([free.manual, free.of], [1, null]);
+  setGroup(free, 7);
+  assert.deepEqual([free.p, free.manual, free.of], [7, 1, 7]);
+  setGroup(free, 8);
+  assert.equal(free.sides, undefined);
+  setGroup(free, null);
+  assert.deepEqual([free.p, free.sides], [null, undefined]);
+});
+
+test('a list made from the plan keeps the seats of a free table', () => {
+  const t = manual([4, 4, 1, 1], { k: 2, p: null });
+  reservationsFromPlan([t], [{ n: 10, r: 2, id: 'Q1' }], [], () => 9);
+  assert.deepEqual([t.p, t.manual, t.of], [9, 1, 9]);
+});
+
+test('a copy that older apps made for another group has the normal seats', () => {
+  // 4.0.0 copies the whole record and changes the group alone.
+  const mine = manual([11, 11, 0, 0], { x: 1540, y: 900, k: 9, p: 1 });
+  const copy = cleanTable({ ...mine, p: 2 });
+  assert.equal(geometry([copy], makeEnv())[0].n, 20);
+  assert.equal(copy.manual, undefined);
+});
+
+test('the sides are told of the table as it was measured, also from a copy', () => {
+  const t = manual([5, 4, 1, 2, 2, 1], { x: 1600, y: 900, sh: 'L', k: 3, a: 2 });
+  const [g] = geometry([t], makeEnv());
+  assert.equal(typeof g.sides, 'function');
+  const seats = () => ({ ...g }).sides().map((s) => s.n);
+  const was = seats();
+  assert.deepEqual(was, [5, 4, 1, 2, 2, 1]);
+  t.x += 50;
+  assert.deepEqual(seats(), was);
 });
 
 test('the plan as text carries the chosen seats, only of a manual table', () => {
   const tables = [manual([11, null, 0, 0], { k: 9 }), table({ x: 5, y: 10, sides: [1, 1, 1, 1] })];
   const text = layoutToText(tables);
   assert.equal(text, '[[0,0,9,0,1,1,"I",0,0,1,[11,null,0,0]],[5,10,1,0,1,1,"I",0,0,1]]');
+  assert.equal(layoutFromText(text)[0].of, null);
+  // A turn that is none of the four: no chosen seats, and the sides still add up.
+  const [odd] = layoutFromText('[[1600,850,3,-1,1,1,"I",0,0,1,[2,2,1,1]]]');
+  assert.equal(odd.sides, undefined);
+  const [measured] = geometry([odd], makeEnv());
+  assert.equal(
+    measured.sides().reduce((n, s) => n + s.n, 0),
+    measured.n,
+  );
   const back = layoutFromText(text);
   assert.deepEqual([back[0].manual, back[0].sides], [1, [11, null, 0, 0]]);
   assert.deepEqual([back[1].manual, back[1].sides], [undefined, undefined]);

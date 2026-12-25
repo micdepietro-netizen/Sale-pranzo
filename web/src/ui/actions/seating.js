@@ -6,6 +6,7 @@ import { checkEvening } from '../../evening/check.js';
 import { tableNames } from '../../evening/names.js';
 import { readTime } from '../../reservations/model.js';
 import { placeKey } from '../../tables/shape.js';
+import { plain } from '../../tables/sides.js';
 import { ctx, env, rememberList, resById } from '../context.js';
 import { presentMinute } from '../moment.js';
 import { question, stockGiven, thePlanner } from '../planning.js';
@@ -200,7 +201,9 @@ export async function proposeMoves(id, signal) {
   const { tables, res } = ctx.S;
   // Only this booking is looking for a table: the others without one stay so.
   const input = question({
-    tables: tables.map((t) => (t.p === id ? { ...t, p: null } : t)),
+    tables: tables.map((t) => (t.p === id ? { ...plain(t), p: null } : t)),
+    // Freed for the question alone: the seats chosen for it are still its own.
+    held: tables,
     reservations: res.filter((r) => r.id === id || hasTable(tables, r.id)),
   });
   // Planning from nothing is left to "Disponi i tavoli": it moves whoever it can.

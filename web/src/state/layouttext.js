@@ -42,7 +42,8 @@ export function layoutFromText(text) {
       mir: +!!+v[8],
       in: v[9] === 0 ? 0 : 1,
       p: null,
-      ...(v[10] !== undefined && { manual: 1, sides: v[10] }),
+      // The text has no group: the seats are those of a free table.
+      ...(v[10] !== undefined && { manual: 1, sides: v[10], of: null }),
     }),
   );
 }

@@ -130,7 +130,8 @@ function outlineRuns(cells) {
 export function sidesOf(t) {
   const s = shape(t);
   const sh = t.sh || 'I';
-  const rot = t.rot || 0;
+  // The quarter turns shape() makes, also from a value that is not one of the four.
+  const rot = Math.max(0, Math.ceil(t.rot || 0));
   const key = [sh, s.k, s.a, rot, t.mir ? 1 : 0].join();
   const hit = sideCache.get(key);
   if (hit) return hit;

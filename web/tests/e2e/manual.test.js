@@ -14,7 +14,18 @@ after(async () => {
   await browser.close();
 });
 
-const l = { x: 1600, y: 800, sh: 'L', k: 3, a: 2, h: [1, 1], p: 1, manual: 1, sides: [7, 0, null, null, null, null] };
+const l = {
+  x: 1600,
+  y: 800,
+  sh: 'L',
+  k: 3,
+  a: 2,
+  h: [1, 1],
+  p: 1,
+  manual: 1,
+  sides: [7, 0, null, null, null, null],
+  of: 1,
+};
 const res = [{ id: 1, n: 'Rossi', t: '20:30', d: 120, r: '', p: 4 }];
 const saved = {
   init: [
@@ -52,6 +63,40 @@ test('a longer arm keeps the numbers, another shape forgets them', async () => {
   assert.deepEqual([after.sh, after.manual, after.sides], ['U', undefined, undefined]);
   await page.getByRole('button', { name: 'Annulla' }).click();
   assert.deepEqual([(await first(page)).manual, (await first(page)).sides], [1, l.sides]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('who changes table: the group that stays keeps its chosen seats', async () => {
+  const tight = { id: 'a', x: 1540, y: 900, k: 9, h: [1, 1], p: 1, e: 1290, lock: true };
+  const later = { id: 'b', x: 1540, y: 900, k: 9, h: [1, 1], p: 2, s: 1290 };
+  const booking = (id, n, t, p, d) => ({ id, n, t, p, d, r: '', sh: 'A' });
+  const state = {
+    tables: [{ ...tight, manual: 1, sides: [11, 11, 0, 0], of: 1 }, later],
+    res: [booking(1, 'Rossi', '19:30', 22, 120), booking(2, 'Bianchi', '21:30', 4, 60)],
+    sim: { stock: 12, maxMoves: 0 },
+  };
+  const init = [(s) => !localStorage.getItem('simSale2') && localStorage.setItem('simSale2', s), JSON.stringify(state)];
+  const { page, context, errors } = await openApp(browser, { ...PHONE, init });
+  await page.getByRole('tab', { name: 'Prenotazioni', exact: true }).click();
+  await page.getByRole('tabpanel').getByText('Rossi', { exact: true }).click();
+  const panel = page.getByRole('dialog');
+  await panel.getByRole('button', { name: 'Una persona in meno', exact: true }).click();
+  await panel.getByRole('button', { name: 'Vedi chi cambia tavolo', exact: true }).click();
+  await panel.getByRole('button', { name: 'Cambia tavolo', exact: true }).click();
+  await page.waitForFunction(() =>
+    JSON.parse(localStorage.getItem('simSale2')).tables.some((t) => t.p === 2 && t.x !== 1540),
+  );
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('simSale2')).tables);
+  const mine = saved.filter((t) => t.p === 1);
+  assert.deepEqual(
+    mine.map((t) => [t.x, t.manual, t.sides, t.of]),
+    [[1540, 1, [11, 11, 0, 0], 1]],
+  );
+  assert.deepEqual(
+    saved.filter((t) => t.p !== 1 && t.sides),
+    [],
+  );
   assert.deepEqual(errors, []);
   await context.close();
 });

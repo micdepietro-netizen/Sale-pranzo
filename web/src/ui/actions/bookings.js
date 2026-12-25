@@ -7,6 +7,7 @@ import { newReservation, readTime, sortReservations } from '../../reservations/m
 import { DEFAULT_SIM } from '../../state/defaults.js';
 import { presentMinute } from '../moment.js';
 import { ctx, forgetArrangement, rememberList, resById, rev } from '../context.js';
+import { setGroup } from '../../tables/sides.js';
 import { newReservationId } from '../live/connection.js';
 import { save } from '../storage.js';
 import { busy, camera, panel, room, section, wide } from '../view.js';
@@ -185,7 +186,7 @@ export function remove(id) {
   if (at < 0 || busy.peek()) return;
   const done = rememberList();
   ctx.S.res.splice(at, 1);
-  ctx.S.tables.forEach((t) => t.p === id && (t.p = null));
+  ctx.S.tables.forEach((t) => t.p === id && setGroup(t, null));
   ctx.unplaced = ctx.unplaced.filter((other) => other !== id);
   done();
   ctx.refresh();
@@ -197,7 +198,7 @@ export function replace(list) {
   const replaced = rememberList(true);
   ctx.S.res = list;
   replaced();
-  ctx.S.tables.forEach((t) => (t.p = null));
+  ctx.S.tables.forEach((t) => setGroup(t, null));
   forgetArrangement();
   ctx.refresh();
 }

@@ -3,6 +3,7 @@ import { fillRooms } from '../../layout/fill.js';
 import { packParties } from '../../layout/pack.js';
 import { canonical } from '../../sync/doc.js';
 import { ctx, env, forget, remember, rememberSaid, resById, rev } from '../context.js';
+import { setGroup } from '../../tables/sides.js';
 import { save } from '../storage.js';
 import { busy, notice } from '../view.js';
 
@@ -19,8 +20,7 @@ export function place(tables, unplaced = [], rules) {
   // A group may have been removed while its table was being placed.
   for (const t of tables) {
     if (t.p != null && !resById(t.p)) {
-      t.p = null;
-      delete t.pp;
+      setGroup(t, null);
     }
   }
   ctx.S.tables = tables;

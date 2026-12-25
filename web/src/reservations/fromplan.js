@@ -1,6 +1,6 @@
 // Elenco delle prenotazioni ricavato dai tavoli in pianta.
 import { ROOMS } from '../plan/rooms.js';
-import { headsOn } from '../tables/sides.js';
+import { headsOn, setGroup } from '../tables/sides.js';
 import { durationFor } from './model.js';
 
 /**
@@ -31,7 +31,7 @@ export function reservationsFromPlan(tables, geom, previous, nextId) {
       tv: 1,
     };
     out.push(r);
-    t.p = r.id;
+    setGroup(t, r.id);
   });
   return out;
 }

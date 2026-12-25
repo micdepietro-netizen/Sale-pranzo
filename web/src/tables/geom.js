@@ -14,7 +14,7 @@ const anyTouch = (A, B) => A.some((a) => B.some((b) => touch(a, b)));
  * @typedef {object} TableGeom
  * @property {number} r          sala, -1 fuori
  * @property {number[][]} ch     zone delle sedie che entrano; quelle scelte a mano nei tratti liberi
- * @property {{n:number,normal:number,free:number,blocked:boolean}[]} sides for each side of
+ * @property {()=>{n:number,normal:number,free:number,blocked:boolean}[]} sides for each side of
  *   sidesOf: its seats, those of the normal rule, the free cm, and whether it has none free
  * @property {number} n          posti
  * @property {number} plan       sedie previste
@@ -46,37 +46,34 @@ export function geometry(tables, { p, floor }) {
   const MS = tables.map(modulesOf);
   const BB = tables.map(rectOf);
   // No chair goes into a wall, outside the rooms or against a table: the whole rule of room.
-  const fits = (i) => (z) =>
+  const inRoom = (i, z) =>
     g[i].r >= 0 &&
     !(sumR(floor.notRoomP[g[i].r], z) > 0) &&
     !tables.some((_, j) => j !== i && rdist(z, BB[j]) <= 0 && MS[j].some((m) => inter(z, m) > 0));
-  // Asked for by the page alone, so worked out only when read.
-  const sidesAt = (i, zones) => {
-    const t = tables[i];
-    const now = sideSeats(t, zones);
-    const normal = sideSeats(t, chairZones(plain(t), chair).filter(fits(i)));
+  // A method, not a value: the page copies these objects at every step of a drag.
+  // It tells of the table where it stood then, as ch does.
+  function sides() {
+    const i = MS.indexOf(this.m);
+    const [x, y] = [0, 1].map((k) => Math.min(...this.m.map((m) => m[k])));
+    const t = { ...tables[i], x, y };
+    const fits = (z) => inRoom(i, z);
+    const now = sideSeats(t, this.ch);
+    const normal = sideSeats(t, chairZones(plain(t), chair).filter(fits));
     return sidesOf(t).map((side, k) => {
-      const free = freeStretches(t, side, chair, fits(i)).reduce((s, [a, b]) => s + b - a, 0);
+      const free = freeStretches(t, side, chair, fits).reduce((s, [a, b]) => s + b - a, 0);
       return { n: now[k], normal: normal[k], free, blocked: !free };
     });
-  };
-  const g = tables.map((t, i) => ({
-    r: roomOfTable(t, p.merge),
-    ch: [],
-    n: 0,
-    m: MS[i],
-    get sides() {
-      return sidesAt(i, this.ch);
-    },
-  }));
+  }
+  const g = tables.map((t, i) => ({ r: roomOfTable(t, p.merge), ch: [], n: 0, m: MS[i], sides }));
   tables.forEach((t, i) => {
     const planned = chairZones(t, chair);
     g[i].plan = planned.length;
-    g[i].ch = planned.filter((z) => !z[5] && fits(i)(z));
+    for (const z of planned) if (!z[5] && inRoom(i, z)) g[i].ch.push(z);
     if (t.manual) {
+      const fits = (z) => inRoom(i, z);
       sidesOf(t).forEach((side, k) => {
         const n = t.sides?.[k];
-        if (n != null) g[i].ch.push(...seatZones(t, side, n, chair, freeStretches(t, side, chair, fits(i))));
+        if (n != null) g[i].ch.push(...seatZones(t, side, n, chair, freeStretches(t, side, chair, fits)));
       });
     }
     g[i].n = g[i].ch.length;

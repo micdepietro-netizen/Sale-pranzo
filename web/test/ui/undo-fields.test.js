@@ -5,8 +5,10 @@ import { beforeEach, test } from 'node:test';
 import { History } from '../../src/state/history.js';
 import { initialState } from '../../src/state/defaults.js';
 import { saveEvening } from '../../src/state/evenings.js';
-import { add, remove, setField } from '../../src/ui/actions/bookings.js';
+import { place } from '../../src/ui/actions/arrange.js';
+import { add, remove, replace, setField } from '../../src/ui/actions/bookings.js';
 import { save, saveCopy } from '../../src/ui/actions/evenings.js';
+import { recordsOf } from '../../src/ui/actions/records.js';
 import { ctx, rebuildFloor, refresh, remember, rememberList, undo, undoDrops } from '../../src/ui/context.js';
 
 const res = (id, n) => ({ id, n, t: '20:30', p: 4, d: 120, r: '', sh: 'A' });
@@ -107,4 +109,33 @@ test('a step with nothing left to take back is not passed to one that puts all t
   assert.deepEqual(ctx.S.tables, [table(1800, 1)]);
   undo();
   assert.deepEqual(ctx.S.tables, [table(1600, 1)]);
+});
+
+/** Nine modules in line with 22 seats chosen for group p. */
+const tight = (p) => ({ ...table(1540, p), k: 9, y: 900, manual: 1, sides: [11, 11, 0, 0], of: p });
+const seats = () => [...ctx.S.tables].sort((a, b) => a.y - b.y).map((t) => [t.p, t.manual, t.sides?.length, t.of]);
+
+test('a table taken from its group has the normal seats, one step of "Annulla"', () => {
+  for (const write of [() => remove(1), () => replace([res(9, 'Neri')])]) {
+    ctx.S.tables = [tight(1), tight(null)];
+    ctx.S.tables[1].y = 1300;
+    refresh();
+    const was = seats();
+    write();
+    assert.deepEqual(seats(), [
+      [null, undefined, undefined, undefined],
+      // Chosen on the free table: they wait for the first group put there.
+      [null, 1, 4, null],
+    ]);
+    undo();
+    assert.deepEqual(seats(), was);
+  }
+});
+
+test('a plan for a group removed meanwhile leaves its table with the normal seats', () => {
+  const none = [null, undefined, undefined, undefined];
+  const [out] = recordsOf([tight(7)]);
+  assert.deepEqual([out.p, out.manual, out.sides, out.of], none);
+  place([tight(7)]);
+  assert.deepEqual(seats(), [none]);
 });
