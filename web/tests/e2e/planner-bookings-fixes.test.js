@@ -328,3 +328,22 @@ for (const size of [PHONE, TABLET]) {
     await finish(app);
   });
 }
+
+test('the sheet of a booking without a table opens with room for the answer: nothing scrolls nor moves', async () => {
+  const size = { ...PHONE, viewport: { width: 412, height: 880 } };
+  const app = await open(small([], [booking(1, 'Verdi', '20:00', 2)], { stock: 2 }), { size });
+  const { page } = app;
+  const body = panel(page).locator('.panel-body');
+  const hidden = () => body.evaluate((e) => e.scrollHeight - e.clientHeight);
+  for (const add of [false, true]) {
+    if (add) await button(page, 'Aggiungi').click();
+    else await row(page, 'Verdi').click();
+    const durata = button(panel(page), 'Durata più lunga');
+    const at = await durata.boundingBox();
+    await seen(panel(page).getByText("C'è posto alle"));
+    assert.deepEqual(await durata.boundingBox(), at);
+    assert.equal(await hidden(), 0);
+    await close(page);
+  }
+  await finish(app);
+});
