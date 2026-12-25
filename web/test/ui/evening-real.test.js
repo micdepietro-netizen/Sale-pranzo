@@ -76,3 +76,15 @@ test('a move has one way for each table, none under half a module', () => {
     [1100, 200, 80, 80],
   );
 });
+
+test('the bar of a group given its table after its time starts with the table', () => {
+  const state = moving({ sim: SIM });
+  // Neri, booked at 20:30, had the table that Colombo left only at 21:10.
+  state.res[2] = { ...state.res[2], left: 1260 };
+  state.res.push({ id: 4, n: 'Neri', t: '20:30', d: 90, p: 4 });
+  state.tables[1] = { ...state.tables[1], e: 1270 };
+  state.tables.splice(2, 0, { ...state.tables[1], id: 'n', p: 4, s: 1270, e: 1300 });
+  const { data } = read(state);
+  const bars = data.rows.flatMap((row) => row.bars.filter((b) => b.name === 'Neri').map((b) => b.from));
+  assert.deepEqual(bars, [1270]);
+});
