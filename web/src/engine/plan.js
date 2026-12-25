@@ -12,8 +12,9 @@ import { throughDone } from './done.js';
 import { fromNow } from './live.js';
 import { againstWall } from './last.js';
 import { proven } from './prove.js';
-import { Search } from './search.js';
+import { EMPTY_ROUNDS, Search } from './search.js';
 import { Space } from './space.js';
+import { STARTS_WORK, otherStarts } from './starts.js';
 
 export { DEFAULT_WORK } from './search.js';
 
@@ -22,9 +23,6 @@ export const IDLE_WORK = 1500000;
 
 /** The same when the evening is then built by arrival, which finds what more rounds would not. */
 export const IDLE_BEFORE_BUILD = 500000;
-
-/** Rounds without a single table after which there is nothing to try. */
-const EMPTY_ROUNDS = 8;
 
 /**
  * Plans the evening. Yields a valid plan each time it finds a better one, the
@@ -50,21 +48,24 @@ const EMPTY_ROUNDS = 8;
  * When the side passage is wider than the gap, a first plan with that much between
  * the tables is tried too, and the better of the two goes on.
  * A first plan room by room follows when something is left to improve.
- * The search ends after IDLE_WORK without a better arrangement. When it leaves
- * a group out, and tables can be used again, the evening is also built by
+ * The search ends after IDLE_WORK without a better arrangement. If someone is
+ * then still out for lack of room, it starts again from other first plans
+ * (starts.js), until everyone is seated or their own work is used up. When it
+ * leaves a group out, and tables can be used again, the evening is also built by
  * arrival, with at most ARRIVAL_WORK of the same work. That build comes early,
  * after only IDLE_BEFORE_BUILD without a better arrangement; if it still leaves
  * someone out, the rounds then go on until IDLE_WORK in all. A plan is better with
  * more people, then fewer moves, fewer divided groups and fewer empty seats.
  * @param {{reservations:object[],tables:object[],env:object,sim:{open:string,reset:number|string},
- *   limits:{stock:number|null,maxMoves:number|null},work:number,seed:number}} input
- *   env as for analyze, with the room order; now is the present minute when the
+ *   limits:{stock:number|null,maxMoves:number|null},work:number,seed:number,starts?:boolean}} input
+ *   starts: false leaves out the other starts; env as for analyze, with the room order; now is the present minute when the
  *   evening is in progress (live.js): groups at a table and all that happened
  *   before now stay, groups gone are not planned, and from the opening on no
  *   table comes from storage. Groups left out at the end are tried against the
  *   wall (last.js): their ids are in plan.wall. work is the number of positions
  *   tried after the first plan before stopping, the checks counting as many,
- *   DEFAULT_WORK when not a finite number
+ *   DEFAULT_WORK when not a finite number; the other starts may take twice as
+ *   much, at most STARTS_WORK
  * @returns {Generator<Plan|null,Plan>} the best plan, with all the work done
  */
 export function* planEvening(input) {
@@ -75,13 +76,24 @@ export function* planEvening(input) {
 function* planned(input) {
   if (input.now != null) return yield* fromNow(input, planEvening);
   const asked = copyOf(input);
-  return yield* againstWall(asked, yield* fromNothing(input));
+  const { plan, alone } = yield* fromNothing(input, asked);
+  const found = yield* againstWall(asked, plan);
+  if (alone === plan) return found;
+  // The wall may give more to what the search alone had found: never seat fewer than it.
+  const before = yield* againstWall(asked, alone);
+  // Those who must keep a table count before the people, as in the search.
+  const held = ({ tables }) => new Set(tables.map((t) => t.p).filter((p) => input.must?.has(p))).size;
+  const better = held(before) - held(found) || before.people - found.people;
+  const chosen = better > 0 ? { ...before, work: plan.work } : found;
+  // With tables to keep, the plan of the search alone may be the better one once repaired.
+  return input.must ? { ...chosen, alone: before } : chosen;
 }
 
-/** What the wall reads once the search is over: the panel changes the input during the pauses. */
-function copyOf({ reservations, env, sim, limits, ...rest }) {
+/** What the other starts and the wall read once the search is over: the panel changes the input during the pauses. */
+function copyOf({ reservations, tables, env, sim, limits, ...rest }) {
   return {
     ...rest,
+    tables: tables.map((t) => ({ ...t })),
     reservations: reservations.map((r) => ({ ...r })),
     env: { ...env, p: { ...env.p }, zones: (env.zones || []).map((z) => [...z]) },
     sim: { ...sim },
@@ -89,8 +101,11 @@ function copyOf({ reservations, env, sim, limits, ...rest }) {
   };
 }
 
-/** planEvening before the wall. */
-function* fromNothing(input) {
+/**
+ * planEvening before the wall; asked is the copy of the input. alone is the plan
+ * without the other starts, plan itself when they found nothing better.
+ */
+function* fromNothing(input, asked) {
   const search = new Search(input);
   const { places } = search;
   // The best arrangement of the search, and the best plan yielded: its tables
@@ -177,7 +192,15 @@ function* fromNothing(input) {
     better += places.work - at;
     if (!search.everyone(best.score)) yield* rounds(() => IDLE_WORK);
   }
-  return { ...clone(best.plan), work: places.work };
+  const found = best;
+  let done = places.work;
+  if (input.starts !== false && !search.everyone(best.score)) {
+    // A small search gets small starts.
+    const limit = Math.min(STARTS_WORK, 2 * search.work);
+    done = yield* otherStarts(asked, done, limit, () => search.everyone(best.score), offer);
+  }
+  const plan = { ...clone(best.plan), work: done };
+  return { plan, alone: best === found ? plan : { ...clone(found.plan), work: done } };
 }
 
 /**

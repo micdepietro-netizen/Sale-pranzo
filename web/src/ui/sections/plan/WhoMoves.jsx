@@ -1,16 +1,13 @@
 // Who changes table to make room, before it is done. Used by "Disponi i tavoli"
 // and by "Prenotazioni": it reads the evening on screen, which the proposal is
-// about, and changes nothing by itself.
+// about, and changes nothing by itself. "Rifai da zero" asks with the same rows.
 import { useState } from 'preact/hooks';
 import { tableNames } from '../../../evening/names.js';
 import { ROOMS } from '../../../plan/rooms.js';
-import { presence } from '../../../evening/now.js';
-import { modulesOf } from '../../../tables/shape.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { Panel } from '../../controls/Panel.jsx';
 import { ctx, env, resById, rev } from '../../context.js';
-import { presentMinute } from '../../moment.js';
-import { wide } from '../../view.js';
+import { groupName, peopleText } from '../../plan/labels.js';
 
 const CLASSES = { S: 'saletta', R: 'rettangolare', Q: 'quadrata' };
 const roomClass = (name) => CLASSES[ROOMS.find((r) => name.startsWith(r.k))?.k];
@@ -25,13 +22,6 @@ function namesByGroup(tables) {
   return out;
 }
 
-/** Whether every table of 80 x 80 of the proposal already stands where it is wanted. */
-const standStill = (now, then) => {
-  const corners = (tables) => tables.flatMap((t) => modulesOf(t).map(([x, y]) => `${x},${y}`));
-  const places = new Set(corners(now));
-  return corners(then).every((c) => places.has(c));
-};
-
 const chips = (names) => (
   <span class="who-tables">
     {[...names].map((n) => (
@@ -45,18 +35,64 @@ const chips = (names) => (
 /** From where to where; the names may be the same, as they follow the position. */
 function Change({ from, to }) {
   const names = [...from].join(' e ');
-  if (names === [...to].join(' e ')) return <span class="who-same">resta {names}, in un altro punto</span>;
+  if (names === [...to].join(' e ')) {
+    return (
+      <>
+        <span class="who-change" aria-hidden="true">
+          {chips(to)}
+        </span>
+        <span class="sr-only">resta a {names}, disposto diversamente</span>
+      </>
+    );
+  }
   return (
-    <>
+    <span class="who-change">
       {chips(from)}
       <Icon name="arrow-right" />
       <span class="sr-only">va a</span>
       {chips(to)}
-    </>
+    </span>
   );
 }
 
-const people = (r) => `${r.p} persone${r.t ? ` alle ${r.t}` : ''}`;
+const people = (r) => `${peopleText(r.p)}${r.t ? ` alle ${r.t}` : ''}`;
+
+/**
+ * One row for each group: from which table to which. Without `from` the group
+ * had none, and a table that keeps its name is drawn once.
+ * @param {{rows:{r:object,from?:Iterable<string>,to:Iterable<string>}[]}} props
+ */
+function Movers({ rows }) {
+  return (
+    <ul class="card who-list">
+      {rows.map(({ r, from, to }) => (
+        <li key={r.id}>
+          <span class="who-name">
+            <b>{groupName(r.n)}</b>
+            <small>{from ? people(r) : 'finora senza tavolo'}</small>
+          </span>
+          {from ? <Change from={from} to={to} /> : chips(to)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** What the confirmation of "Rifai da zero" shows: who moves, then the notes. */
+export function RedoMoves({ rows, notes }) {
+  const n = rows.filter((row) => row.from).length;
+  return (
+    <>
+      <p>{n ? (n === 1 ? 'Cambia tavolo 1 gruppo:' : `Cambiano tavolo ${n} gruppi:`) : 'Nessuno cambia tavolo.'}</p>
+      {rows.length > 0 && <Movers rows={rows} />}
+      {notes.map((note) => (
+        <p key={note} class="who-note">
+          {note}
+        </p>
+      ))}
+    </>
+  );
+}
 
 /**
  * @param {{proposal:{tables:object[],changes:{id:number}[]},onConfirm:()=>void,onCancel:()=>void}} props
@@ -74,11 +110,20 @@ export function WhoMoves({ proposal, given = [], onConfirm, onCancel }) {
     .filter((id) => !was.has(id))
     .map(resById)
     .filter(Boolean);
-  const title = moved.length === 1 ? 'Cambia tavolo 1 gruppo' : `Cambiano tavolo ${moved.length} gruppi`;
+  const rows = [
+    ...moved.map((r) => ({ r, from: was.get(r.id) ?? [], to: will.get(r.id) ?? [] })),
+    ...entering.map((r) => ({ r, to: will.get(r.id) })),
+  ];
+  const [verb, groups] =
+    moved.length === 1 ? ['Cambia tavolo', '1 gruppo'] : ['Cambiano tavolo', `${moved.length} gruppi`];
+  // Beside the X the title may take two lines: the number stays with its word.
+  const heading = (
+    <h2>
+      {verb} <span class="whole">{groups}</span>
+    </h2>
+  );
   const got = given.map(resById).filter(Boolean);
   const [first] = entering;
-  const now = presentMinute();
-  const seated = now !== null && moved.some((r) => presence(r, ctx.S.sim, now) === 'here');
   const who = !first ? '' : entering.length === 1 ? first.n : `${entering.length} gruppi`;
   const reason = !first
     ? undefined
@@ -86,32 +131,9 @@ export function WhoMoves({ proposal, given = [], onConfirm, onCancel }) {
       ? `Per far posto a ${first.n}, ${people(first)}`
       : `Per far posto a ${entering.map((r) => r.n).join(', ')}`;
   return (
-    <Panel title={title} subtitle={reason} docked={wide.value} onClose={onCancel} focus={focus}>
+    <Panel title={`${verb} ${groups}`} heading={heading} subtitle={reason} onClose={onCancel} focus={focus}>
       <div class="panel-content who-moves">
-        <ul class="card">
-          {moved.map((r) => (
-            <li key={r.id}>
-              <span class="who-name">
-                <b>{r.n}</b>
-                <small>{people(r)}</small>
-              </span>
-              <Change from={was.get(r.id) ?? []} to={will.get(r.id) ?? []} />
-            </li>
-          ))}
-          {entering.map((r) => (
-            <li key={r.id}>
-              <span class="who-name">
-                <b>{r.n}</b>
-                <small>finora senza tavolo</small>
-              </span>
-              {chips(will.get(r.id))}
-            </li>
-          ))}
-        </ul>
-        <p class="who-note">
-          {seated ? '' : 'Nessuno di loro è già seduto. '}
-          {standStill(ctx.S.tables, proposal.tables) ? 'I tavoli restano dove sono.' : 'Alcuni tavoli vanno spostati.'}
-        </p>
+        <Movers rows={rows} />
         {got.length > 0 && (
           <p class="who-note">
             {got.map((r) => r.n).join(', ')} {got.length > 1 ? 'hanno' : 'ha'} già avuto un tavolo.
@@ -121,7 +143,7 @@ export function WhoMoves({ proposal, given = [], onConfirm, onCancel }) {
           {who ? `Cambia e aggiungi ${who}` : 'Cambia tavolo'}
         </button>
         <button type="button" class="second" onClick={onCancel}>
-          Annulla, lascia tutto com’è
+          Annulla
         </button>
       </div>
     </Panel>

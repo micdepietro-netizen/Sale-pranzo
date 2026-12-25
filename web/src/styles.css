@@ -2,7 +2,9 @@
 @import './ui/styles/base.css';
 @import './ui/styles/glass.css';
 @import './ui/styles/controls.css';
+@import './ui/styles/buttons.css';
 @import './ui/styles/plan.css';
+@import './ui/styles/seats.css';
 @import './ui/styles/evening.css';
 @import './ui/styles/moves.css';
 @import './ui/styles/time.css';

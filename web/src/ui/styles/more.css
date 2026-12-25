@@ -19,7 +19,7 @@
 .more.two .more-list {
   left: 0;
   width: calc(var(--bar-width) + 8px);
-  padding: var(--top) 8px var(--under-bar) 24px;
+  padding: var(--top) 8px var(--under-bar) var(--left);
 }
 .more.two .more-page {
   left: calc(var(--bar-width) + 8px);
@@ -27,7 +27,8 @@
   padding: var(--top) 24px var(--top) 28px;
 }
 .more h1 {
-  margin: 8px 8px 0;
+  /* As high as the title of Prenotazioni. */
+  margin: 4px 8px 0;
   font-size: 1.875rem;
   line-height: 1.1;
   letter-spacing: -0.035em;
@@ -55,19 +56,6 @@
 }
 .more.two h2 {
   margin-left: 6px;
-  font-size: 1.5rem;
-}
-.back {
-  position: relative;
-  flex: none;
-  border-radius: 24px;
-}
-.back button {
-  width: 48px;
-  height: 48px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
 }
 /* Lists fade under the bar. */
 .more-fade {
@@ -83,9 +71,9 @@
 .more.two .more-fade {
   width: calc(var(--bar-width) + 8px);
 }
-/* Over the fade, under a text page. Only here: elsewhere a sheet covers the bar. */
-.shell:has(.more) .tabbar {
-  z-index: 2;
+/* Over the fade and over a text page. Only here: elsewhere a sheet covers the bar. */
+.shell:has(.more, .text-page) .tabbar {
+  z-index: 3;
 }
 /* Beside the list, not over it. */
 .more.two .text-page {
@@ -93,6 +81,8 @@
   left: calc(var(--bar-width) + 24px);
   padding-left: 12px;
   padding-right: 24px;
+  padding-bottom: var(--bottom);
+  border-bottom: 0;
 }
 /* The layout is one long line. */
 .more .text-page textarea {
@@ -138,15 +128,8 @@
   background: var(--fill);
 }
 .more .row-value {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   font-weight: 550;
   color: var(--text-2);
-}
-.more .row-value .icon svg {
-  width: 17px;
-  height: 17px;
 }
 .link .row > .icon {
   width: 32px;
@@ -180,7 +163,7 @@
   border-radius: 17px;
   background: var(--fill);
   color: var(--text);
-  font-size: 0.90625rem;
+  font-size: 1rem;
   font-weight: 650;
   position: relative;
 }
@@ -189,10 +172,6 @@
   content: '';
   position: absolute;
   inset: -5px 0;
-}
-
-.more button:disabled {
-  opacity: 0.4;
 }
 
 .evening {
@@ -344,13 +323,13 @@
   text-anchor: middle;
 }
 .measure.marked path {
-  stroke: var(--action);
+  stroke: var(--action-text);
 }
 .measure.marked rect {
-  fill: var(--action);
+  fill: var(--action-text);
 }
 .measure.marked text {
-  fill: var(--on-room);
+  fill: var(--card);
 }
 
 .space {
@@ -365,6 +344,9 @@
 .space.marked {
   background: var(--marked-row);
 }
+.space .row-text {
+  padding-block: 7px;
+}
 .more .card > * + *,
 .space-list > * + * {
   border-top: 1px solid var(--fill);
@@ -374,10 +356,7 @@
   gap: 4px;
 }
 .space .stepper b {
-  order: -1;
   min-width: 4em;
-  margin-right: 6px;
-  text-align: right;
   font-size: 1.0625rem;
   font-weight: 700;
 }
@@ -389,31 +368,12 @@
   -webkit-user-select: none;
   user-select: none;
 }
-.space button[aria-disabled='true'] {
-  opacity: 0.4;
-}
 .room-size .row > .row-text {
   color: var(--text);
 }
-.room-dot {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-right: 8px;
-  border-radius: 50%;
-}
-.room-size.saletta .room-dot {
-  background: var(--saletta);
-}
-.room-size.rettangolare .room-dot {
-  background: var(--rettangolare);
-}
-.room-size.quadrata .room-dot {
-  background: var(--quadrata);
-}
-/* Under the name, not under the dot: its width and its space. */
+/* Under the name, not under the sign: its width and its space. */
 .room-size small {
-  padding-left: 18px;
+  padding-left: 20px;
 }
 .room-size .each {
   display: block;

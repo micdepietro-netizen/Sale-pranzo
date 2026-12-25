@@ -5,7 +5,7 @@ import { useGlass } from '../../controls/glass.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { Segmented } from '../../controls/Segmented.jsx';
 import { ctx, resById, rev } from '../../context.js';
-import { drawnNow, floorGeometry } from '../../plan/atMinute.js';
+import { drawnNow, floorGeometry, lateTables } from '../../plan/atMinute.js';
 import { limit, roomCamera } from '../../plan/camera.js';
 import { Plan } from '../../plan/Plan.jsx';
 import { peopleText } from '../../plan/labels.js';
@@ -115,17 +115,11 @@ function Views({ value }) {
   );
 }
 
-function ChartCard({ data, now, strip }) {
+function ChartCard({ data, now }) {
   const glass = useGlass();
   const [playing, toggle, hold] = usePlay(data.from, data.to, () => eveningMinute(data), choose);
   return (
-    <div
-      class="glass sheet evening-chart"
-      role="group"
-      aria-label="Persone sedute"
-      style={strip ? { width: strip + 'px' } : undefined}
-      ref={glass}
-    >
+    <div class="glass sheet evening-chart" role="group" aria-label="Persone sedute" ref={glass}>
       <button type="button" class="play" aria-label={playing ? 'Pausa' : 'Avvia animazione'} onClick={toggle}>
         <Icon name={playing ? 'pause' : 'play'} />
       </button>
@@ -241,10 +235,9 @@ function MovePlan({ size, tablet, entry, entries }) {
 
 function Empty() {
   return (
-    <div class="evening-empty">
-      <h2>Nessuna prenotazione</h2>
-      <p>La serata si vede quando ci sono i gruppi.</p>
-      <button type="button" onClick={() => (section.value = 'bookings')}>
+    <div class="empty evening-empty">
+      <h2 class="empty-title">Nessuna prenotazione</h2>
+      <button type="button" class="pri" onClick={() => (section.value = 'bookings')}>
         Vai a Prenotazioni
       </button>
     </div>
@@ -326,7 +319,9 @@ function Evening({ size }) {
     );
   } else if (shown === 'moves') {
     content = <MovesList entries={entries} shown={shownMove.value} onShow={showMove} />;
-  } else content = <TablesOverTime rows={data.rows} from={data.from} to={data.to} now={tNow} />;
+  } else {
+    content = <TablesOverTime rows={data.rows} from={data.from} to={data.to} now={tNow} late={lateTables(tNow)} />;
+  }
   const people = S.res.reduce((sum, r) => sum + Math.max(1, +r.p || 1), 0);
   const seated = data.seated[tNow - data.from] || 0;
 
@@ -404,9 +399,7 @@ function Evening({ size }) {
       ) : (
         <Views value={shown} />
       )}
-      {!move && shown !== 'moves' && (tablet || shown !== 'summary') && (
-        <ChartCard data={data} now={tNow} strip={tablet && compact.value && size ? space.strip : undefined} />
-      )}
+      {!move && shown !== 'moves' && (tablet || shown !== 'summary') && <ChartCard data={data} now={tNow} />}
     </>
   );
 }

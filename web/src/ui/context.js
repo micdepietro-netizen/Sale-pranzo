@@ -137,7 +137,7 @@ function identified(tables) {
   const seen = new Map();
   return tables.map((t) => {
     if (t.id !== undefined) return t;
-    const look = JSON.stringify([t.x, t.y, t.k, t.rot, t.h, t.sh, t.a, t.mir, t.in, t.s]);
+    const look = JSON.stringify([t.x, t.y, t.k, t.rot, t.h, t.sh, t.a, t.mir, t.in, t.s, t.manual, t.sides]);
     seen.set(look, (seen.get(look) ?? 0) + 1);
     return { ...t, id: `${look}#${seen.get(look)}`, unnamed: true };
   });

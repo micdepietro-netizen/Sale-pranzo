@@ -248,27 +248,89 @@ test('the capsule counts the notes, which then open the list with them', async (
   }
 });
 
-test('with one problem and a note the capsule opens the list: problems, notes, totals', async () => {
+/** Opens the app with one problem, the small group without its table, and one note. */
+async function problemAndNote(o) {
   const res = [...LARGE, { n: 'Verdi', p: 3 }];
-  const { page, context, errors } = await openApp(browser, { ...PHONE, ...plan([], res, STOCK) });
+  const opened = await openApp(browser, { ...o, ...plan([], res, STOCK) });
+  const { page } = opened;
   await arrange(page);
-  // Without its table the small group is the one problem.
   await page.locator('[data-table][aria-label*="Verdi"]').focus();
   await page.keyboard.press('Enter');
+  // The panel it opens takes the focus.
+  await settled(page);
   await page.locator('[data-table][aria-label*="Verdi"]').focus();
   await page.keyboard.press('Delete');
   await settled(page);
   assert.match(await status(page).textContent(), /Senza tavolo: Verdi/);
+  return opened;
+}
+
+test('with one problem and a note the capsule opens the list: problems, notes, totals', async () => {
+  const { page, context, errors } = await problemAndNote(PHONE);
   await capsule(page).click();
   await settled(page);
   const list = checks(page);
   assert.match(await list.textContent(), /^Controlli.*Problemi.*Verdi.*Da sapere.*diviso in.*Coperti/s);
-  const color = (e) => e.evaluate((x) => getComputedStyle(x).color);
-  const red = await color(page.locator('.evening-state.bad'));
-  assert.equal(await color(list.locator('.row', { hasText: 'Verdi' }).locator('.icon')), red);
+  // The sign of the problem is the full one of the capsule, in the place of the sign of a note.
+  const look = (e) =>
+    e.evaluate((x) => {
+      const { backgroundColor, color, borderRadius } = getComputedStyle(x);
+      return [x.textContent, backgroundColor, color, borderRadius];
+    });
+  const sign = list.locator('.row', { hasText: 'Verdi' }).locator('.icon');
+  const note = list.locator('.row', { hasText: 'diviso in' }).locator('.icon');
+  assert.deepEqual(await look(sign.locator('.alert-mark')), await look(page.locator('.evening-state .mark')));
+  const place = (e) =>
+    e.evaluate((x) => {
+      const [box, row] = [x, x.parentElement].map((y) => y.getBoundingClientRect());
+      const range = document.createRange();
+      range.selectNodeContents(x.parentElement.querySelector('.row-text'));
+      const [line] = range.getClientRects();
+      // Beside the first line, whether the words take one or two.
+      const off = box.top + box.height / 2 - (line.top + line.height / 2);
+      return [box.width, box.height, box.left - row.left, Math.abs(off) < 1];
+    });
+  assert.deepEqual(await place(sign), await place(note));
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+/** The letters of a title and its distances from the boxes above and under it. */
+const titleLook = (title) =>
+  title.evaluate((e) => {
+    const { color, fontSize, fontWeight, lineHeight } = getComputedStyle(e);
+    const box = e.getBoundingClientRect();
+    const above = Math.round(box.top - e.previousElementSibling.getBoundingClientRect().bottom);
+    const under = Math.round(e.nextElementSibling.getBoundingClientRect().top - box.bottom);
+    return { color, fontSize, fontWeight, lineHeight, above, under };
+  });
+
+for (const [device, o, colorScheme] of [
+  ['phone', PHONE, 'light'],
+  ['tablet', TABLET, 'dark'],
+])
+  test(`the title of a group in "Controlli" is as in Riepilogo: ${device}, ${colorScheme}`, async () => {
+    const { page, context, errors } = await problemAndNote({ ...o, device: { ...o.device, colorScheme } });
+    await capsule(page).click();
+    await settled(page);
+    const titles = checks(page).locator('h3');
+    assert.deepEqual(await titles.allTextContents(), ['Problemi', 'Da sapere']);
+    const letters = await titles.evaluateAll((all) =>
+      all.map((e) => {
+        const { color, fontSize, fontWeight } = getComputedStyle(e);
+        return [color, fontSize, fontWeight].join();
+      }),
+    );
+    assert.equal(letters[0], letters[1]);
+    const shown = await titleLook(titles.last());
+    if (o === PHONE) await page.keyboard.press('Escape');
+    await page.getByRole('tab', { name: 'Serata', exact: true }).click();
+    await page.getByRole('radio', { name: 'Riepilogo', exact: true }).click();
+    await settled(page);
+    assert.deepEqual(shown, await titleLook(page.locator('.summary h3', { hasText: 'Orari e tempi' })));
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
 
 test('with no problem the capsule opens the saved evenings', async () => {
   const { page, context, errors } = await openApp(browser, { ...PHONE, ...plan(NEAR) });

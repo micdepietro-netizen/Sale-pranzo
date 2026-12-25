@@ -2,7 +2,7 @@
 // Italian because they are shown to people.
 import { analyze } from '../checks/analyze.js';
 import { hhmm, toMinutes } from '../core/format.js';
-import { modulesOf, placeKey } from '../tables/shape.js';
+import { formKey, modulesOf } from '../tables/shape.js';
 import { movesBetween, seatedAt } from './moves.js';
 import { overruns } from './now.js';
 import { interval, moments } from './timeline.js';
@@ -10,7 +10,7 @@ import { interval, moments } from './timeline.js';
 /** The checks that depend only on where the tables are, kept in layouts. */
 function layoutOf(list, env, layouts) {
   // analyze reads nothing else of a table, its group apart: equal keys give equal geometry.
-  const layout = list.map(placeKey).join();
+  const layout = list.map(formKey).join();
   if (!layouts.has(layout)) {
     const free = list.map((t) => ({ ...t, p: null }));
     const own = analyze(free, env, true).V;

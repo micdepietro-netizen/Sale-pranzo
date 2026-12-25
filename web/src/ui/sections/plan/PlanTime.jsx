@@ -1,7 +1,7 @@
 // The chart of Pianta: it opens from the time in the capsule and chooses it.
 import { useMemo } from 'preact/hooks';
-import { eveningMinutes, hhmm, toMinutes } from '../../../core/format.js';
-import { seatedOver } from '../../../evening/states.js';
+import { hhmm } from '../../../core/format.js';
+import { chartSpan, seatedOver } from '../../../evening/states.js';
 import { ROOMS } from '../../../plan/rooms.js';
 import { useGlass } from '../../controls/glass.js';
 import { Icon } from '../../controls/Icon.jsx';
@@ -38,23 +38,16 @@ function useSeries(from, to, at) {
  * version changes when the tables or the reservations have: nothing else here
  * says so, and the chart would not be drawn again.
  */
-export function PlanTime({ strip }) {
+export function PlanTime() {
   const glass = useGlass();
   const { sim } = ctx.S;
-  const from = toMinutes(sim.open) || 0;
-  const to = Math.max(from + 60, eveningMinutes(sim.close, from) || from);
   const at = shownMinute();
   const present = presentMinute();
+  const { from, to } = chartSpan(eveningNow(), sim, present);
   const { series, seated, inside } = useSeries(from, to, at);
   const [playing, toggle, hold] = usePlay(from, to, shownMinute, choose);
   return (
-    <div
-      class="glass sheet plan-time"
-      role="group"
-      aria-label="Ora mostrata"
-      style={strip ? { width: strip + 'px' } : undefined}
-      ref={glass}
-    >
+    <div class="glass sheet plan-time" role="group" aria-label="Ora mostrata" ref={glass}>
       <header>
         <p>
           <b>{hhmm(at)}</b>

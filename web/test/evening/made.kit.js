@@ -10,7 +10,8 @@ const cache = new Map();
 function solved(reservations, stock, work) {
   const env = makeEnv({}, reservations);
   const limits = { stock, maxMoves: 4 };
-  const { best } = solve({ reservations, tables: [], env, sim: SIM, limits, work, seed: 1 });
+  // One search alone: the other starts would seat more with fewer joins and splits to read.
+  const { best } = solve({ reservations, tables: [], env, sim: SIM, limits, work, seed: 1, starts: false });
   return { reservations, env, tables: best.tables };
 }
 

@@ -82,7 +82,7 @@ export function updateMessage({ ask, app, location, say, redraw, later = (fn, ms
   async function confirm(question) {
     if (asking) return false;
     asking = true;
-    const yes = await ask({ ...question, main: true });
+    const yes = await ask(question);
     asking = false;
     return yes;
   }

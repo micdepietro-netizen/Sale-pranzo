@@ -1,5 +1,4 @@
 // Lucide icons; only the ones imported here end up in the page.
-import alert from 'lucide-static/icons/circle-alert.svg';
 import info from 'lucide-static/icons/info.svg';
 import clock from 'lucide-static/icons/clock-3.svg';
 import ellipsis from 'lucide-static/icons/ellipsis.svg';
@@ -24,6 +23,7 @@ import ruler from 'lucide-static/icons/ruler.svg';
 import check from 'lucide-static/icons/check.svg';
 import chevronLeft from 'lucide-static/icons/chevron-left.svg';
 import flip from 'lucide-static/icons/flip-horizontal-2.svg';
+import flipVertical from 'lucide-static/icons/flip-vertical-2.svg';
 import lock from 'lucide-static/icons/lock.svg';
 import minus from 'lucide-static/icons/minus.svg';
 import rotateBack from 'lucide-static/icons/rotate-ccw.svg';
@@ -50,7 +50,6 @@ const ICONS = {
   ruler,
   'file-text': fileText,
   'arrow-up-down': sort,
-  'circle-alert': alert,
   info,
   road,
   'chevron-down': chevronDown,
@@ -63,6 +62,7 @@ const ICONS = {
   check: check,
   'chevron-left': chevronLeft,
   'flip-horizontal-2': flip,
+  'flip-vertical-2': flipVertical,
   lock: lock,
   minus: minus,
   'rotate-ccw': rotateBack,

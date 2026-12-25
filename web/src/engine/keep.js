@@ -2,7 +2,9 @@
 // who has one (updateEvening), or from nothing but never worse (redoEvening).
 import { clone } from '../core/clone.js';
 import { opening, presence } from '../evening/now.js';
-import { placeKey } from '../tables/shape.js';
+import { roomOfTable } from '../tables/place.js';
+import { modulesOf, placeKey } from '../tables/shape.js';
+import { groupOf } from './chains.js';
 import { throughDone } from './done.js';
 import { fit } from './insert.js';
 import { capacity } from './place.js';
@@ -13,6 +15,8 @@ import { eveningOf, outside } from './verdict.js';
 
 /** The most work of the search of redoEvening. */
 export const REDO_WORK = 2000000;
+/** The most work of the search of one room in updateEvening. */
+const ROOM_WORK = 300000;
 
 /** Seats each group of the list that can in this way, without moving anyone; `seated` after each. */
 function* enter(tables, list, input, layouts, way, seated) {
@@ -51,23 +55,93 @@ function replannable(tables, { byId, sim }, now) {
 }
 
 /**
+ * Whether no plan can seat one more: for every group out, it and those with a
+ * table need at one minute more tables of 80 x 80 than the stock, even at four
+ * seats each, the most one has. A group too large for the table it sits at counts
+ * for that table.
+ */
+function noMore(evening, tables, { limits }) {
+  if (limits.stock == null) return false;
+  const seated = new Set(tables.map((t) => t.p));
+  const held = evening.reservations.flatMap((r) => {
+    const group = seated.has(r.id) && !evening.gone(r) && groupOf(r, evening.sim);
+    if (!group) return [];
+    const own = placesOf(tables, r.id).map((t) => modulesOf(t).length);
+    return [{ ...group, tables: Math.min(Math.ceil(group.p / 4), ...own) }];
+  });
+  const needed = (list) =>
+    Math.max(
+      ...list.map(({ from }) =>
+        list.reduce((n, g) => n + (g.from <= from && from < g.ready ? (g.tables ?? Math.ceil(g.p / 4)) : 0), 0),
+      ),
+    );
+  return outside(evening, tables).every(({ group }) => needed([...held, group]) > limits.stock);
+}
+
+/**
+ * Plans one room again with the tables of the others still, a room at a time,
+ * first those asked for by who is out, then by the fewest tables. Everyone who
+ * has a table keeps one. Returns the plan that seats the most above `least`,
+ * the fewest changes among equals, or a null proposal.
+ */
+function* oneRoom(evening, tables, input, least) {
+  const { sim, env, reservations } = evening;
+  let work = 0;
+  let proposal = null;
+  // During service the tables are those in the room: nothing is planned again.
+  if (input.now != null && input.now >= opening(sim)) return { proposal, work };
+  const room = (t) => roomOfTable(t, env.p.merge);
+  const had = new Set(tables.map((t) => t.p).filter((p) => p != null));
+  const wanted = new Set(outside(evening, tables).map(({ group }) => group.room));
+  const count = (r) => tables.filter((t) => room(t) === r).length;
+  const rooms = [...new Set(tables.map(room))].sort(
+    (a, b) => wanted.has(b) - wanted.has(a) || count(a) - count(b) || a - b,
+  );
+  for (const r of rooms) {
+    // The others are fixed for this run, and marked so that they can be freed.
+    const lent = tables.map((t) => (t.lock || room(t) === r ? t : { ...t, lock: true, lent: true }));
+    const run = planEvening({ ...input, tables: lent, must: had, work: ROOM_WORK, starts: false });
+    let step = run.next();
+    for (; !step.done; step = run.next()) yield null;
+    work += step.value.work;
+    const freed = step.value.tables.map(({ lent: fixed, ...t }) => {
+      if (fixed) delete t.lock;
+      return t;
+    });
+    const { plan, clean } = evening.plan(freed);
+    delete plan.work;
+    if (!clean || plan.people <= least || plan.missing.some((m) => had.has(m.id))) continue;
+    const changes = changesOf(tables, freed, reservations);
+    if (proposal && (plan.people - proposal.people || proposal.changes.length - changes.length) <= 0) continue;
+    const wall = step.value.wall?.filter((id) => freed.some((t) => t.p === id));
+    proposal = { ...plan, ...(wall?.length && { wall }), changes };
+  }
+  return { proposal, work };
+}
+
+/**
  * "Disponi i tavoli" with tables already there. Every group with a table keeps
  * it; the others enter as with fitGroup, by arrival. It yields the plan as soon
  * as it has one, after each group seated, on a table of its own first and then
  * against the wall, and only then looks for a change of tables for those still
  * out (swap.js): the page shows the result and nobody waits for the rest.
+ * When someone is still out after that, unless input.fromNothing is false, it
+ * plans one room at a time again and then, if need be, from nothing as
+ * redoEvening does; such an answer is proposed only when it seats more people.
  * @param {object} input as for planEvening; work is the most of the search for a change
  * @returns {Generator<object|null,object>} a plan with no group moved, and
  *   `proposal`: null, or a second plan that seats more with `changes`, the groups
- *   that had a table in input.tables and have another one, as {id, from: records,
- *   to: records}. The page asks before applying it. `redo: true` when someone is
- *   still out and redoEvening may do better
+ *   that had a table and have another one, as {id, from: records, to: records}.
+ *   The page asks before applying it. `redo: true` when someone is still out and
+ *   redoEvening may do better
  */
 export function* updateEvening(input) {
   return yield* throughDone(input, update);
 }
 
-function* update(input) {
+function* update(given) {
+  // Who keeps a table keeps the seats chosen for it (insert.js).
+  const input = { ...given, held: given.held ?? given.tables };
   const evening = eveningOf(input);
   const { sim, layouts } = evening;
   const now = input.now ?? null;
@@ -118,9 +192,29 @@ function* update(input) {
   }
   // A group too large for any table is not one that planning again could seat.
   const most = capacity(evening.env, -1);
-  const out = (proposal ?? kept).missing.some((m) => m.why === 'room' && +evening.byId.get(m.id).p <= most);
-  const redo = out && replannable(input.tables, evening, now);
-  return clone({ ...kept, proposal, work, ...(redo && { redo }) });
+  const stillOut = () => (proposal ?? kept).missing.some((m) => m.why === 'room' && +evening.byId.get(m.id).p <= most);
+  const seatsMore = () =>
+    input.fromNothing !== false && stillOut() && replannable(tables, evening, now) && !noMore(evening, tables, input);
+  if (seatsMore()) {
+    // First one room at a time, the others still: far fewer groups change table.
+    const room = yield* oneRoom(evening, tables, input, (proposal ?? kept).people);
+    work += room.work;
+    proposal = room.proposal ?? proposal;
+  }
+  if (seatsMore()) {
+    // Its plans stay here: the page would put them on the floor without asking.
+    const run = redo({ ...input, tables });
+    let step = run.next();
+    for (; !step.done; step = run.next()) yield null;
+    const { work: spent, ...plan } = step.value;
+    work += spent;
+    if (plan.people > (proposal ?? kept).people) {
+      // Against the plan on the page, where those just seated have a table too.
+      proposal = { ...plan, changes: changesOf(tables, plan.tables, evening.reservations) };
+    }
+  }
+  const redoMay = stillOut() && replannable(input.tables, evening, now);
+  return clone({ ...kept, proposal, work, ...(redoMay && { redo: true }) });
 }
 
 /**
@@ -139,7 +233,8 @@ export function* redoEvening(input) {
   return yield* throughDone(input, redo);
 }
 
-function* redo(input) {
+function* redo(given) {
+  const input = { ...given, held: given.held ?? given.tables };
   const evening = eveningOf(input);
   const now = input.now ?? null;
   // Before the opening a table left alone goes back to storage.
@@ -191,6 +286,7 @@ function* redo(input) {
     if (done) {
       work += value.work;
       yield* offer(value, true);
+      if (value.alone) yield* offer(value.alone, true);
       // The present tables with the others entering, only when someone is still out.
       if (best.missing.some((m) => m.why === 'room')) {
         const held = yield* enterAll(input.tables);

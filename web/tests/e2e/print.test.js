@@ -2,8 +2,10 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
+import timed from './timed.cjs';
 
 const { giveStock, idle, launch, openApp } = browserHelpers;
+const { TABLET, openTimed } = timed;
 let browser;
 before(async () => (browser = await launch()));
 after(() => browser.close());
@@ -507,6 +509,35 @@ for (const [evening, change, arg] of [
     await context.close();
   });
 }
+
+test('a late group is printed red with the "!", unless the sheet is of a time before', async () => {
+  const { page, context } = await openTimed(browser, TABLET);
+  await page.evaluate(noDialog);
+  const red = await page
+    .getByRole('tabpanel', { name: 'Pianta' })
+    .locator('[data-table="R5"] .top')
+    .evaluate((e) => getComputedStyle(e).fill);
+  await stampa(page).click();
+  await onPaper(page);
+  const seen = await page.evaluate(marks);
+  marked(seen);
+  assert.deepEqual(
+    seen.marks.map((m) => m.of),
+    ['R5'],
+  );
+  assert.equal(red, RED);
+  await page.emulateMedia({ media: 'screen' });
+  await page.setViewportSize(TABLET.viewport);
+  await page.getByRole('tab', { name: 'Serata' }).click();
+  await page.getByRole('slider', { name: 'Ora della serata' }).focus();
+  await page.keyboard.press('Home');
+  await page.getByRole('tab', { name: 'Pianta', exact: true }).click();
+  await stampa(page).click();
+  await onPaper(page);
+  assert.match(await title(page).first().textContent(), /alle 19:30$/);
+  assert.deepEqual(await page.evaluate(marks), { bad: 0, marks: [] });
+  await context.close();
+});
 
 test('the sheet counts one in the singular', async () => {
   const { page, context } = await openApp(browser, { init: noDialog });

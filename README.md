@@ -52,6 +52,8 @@ Serve Node.js (ultima versione). Prima volta: `npm ci`.
 - `npm run test:unit`: test dei moduli di calcolo e dei file puri della pagina, con copertura minima del 95% delle righe (interfaccia esclusa).
 - `npm run test:ui`: test della pagina nel browser (Playwright), compresa la prova di due dispositivi con il server vero (serve Go).
 - `npm run coverage:ui`: come sopra, misurando la copertura dell'interfaccia (minimo 95%).
+- Nella CI i test del browser sono divisi in 8 parti, secondo i secondi di ogni file in `web/tests/times.json`; per riscriverlo dai tempi di un run: `gh run view <id> --log >run.log && node web/tests/times.mjs run.log`.
+- Nella CI i test dei moduli girano in 3 parti e un job unisce la copertura con monocart (`npm run coverage:unit:part`), che conta come coperta solo una riga eseguita per intero: la sua percentuale è più bassa di quella di `test:unit`.
 - `npm run test:golden`: usa la pagina come farebbe una persona e confronta quello che mostra con i risultati registrati sui casi reali (127, 150 e 92 persone, festa, capienza, serata). Dura alcuni minuti.
 
 Per usare un Chromium già installato: `CHROMIUM_PATH=/percorso/chromium`.
@@ -200,12 +202,13 @@ La release viene pubblicata quando la pull request viene fusa in `main`.
 
 4. La CI apre la pull request verso `main`, con titolo `Release v3.0.1`.
    Se la pull request è già aperta, cambia solo il titolo.
-5. La CI fa i controlli, poi compila web, APK, server e installer.
+5. La CI fa i controlli e intanto compila web, APK, server e installer.
    L'APK viene firmato con una chiave di prova usa e getta, solo per provare la firma.
    L'installer viene provato su un Debian pulito.
    L'aggiornamento automatico viene provato su un Debian con systemd, con un GitHub finto e una chiave usa e getta.
 6. L'esito finale è il controllo `CI result`.
    Se servono altre modifiche, fai i commit e spingi il ramo: la CI riparte e la versione resta quella del tag.
+   I run ancora in corso sui commit precedenti di quel ramo, anche quello partito dal tag, vengono annullati.
 7. Quando è verde, fondi la pull request con un **merge commit** (non squash, non rebase).
 8. La fusione avvia la release, che non ripete i controlli:
    - compila l'APK e lo firma con la chiave del ristorante;

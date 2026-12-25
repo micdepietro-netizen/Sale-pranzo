@@ -20,6 +20,11 @@ function showErrors(errors) {
   }
 }
 
+function say(text, problem = false) {
+  $('status').textContent = text;
+  $('status').classList.toggle('problem', problem);
+}
+
 async function submit(e) {
   e.preventDefault();
   const raw = Object.fromEntries(FIELDS.map((f) => [f, $(f).value]));
@@ -32,14 +37,14 @@ async function submit(e) {
   const fields = cleanFields(raw);
   const button = $('save');
   button.disabled = true;
-  $('status').textContent = 'Verifica del collegamento…';
+  say('Verifica del collegamento…');
   const problem = await verify(fields);
   button.disabled = false;
   if (problem) {
-    $('status').textContent = problem;
+    say(problem, true);
     return;
   }
-  $('status').textContent = 'Collegato. Apro il simulatore…';
+  say('Collegato. Apro il simulatore…');
   app?.saveConfig(fields.device, fields.name, fields.server, fields.pin);
 }
 

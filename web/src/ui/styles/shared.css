@@ -79,27 +79,17 @@
   color: var(--text-2);
 }
 .server-form input {
-  height: 48px;
-  padding: 0 16px;
+  height: 44px;
+  padding: 0 14px;
   border: 0;
-  border-radius: 16px;
+  border-radius: 22px;
   background: var(--fill);
   color: var(--text);
   font: inherit;
-  font-size: 1.0625rem;
+  font-size: 1rem;
 }
 .server-form .more-problem {
   padding: 0;
-}
-.server-form button {
-  min-height: 48px;
-  border-radius: 24px;
-  background: var(--fill);
-  font-weight: 650;
-}
-.server-form button.primary {
-  background: var(--action);
-  color: var(--on-room);
 }
 
 .more .updates {
@@ -126,13 +116,6 @@
   flex-wrap: wrap;
   gap: 10px;
   padding-top: 12px;
-}
-.mini.primary {
-  background: var(--action);
-  color: var(--on-room);
-}
-.updates button:disabled {
-  opacity: 0.5;
 }
 
 /* The short message of the whole app (controls/Notice.jsx). */
@@ -182,6 +165,14 @@
   right: var(--right);
   max-width: 600px;
 }
+/* Over a page that fills the section: above its buttons on a phone, beside its title on a tablet. */
+.shell:has(.text-page) .notice {
+  z-index: 4;
+}
+.wide:has(#section-bookings .text-page) .notice {
+  top: var(--top);
+  right: var(--right);
+}
 /* What is under the notice that stays can be brought out from under it. */
 .shell.wide:has(.notice-stays:not([hidden])) .more-page {
   padding-top: calc(var(--top) + 64px);
@@ -198,6 +189,15 @@
   color: var(--ground);
   pointer-events: auto;
 }
+/* The ground of the notice shows all around the pill. */
+.notice-wait {
+  gap: 12px;
+  padding: 4px;
+  border-radius: var(--radius-capsule);
+}
+.notice-wait .stop {
+  background: var(--fill-solid);
+}
 .notice-stays[hidden] {
   display: none;
 }
@@ -205,8 +205,7 @@
 .notice-wait p span {
   padding: 8px 0 8px 16px;
 }
-.notice-stays button,
-.notice-wait button {
+.notice-stays button {
   flex: none;
   display: grid;
   place-items: center;
@@ -217,13 +216,6 @@
   border-radius: 22px;
   background: none;
   color: inherit;
-}
-.notice .notice-wait button {
-  width: auto;
-  padding: 0 16px;
-  font-size: 0.875rem;
-  font-weight: 700;
-  text-decoration: underline;
 }
 .notice p span {
   font-size: 0.875rem;

@@ -6,22 +6,27 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: var(--top, 12px) var(--right, 12px) var(--bottom, 12px) var(--left, 12px);
+  padding: var(--top, 12px) var(--right, 12px) 10px var(--left, 12px);
+  /* The place of the bar: nothing scrolls under it. */
+  border-bottom: calc(var(--bottom, 12px) + var(--bar-height)) solid transparent;
   background: var(--ground);
+}
+/* What the page covers is out of reach of the keys and of a screen reader. */
+.bookings:has(> .text-page) > :not(.text-page) {
+  visibility: hidden;
 }
 .text-page header {
   display: flex;
   align-items: center;
   gap: 12px;
+  /* As with the arrow, where there is none. */
+  min-height: 48px;
 }
 .text-page h2 {
   margin: 0;
   font-size: 1.375rem;
   letter-spacing: -0.025em;
   overflow-wrap: anywhere;
-}
-.text-page header .round {
-  background: var(--card);
 }
 .text-page textarea {
   flex: 1;
@@ -52,22 +57,16 @@
 .text-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 .text-actions button {
   flex: 1;
-  min-height: 52px;
-  padding: 0 14px;
-  border-radius: 26px;
-  background: var(--card);
-  font-weight: 650;
+  /* With large text they take a second line rather than cut a word. */
+  min-width: max-content;
 }
-.text-actions .act {
-  background: var(--action);
-  color: var(--on-room);
-}
-/* The fields of the example keep their names and values near on a wide screen. */
-.wide .example-page > * {
+/* A full page on a tablet is one column in the middle; in Altro it has its own, beside the list. */
+.wide :is(.text-page:not(.more *), .half-hours) > * {
   width: 100%;
   max-width: 640px;
   margin-inline: auto;

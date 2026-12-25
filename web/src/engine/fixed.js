@@ -8,6 +8,7 @@ import { split } from '../layout/specs.js';
 import { geometry, modulesOverlap } from '../tables/geom.js';
 import { roomOfTable } from '../tables/place.js';
 import { modulesOf, placeKey } from '../tables/shape.js';
+import { plain } from '../tables/sides.js';
 import { single, suits } from './unit.js';
 
 /**
@@ -124,12 +125,14 @@ function ownSpan(record, byId, sim) {
  */
 export function freePlaces(fixed, reservations, env, sim) {
   const byId = new Map(reservations.map((r) => [r.id, r]));
-  const empty = fixed.map((t) => ({ ...t, p: null }));
+  // A guest has the normal seats, also where those of the table's own group are chosen by hand.
+  const normal = fixed.map(plain);
+  const empty = normal.map((t) => ({ ...t, p: null }));
   const { byTable } = checkEvening(empty, reservations, env, sim, { stock: null, maxMoves: null });
   const seats = fixed.map(() => Infinity);
   for (const { idx } of moments(fixed)) {
     geometry(
-      idx.map((i) => fixed[i]),
+      idx.map((i) => normal[i]),
       env,
     ).forEach((g, k) => (seats[idx[k]] = Math.min(seats[idx[k]], g.n)));
   }
@@ -142,7 +145,7 @@ export function freePlaces(fixed, reservations, env, sim) {
   return [...same.values()]
     .filter((ids) => ids.every((i) => !byTable[i].length))
     .map((ids) => {
-      const table = clone(fixed[ids[0]]);
+      const table = clone(normal[ids[0]]);
       for (const field of ['p', 's', 'e', 'lock']) delete table[field];
       return {
         table,

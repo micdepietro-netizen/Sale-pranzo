@@ -13,6 +13,7 @@ jobs:
   workflows:
     name: Flussi e script
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: actionlint
@@ -29,6 +30,7 @@ jobs:
   go-lint:
     name: Go · qualità
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -43,6 +45,7 @@ jobs:
   go-vuln:
     name: Go · vulnerabilità
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -58,6 +61,7 @@ jobs:
   go-test:
     name: Go · test e copertura
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -78,6 +82,7 @@ jobs:
   web-lint:
     name: Web · qualità
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -88,9 +93,16 @@ jobs:
       - name: ESLint, Prettier, HTML
         run: npm run lint
 
-  web-unit:
-    name: Web · test e copertura
+  # The module tests in parts, then one job that joins what they covered. The
+  # total of the parts is counted by the matrix, so no file can be left out.
+  web-unit-part:
+    name: Web · test dei moduli ${{ matrix.part }}/${{ strategy.job-total }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -98,18 +110,44 @@ jobs:
           node-version: latest
           cache: npm
       - run: npm ci
-      - name: Test dei moduli, copertura minima 95%
-        run: npm run test:unit
+      - name: Test dei moduli
+        run: npm run coverage:unit:part -- --part ${{ matrix.part }}/${{ strategy.job-total }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-unit-part-${{ strategy.job-index }}
+          path: coverage/unit/raw
+          if-no-files-found: error
+          retention-days: 1
 
-  # The longest check: its files are divided among machines working together.
-  web-ui-part:
-    name: Web · pagina nel browser ${{ matrix.part }}
+  web-unit:
+    name: Web · test e copertura
+    needs: [web-unit-part]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: latest
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: web-unit-part-*
+          path: coverage/parts
+      - name: Copertura minima 95%
+        run: npm run coverage:unit:part -- --join coverage/parts
+
+  # The longest check: its files are divided among machines working together,
+  # each running two files at a time.
+  web-ui-part:
+    name: Web · pagina nel browser ${{ matrix.part }}/${{ strategy.job-total }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: ["1/4", "2/4", "3/4", "4/4"]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -124,17 +162,19 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - name: Test della pagina
-        run: npm run coverage:ui:part -- --part ${{ matrix.part }}
+        run: npm run coverage:ui:part -- --part ${{ matrix.part }}/${{ strategy.job-total }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-ui-part-${{ strategy.job-index }}
           path: coverage/ui/raw
+          if-no-files-found: error
           retention-days: 1
 
   web-ui:
     name: Web · copertura della pagina
     needs: [web-ui-part]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -157,6 +197,7 @@ jobs:
   web-golden:
     name: Web · casi reali
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -176,6 +217,7 @@ jobs:
   android-check:
     name: Android · test e lint
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0

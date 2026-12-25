@@ -1,29 +1,5 @@
 /* The arrange button, its options and the notice. */
 
-/* The main action: solid wine, not glass. */
-.pri {
-  min-height: 52px;
-  border-radius: var(--radius-capsule);
-  background: var(--action);
-  color: var(--on-room);
-  box-shadow:
-    inset 0 1px 0 var(--action-shine),
-    0 10px 24px var(--action-shadow);
-  font-size: 1.03125rem;
-  font-weight: 650;
-}
-button.pri,
-.split-main {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  line-height: 1.15;
-}
-.pri .icon svg {
-  width: 20px;
-  height: 20px;
-}
 .split {
   display: flex;
   pointer-events: auto;
@@ -40,15 +16,48 @@ button.pri,
   border-left: 1px solid var(--module-mark);
   border-radius: 0 var(--radius-capsule) var(--radius-capsule) 0;
 }
-.split-arrow:disabled {
-  opacity: 0.5;
-}
 .split-main:not(:only-child) {
   border-radius: var(--radius-capsule) 0 0 var(--radius-capsule);
 }
+/* At work, not off: the count stays easy to read. */
 .split-main[aria-disabled='true'] {
-  cursor: default;
+  opacity: 1;
   font-variant-numeric: tabular-nums;
+}
+/* With a half that is off each one draws its own part, cut where they meet, so
+   that only that half fades. The ground hides the list that scrolls under it. */
+.split:has(> :disabled) {
+  background: var(--ground);
+  box-shadow: none;
+}
+.split:has(> :disabled) > button {
+  position: relative;
+  isolation: isolate;
+}
+.split:has(> :disabled) > button::before {
+  content: '';
+}
+.split > button::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: var(--radius-capsule);
+  background: var(--action);
+  box-shadow:
+    inset 0 1px 0 var(--action-shine),
+    inset 0 0 0 1px var(--action-edge);
+}
+/* The edge ends where the halves meet: the arrow draws the last pixel. */
+.split-main:not(:only-child)::before {
+  border-radius: var(--radius-capsule) 0 0 var(--radius-capsule);
+  clip-path: inset(-40px 1px -40px -40px);
+}
+.split > .split-arrow::before {
+  left: calc(-1px - var(--radius-capsule));
+  /* The line between the halves, which its own border would leave underneath. */
+  background: linear-gradient(var(--module-mark) 0 0) calc(var(--radius-capsule) - 1px) 0 / 1px 100% no-repeat
+    var(--action);
+  clip-path: inset(-40px -40px -40px calc(var(--radius-capsule) - 1px));
 }
 
 /* The tools and the button on one line; the hint takes a line of its own. */
@@ -59,6 +68,8 @@ button.pri,
   column-gap: 10px;
 }
 .dock .hint {
+  display: flex;
+  justify-content: center;
   flex-basis: 100%;
 }
 .shell:not(.wide) .split {
@@ -72,6 +83,9 @@ button.pri,
 @container (max-width: 200px) {
   .split-main {
     padding: 0 4px;
+  }
+  /* "Dispongo… 45%" is longer. */
+  .split-main[aria-disabled='true'] {
     font-size: 0.9375rem;
   }
   .split-main .icon {
@@ -84,7 +98,6 @@ button.pri,
   justify-content: flex-end;
 }
 .wide .dock .hint {
-  display: flex;
   justify-content: flex-end;
 }
 .wide .split {
@@ -105,9 +118,11 @@ button.pri,
   font-weight: 500;
   color: var(--text-2);
 }
-/* The lighter ground of the chosen one, on the dark theme, takes the text color. */
+.heads .segmented [aria-checked='true'] {
+  color: var(--segment-text);
+}
 .heads [aria-checked='true'] small {
-  color: var(--text);
+  color: inherit;
 }
 .marks {
   display: flex;
@@ -124,9 +139,6 @@ button.pri,
   font-size: 0.875rem;
   font-style: normal;
   font-weight: 700;
-}
-.arrange > .pri {
-  flex: none;
 }
 .others {
   display: flex;
@@ -155,11 +167,6 @@ button.pri,
 /* The order fits one line in the narrow panel of a tablet. */
 .arrange .order {
   gap: 8px;
-}
-.arrange .order > .icon,
-.order .icon svg {
-  width: 18px;
-  height: 18px;
 }
 .order .marks i {
   width: 24px;

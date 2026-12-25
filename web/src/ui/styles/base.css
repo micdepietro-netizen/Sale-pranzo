@@ -50,6 +50,12 @@ button {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
+/* A button that is off fades whole, the same way everywhere. */
+button:disabled,
+button[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
 :focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 2px;

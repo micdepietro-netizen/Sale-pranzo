@@ -3,7 +3,7 @@
 import { analyze } from '../checks/analyze.js';
 import { checkEvening } from '../evening/check.js';
 import { moments } from '../evening/timeline.js';
-import { placeKey } from '../tables/shape.js';
+import { formKey, placeKey } from '../tables/shape.js';
 import { newWarnings, textsOf } from './judge.js';
 
 // Lists checked in full for one question: an edit that changes what is asked of
@@ -48,7 +48,7 @@ export function judge(base, others, env, sim, limits, most = CHECKS, layouts = n
     const layouts = new Map(
       moments(base)
         .map((moment) => standing(base, moment))
-        .map((l) => [l.map(placeKey).join(), l]),
+        .map((l) => [l.map(formKey).join(), l]),
     );
     return new Set([...layouts.values()].flatMap(messages));
   };

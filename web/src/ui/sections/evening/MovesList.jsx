@@ -18,16 +18,16 @@ function about({ groups, modules }) {
 /** What a waiter has to know before pressing "Fatto". */
 export function Warnings({ entry }) {
   if (entry.done) return null;
-  const { note, coming, occupied, blocked } = entry;
+  const { coming, occupied, blocked } = entry;
   // Before its time a group at the table is no problem yet.
   const early = entry.in > 0;
   return (
     <>
-      {note && (
-        <p class={early ? 'move-note early' : 'move-note'}>
-          {note} Con «Fatto» {occupied.length === 1 ? 'risulta andato via.' : 'risultano andati via.'}
+      {occupied.map((o) => (
+        <p key={o.id} class="move-note">
+          ATTENZIONE: {o.table} risulta occupato da {o.name}
         </p>
-      )}
+      ))}
       {coming && <p class={early ? 'move-note early' : 'move-note'}>{coming}</p>}
       {blocked > 0 && (
         <p class="move-note">
@@ -38,7 +38,8 @@ export function Warnings({ entry }) {
   );
 }
 
-export function DoneButton({ entry, onDone }) {
+/** main: the main button of the screen; the later moves have a quiet one. */
+export function DoneButton({ entry, main, onDone }) {
   if (entry.done) {
     return (
       <button type="button" class="move-undo" aria-label={`Non fatto: ${entry.title}`} onClick={() => takeBack(entry)}>
@@ -49,7 +50,7 @@ export function DoneButton({ entry, onDone }) {
   return (
     <button
       type="button"
-      class="move-done"
+      class={main ? 'pri' : 'move-done'}
       aria-label={`Fatto: ${entry.title}`}
       onClick={() => {
         markDone(entry);
@@ -116,14 +117,18 @@ export function MovesList({ entries, shown, onShow }) {
               {key !== shown && (
                 <div class="move-foot">
                   <Warnings entry={entry} />
-                  <DoneButton entry={entry} />
+                  <DoneButton entry={entry} main={entry === next} />
                 </div>
               )}
             </li>
           );
         })}
       </ul>
-      {!moves.length && <p class="moves-none">Durante il servizio non ci sono tavoli da spostare.</p>}
+      {!moves.length && (
+        <div class="empty">
+          <p class="empty-title">Nessun tavolo da spostare</p>
+        </div>
+      )}
     </div>
   );
 }

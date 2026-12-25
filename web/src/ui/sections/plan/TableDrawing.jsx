@@ -1,14 +1,14 @@
 // The touched table as it is: shape, modules, the seats that fit, and the head
-// seats as buttons.
+// seats as buttons. A manual table is gray, each side and its chairs in the
+// side's colour.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { MODULE, shape } from '../../../tables/shape.js';
-import { outline } from '../../plan/outline.js';
+import { MODULE, shape, sideOfZone, sidesOf } from '../../../tables/shape.js';
+import { chairLength, outline } from '../../plan/outline.js';
 
 /** Pixels: the largest module and the space around the table. */
 const LARGEST = 56;
-const PAD = 24;
-/** The tallest table drawn, also as a part of the screen, to keep the panel short. */
-const TALLEST = 168;
+const PAD = 26;
+/** The most of the screen's height the drawing takes, to keep the panel short. */
 const SHARE = 0.16;
 /** Touch area of a head seat. */
 const TOUCH = 44;
@@ -23,6 +23,16 @@ function chairBox(i, j, d, along, depth, gap) {
   if (d === 1) return [x + out, y + mid, depth, along];
   if (d === 2) return [x + mid, y + out, along, depth];
   return [x - gap - depth, y + mid, depth, along];
+}
+
+/** The chair of a seat zone on a side of a manual table: narrower where the seats are close. */
+function sideChair(t, [x, y, w, h, side], along, depth, gap) {
+  const length = chairLength(along, side % 2 ? h : w);
+  const middle = side % 2 ? y + h / 2 - t.y : x + w / 2 - t.x;
+  // The line of the table edge the zone looks at.
+  const edge = side === 0 ? y + h - t.y : side === 1 ? x - t.x : side === 2 ? y - t.y : x + w - t.x;
+  const near = side === 0 || side === 3 ? edge - gap - depth : edge + gap;
+  return side % 2 ? [near, middle - length / 2, depth, length] : [middle - length / 2, near, length, depth];
 }
 
 /** Module and side of a chair zone of the geometry. */
@@ -79,12 +89,14 @@ function useWidth() {
   return [ref, width];
 }
 
-export function TableDrawing({ table: t, seats, room, free, onHead }) {
+/** tallest, share: the most the table may be high, in pixels and as a part of the screen. */
+export function TableDrawing({ table: t, seats, room, free, onHead, tallest, share = SHARE }) {
   const [ref, width] = useWidth();
   const s = shape(t);
+  const manual = !!t.manual;
   const m = Math.max(
     8,
-    Math.min(LARGEST, (width - 2 * PAD) / s.w, Math.min(TALLEST, window.innerHeight * SHARE) / s.h),
+    Math.min(LARGEST, (width - 2 * PAD) / s.w, Math.min(tallest, window.innerHeight * share) / s.h),
   );
   const k = m / MODULE;
   const size = [s.w * m + 2 * PAD, s.h * m + 2 * PAD];
@@ -93,9 +105,12 @@ export function TableDrawing({ table: t, seats, room, free, onHead }) {
   const chair = (i, j, d) => chairBox(i, j, d, 24 * small, 16 * small, 4 * small);
   const box = ([x, y, w, h]) => ({ x, y, width: w, height: h, rx: 5 * small });
 
-  const taken = new Set(seats.map((z) => seatKey(t, z)));
+  const taken = new Set(manual ? [] : seats.map((z) => seatKey(t, z)));
   const sides = s.edges.filter((e) => e.head < 0 && taken.has([e.i, e.j, e.d].join()));
-  const ends = heads(s.edges, k);
+  // The heads of a manual table are chosen with the number of their side.
+  const ends = manual ? [] : heads(s.edges, k);
+  // Coloured edge of a manual table, in pixels.
+  const edge = Math.max(4, Math.min(8, m * 0.14));
 
   const modules = s.c.map(([i, j]) => [i * MODULE, j * MODULE]);
   const set = new Set(s.c.map((c) => c.join()));
@@ -117,6 +132,7 @@ export function TableDrawing({ table: t, seats, room, free, onHead }) {
   const x = PAD + ((i0 + i1 + 1) / 2) * m;
   const y = PAD + ((j0 + j1 + 1) / 2) * m;
   const upright = s.k > 1 && i0 === i1;
+  const color = (side) => `var(--side-${side + 1})`;
   const measure = `${s.k * MODULE} cm`;
   const font = Math.min(14.5, Math.max(10, m * 0.8));
   // A digit or a letter is about 0.6 of the font size.
@@ -126,7 +142,7 @@ export function TableDrawing({ table: t, seats, room, free, onHead }) {
     <div class="art-box" ref={ref}>
       {width > 0 && (
         <div
-          class={free ? `art free ${room}` : `art ${room}`}
+          class={manual ? `art manual ${room}` : free ? `art free ${room}` : `art ${room}`}
           style={{ width: `${size[0]}px`, height: `${size[1]}px` }}
         >
           <svg width={size[0]} height={size[1]} aria-hidden="true">
@@ -145,8 +161,35 @@ export function TableDrawing({ table: t, seats, room, free, onHead }) {
                   />
                 );
               })}
-              <path class="top" d={outline(modules, Math.min(14, m / 4) / k)} />
+              <path class="top" d={outline(modules, manual ? 0 : Math.min(14, m / 4) / k)} />
               <path class="joints" d={joints} />
+              {manual &&
+                // Square ends: the edges of two sides touch at every corner.
+                sidesOf(t).map(({ from, to }, i) => (
+                  <line
+                    key={i}
+                    class="side"
+                    data-side={i}
+                    x1={from[0]}
+                    y1={from[1]}
+                    x2={to[0]}
+                    y2={to[1]}
+                    style={{ stroke: color(i), strokeWidth: `${edge}px` }}
+                  />
+                ))}
+              {manual &&
+                seats.map((z) => {
+                  const side = sideOfZone(t, z);
+                  return (
+                    <rect
+                      key={z.join()}
+                      class="chair"
+                      data-side={side}
+                      style={{ stroke: color(side) }}
+                      {...box(sideChair(t, z, 24 * small, 16 * small, 4 * small + edge / 2 / k))}
+                    />
+                  );
+                })}
             </g>
             {fits && (
               <text

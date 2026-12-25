@@ -477,6 +477,56 @@ test('the frame of the focused name has its own room, on a phone and on a tablet
   }
 });
 
+test('the heading of a group is laid out as in the card of its table, and its name is 44 px to the finger', async () => {
+  const data = three();
+  // As many as the places of its table: the line under the name is the same in both.
+  data.res[0].p = 6;
+  for (const size of [PHONE, TABLET]) {
+    const app = await open(size, data);
+    const { page } = app;
+    const heading = async () => {
+      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+      return panel(page).evaluate((e) => {
+        const top = e.getBoundingClientRect().top;
+        const place = (selector) => {
+          const box = e.querySelector(selector).getBoundingClientRect();
+          return { x: box.x, middle: box.y + box.height / 2 - top };
+        };
+        const name = e.querySelector('h2 input') ?? e.querySelector('h2');
+        const style = getComputedStyle(name);
+        const box = name.getBoundingClientRect();
+        const left = parseFloat(style.paddingLeft);
+        return {
+          badge: place('.badge'),
+          name: { x: box.x + left, middle: box.y + box.height / 2 - top },
+          room: { width: box.width - left - parseFloat(style.paddingRight) },
+          line: place('.panel-title p'),
+          close: place('.panel-head .round'),
+        };
+      });
+    };
+    await row(page, 'Verdi').click();
+    const here = await heading();
+    const name = panel(page).getByRole('textbox', { name: 'Nome' });
+    const touched = await name.evaluate((e) => {
+      const box = e.getBoundingClientRect();
+      const x = box.x + box.width / 2;
+      const middle = box.y + box.height / 2;
+      return [middle - 21.5, middle + 21.5].every((y) => document.elementFromPoint(x, y) === e);
+    });
+    assert.equal(touched, true);
+    await button(panel(page), 'Vedi in pianta').click();
+    await name.waitFor({ state: 'detached' });
+    const plan = await heading();
+    for (const part of ['badge', 'name', 'room', 'line', 'close']) {
+      for (const [key, value] of Object.entries(plan[part])) {
+        assert.ok(Math.abs(here[part][key] - value) < 0.5, `${part} ${key}: ${here[part][key]}, in Pianta ${value}`);
+      }
+    }
+    await finish(app);
+  }
+});
+
 test('a name of 80 characters pushes nothing off screen', async () => {
   const long = 'Associazione dei pescatori della laguna di sopra e di sotto, con familiari tutti';
   const data = three();
@@ -510,6 +560,36 @@ test('on a tablet, two columns, and the arrivals on the right until a group is t
   assert.equal(await totals.count(), 0);
   assert.ok((await panel(page).boundingBox()).x > right.x + right.width - 1);
   await finish(app);
+});
+
+test('on a tablet the arrivals are the same panel as the options that take their place', async () => {
+  for (const colorScheme of ['light', 'dark']) {
+    const app = await open({ ...TABLET, device: { ...TABLET.device, colorScheme } }, three());
+    const { page } = app;
+    const look = (panel) =>
+      panel.evaluate((e) => {
+        const styles = (element, names) => names.map((name) => `${name}: ${getComputedStyle(element)[name]}`);
+        const { x, y, width } = e.getBoundingClientRect();
+        const text = ['fontSize', 'fontWeight', 'color'];
+        return {
+          place: { x, y, width },
+          glass: styles(e, ['backgroundImage', 'boxShadow', 'borderRadius', 'padding']),
+          // The filter has the size of its panel in its name.
+          blurred: getComputedStyle(e).backdropFilter !== 'none',
+          title: styles(e.querySelector('h2'), text),
+          card: styles(e.querySelector('.card'), ['backgroundColor', 'borderRadius', 'padding', 'margin']),
+          line: styles(e.querySelector('.card > * + *'), ['borderTop']),
+          row: styles(e.querySelector('.row'), [...text, 'minHeight', 'padding']),
+        };
+      });
+    const arrivals = section(page).getByRole('region', { name: 'Arrivi', exact: true });
+    const found = await look(arrivals);
+    assert.equal(found.blurred, true);
+    await button(section(page), 'Opzioni per disporre').click();
+    assert.deepEqual(found, await look(panel(page)));
+    assert.equal(await arrivals.count(), 0);
+    await finish(app);
+  }
 });
 
 test('after "Elimina" the focus goes to the next row, then to "Aggiungi"', async () => {

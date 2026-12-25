@@ -239,10 +239,6 @@
   background: var(--text);
   color: var(--ground);
 }
-.tools button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
 /* The tools and what the pressed one waits for: above them on a phone, beside
    them on a tablet. */
 .dock {
@@ -259,7 +255,6 @@
   top: var(--top);
   right: calc(var(--right) + var(--panel-width) + 12px);
   bottom: auto;
-  left: auto;
   flex-direction: row-reverse;
   align-items: center;
 }
@@ -271,13 +266,13 @@
   margin: 0;
 }
 .hint span {
-  display: block;
   padding: 8px 14px;
   border-radius: var(--radius-capsule);
   background: var(--text);
   color: var(--ground);
   font-size: 0.875rem;
   font-weight: 600;
+  text-align: center;
 }
 
 .rooms {
@@ -286,6 +281,8 @@
   right: var(--right);
   min-height: 52px;
   border-radius: var(--radius-capsule);
+  /* The gray ground of the other strips, over the glass. */
+  background-image: linear-gradient(var(--fill), var(--fill));
   display: flex;
   padding: 4px;
   overflow-x: auto;
@@ -317,8 +314,9 @@
   color: var(--on-room);
 }
 .rooms .all[aria-pressed='true'] {
-  background: var(--text);
-  color: var(--ground);
+  background: var(--segment-on);
+  color: var(--segment-text);
+  box-shadow: 0 1px 4px var(--glass-shadow);
 }
 
 .legend {
@@ -358,7 +356,9 @@
 .legend li {
   padding: 7px 0;
 }
-.legend li span::before {
+/* The sign of a room beside its name, here and in Spazi minimi. */
+.legend li span::before,
+.room-dot {
   content: '';
   display: inline-block;
   width: 11px;

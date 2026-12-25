@@ -8,9 +8,12 @@ export const progress = signal('');
 export const section = signal('plan');
 /**
  * null, {kind:'table'}, {kind:'arrange'}, {kind:'checks'} or {kind:'booking', id}.
- * close(), if there, is how it is closed; a new focus moves the focus to it.
+ * close(), if there, is how it is closed; a new focus moves the focus to it;
+ * page is true for a page over the whole section, menu for a menu.
  */
 export const panel = signal(null);
+/** The change that moves others, while it waits to be confirmed over its booking: {id, proposal, sig}. */
+export const moving = signal(null);
 /** The chart of the time is open in Pianta. */
 export const timeOpen = signal(false);
 // The options and the list of a section do not stay on for the next one.
@@ -24,8 +27,8 @@ export const wide = signal(false);
 export const compact = signal(false);
 /** A tablet with a narrower panel on the right. */
 export const narrow = signal(false);
-/** A phone sheet covers the bottom of the screen. */
-export const sheet = computed(() => !wide.value && panel.value !== null);
+/** A phone sheet covers the bottom of the screen. A page leaves the bar in sight. */
+export const sheet = computed(() => !wide.value && panel.value !== null && !panel.value.page);
 /** A tablet held upright: the app only asks to turn it. */
 export const upright = signal(false);
 export const road = signal(false);
@@ -67,8 +70,9 @@ export const halfHoursOpen = signal(false);
 
 /** One step back; false when there is nowhere to go, so the Android app can close. */
 export function back() {
-  // A question on top is answered first, as "Annulla".
-  const question = globalThis.document?.querySelector('dialog.confirm[open]');
+  // A question on top is answered first, as "Annulla"; then a popup, as its X.
+  const doc = globalThis.document;
+  const question = doc?.querySelector('dialog.confirm[open]') ?? doc?.querySelector('dialog.seats[open]');
   if (question) {
     question.close();
     return true;
@@ -76,7 +80,8 @@ export function back() {
   // On a tablet the options of Pianta are part of the right panel.
   const docked = panel.peek()?.kind === 'arrange' && wide.peek() && section.peek() === 'plan';
   const open = docked ? null : panel.peek();
-  if (halfHoursOpen.peek() && section.peek() === 'evening') halfHoursOpen.value = false;
+  if (moving.peek()) moving.value = null;
+  else if (halfHoursOpen.peek() && section.peek() === 'evening') halfHoursOpen.value = false;
   else if (timeOpen.peek()) timeOpen.value = false;
   else if (shownMove.peek() && section.peek() === 'evening') {
     shownMove.value = null;

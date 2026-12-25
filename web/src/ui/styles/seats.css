@@ -1,0 +1,244 @@
+/* The block of the measures, and the popup of the seats by side. */
+.sizes-line {
+  display: flex;
+  /* With large text the second one goes under the first. */
+  flex-wrap: wrap;
+  column-gap: 20px;
+  /* Cuts the dividing line when there is nothing beside it, not the focus. */
+  clip-path: inset(-4px -5px);
+}
+.sizes-line > * {
+  flex: 1 1 0;
+  min-width: max-content;
+}
+/* Parts the two numbers, when there are two. */
+.sizes-line:first-child > :nth-child(2) {
+  position: relative;
+}
+.sizes-line:first-child > :nth-child(2)::before {
+  content: '';
+  position: absolute;
+  left: -10px;
+  top: 10px;
+  bottom: 10px;
+  border-left: 1px solid var(--fill);
+}
+.sizes .stepper {
+  gap: 4px;
+}
+.sizes .stepper b {
+  min-width: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.sizes .stepper small {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 550;
+}
+.flip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  margin: 7px 0;
+  padding: 2px 4px;
+  border-radius: 19px;
+  background: var(--fill);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+.flip .icon svg {
+  width: 20px;
+  height: 20px;
+}
+.flip[aria-pressed='true'] {
+  background: var(--text);
+  color: var(--ground);
+}
+/* A tablet has a narrower card: the names keep their room between the buttons. */
+.wide .panel .card.sizes {
+  padding: 0 8px;
+}
+.wide .sizes-line {
+  column-gap: 9px;
+}
+.wide .sizes-line:first-child > :nth-child(2)::before {
+  left: -6px;
+}
+.wide .sizes .stepper {
+  gap: 2px;
+}
+.wide .sizes .stepper small {
+  font-size: 0.6875rem;
+}
+.narrow .panel .card.sizes {
+  padding: 0 2px;
+}
+.narrow .sizes-line {
+  column-gap: 2px;
+}
+.narrow .sizes-line:first-child > :nth-child(2)::before {
+  left: -1px;
+}
+.narrow .sizes .stepper {
+  gap: 1px;
+}
+/* The narrowest card: Moduli and Braccio still side by side. */
+.narrow .sizes .stepper small {
+  font-size: 0.625rem;
+}
+/* The drawing is a little smaller on a phone, so that the whole card fits. */
+.shell:not(.wide) .panel-content .art-box {
+  align-self: center;
+  width: min(244px, 100%);
+}
+.panel-content .art-box {
+  flex: none;
+}
+.shell:not(.wide) .panel-content:has(.sizes) {
+  gap: 8px;
+}
+
+.row[aria-disabled='true'] {
+  opacity: 0.42;
+}
+[aria-disabled='true'] > .knob {
+  background: var(--side-none);
+  outline-color: var(--side-none);
+}
+
+.art.manual .top {
+  fill: var(--manual-top);
+}
+.art .side {
+  stroke-linecap: square;
+  vector-effect: non-scaling-stroke;
+}
+.art.manual .chair {
+  stroke-width: 2.2;
+}
+.art.manual text {
+  fill: var(--on-manual);
+}
+
+/* The popup: a sheet on a phone, over the panel on a tablet. */
+.seats[open] {
+  display: flex;
+  flex-direction: column;
+}
+.seats {
+  position: fixed;
+  inset: auto 8px max(8px, env(safe-area-inset-bottom, 0px));
+  width: auto;
+  max-width: none;
+  height: fit-content;
+  max-height: calc(100% - 16px - env(safe-area-inset-top, 0px));
+  margin: 0;
+  padding: 0 var(--panel-padding) var(--panel-padding);
+  border: 0;
+  border-radius: var(--radius-sheet);
+  overflow: hidden;
+  background: var(--popup);
+  color: var(--text);
+  box-shadow:
+    0 0 0 0.75px var(--glass-edge),
+    0 10px 28px var(--glass-shadow);
+}
+.seats::backdrop {
+  background: var(--backdrop);
+}
+.wide .seats {
+  inset: var(--top) var(--right) auto auto;
+  width: var(--panel-width);
+  max-height: calc(100% - var(--top) - var(--bottom));
+  border-radius: var(--radius-panel);
+}
+/* The drawing stays and the rows scroll; where there is no room, all of it does. */
+.seats-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  margin: 10px -4px 6px;
+  padding: 4px;
+}
+.seats-body .art-box {
+  flex: none;
+}
+.seats-rows {
+  flex: 1 1 auto;
+  min-height: 150px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+.seats-rows .row {
+  flex: none;
+  gap: 8px;
+  padding: 0;
+}
+.seats-rows .stepper {
+  min-height: 46px;
+}
+.wide .seats-rows {
+  padding: 0 10px;
+}
+.swatch {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 7px;
+}
+/* The centimeters beside the minus on a phone, under the name on a tablet. */
+.seats-rows .row-text {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  column-gap: 6px;
+}
+.seats-rows small {
+  white-space: nowrap;
+}
+.wide .seats-rows .row-text {
+  display: block;
+}
+.seats-rows .stepper b {
+  min-width: 1.9em;
+  font-weight: 750;
+}
+.seats-rows .blocked > :not(.stepper),
+.seats-rows .blocked b {
+  opacity: 0.55;
+}
+/* Narrow screens: the names stay on one line, the buttons keep their size. */
+.narrow .seats-rows .row {
+  gap: 6px;
+  font-size: 0.875rem;
+}
+.narrow .seats-rows .stepper {
+  gap: 2px;
+}
+.narrow .seats-rows .stepper b {
+  min-width: 1.6em;
+}
+@media (max-width: 380px) {
+  .seats-rows .row {
+    gap: 6px;
+  }
+  .seats-rows .stepper {
+    gap: 2px;
+  }
+  .shell:not(.wide) .seats-rows {
+    padding: 0 10px;
+  }
+}
+.seats > .pri {
+  flex: none;
+  width: 100%;
+}

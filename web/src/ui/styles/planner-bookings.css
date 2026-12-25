@@ -1,28 +1,4 @@
 /* The booking and its table: arrival, departure and the answer of the engine. */
-.presence-main,
-.presence-other {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  width: 100%;
-  font-weight: 650;
-}
-.presence-other {
-  min-height: 48px;
-  border-radius: var(--radius-capsule);
-  background: var(--fill);
-}
-/* In a panel, which scrolls, a shadow around the button would be cut. */
-.panel .presence-main {
-  box-shadow: inset 0 1px 0 var(--action-shine);
-}
-.presence-main .icon svg,
-.presence-other .icon svg {
-  width: 20px;
-  height: 20px;
-}
 .notice-box {
   display: flex;
   gap: 10px;

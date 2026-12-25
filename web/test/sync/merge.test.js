@@ -1,8 +1,10 @@
 // Changes kept while the server did not answer, checked against what it has now.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { cleanTable } from '../../src/state/entries.js';
 import { applyOps, emptyDoc } from '../../src/sync/doc.js';
 import { reconcile } from '../../src/sync/merge.js';
+import { revert } from '../../src/ui/live/undo.js';
 
 const table = (more = {}) => ({ id: 'a', x: 0, y: 0, k: 1, p: null, ...more });
 const group = (more = {}) => ({ id: 1, n: 'Rossi', p: 4, t: '20:00', ...more });
@@ -209,4 +211,34 @@ test('a table added and moved in one tab, moved in another from where it was add
 test('a table added and removed again, kept as one change: nothing', () => {
   const r = reconcile(doc(), [t(null, null)]);
   assert.deepEqual([r.ops, r.conflicts], [[], []]);
+});
+
+test('seats chosen offline and another group given meanwhile do not add up to tight seats', () => {
+  const was = table({ p: 1 });
+  const chosen = { ...was, manual: 1, sides: [9, 9, 0, 0], of: 1 };
+  const given = table({ p: 2 });
+  for (const [there, mine] of [
+    [given, chosen],
+    [chosen, given],
+  ]) {
+    const server = doc({ t: { a: there }, r: { 1: group(), 2: group({ id: 2 }) } });
+    const out = applyOps(server, reconcile(server, [t(was, mine)]).ops).t.a;
+    const seen = cleanTable(structuredClone(out));
+    assert.deepEqual([seen.p, seen.manual, seen.sides], [2, undefined, undefined]);
+  }
+  // Two choices of seats at once are one field: refused, not mixed.
+  const other = { ...was, manual: 1, sides: [8, 8, 0, 0], of: 1 };
+  assert.deepEqual(refused(reconcile(doc({ t: { a: other }, r: { 1: group() } }), [t(was, chosen)])), [
+    ['t', 'a', false],
+  ]);
+});
+
+test('undo of a step never leaves seats that no longer fit the table', () => {
+  const line = { ...table(), sh: 'I', k: 3, a: 0, p: null };
+  const l = { ...line, sh: 'L', a: 2, manual: 1, sides: [1, 1, 1, 1, 1, 1], of: null };
+  // Another device chose seats on the line since.
+  const now = { ...line, manual: 1, sides: [4, 4, 0, 0], of: null };
+  const [back] = revert([now], [{ id: 'a', before: l, after: line }]);
+  assert.equal(back.sh, 'L');
+  assert.equal(back.sides, undefined);
 });

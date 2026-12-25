@@ -184,13 +184,20 @@
   border-radius: 50%;
   background: var(--fill);
 }
-button:disabled,
-button[aria-disabled='true'] {
-  cursor: default;
+/* The arrow of an inner page, one for all of them. */
+.back {
+  position: relative;
+  flex: none;
+  /* In the corner beside a title of two lines too. */
+  align-self: flex-start;
+  border-radius: 24px;
 }
-.panel button:disabled,
-.panel button[aria-disabled='true'] {
-  opacity: 0.4;
+.back button {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
 }
 .sr-only {
   position: absolute;
@@ -222,7 +229,7 @@ button[aria-disabled='true'] {
 }
 .segmented [aria-checked='true'] {
   background: var(--segment-on);
-  color: var(--on-text);
+  color: var(--segment-text);
   box-shadow: 0 1px 4px var(--glass-shadow);
 }
 
@@ -264,6 +271,15 @@ button[aria-disabled='true'] {
 .row > .icon {
   width: 22px;
 }
+/* The mark of the chosen line: as large and as far from the edge as in a menu. */
+.row[aria-pressed] > .icon:last-child,
+.row[aria-pressed] > .icon:last-child svg {
+  width: 20px;
+  height: 20px;
+}
+.row[aria-pressed] > .icon:last-child {
+  margin-right: 4px;
+}
 .row-text {
   flex: 1;
   overflow-wrap: anywhere;
@@ -275,6 +291,30 @@ button[aria-disabled='true'] {
   color: var(--text-2);
 }
 .row-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+/* The arrow of a row that opens a page. */
+.row-value .icon,
+.evening-go,
+.move-line > .icon {
+  color: var(--text-2);
+}
+.row-value .icon svg,
+.evening-go svg,
+.move-line > .icon svg {
+  width: 17px;
+  height: 17px;
+}
+/* The groups a table can be given to: their names as in the other lists. */
+.groups .row {
+  font-size: 1rem;
+  /* As high as the rows of the other panels. */
+  line-height: 1.16;
+}
+.groups .row + .row .row-text {
   font-weight: 700;
 }
 /* A stepper inside a row has smaller buttons, with free space around them. */
@@ -328,6 +368,9 @@ button[aria-disabled='true'] {
 .narrow .panel .card {
   padding: 0 10px;
 }
+.narrow .panel .row[aria-pressed] > .icon:last-child {
+  margin-right: 8px;
+}
 
 .actions {
   display: flex;
@@ -363,6 +406,25 @@ button[aria-disabled='true'] {
   color: var(--problem-text);
 }
 
+/* A screen with nothing to show says so in the middle of its free room. */
+.empty {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  text-align: center;
+  text-wrap: balance;
+}
+.empty-title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
 .confirm {
   width: min(340px, calc(100% - 32px));
   padding: 22px 18px 18px;
@@ -386,6 +448,10 @@ button[aria-disabled='true'] {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+/* A question without a text: as far as below one. */
+.confirm h2 + form {
+  margin-top: 1rem;
 }
 .confirm button {
   flex: 1;

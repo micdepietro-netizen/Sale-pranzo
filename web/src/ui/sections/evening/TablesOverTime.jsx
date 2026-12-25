@@ -8,8 +8,8 @@ const CLASSES = ['saletta', 'rettangolare', 'quadrata'];
 const CLEAR = 36;
 const LABEL = 34;
 
-/** rows: {id, room, bars: {from, to, people, name, here?}[]}[]; here: late and not gone. */
-export function TablesOverTime({ rows, from, to, now }) {
+/** rows: {id, room, bars: {id?, from, to, people, name}[]}[]; late: of lateTables at the minute. */
+export function TablesOverTime({ rows, from, to, now, late }) {
   const [ref, { w }] = useBox();
   const span = Math.max(1, to - from);
   const part = (t) => (t - from) / span;
@@ -42,7 +42,9 @@ export function TablesOverTime({ rows, from, to, now }) {
               <div>
                 {bars.map((bar) => {
                   const when = `dalle ${hhmm(bar.from)} alle ${hhmm(bar.to)}`;
-                  const state = now < bar.from ? 'next' : now >= bar.to && !bar.here ? 'past' : 'now';
+                  // Past its time and not gone: still there, as red as on the plan.
+                  const over = late.some((s) => s.name === id && s.who.id === bar.id);
+                  const state = over ? 'late' : now < bar.from ? 'next' : now >= bar.to ? 'past' : 'now';
                   return (
                     <span
                       key={bar.id ?? bar.from}
@@ -58,7 +60,10 @@ export function TablesOverTime({ rows, from, to, now }) {
                       <span class={bar.name.length > 3 ? 'who' : 'who brief'}>
                         <span> {bar.name}</span>
                       </span>
-                      <i class="sr-only">, {when}</i>
+                      <i class="sr-only">
+                        , {when}
+                        {over && ', in ritardo'}
+                      </i>
                     </span>
                   );
                 })}

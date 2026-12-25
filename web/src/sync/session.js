@@ -11,6 +11,7 @@
 // before the server has been read again: what someone else changed meanwhile is
 // not overwritten (see merge.js). The same holds for what waits to be sent when
 // the message of someone else arrives.
+import { plain } from '../tables/sides.js';
 import { normalizeBase } from './api.js';
 import { applyOps, canonical, diff, normalizeDoc, touched } from './doc.js';
 import { bySetting, outgoing } from './settings.js';
@@ -49,7 +50,7 @@ const freed = (doc) =>
   Object.entries(doc.t)
     .filter(([, t]) => t.p != null && !doc.r[t.p])
     .map(([id, t]) => {
-      const v = { ...t, p: null };
+      const v = { ...plain(t), p: null };
       delete v.pp;
       return { k: 't', id, v, w: t, f: true, mend: true };
     });

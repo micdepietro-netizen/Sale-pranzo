@@ -134,3 +134,12 @@ test('the default evening is calculated as before midnight was told apart', () =
   const result = simulate(recorded.tables, analyze(recorded.tables, env, true), S.res, { ...S.sim, reset: 10 });
   assert.deepEqual(JSON.parse(JSON.stringify(result)), recorded.result);
 });
+
+test('a second group finds the normal seats at a table made tight for the first', () => {
+  // Nine modules: 20 seats as made, 22 chosen for the first group.
+  const tight = table({ x: 1540, y: 900, k: 9, manual: 1, sides: [11, 11, 0, 0], p: 1, of: 1 });
+  const seated = (p) => run([tight], [res(1, '19:30', 22, 60), res(2, '21:30', p, 60)]).out.out;
+  assert.equal(seated(22)[0].table, 'Q1');
+  assert.equal(seated(22)[1].table, undefined);
+  assert.equal(seated(20)[1].table, 'Q1');
+});

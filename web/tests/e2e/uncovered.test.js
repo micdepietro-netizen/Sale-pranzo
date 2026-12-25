@@ -154,6 +154,7 @@ test('"Festa" with the doors open forgets the times of moves that no longer exis
     .getByRole('region', { name: 'Come disporli' })
     .getByRole('button', { name: /^Festa/ })
     .click();
+  await button(page.locator('dialog.confirm'), 'Sostituisci').click();
   await idle(page);
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('simSale2')).p.party);
   const tables = (await saved(page)).tables;

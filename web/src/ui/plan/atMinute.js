@@ -57,6 +57,9 @@ export function floorGeometry(indexes) {
 /** The indexes of the tables on the floor at the minute shown, or null for all of them. */
 export const standing = () => statesNow()?.map((s) => s.i) ?? null;
 
+/** The states of the tables whose group is past its time at the minute: the red ones. */
+export const lateTables = (at) => (statesNow(at) ?? []).filter((s) => s.state === 'late');
+
 /** The records on the floor at the minute shown. */
 export function floorTables() {
   const indexes = standing();

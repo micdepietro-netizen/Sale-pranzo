@@ -2,14 +2,18 @@
 // who changes table and "Rifai da zero".
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { EIGHTEEN, WIDE, bookings, standing } from '../../test/engine/starts.kit.js';
 import { fullEvening, tightEvening } from '../../test/evenings.js';
 import browserHelpers from '../browser.cjs';
 import serverHelpers from '../server.cjs';
+import { faint } from './a11y.kit.mjs';
 import sharing from './sharing.cjs';
+import timed from './timed.cjs';
 
 const { idle, launch, openApp } = browserHelpers;
 const { buildServer, startServer } = serverHelpers;
 const { connect, openShared, share, tab } = sharing;
+const { openTimed, timedState } = timed;
 
 const PHONE = { viewport: { width: 412, height: 915 }, device: { hasTouch: true, isMobile: true } };
 const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: true, isMobile: true } };
@@ -138,6 +142,8 @@ test('"Capienza massima" and "Festa" leave no time without its table', async () 
     });
     await button(page, 'Opzioni per disporre').click();
     await button(page, name).click();
+    await button(page.locator('dialog.confirm'), 'Sostituisci').click();
+    await page.locator('dialog.confirm').waitFor({ state: 'detached' });
     await idle(page);
     const timed = (await state(page)).tables.filter((t) => t.s !== undefined || t.e !== undefined);
     assert.deepEqual(
@@ -200,6 +206,36 @@ test('a tablet lists the proposals in the right panel', async () => {
   await context.close();
 });
 
+test('the chosen proposal looks like the chosen one of a strip, and is read in light and dark', async () => {
+  const { reservations: res, stock } = tightEvening(3);
+  for (const colorScheme of ['light', 'dark']) {
+    const { page, context, errors } = await openApp(browser, {
+      ...TABLET,
+      device: { ...TABLET.device, colorScheme },
+      ...saved([], res, { stock, maxMoves: 1 }),
+    });
+    const look = (locator) =>
+      locator.evaluate((e) => {
+        const { backgroundColor, color, boxShadow } = getComputedStyle(e);
+        return [backgroundColor, color, boxShadow];
+      });
+    const strip = await look(
+      page.getByRole('radiogroup', { name: 'Capotavola' }).getByRole('radio', { checked: true }),
+    );
+    await arrange(page).click();
+    await searched(page);
+    const box = (pressed) => region(page).locator(`.proposal-box[aria-pressed="${pressed}"]`).first();
+    assert.deepEqual(await look(box(true)), strip);
+    assert.notEqual((await look(box(false)))[0], strip[0]);
+    assert.equal(await box(true).evaluate((e) => getComputedStyle(e).borderTopWidth), '0px');
+    assert.equal(await box(true).locator('.icon').count(), 1);
+    assert.ok(await box(true).locator('.bad b').count(), 'someone has no table');
+    assert.deepEqual(await faint(page), [], colorScheme);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
 test('who has a table keeps it, and a change is applied only once confirmed', async () => {
   // Rossi has the only table that seats four: making room for Villa moves them.
   const evening = saved(
@@ -207,20 +243,26 @@ test('who has a table keeps it, and a change is applied only once confirmed', as
     [group(1, 'Rossi', 2), group(2, 'Villa', 4, { cap: 'no' })],
     { stock: 3, maxMoves: 0 },
   );
-  for (const [o, role] of [
-    [PHONE, 'dialog'],
-    [TABLET, 'region'],
-  ]) {
+  for (const o of [PHONE, TABLET]) {
     const { page, context, errors } = await openApp(browser, { ...o, ...evening });
     const before = await places(page);
-    const list = page.getByRole(role, { name: 'Cambia tavolo 1 gruppo' });
+    const list = page.getByRole('dialog', { name: 'Cambia tavolo 1 gruppo' });
     await arrange(page).click();
     await list.waitFor();
     assert.match(await list.innerText(), /Rossi[\s\S]*Q1[\s\S]*Q2[\s\S]*Villa/);
     assert.deepEqual(await places(page), before);
-    await button(list, 'Annulla, lascia tutto com’è').click();
-    assert.equal(await list.count(), 0);
-    assert.deepEqual(await places(page), before);
+    for (const leave of [
+      () => button(list, 'Annulla').click(),
+      () => button(list, 'Chiudi').click(),
+      () => page.keyboard.press('Escape'),
+    ]) {
+      if (!(await list.count())) await arrange(page).click();
+      await list.waitFor();
+      assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Chiudi');
+      await leave();
+      assert.equal(await list.count(), 0);
+      assert.deepEqual(await places(page), before);
+    }
 
     await arrange(page).click();
     await button(list, 'Cambia e aggiungi Villa').click();
@@ -252,7 +294,11 @@ test('"Rifai da zero" says who changes and asks first', async () => {
     await question.waitFor();
   };
   await redo();
-  assert.match(await question.innerText(), /Cambia tavolo 1 gruppo:\s+Rossi: /);
+  assert.match(await question.innerText(), /Cambia tavolo 1 gruppo:\s+Rossi\s+2 persone alle 20:30/);
+  // The table keeps its name: it is drawn once, without an arrow, and said in words.
+  assert.deepEqual(await question.locator('li i').allInnerTexts(), ['Q1']);
+  assert.equal(await question.locator('li .icon').count(), 0);
+  assert.equal(await question.locator('li .sr-only').innerText(), 'resta a Q1, disposto diversamente');
   await button(question, 'Annulla').click();
   assert.deepEqual(await places(page), before);
   await redo();
@@ -263,6 +309,93 @@ test('"Rifai da zero" says who changes and asks first', async () => {
   await button(page, 'Annulla').click();
   assert.deepEqual(await places(page), before);
   assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('"Rifai da zero" shows the tables with the signs of who changes table, the buttons always in sight', async () => {
+  const look = (sign) =>
+    sign.evaluate((e) => {
+      const c = getComputedStyle(e);
+      return [c.backgroundColor, c.color, c.width, c.height, c.borderRadius, c.font];
+    });
+  const inSight = (e) => {
+    const box = e.getBoundingClientRect();
+    return box.top >= 0 && box.bottom <= innerHeight && e.contains(document.elementFromPoint(box.x + 30, box.y + 8));
+  };
+  // Its brother: Rossi makes room for Villa.
+  const list = await openApp(browser, {
+    ...PHONE,
+    ...saved([table(1600, 2, 1), table(1900, 1, null)], [group(1, 'Rossi', 2), group(2, 'Villa', 4, { cap: 'no' })], {
+      stock: 3,
+      maxMoves: 0,
+    }),
+  });
+  await arrange(list.page).click();
+  const brother = await look(list.page.locator('li i').first());
+  await list.context.close();
+
+  const full = await timedState(browser);
+  full.sim.stock = 70;
+  // Gallo has lost its table: only the one it gets is drawn.
+  full.tables = full.tables.filter((t) => t.p !== 19);
+  for (const o of [PHONE, TABLET]) {
+    const { page, context, errors } = await openTimed(browser, { ...o, state: full, now: at('17:00') });
+    const before = await places(page);
+    if (o === PHONE) await button(page, 'Opzioni per disporre').click();
+    await button(page, 'Rifai da zero').click();
+    const question = page.getByRole('dialog', { name: 'Rifare da zero?' });
+    await question.waitFor();
+    const rows = question.getByRole('listitem');
+    const [, moving] = /Cambiano tavolo (\d+) gruppi:/.exec(await question.innerText());
+    assert.ok(+moving > 9, moving);
+    assert.equal(await rows.count(), +moving + 1);
+    const gallo = rows.filter({ hasText: 'Gallo' });
+    assert.match(await gallo.innerText(), /finora senza tavolo/);
+    assert.equal(await gallo.locator('i').count(), 1);
+    assert.equal(await gallo.locator('.icon').count(), 0);
+    // From where to where, also for who does not see the arrow.
+    assert.match(await rows.first().evaluate((e) => e.textContent), /[SRQ]\d+\s*va a\s*[SRQ]\d+$/);
+    const green = question.locator('i.quadrata').first();
+    assert.deepEqual(await look(green), brother);
+
+    // The rows scroll, the rest does not.
+    const ul = question.getByRole('list');
+    assert.ok(await ul.evaluate((e) => e.scrollHeight > e.clientHeight));
+    assert.ok(await question.evaluate((e) => e.scrollHeight <= e.clientHeight));
+    const fades = () => ul.evaluate((e) => getComputedStyle(e).maskImage !== 'none');
+    assert.equal(await fades(), true);
+    for (const to of [0, 1e4]) {
+      await ul.evaluate((e, y) => e.scrollTo(0, y), to);
+      for (const name of ['Annulla', 'Rifai']) assert.equal(await button(question, name).evaluate(inSight), true, name);
+      assert.equal(await question.getByText('Chi è già seduto non si muove.').evaluate(inSight), true);
+    }
+    assert.equal(await rows.last().evaluate(inSight), true);
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('dialog ul')).maskImage === 'none');
+    await button(question, 'Annulla').click();
+    assert.deepEqual(await places(page), before);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('"Rifai da zero": where the tables of a group leave its name no room, they go under it', async () => {
+  const { page, context } = await openApp(browser, {
+    viewport: { width: 320, height: 700 },
+    ...saved([table(1600, 3, 1), table(2000, 3, 1)], [group(1, '', 1)], { stock: 30 }),
+  });
+  await button(page, 'Opzioni per disporre').click();
+  await button(page, 'Rifai da zero').click();
+  const row = page.getByRole('dialog', { name: 'Rifare da zero?' }).getByRole('listitem');
+  await row.waitFor();
+  assert.equal(await row.locator('i').count(), 3);
+  const [name, signs, all] = await row.evaluate((li) =>
+    [li.querySelector('.who-name'), li.querySelector('.who-change'), li].map((e) => e.getBoundingClientRect().toJSON()),
+  );
+  assert.equal(name.width, all.width);
+  assert.ok(signs.top >= name.bottom && signs.right === all.right);
+  assert.match(await row.innerText(), /^Senza nome\s+1 persona\b/);
+  // One group alone: its box is no higher than its row.
+  assert.equal(await row.evaluate((li) => li.parentElement.getBoundingClientRect().height), all.height);
   await context.close();
 });
 
@@ -577,6 +710,79 @@ test('67: "Rifai da zero" is stopped by "Ferma" and by another section, leaving 
   await context.close();
 });
 
+// The end of the search comes only when the page is told to let it through.
+const held = between((data, send) => {
+  if (data.type !== 'done' || window.letGo) return send(data);
+  (window.waiting ??= []).push(() => send(data));
+});
+const letGo = (page) =>
+  page.evaluate(() => {
+    window.letGo = true;
+    window.waiting?.forEach((send) => send());
+  });
+
+test('"Ferma" is one pill in the card and in the notice, seen on both in light and dark', async () => {
+  for (const o of [PHONE, TABLET])
+    for (const colorScheme of ['light', 'dark']) {
+      const look = async (tables, res, start) => {
+        const { page, context, errors } = await openApp(browser, {
+          ...o,
+          device: { ...o.device, colorScheme },
+          ...saved(tables, res, { stock: 30 }),
+          ...held,
+        });
+        await start(page);
+        const pill = button(page, 'Ferma');
+        await pill.waitFor();
+        const found = await pill.evaluate((b) => {
+          const { backgroundColor, ...style } = getComputedStyle(b);
+          const names = ['color', 'fontSize', 'fontWeight', 'padding', 'borderRadius', 'textDecorationLine'];
+          return {
+            same: [...names.map((name) => style[name]), b.offsetWidth, b.offsetHeight],
+            fill: backgroundColor,
+            under: getComputedStyle(b.parentElement).backgroundColor,
+          };
+        });
+        assert.equal(found.same.at(-1), 44);
+        // The tables of the plan are still going to their places.
+        const pale = (await faint(page)).filter((said) => /^"(Ferma|Cerco|Rifaccio)/.test(said));
+        assert.deepEqual(pale, [], colorScheme);
+        assert.deepEqual(errors, []);
+        await context.close();
+        return found;
+      };
+      const card = await look([], GROUPS, (page) => arrange(page).click());
+      const notice = await look([table(1600, 3, 1)], [group(1, 'Rossi', 2)], async (page) => {
+        if (o === PHONE) await button(page, 'Opzioni per disporre').click();
+        await button(page, 'Rifai da zero').click();
+      });
+      assert.deepEqual(notice.same, card.same);
+      const light = (color) => {
+        const [r, g, b] = color.match(/[\d.]+/g).map((v) => (v / 255) ** 2.2);
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+      };
+      const [low, high] = [light(notice.fill), light(notice.under)].sort((a, b) => a - b);
+      assert.ok(high / low >= 3, `${colorScheme}: ${notice.fill} on ${notice.under}`);
+    }
+});
+
+test('the proposals stay where they are when the search ends', async () => {
+  for (const [o, parts] of [
+    [PHONE, [':scope', '.round', '.proposal-numbers', '.pri']],
+    [TABLET, ['h2', '.proposal-box']],
+  ]) {
+    const { page, context } = await openApp(browser, { ...o, ...saved([], GROUPS, { stock: 30 }), ...held });
+    const boxes = () => Promise.all(parts.map((part) => region(page).locator(part).first().boundingBox()));
+    await arrange(page).click();
+    await button(region(page), 'Ferma').waitFor();
+    const before = await boxes();
+    await letGo(page);
+    await searched(page);
+    assert.deepEqual(await boxes(), before);
+    await context.close();
+  }
+});
+
 test('69: the main button of the list casts no shadow for the panel to cut', async () => {
   const { page, context } = await openApp(browser, {
     ...PHONE,
@@ -587,8 +793,8 @@ test('69: the main button of the list casts no shadow for the panel to cut', asy
   });
   await arrange(page).click();
   const shadow = await button(page, 'Cambia e aggiungi Villa').evaluate((b) => getComputedStyle(b).boxShadow);
-  // Only the shine inside, as "Arrivato" in a panel.
-  assert.match(shadow, /^[^)]*\)[^,]*inset$/);
+  // Only the shine and the edge inside, as "Arrivato" in a panel.
+  assert.match(shadow, /^([^)]*\)[^,]*inset(, |$)){2}$/);
   await context.close();
 });
 
@@ -697,4 +903,30 @@ test('81: "Annulla" also takes back what the arrangement said of the groups left
   await tab(shared.page, 'Pianta');
   await check(shared.page);
   await shared.close();
+});
+
+// Seventeen of eighteen groups have a table, and the last one gets in only if others move.
+test('"Disponi i tavoli" proposes who changes table to seat the one left out', async () => {
+  const reservations = bookings(EIGHTEEN);
+  const tables = standing().map((t, i) => ({ ...t, id: `t${i}` }));
+  const state0 = saved(tables, reservations, { stock: 81 });
+  const whole = JSON.parse(state0.init[1]);
+  const init = [state0.init[0], JSON.stringify({ ...whole, p: WIDE, zones: [[75, 75, 210, 440]] })];
+  const { page, context, errors } = await openApp(browser, { ...PHONE, init });
+  const before = await places(page);
+  const yes = page.getByRole('button', { name: 'Cambia e aggiungi G18', exact: true });
+  const no = page.locator('.who-moves').getByRole('button', { name: 'Annulla', exact: true });
+
+  await arrange(page).click();
+  await no.click();
+  await yes.waitFor({ state: 'detached' });
+  assert.deepEqual(await places(page), before);
+
+  await arrange(page).click();
+  await yes.click();
+  await idle(page);
+  const after = await state(page);
+  assert.equal(new Set(after.tables.map((t) => t.p).filter((p) => p != null)).size, 18);
+  assert.deepEqual(errors, []);
+  await context.close();
 });

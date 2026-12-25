@@ -4,7 +4,8 @@ import { groupName } from '../../plan/labels.js';
 const ROOM_CLASSES = ['saletta', 'rettangolare', 'quadrata'];
 
 /** The square with the table, red with "!" without one, gray before arranging. */
-export const markClass = (state) => (state.state === 'table' ? (ROOM_CLASSES[state.room] ?? 'outside') : state.state);
+export const markClass = ({ state, room, late }) =>
+  late ? 'late' : state === 'table' ? (ROOM_CLASSES[room] ?? 'outside') : state;
 
 const SPOKEN = { lost: 'senza posto', none: 'da disporre' };
 
@@ -24,7 +25,7 @@ export function BookingRow({ booking: r, state, selected, onOpen, rowRef }) {
         </span>
         <span class="booking-text">
           <b class={String(r.n ?? '').trim() ? undefined : 'unnamed'}>{groupName(r.n)}</b>
-          <small class={state.state === 'lost' || state.unfit ? 'lost' : undefined}>{state.note}</small>
+          <small class={state.state === 'lost' || state.unfit || state.late ? 'lost' : undefined}>{state.note}</small>
         </span>
         <strong>
           {r.p}

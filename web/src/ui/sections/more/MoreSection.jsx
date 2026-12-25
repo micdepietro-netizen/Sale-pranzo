@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 import { layoutToText } from '../../../state/layouttext.js';
 import { isChanged, isOpen } from '../../../state/evenings.js';
 import { loadLayout } from '../../actions/layout.js';
-import { useGlass } from '../../controls/glass.js';
+import { Back } from '../../controls/Back.jsx';
 import { Icon } from '../../controls/Icon.jsx';
 import { Row } from '../../controls/Rows.jsx';
 import { TextPage } from '../../controls/TextPage.jsx';
@@ -25,6 +25,11 @@ const PAGES = {
   // Its own page, with its header and way back.
   layout: { title: 'Copia o carica la disposizione', Text: LayoutText },
 };
+/** What was written in the text of the layout of an evening, until its page is closed: {name, text}. */
+let written;
+page.subscribe((id) => {
+  if (id !== 'layout') written = undefined;
+});
 function LayoutText({ title }) {
   const load = (text) => {
     const error = loadLayout(text);
@@ -35,10 +40,12 @@ function LayoutText({ title }) {
   return (
     <TextPage
       title={title}
-      text={layoutToText(ctx.S.tables)}
+      text={written && written.name === ctx.S.name ? written.text : layoutToText(ctx.S.tables)}
+      onWrite={(text) => (written = { name: ctx.S.name, text })}
       onLoad={load}
       onClose={() => (page.value = null)}
       busy={!!busy.value}
+      beside={wide.value}
     />
   );
 }
@@ -118,17 +125,6 @@ function List({ current }) {
   );
 }
 
-function Back() {
-  const glass = useGlass();
-  return (
-    <div class="glass back" ref={glass}>
-      <button type="button" aria-label="Indietro" onClick={() => (page.value = null)}>
-        <Icon name="chevron-left" />
-      </button>
-    </div>
-  );
-}
-
 export function MoreSection() {
   const tablet = wide.value;
   const open = page.value;
@@ -161,7 +157,7 @@ export function MoreSection() {
       {current?.Body && (
         <div class="more-page" key={shown}>
           <header>
-            {!tablet && <Back />}
+            {!tablet && <Back onClick={() => (page.value = null)} />}
             <h2>{current.title}</h2>
           </header>
           <current.Body />

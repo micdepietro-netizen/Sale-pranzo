@@ -209,10 +209,8 @@ button.evening-name.compact {
 }
 
 .checks h3 {
-  margin: 4px 0 -4px;
-  font-size: 0.875rem;
-  font-weight: 650;
-  color: var(--text-2);
+  margin: 4px 0 0;
+  font-size: 1.0625rem;
 }
 .checks p {
   margin: 0;
@@ -220,10 +218,12 @@ button.evening-name.compact {
 .checks .row > .icon {
   color: var(--text-2);
 }
-.checks .circle-alert .row > .icon {
-  color: var(--problem-text);
+/* The sign stands beside the first line, and the two of them in the middle of the row. */
+.checks .row {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  align-content: center;
 }
 .checks .row > .icon:first-child {
-  align-self: flex-start;
-  margin-top: 2px;
+  height: 1.2em;
 }

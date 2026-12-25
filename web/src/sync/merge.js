@@ -15,6 +15,8 @@ export const TOGETHER = [
   // done says that the setting up at s was carried out: it goes with s.
   ['s', 'e', 'done'],
   ['p', 'pp'],
+  // The seats chosen by hand, and the group they are for.
+  ['manual', 'sides', 'of'],
 ];
 
 const same = (a, b) => canonical(a) === canonical(b);

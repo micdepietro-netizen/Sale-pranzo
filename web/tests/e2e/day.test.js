@@ -19,7 +19,7 @@ const planOf = (page) => page.getByRole('tabpanel', { name: 'Pianta' });
 const capsule = (page) => planOf(page).locator('.evening-name');
 const says = (page, text) =>
   page.waitForFunction((t) => document.querySelector('.evening-state > span:last-child').textContent === t, text);
-const listed = async (page) => (await page.locator('.checks .row').allTextContents()).map((text) => text.trim());
+const listed = async (page) => (await page.locator('.checks .row-text').allTextContents()).map((text) => text.trim());
 
 for (const [device, options] of [
   ['a phone', PHONE],

@@ -154,7 +154,7 @@ export function EveningsPage() {
   const top = useRef(null);
   const close = () => {
     card.value = null;
-    requestAnimationFrame(() => top.current?.querySelector('.new-evening')?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => top.current?.querySelector(':scope > .pri')?.focus({ preventScroll: true }));
   };
 
   const onOpen = async (other, from) => {
@@ -184,11 +184,12 @@ export function EveningsPage() {
   const onDelete = async (other) => {
     const yes = await ask(
       live.api
-        ? { title: `Eliminare la serata «${other}» per tutti i dispositivi?`, action: 'Elimina' }
+        ? { title: `Eliminare la serata «${other}» per tutti i dispositivi?`, action: 'Elimina', danger: true }
         : {
             title: `Eliminare la serata «${other}»?`,
             text: 'La pianta e l’elenco salvati non si potranno recuperare.',
             action: 'Elimina',
+            danger: true,
           },
     );
     if (!yes) return;
@@ -213,7 +214,7 @@ export function EveningsPage() {
           onCancel={close}
         />
       ) : (
-        <button type="button" class="new-evening" disabled={!!busy.value} onClick={() => (card.value = 'new')}>
+        <button type="button" class="pri" disabled={!!busy.value} onClick={() => (card.value = 'new')}>
           <Icon name="plus" />
           Nuova serata
         </button>
@@ -248,7 +249,9 @@ export function EveningsPage() {
           </p>
         </>
       ) : (
-        <p class="more-hint">Nessuna serata salvata</p>
+        <div class="empty">
+          <p class="empty-title">Nessuna serata salvata</p>
+        </div>
       )}
     </div>
   );

@@ -2,7 +2,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ROOMS } from '../../../plan/rooms.js';
 import { shape } from '../../../tables/shape.js';
-import { autoArrange, clearPlan, fillCapacity, partyInQuadrata, redoFromZero } from '../../actions/layout.js';
+import {
+  autoArrange,
+  clearPlan,
+  fillCapacity,
+  mayFill,
+  mayParty,
+  partyInQuadrata,
+  redoFromZero,
+} from '../../actions/layout.js';
 import { needed, underWay } from '../../actions/proposals.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { Panel } from '../../controls/Panel.jsx';
@@ -178,6 +186,11 @@ export function ArrangePanel({ docked }) {
     if (await action()) onArranged?.();
   };
 
+  // The options stay open under the question, and after a no.
+  const replace = async (may, action) => {
+    if (await may()) run(action);
+  };
+
   // The empty plan is shown, unless the question was answered with no.
   const clear = async () => {
     if (!(await clearPlan())) return;
@@ -194,7 +207,6 @@ export function ArrangePanel({ docked }) {
             {FILL_ORDERS.map((order) => (
               <Row
                 key={order}
-                icon={sim.order === order ? 'check' : null}
                 text={names(order)}
                 note={marks(order)}
                 pressed={sim.order === order}
@@ -224,8 +236,10 @@ export function ArrangePanel({ docked }) {
               <button type="button" class="row order" onClick={() => show(true)}>
                 <span class="row-text">Riempi in ordine</span>
                 <span class="sr-only">: {names(sim.order)}</span>
-                {marks(sim.order)}
-                <Icon name="chevron-down" />
+                <span class="row-value">
+                  {marks(sim.order)}
+                  <Icon name="chevron-right" />
+                </span>
               </button>
               <Switch
                 label="Quadrata a file orizzontali"
@@ -259,11 +273,11 @@ export function ArrangePanel({ docked }) {
               </button>
             )}
             <div class="others">
-              <button type="button" onClick={() => run(fillCapacity)}>
+              <button type="button" onClick={() => replace(mayFill, fillCapacity)}>
                 <span>Capienza </span>
                 <span>massima</span>
               </button>
-              <button type="button" onClick={() => run(partyInQuadrata)}>
+              <button type="button" onClick={() => replace(mayParty, partyInQuadrata)}>
                 <span>Festa </span>
                 <span>4 file da 20</span>
               </button>

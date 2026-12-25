@@ -7,6 +7,9 @@ const { APP, fingers, launch, openApp } = browserHelpers;
 
 const PHONE = { viewport: { width: 412, height: 892 }, device: { hasTouch: true, isMobile: true } };
 const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: true, isMobile: true } };
+// The card of a straight table holds 250 px more of switches than it used to:
+// on a screen as much taller, the plan above the sheet keeps the same room.
+const TALL = { viewport: { width: 412, height: 1142 }, device: { hasTouch: true, isMobile: true } };
 
 let browser;
 before(async () => {
@@ -443,13 +446,15 @@ test('tables are buttons: Tab reaches them, Enter and Space touch them', async (
 });
 
 test('with touch the first touch selects and does not move, the second drags', async () => {
-  const { page, context, errors } = await two(PHONE);
+  const { page, context, errors } = await two(TALL);
   const touch = await fingers(page);
   const k = await scale(page);
   let from = await center(page, 'Q1');
   const view = await screenOf(page, 0, 0);
   // Moving at once pans.
-  await touch.drag(from, offset(from, -60, 0));
+  // Upwards too: the card of a straight table is tall, and the table must stay
+  // above it to be dragged next.
+  await touch.drag(from, offset(from, -60, -200));
   await frame(page);
   assert.deepEqual(await touched(page), ['Q1']);
   assert.deepEqual([(await tables(page))[0].x, (await tables(page))[0].y], [1600, 800]);
@@ -550,6 +555,9 @@ test('a second finger ends the drag where it is, and so does a cancel', async ()
   const k = await scale(page);
   let from = await center(page, 'Q1');
   await touch.tap(from);
+  // The view moves the table above the sheet, which is tall.
+  await page.waitForTimeout(100);
+  await settled(page);
   from = await center(page, 'Q1');
   await touch.start({ ...from, id: 1 });
   await touch.move({ ...offset(from, 100 * k, 0), id: 1 });
@@ -627,6 +635,45 @@ test('zone mode stays on, add mode turns off after one table', async () => {
   }
 });
 
+/** A black message: its box, its words and how they are set. */
+const message = (page, selector) =>
+  page.locator(selector).evaluate((span) => {
+    const words = document.createRange();
+    words.selectNodeContents(span);
+    const { left, right, top, bottom, width } = span.getBoundingClientRect();
+    const text = words.getBoundingClientRect();
+    const { textAlign, paddingLeft, paddingRight, fontSize } = getComputedStyle(span);
+    const around = parseFloat(paddingLeft) + parseFloat(paddingRight);
+    return { left, right, top, bottom, spare: width - text.width - around, textAlign, fontSize };
+  });
+
+test('what a tool waits for is as wide as its words and placed as the notices', async () => {
+  for (const options of [PHONE, TABLET]) {
+    const { page, context, errors } = await openApp(browser, { ...options, ...saved({ tables: [], res: [] }) });
+    await page.locator('.dock .split button').first().click();
+    const notice = await message(page, '.notice > p span');
+    const place = ({ left, right }) => (options === PHONE ? (left + right) / 2 : right);
+    for (const tool of ['Aggiungi tavolo', 'Zona libera']) {
+      await button(page, tool).click();
+      const hint = await message(page, '.hint span');
+      assert.ok(Math.abs(hint.spare) < 1, `${tool}: ${hint.spare} more than its words`);
+      assert.ok(Math.abs(place(hint) - place(notice)) < 1, `${tool}: ${place(hint)}, notice ${place(notice)}`);
+      assert.equal(hint.textAlign, notice.textAlign);
+      assert.equal(hint.fontSize, notice.fontSize);
+    }
+    // Longer words take more lines, clear of the tools and of the edges.
+    const short = await message(page, '.hint span');
+    await page.locator('.hint span').evaluate((span) => (span.firstChild.data = `${span.textContent} `.repeat(8)));
+    const long = await message(page, '.hint span');
+    const tools = await page.getByRole('group', { name: 'Strumenti' }).boundingBox();
+    assert.ok(long.bottom - long.top > short.bottom - short.top, 'on more lines');
+    assert.ok(long.left >= 12 && long.right <= options.viewport.width - 12, `${long.left}..${long.right}`);
+    assert.ok(options === PHONE ? long.bottom < tools.y : long.top > tools.y + tools.height, 'clear of the tools');
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
 test('draw a free zone, ignore a tiny one, delete a touched one', async () => {
   const { page, context, errors } = await two(PHONE);
   const touch = await fingers(page);
@@ -685,6 +732,11 @@ test('while a calculation runs the tools are off and panning still works', async
   await page.locator('html[data-busy]').waitFor();
   for (const name of ['Aggiungi tavolo', 'Zona libera', 'Annulla'])
     assert.ok(await button(page, name).isDisabled(), name);
+  // The button at work tells how far it is: only its arrow is off.
+  const halves = page.locator('.dock .split button');
+  const opacity = (locator) => locator.evaluate((e) => getComputedStyle(e).opacity);
+  assert.equal(await opacity(halves.first()), '1');
+  assert.equal(await opacity(halves.last()), await opacity(button(page, 'Annulla')));
   const touch = await fingers(page);
   const view = await screenOf(page, 0, 0);
   await touch.drag({ x: 200, y: 600 }, { x: 140, y: 600 });

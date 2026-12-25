@@ -42,9 +42,6 @@
 .menu button > span:first-child {
   flex: 1;
 }
-.menu button:disabled {
-  opacity: 0.4;
-}
 .menu .icon svg {
   width: 20px;
   height: 20px;

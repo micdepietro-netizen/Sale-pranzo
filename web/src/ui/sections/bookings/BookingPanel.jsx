@@ -96,6 +96,7 @@ async function confirmRemove(id, onRemove) {
     title: 'Eliminare la prenotazione?',
     text: `${groupName(r.n)}, ${peopleText(r.p)} alle ${r.t}.`,
     action: 'Elimina',
+    danger: true,
   });
   if (yes) onRemove(id);
 }
@@ -203,14 +204,9 @@ export function BookingPanel({ booking: r, state, open, row, onClose, onRemove, 
           />
           <label class="row">
             <span class="stepper-name">Ora di arrivo</span>
-            <Field
-              type="time"
-              class="booking-time"
-              aria-label="Ora di arrivo"
-              value={r.t}
-              read={saved('t')}
-              onSave={set('t')}
-            />
+            <span class="pill">
+              <Field type="time" aria-label="Ora di arrivo" value={r.t} read={saved('t')} onSave={set('t')} />
+            </span>
           </label>
           <TableAnswer booking={r} onTime={set('t')} />
           <Counter

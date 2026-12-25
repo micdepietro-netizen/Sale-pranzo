@@ -138,7 +138,7 @@ test('every plan yielded is valid and better, with pauses between them', (t) => 
 });
 
 test('a round stops seating once it has lost more people than were missing', (t) => {
-  const input = inputFor(fullEvening(3).reservations);
+  const input = inputFor(fullEvening(3).reservations, { starts: false });
   const total = people(input.reservations);
   const { seat, take } = Places.prototype;
   // People missing before the round, and those it has failed to seat since.
@@ -543,7 +543,7 @@ test('a search that finds nothing better ends long before the default work', () 
   // One group can never be placed. Without a number the work is the default one.
   const reservations = [group(1, 4), group(2, 4)];
   for (const work of [undefined, NaN, Infinity]) {
-    const { best } = solve(inputFor(reservations, { work, limits: { stock: 1, maxMoves: 4 } }));
+    const { best } = solve(inputFor(reservations, { work, limits: { stock: 1, maxMoves: 4 }, starts: false }));
     assert.ok(best.work >= IDLE_WORK && best.work < IDLE_WORK + 100000, `${work}: ${best.work}`);
   }
 });
@@ -583,7 +583,7 @@ test('a warning that names no table goes back to the last accepted arrangement',
     return calls++ ? { bad: [], about: this.about() } : found;
   });
   t.mock.method(Judge.prototype, 'nearest', () => taken++);
-  const input = inputFor(fullEvening(1).reservations);
+  const input = inputFor(fullEvening(1).reservations, { starts: false });
   const { first, best } = solve(input);
   assert.ok(calls > 1, 'a better arrangement was found');
   assert.equal(taken, 0);
@@ -614,7 +614,7 @@ test('after going back the search goes on from the accepted arrangement', (t) =>
     }
     return take.call(this, units);
   });
-  solve(inputFor(fullEvening(1).reservations));
+  solve(inputFor(fullEvening(1).reservations, { starts: false }));
   assert.ok(checked > 0);
 });
 
@@ -634,7 +634,7 @@ test('cleaning stops as soon as the arrangement cannot win', (t) => {
     // Every unit is at fault: without them the arrangement is worse than the accepted one.
     return { bad: [...units], about: null };
   });
-  const input = inputFor(fullEvening(1).reservations);
+  const input = inputFor(fullEvening(1).reservations, { starts: false });
   const { first: plan, best } = solve(input);
   assert.ok(calls > 0);
   assert.deepEqual(searched(best), plan.tables);

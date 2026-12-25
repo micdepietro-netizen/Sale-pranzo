@@ -4,12 +4,18 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
 import { table } from '../../test/helpers.js';
+import { faint } from './a11y.kit.mjs';
 import { moving } from './serata.kit.mjs';
 
 const { launch, openApp } = browserHelpers;
 
 const PHONE = { viewport: { width: 412, height: 892 }, device: { hasTouch: true, isMobile: true } };
 const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: true, isMobile: true } };
+/** The screen has the system bars too. */
+const SMALL_TABLET = {
+  viewport: { width: 940, height: 560 },
+  device: { ...TABLET.device, screen: { width: 940, height: 600 } },
+};
 
 let browser;
 let example;
@@ -44,7 +50,7 @@ test('the list has the preparation and the moves in order, the next one in evide
   assert.equal(lines.length, 3);
   assert.match(lines[0], /fatto\s+Sala preparata\s+Prima dell'apertura, 19:30/);
   assert.match(lines[1], /21:40\s+tra 30 min\s+Unisci .* per Rossi\s+8 persone alle 21:45 · 1 tavolo da spostare/);
-  assert.match(lines[1], /c'è ancora Colombo\. Con «Fatto» risulta andato via\./);
+  assert.match(lines[1], /ATTENZIONE: R2 risulta occupato da Colombo/);
   assert.match(lines[2], /22:05\s+Unisci .* per Marchetti/);
   assert.match(await list(section).nth(1).getAttribute('class'), /next/);
   assert.match(await capsule(section), /21:10\s+2 spostamenti da fare/);
@@ -101,6 +107,71 @@ test('a line shows its move on the plan, and back returns to the list', async ()
   await context.close();
 });
 
+/** What makes a button the main one. */
+const look = (locator) =>
+  locator.evaluate((e) => {
+    const { backgroundColor, color, minHeight, borderRadius, fontSize, fontWeight } = getComputedStyle(e);
+    return { backgroundColor, color, minHeight, borderRadius, fontSize, fontWeight };
+  });
+
+for (const [device, options] of [
+  ['phone', PHONE],
+  ['tablet', TABLET],
+])
+  test(`"Fatto" of the next move is the main button, in the list and on its card: ${device}`, async () => {
+    const { page, context, errors, section } = await open(moving(example), options);
+    await page.getByRole('tab', { name: 'Pianta', exact: true }).click();
+    const main = await look(page.locator('.split.pri'));
+    await page.getByRole('tab', { name: 'Serata', exact: true }).click();
+    await view(section, 'Spostamenti');
+    /** As wide as its box, but for the padding. */
+    const wide = async (button, box) => {
+      const [a, b] = await Promise.all([button.boundingBox(), box.boundingBox()]);
+      assert.ok(a.width >= b.width - 34 && Math.abs(a.x - b.x - (b.x + b.width - a.x - a.width)) < 1);
+    };
+    const next = section.getByRole('button', { name: /^Fatto: .* per Rossi/ });
+    assert.deepEqual(await look(next), main);
+    await wide(next, list(section).nth(1));
+    // Only the next one: the later move keeps a quiet button.
+    const later = await look(section.getByRole('button', { name: /^Fatto: .* per Marchetti/ }));
+    assert.notEqual(later.backgroundColor, main.backgroundColor);
+
+    await section.getByRole('button', { name: /21:40/ }).first().click();
+    const card = section.getByRole('group', { name: 'Spostamento' });
+    const done = card.getByRole('button', { name: /^Fatto/ });
+    assert.deepEqual(await look(done), main);
+    await wide(done, card);
+    await done.click();
+    const undo = await look(card.getByRole('button', { name: /^Non fatto/ }));
+    assert.equal(undo.backgroundColor, later.backgroundColor);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+
+test('with large text "Fatto" stays in sight under a move that scrolls, and the room above', async () => {
+  const { page, context, section } = await open(moving(example), { ...PHONE, viewport: { width: 360, height: 740 } });
+  await view(section, 'Spostamenti');
+  await section.getByRole('button', { name: /21:40/ }).first().click();
+  const card = section.getByRole('group', { name: 'Spostamento' });
+  const text = card.locator('.move-text');
+  const scrolls = () => text.evaluate((e) => e.scrollHeight > e.clientHeight);
+  for (const size of ['100%', '130%', '200%']) {
+    await page.evaluate((s) => (document.documentElement.style.fontSize = s), size);
+    const [room, box, button] = await Promise.all(
+      [section, card, card.getByRole('button', { name: /^Fatto/ })].map((l) => l.boundingBox()),
+    );
+    assert.ok(box.height <= room.height * 0.44 + 1, `${size}: ${box.height}`);
+    assert.ok(button.height >= 52 && button.y + button.height <= box.y + box.height, `${size}: ${button.y}`);
+    assert.equal(await scrolls(), size === '200%', size);
+  }
+  // The next move starts from its title.
+  await text.evaluate((e) => (e.scrollTop = e.scrollHeight));
+  await card.getByRole('button', { name: 'Spostamento successivo' }).click();
+  assert.match(await card.innerText(), /per Marchetti/);
+  assert.equal(await text.evaluate((e) => e.scrollTop), 0);
+  await context.close();
+});
+
 test('Pianta, Tavoli and Riepilogo show the plan as it is at each minute', async () => {
   const { page, context, errors, section } = await open();
   // Before the move: the tables as they stand, Colombo late.
@@ -137,7 +208,7 @@ test('without a date there is no "adesso", and "Fatto" marks nobody gone', async
   const { page, context, section } = await open(state);
   await view(section, 'Spostamenti');
   assert.match(await capsule(section), /Spostamenti\s+2 spostamenti da fare/);
-  assert.doesNotMatch(await section.innerText(), /tra \d+ min|c'è ancora/);
+  assert.doesNotMatch(await section.innerText(), /tra \d+ min|ATTENZIONE/);
   await section
     .getByRole('button', { name: /^Fatto/ })
     .first()
@@ -153,7 +224,7 @@ test('with no moves a plain sentence says so', async () => {
   state.tables = state.tables.slice(0, 2).map((t) => ({ ...t, e: undefined }));
   const { context, section } = await open(state);
   await view(section, 'Spostamenti');
-  assert.ok(await section.getByText('Durante il servizio non ci sono tavoli da spostare.').isVisible());
+  assert.ok(await section.getByText('Nessun tavolo da spostare').isVisible());
   await context.close();
 });
 
@@ -172,6 +243,59 @@ test('on a tablet the list is in the panel and the move on the plan beside it', 
   assert.ok(await section.getByRole('slider').isVisible());
   assert.deepEqual(errors, []);
   await context.close();
+});
+
+/** Where a card stands on the bar, and its corners. */
+const stand = (card) =>
+  card.evaluate((e) => {
+    const [a, bar] = [e, document.querySelector('[role="tablist"]')].map((x) => x.getBoundingClientRect());
+    return {
+      left: a.left - bar.left,
+      right: a.right - bar.right,
+      gap: Math.round(bar.top - a.bottom),
+      radius: getComputedStyle(e).borderRadius,
+    };
+  });
+
+test('on a tablet the cards over the bar are as wide as the bar, and both charts end together', async () => {
+  const state = moving(example);
+  state.sim.close = '23:30';
+  for (const [options, gap] of [
+    [TABLET, 10],
+    [SMALL_TABLET, 8],
+  ]) {
+    const { page, context, errors, section } = await open(state, options);
+    const same = { left: 0, right: 0, gap, radius: '32px' };
+    assert.deepEqual(await stand(section.locator('.evening-chart')), same);
+    // Marchetti goes away at midnight.
+    assert.equal(await section.getByRole('slider').getAttribute('aria-valuemax'), '1440');
+    await view(section, 'Spostamenti');
+    await section.getByRole('button', { name: /21:40/ }).first().click();
+    assert.deepEqual(await stand(section.locator('.move-card')), same);
+    await page.getByRole('tab', { name: 'Pianta' }).click();
+    const plan = page.getByRole('tabpanel', { name: 'Pianta' });
+    await plan.locator('.time-pill').click();
+    assert.deepEqual(await stand(plan.locator('.plan-time')), same);
+    assert.equal(await plan.getByRole('slider').getAttribute('aria-valuemax'), '1440');
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('the hours under the chart keep apart and inside the card, also on a long day', async () => {
+  const state = moving(example);
+  state.sim.open = '11:00';
+  for (const options of [TABLET, SMALL_TABLET, PHONE]) {
+    const { context, section } = await open(state, options);
+    const hours = await section
+      .locator('.time-slider text')
+      .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().toJSON()));
+    assert.ok(hours.length >= 4, `${hours.length}`);
+    hours.slice(1).forEach((b, i) => assert.ok(b.left - hours[i].right >= 4, JSON.stringify([hours[i], b])));
+    const card = await section.locator('.evening-chart').boundingBox();
+    assert.ok(hours.at(-1).right <= card.x + card.width - 8, JSON.stringify([hours.at(-1), card]));
+    await context.close();
+  }
 });
 
 test('bug 49: a chosen time says so, and one touch goes back to now', async () => {
@@ -194,6 +318,54 @@ test('bug 51: on a tablet the move shown has one "Fatto"', async () => {
   await section.getByRole('button', { name: /21:40/ }).first().click();
   assert.equal(await section.getByRole('button', { name: /^Fatto: .* per Rossi/ }).count(), 1);
   assert.equal(await section.getByRole('button', { name: /^Fatto: .* per Marchetti/ }).count(), 1);
+  await context.close();
+});
+
+const box = (locator) =>
+  locator.evaluate((e) => {
+    const { backgroundColor, borderTopLeftRadius } = getComputedStyle(e);
+    return [backgroundColor, borderTopLeftRadius];
+  });
+
+for (const colorScheme of ['light', 'dark']) {
+  test(`the boxes in the panel of a tablet are as in the other panels, ${colorScheme}`, async () => {
+    const { page, context, errors, section } = await open(moving(example), {
+      ...TABLET,
+      device: { ...TABLET.device, colorScheme },
+    });
+    await page.getByRole('tab', { name: 'Prenotazioni', exact: true }).click();
+    await booked(page, 'Rossi');
+    const brother = await box(page.locator('.panel .card').first());
+    await page.getByRole('tab', { name: 'Serata', exact: true }).click();
+    await view(section, 'Riepilogo');
+    const cards = section.locator('.summary-card');
+    assert.equal(await cards.count(), 3);
+    for (const card of await cards.all()) assert.deepEqual(await box(card), brother);
+    assert.deepEqual(await faint(page), []);
+    await view(section, 'Spostamenti');
+    // One done, the next one and a later one: three looks.
+    const [done, next, later] = await list(section).all();
+    assert.deepEqual(await box(next), brother);
+    assert.deepEqual(await box(later), brother);
+    assert.notEqual((await box(done))[0], brother[0]);
+    const edge = (move) => move.evaluate((e) => getComputedStyle(e).borderTopColor);
+    assert.equal(await edge(done), brother[0]);
+    assert.notEqual(await edge(next), await edge(later));
+    assert.deepEqual(await faint(page), []);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+test('on a phone the boxes of Riepilogo and Spostamenti are as those of Altro', async () => {
+  const { page, context, section } = await open();
+  await view(section, 'Riepilogo');
+  const card = await box(section.locator('.summary-card').first());
+  await view(section, 'Spostamenti');
+  const move = await box(list(section).nth(2));
+  await page.getByRole('tab', { name: 'Altro', exact: true }).click();
+  const brother = await box(page.locator('.more .card').first());
+  assert.deepEqual([card, move], [brother, brother]);
   await context.close();
 });
 
@@ -254,5 +426,49 @@ test('bug 65: "È ancora qui" says who sits there now instead of seating two gro
   assert.equal(await panel.getByRole('button', { name: 'È ancora qui' }).count(), 0);
   assert.equal((await saved(page)).res[1].left, 1260);
   assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('bug 45: the bar of a late group is still there, red whenever its table on the plan is', async () => {
+  const { page, context, errors, section } = await open(moving(example), TABLET);
+  const bar = section.locator('.times .bar').filter({ hasText: 'Colombo' });
+  const table = section.locator('.plan [data-table][aria-label*="Colombo"]');
+  const looks = async () => ({
+    bar: await bar.evaluate((e) => getComputedStyle(e).backgroundColor),
+    table: await table.locator('.top').evaluate((e) => getComputedStyle(e).fill),
+    said: [await bar.textContent(), await table.getAttribute('aria-label')].map((t) => t.includes('in ritardo')),
+  });
+  const slider = section.getByRole('slider', { name: 'Ora della serata' });
+  const late = await looks();
+  assert.equal(late.bar, late.table);
+  assert.deepEqual(late.said, [true, true]);
+  // Later on it is still at its table; at 20:30 it was on time.
+  await slider.focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
+  assert.deepEqual(await looks(), late);
+  await page.keyboard.press('Home');
+  for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowRight');
+  const before = await looks();
+  assert.notEqual(before.bar, late.bar);
+  assert.equal(before.bar, before.table);
+  assert.deepEqual(before.said, [false, false]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('bug 45: once marked gone, the late group is over on its bar too', async () => {
+  const state = moving(example);
+  state.res.find((r) => r.n === 'Colombo').left = 1265;
+  const { context, section } = await open(state, TABLET);
+  const bar = section.locator('.times .bar').filter({ hasText: 'Colombo' });
+  assert.match(await bar.getAttribute('class'), /\bpast\b/);
+  assert.equal(await section.locator('.times .bar.late').count(), 0);
+  await context.close();
+});
+
+test('on another day no bar is late', async () => {
+  const { context, section } = await open(moving(example, '2026-12-20'), TABLET);
+  await section.locator('.times .bar').first().waitFor();
+  assert.equal(await section.locator('.times .bar.late').count(), 0);
   await context.close();
 });

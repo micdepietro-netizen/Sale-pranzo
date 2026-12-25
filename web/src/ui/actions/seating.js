@@ -6,6 +6,7 @@ import { checkEvening } from '../../evening/check.js';
 import { tableNames } from '../../evening/names.js';
 import { readTime } from '../../reservations/model.js';
 import { placeKey } from '../../tables/shape.js';
+import { plain } from '../../tables/sides.js';
 import { ctx, env, rememberList, resById } from '../context.js';
 import { presentMinute } from '../moment.js';
 import { question, stockGiven, thePlanner } from '../planning.js';
@@ -15,9 +16,6 @@ import { recordsOf } from './records.js';
 
 /** The bookings whose people, time or wishes were written since their last save. */
 export const written = new Set();
-
-/** The change that moves others, while it waits to be confirmed: {id, proposal, sig}. */
-export const moving = signal(null);
 
 // The names of the groups change no answer.
 const asText = (value) => JSON.stringify(value, (key, v) => (key === 'n' ? undefined : v));
@@ -203,10 +201,13 @@ export async function proposeMoves(id, signal) {
   const { tables, res } = ctx.S;
   // Only this booking is looking for a table: the others without one stay so.
   const input = question({
-    tables: tables.map((t) => (t.p === id ? { ...t, p: null } : t)),
+    tables: tables.map((t) => (t.p === id ? { ...plain(t), p: null } : t)),
+    // Freed for the question alone: the seats chosen for it are still its own.
+    held: tables,
     reservations: res.filter((r) => r.id === id || hasTable(tables, r.id)),
   });
-  const plan = await thePlanner().plan(input, { kind: 'updateEvening', signal });
+  // Planning from nothing is left to "Disponi i tavoli": it moves whoever it can.
+  const plan = await thePlanner().plan({ ...input, fromNothing: false }, { kind: 'updateEvening', signal });
   const proposal = plan?.proposal;
   if (!proposal?.changes.length || !hasTable(proposal.tables, id) || proposal.wall?.includes(id)) return null;
   if (losers(tables, proposal.tables).length) return null;

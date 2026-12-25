@@ -13,7 +13,6 @@ import {
   hasTable,
   isPast,
   markFull,
-  moving,
   newWarnings,
   noteAnswer,
   proposeMoves,
@@ -24,7 +23,7 @@ import {
 } from '../../actions/seating.js';
 import { proposals } from '../../actions/proposals.js';
 import { thePlanner, stockGiven } from '../../planning.js';
-import { busy } from '../../view.js';
+import { busy, moving } from '../../view.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { ctx, env, resById, rev, roomOf } from '../../context.js';
 

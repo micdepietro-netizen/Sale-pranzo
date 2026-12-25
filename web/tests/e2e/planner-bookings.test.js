@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { ROOMS } from '../../src/plan/rooms.js';
 import browserHelpers from '../browser.cjs';
+import { moving } from './serata.kit.mjs';
 import timed from './timed.cjs';
 
 const { launch, openApp } = browserHelpers;
@@ -154,7 +155,90 @@ test('a change that moves another group is confirmed first', async () => {
   await finish(app);
 });
 
+test('on a tablet who changes table has the X of the booking, which leaves everything as it is', async () => {
+  const app = await open(
+    small([table(150, 2, 1), table(600, 1, 2)], [booking(1, 'Verdi', '20:00', 2), booking(2, 'Bassi', '20:00', 2)], {
+      sim: { stock: 3 },
+    }),
+    { size: TABLET },
+  );
+  const { page } = app;
+  const cross = () =>
+    button(panel(page), 'Chiudi').evaluate((x) => {
+      const { left, width, height } = x.getBoundingClientRect();
+      const { backgroundColor, borderRadius } = getComputedStyle(x);
+      const title = x.parentElement.querySelector('.panel-title').getBoundingClientRect();
+      return { look: { left, width, height, backgroundColor, borderRadius }, clear: title.right <= left };
+    });
+  await row(page, 'Bassi').click();
+  for (let i = 0; i < 4; i++) await button(panel(page), 'Una persona in più').click();
+  await button(panel(page), 'Vedi chi cambia tavolo').waitFor();
+  const { tables } = await state(page);
+  const brother = await cross();
+  await button(panel(page), 'Vedi chi cambia tavolo').click();
+  await panel(page).getByText('Cambiano tavolo 2 gruppi').waitFor();
+  // The back key closes it first, and leaves its booking open.
+  assert.equal(await page.evaluate(() => window.appBack()), true);
+  await panel(page).getByText('Cambiano tavolo 2 gruppi').waitFor({ state: 'detached' });
+  assert.equal(await panel(page).count(), 1);
+  await button(panel(page), 'Vedi chi cambia tavolo').click();
+  await panel(page).getByText('Cambiano tavolo 2 gruppi').waitFor();
+  assert.deepEqual(await cross(), { ...brother, clear: true });
+  // On two lines, the number stays with its word.
+  assert.equal(
+    await panel(page)
+      .getByText('2 gruppi', { exact: true })
+      .evaluate((e) => e.getClientRects().length),
+    1,
+  );
+  await close(page);
+  await button(panel(page), 'Vedi chi cambia tavolo').waitFor();
+  assert.deepEqual((await state(page)).tables, tables);
+  await finish(app);
+});
+
 for (const size of [PHONE, TABLET]) {
+  test(`the lists of two lines write name and line under it alike, ${size.viewport.width} px`, async () => {
+    const look = (line) =>
+      line.evaluate((e) => {
+        const small = e.querySelector('small');
+        const name = e.querySelector('b') ?? small.previousElementSibling ?? e;
+        return [name, small].map((x) => [getComputedStyle(x).fontSize, getComputedStyle(x).fontWeight]);
+      });
+    const change = await open(
+      small([table(150, 2, 1), table(600, 1, 2)], [booking(1, 'Verdi', '20:00', 2), booking(2, 'Bassi', '20:00', 2)], {
+        sim: { stock: 3 },
+      }),
+      { size },
+    );
+    await row(change.page, 'Bassi').click();
+    for (let i = 0; i < 4; i++) await button(panel(change.page), 'Una persona in più').click();
+    await button(change.page, 'Vedi chi cambia tavolo').click();
+    const who = await look(change.page.locator('.who-name').first());
+    await finish(change);
+
+    const scen = { '23/12': { tables: [], res: [], zones: [], date: '2026-12-23', savedAt: Date.parse(NOW) } };
+    const app = await open((s) => ({ ...moving(s), scen }), { size, now: NOW });
+    const { page } = app;
+    const tab = (name) => page.getByRole('tab', { name, exact: true }).click();
+    const found = await look(row(page, 'Rossi').locator('.booking-text'));
+    assert.deepEqual(found[1], ['13px', '500']);
+    assert.deepEqual(who, found, 'who changes table');
+    await tab('Altro');
+    await page.getByRole('button', { name: /^Serate salvate/ }).click();
+    assert.deepEqual(await look(page.locator('.evening-row .row-text').first()), found, 'the saved evenings');
+    await tab('Serata');
+    await page.getByRole('radio', { name: 'Spostamenti', exact: true }).click();
+    assert.deepEqual(await look(page.locator('.move-what').first()), found, 'the moves');
+    await tab('Pianta');
+    await page.locator('[data-table]').first().press('Enter');
+    await button(page, 'Gruppo').click();
+    const groups = page.locator('.panel .row-text', { has: page.locator('small') });
+    assert.equal(await groups.count(), 3);
+    assert.deepEqual(await look(groups.first()), found, 'the groups for a table');
+    await finish(app);
+  });
+
   test(`arrival and departure with one touch, ${size.viewport.width} px`, async () => {
     const app = await open(() => undefined, { size, now: NOW });
     const { page } = app;
@@ -192,6 +276,37 @@ for (const size of [PHONE, TABLET]) {
     assert.equal(after.find((r) => r.id === 17).left, undefined);
     assert.equal(after.find((r) => r.id === 19).arr, undefined);
     assert.equal(after.find((r) => r.id === 3).arr, 1270);
+    await finish(app);
+  });
+}
+
+for (const colorScheme of ['light', 'dark']) {
+  test(`a late group is as red in the list as on the plan, ${colorScheme}`, async () => {
+    const app = await open(() => undefined, { size: { ...PHONE, device: { ...PHONE.device, colorScheme } }, now: NOW });
+    const { page } = app;
+    const mark = (name) => row(page, name).locator('.booking-mark');
+    const paint = (locator, property) => locator.evaluate((e, p) => getComputedStyle(e)[p], property);
+    const onPlan = page.getByRole('tabpanel', { name: 'Pianta', includeHidden: true });
+    const red = await paint(onPlan.locator('[data-table="R5"] .top'), 'fill');
+    assert.equal(await paint(mark('Colombo'), 'backgroundColor'), red);
+    // Ricci is in the same room, on time.
+    const room = await paint(mark('Ricci'), 'backgroundColor');
+    assert.notEqual(room, red);
+    const note = (name) => paint(row(page, name).locator('small'), 'color');
+    const plain = await note('Ricci');
+    const late = await note('Colombo');
+    assert.notEqual(late, plain);
+
+    // As the sentence in its card. Once gone, it is like the others.
+    await row(page, 'Colombo').click();
+    assert.equal(await paint(panel(page).getByText('Doveva liberare alle 20:45'), 'color'), late);
+    const badge = () => paint(panel(page).locator('.badge'), 'backgroundColor');
+    assert.equal(await badge(), red);
+    await button(panel(page), 'Andato via').click();
+    assert.equal(await badge(), room);
+    await close(page);
+    assert.equal(await paint(mark('Colombo'), 'backgroundColor'), room);
+    assert.equal(await note('Colombo'), plain);
     await finish(app);
   });
 }

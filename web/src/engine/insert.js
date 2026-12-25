@@ -9,6 +9,7 @@ import { opening, presence } from '../evening/now.js';
 import { interval } from '../evening/timeline.js';
 import { accessWidth, seatGap } from '../plan/rules.js';
 import { placeKey } from '../tables/shape.js';
+import { plain } from '../tables/sides.js';
 import { groupOf } from './chains.js';
 import { ANALYZE_WORK, CHECK_WORK, SPACE_WORK, judge } from './accepts.js';
 import { asDone, restored } from './done.js';
@@ -54,6 +55,8 @@ export function fitGroup(tables, reservation, input) {
  *   own only the places of `own`
  * @param {number} [how.checks] the most lists checked in full, CHECKS if not given
  * @param {Map<string,object>} [how.layouts] as for checkEvening: those one call shares among its questions
+ * @param {object[]} [how.held] the records that say which seats chosen by hand are the reservation's,
+ *   when those passed no longer name it (live.js, keep.js); else input.held, else those passed
  * @returns {{tables:object[]|null,times:string[],wall?:boolean,work:number,checks:number}}
  */
 export function fit(tables, reservation, input, how = {}) {
@@ -97,7 +100,7 @@ export function* otherTimes(tables, reservation, input) {
 }
 
 /** What one question on these records works with; null when the group cannot be read. */
-function prepare(tables, reservation, input, { own, checks, layouts }) {
+function prepare(tables, reservation, input, { own, checks, layouts, held: theirs = input.held ?? tables }) {
   const { limits, now = null } = input;
   const sim = now == null ? input.sim : { ...input.sim, now };
   const asked = groupOf(reservation, sim);
@@ -112,10 +115,22 @@ function prepare(tables, reservation, input, { own, checks, layouts }) {
   const byId = new Map(others.map((r) => [r.id, r]));
   const env = { ...input.env, resById: (id) => byId.get(id) };
   const groups = new Map(others.map((r) => [r.id, interval(r, sim)]));
-  const freed = tables.map((t) => (t.p === reservation.id ? { ...t, p: null } : t));
+  const freed = tables.map((t) => (t.p === reservation.id ? { ...plain(t), p: null } : t));
   // The places where the reservation is the own group of a fixed table.
   const fixedOwn = new Set(tables.filter((t) => t.lock && t.p === reservation.id).map(placeKey));
-  const there = { tables: freed, places: byPlace(freed), chairs: chairCounter(freed, env), groups, fixedOwn, p: env.p };
+  // Seats chosen by hand belong to their group alone: at any other table, and
+  // for any other group, the normal ones.
+  const chosen = new Map(
+    theirs
+      .filter((t) => t.p === reservation.id && t.manual)
+      .map((t) => [placeKey(t), { manual: t.manual, sides: t.sides, of: reservation.id }]),
+  );
+  const dress = (t) => {
+    const own = chosen.get(placeKey(t));
+    return own ? { ...plain(t), ...own } : plain(t);
+  };
+  const chairs = chairCounter(freed, env, dress);
+  const there = { tables: freed, places: byPlace(freed), chairs, groups, fixedOwn, dress, p: env.p };
   const accepts = judge(freed, others, env, sim, limits, checks, layouts);
   const before = [...byPlace(tables).values()];
   const mine = own ?? before.filter((place) => place.some((t) => t.p === reservation.id)).map(([t]) => placeKey(t));

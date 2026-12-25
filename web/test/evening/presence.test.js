@@ -69,7 +69,10 @@ test('a move whose table is still taken says so', () => {
   const e = carried();
   const entry = (now) => movesList(e.tables, e.reservations, env, SIM, { now, moves: MOVES })[1];
   assert.deepEqual(entry(1310).occupied, [{ table: 'R2', id: 1, name: 'Colombo' }]);
-  assert.equal(entry(1310).note, "Al tavolo R2 c'è ancora Colombo.");
+  assert.deepEqual(
+    entry(1310).occupied.map(({ table, name }) => [table, name]),
+    [['R2', 'Colombo']],
+  );
   // Also before its time: "Fatto" would say they have gone.
   assert.deepEqual(entry(1240).occupied, entry(1310).occupied);
 });

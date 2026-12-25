@@ -87,10 +87,10 @@ export function EveningCard({ current, names, onDone, onCancel }) {
           : 'Parte senza prenotazioni, con le impostazioni di questa serata.'}
       </p>
       <div class="evening-card-actions">
-        <button type="button" onClick={onCancel}>
+        <button type="button" class="second" onClick={onCancel}>
           Annulla
         </button>
-        <button type="submit" class="primary" disabled={!!busy.value || working}>
+        <button type="submit" class="pri" disabled={!!busy.value || working}>
           {current ? 'Salva' : 'Crea la serata'}
         </button>
       </div>

@@ -11,6 +11,8 @@ const SIDE = 10;
 const FOOT = 18;
 /** An hour closer than this to the handle is not written. */
 const CLEAR = 20;
+/** The room of an hour under the chart: with less, some are left out. */
+const HOUR = 36;
 const KEYS = { ArrowLeft: -STEP, ArrowDown: -STEP, ArrowRight: STEP, ArrowUp: STEP, PageDown: -30, PageUp: 30 };
 const CLASSES = ['saletta', 'rettangolare', 'quadrata'];
 
@@ -45,7 +47,8 @@ export function TimeChart({ series, from, to, now, onChange, onHold }) {
     return `${d}L${x(to)} ${y(top[to - from])}V${base}H${x(from)}Z`;
   };
   const hours = [];
-  for (let t = Math.ceil(from / 60) * 60; t <= to; t += 60) if (Math.abs(x(t) - x(now)) >= CLEAR) hours.push(t);
+  const every = 60 * Math.max(1, Math.ceil((HOUR * span) / (60 * (w - 2 * SIDE))));
+  for (let t = Math.ceil(from / 60) * 60; t <= to; t += every) if (Math.abs(x(t) - x(now)) >= CLEAR) hours.push(t);
 
   const timeAt = (e) => {
     const box = ref.current.getBoundingClientRect();

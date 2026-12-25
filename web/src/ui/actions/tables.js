@@ -1,6 +1,7 @@
 // What can be done to the tables and the free zones of the plan.
 import { standOf } from '../../evening/stand.js';
 import { heightOf, newTable, widthOf } from '../../tables/shape.js';
+import { reseat, setSeats } from '../../tables/sides.js';
 import { ctx, remember, rememberZones, rev, roomOf } from '../context.js';
 import { snap5 } from '../dom.js';
 import { busy } from '../view.js';
@@ -63,13 +64,17 @@ export function addAt(x, y) {
 
 /**
  * Carries what a change did to `t` to the other records of the same table: its
- * form, its place and whether it is fixed. Group and chairs stay their own.
+ * form, its place and whether it is fixed. Group and chairs stay their own,
+ * and so do the seats chosen by hand while the new form has the same sides.
  */
 function together(t, was, others) {
   const reformed = FORM.some((key) => t[key] !== was[key]);
   for (const u of others) {
-    if (reformed) for (const key of [...FORM, 'x', 'y']) u[key] = t[key];
-    else {
+    if (reformed) {
+      const before = { ...u };
+      for (const key of [...FORM, 'x', 'y']) u[key] = t[key];
+      reseat(u, before);
+    } else {
       u.x += t.x - was.x;
       u.y += t.y - was.y;
     }
@@ -85,8 +90,15 @@ export function change(fn, undoable = true) {
   const others = standOf(ctx.S.tables, t).filter((u) => u !== t);
   const was = { ...t };
   fn(t);
+  reseat(t, was);
   together(t, was, others);
   ctx.refresh();
+}
+
+/** Writes the seats by side. fixed: the person chose numbers, so the table is fixed by itself. */
+export function chooseSeats(t, sides, manual, fixed) {
+  setSeats(t, sides, manual);
+  if (fixed) t.lock = 1;
 }
 
 /** Changes the shape of the touched table, keeping it centered where it was. */

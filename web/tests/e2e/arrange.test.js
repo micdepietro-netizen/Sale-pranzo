@@ -1,30 +1,36 @@
 // Arranging: the button, its options, the empty plan and the notice.
 import assert from 'node:assert/strict';
-import { after, before, test } from 'node:test';
+import { test } from 'node:test';
 import browserHelpers from '../browser.cjs';
+import {
+  FESTA,
+  HOOK,
+  PHONE,
+  TABLET,
+  arranged,
+  arrow,
+  bare,
+  browser,
+  busy,
+  button,
+  choose,
+  empty,
+  frame,
+  main,
+  options,
+  pressed,
+  saved,
+  replace,
+  screenOf,
+  state,
+  tables,
+  unseated,
+  useBrowser,
+} from './arrange.kit.mjs';
 
-const { APP, fingers, idle, launch, openApp } = browserHelpers;
+const { fingers, idle, openApp } = browserHelpers;
 
-const PHONE = { viewport: { width: 412, height: 892 }, device: { hasTouch: true, isMobile: true } };
-const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: true, isMobile: true } };
-
-let browser;
-before(async () => {
-  browser = await launch();
-});
-after(async () => {
-  await browser.close();
-});
-
-const saved = (state) => ({ init: [(s) => localStorage.setItem('simSale2', s), JSON.stringify(state)] });
-const empty = saved({ tables: [], res: [] });
-const button = (scope, name) => scope.getByRole('button', { name, exact: true });
-const main = (page) => page.locator('.dock .split button').first();
-const arrow = (page) => button(page, 'Opzioni per disporre');
-const options = (page, tablet) => page.getByRole(tablet ? 'region' : 'dialog', { name: 'Come disporli' });
-const state = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('simSale2')));
-const busy = (page) => page.evaluate(() => document.documentElement.hasAttribute('data-busy'));
-const tables = (page) => page.locator('[data-table]').count();
+useBrowser();
 
 test('the main button arranges at once and holds the plan until the first proposal', async () => {
   const start = await unseated();
@@ -147,11 +153,13 @@ test('Festa and Capienza massima fill the rooms', async () => {
         : page.locator('.rooms .quadrata b').textContent();
     await open();
     await button(options(page, tablet), 'Festa 4 file da 20').click();
+    await replace(page);
     assert.equal(await quadrata(), '80');
     assert.equal((await state(page)).p.party, true);
     assert.equal(await options(page, tablet).count(), tablet ? 1 : 0);
     await open();
     await button(options(page, tablet), 'Capienza massima').click();
+    await replace(page);
     assert.equal(await main(page).textContent(), 'Calcolo…');
     assert.equal(await options(page, tablet).count(), tablet ? 1 : 0);
     if (tablet) assert.ok(await button(options(page, tablet), 'Capienza massima').isDisabled());
@@ -161,30 +169,6 @@ test('Festa and Capienza massima fill the rooms', async () => {
     assert.deepEqual(errors, []);
     await context.close();
   }
-});
-
-test('clearing the plan asks first and can be undone', async () => {
-  const { page, context, errors } = await openApp(browser, PHONE);
-  const before = await tables(page);
-  const confirm = page.getByRole('dialog', { name: 'Svuotare la pianta?' });
-  await arrow(page).click();
-  await button(options(page), 'Svuota la pianta').click();
-  await button(confirm, 'Annulla').click();
-  assert.equal(await tables(page), before);
-  // Back answers the question first, then closes the sheet.
-  await button(options(page), 'Svuota la pianta').click();
-  assert.equal(await page.evaluate(() => window.appBack()), true);
-  await confirm.waitFor({ state: 'detached' });
-  assert.equal(await options(page).count(), 1);
-  assert.equal(await tables(page), before);
-  await button(options(page), 'Svuota la pianta').click();
-  await button(confirm, 'Svuota').click();
-  await page.waitForFunction(() => !document.querySelector('[data-table]'));
-  assert.equal(await options(page).count(), 0, 'the sheet closes, to show the empty plan');
-  await button(page, 'Annulla').click();
-  assert.equal(await tables(page), before);
-  assert.deepEqual(errors, []);
-  await context.close();
 });
 
 test('an empty plan is empty of any card', async () => {
@@ -236,36 +220,6 @@ test('arranging closes the panel of the touched table', async () => {
   await context.close();
 });
 
-/** The sample groups already in their places, with nothing to undo; p changes the rules. */
-async function arranged(p) {
-  const { page, context } = await openApp(browser, PHONE);
-  const sample = await state(page);
-  await context.close();
-  return saved({ ...sample, p: { ...sample.p, ...p }, sim: { ...sample.sim, stock: 70 } });
-}
-
-/** The same with no table on the plan yet. */
-async function unseated() {
-  const [, state] = (await arranged()).init;
-  return saved({ ...JSON.parse(state), tables: [] });
-}
-
-/** Presses one of the options of the phone sheet and waits for it. */
-async function choose(page, name) {
-  await arrow(page).click();
-  await button(options(page), name).click();
-  await idle(page);
-}
-
-const FESTA = 'Festa 4 file da 20';
-const rules = ({ party, frow, fside }) => ({ party, frow, fside });
-
-/** The hot reload hook hands out the live state; text is a state to start from. */
-const HOOK = (text) => {
-  if (text) localStorage.setItem('simSale2', text);
-  window.claude = { hot: { snapshot: (read) => (window.live = read) } };
-};
-
 test('a second start while arranging does nothing', async () => {
   const { page, context, errors } = await openApp(browser, { ...PHONE, ...(await unseated()) });
   const undo = button(page, 'Annulla');
@@ -294,75 +248,6 @@ test('leaving Pianta while arranging still places the tables', async () => {
     assert.deepEqual(errors, []);
     await context.close();
   }
-});
-
-test('Festa and Capienza massima can be undone', async () => {
-  const { page, context, errors } = await openApp(browser, { ...PHONE, ...(await arranged()) });
-  const before = (await state(page)).tables;
-  for (const name of [FESTA, 'Capienza massima']) {
-    await choose(page, name);
-    assert.notDeepEqual((await state(page)).tables, before, name);
-    await button(page, 'Annulla').click();
-    assert.deepEqual((await state(page)).tables, before, name);
-  }
-  assert.deepEqual(errors, []);
-  await context.close();
-});
-
-test('undo after Festa brings back the party rules that were off', async () => {
-  const { page, context, errors } = await openApp(browser, { ...PHONE, ...(await arranged()) });
-  const before = await state(page);
-  await choose(page, FESTA);
-  assert.equal((await state(page)).p.party, true);
-  await button(page, 'Annulla').click();
-  const after = await state(page);
-  assert.deepEqual([after.tables, rules(after.p)], [before.tables, rules(before.p)]);
-  assert.equal(after.p.party, false);
-  assert.deepEqual(errors, []);
-  await context.close();
-});
-
-test('undo after Festa or Capienza massima turns the party rules back on, and leaves the distances', async () => {
-  const start = await arranged({ party: true, frow: 50, fside: 35 });
-  const { page, context, errors } = await openApp(browser, { ...PHONE, init: [HOOK, start.init[1]] });
-  const before = await state(page);
-  for (const name of [FESTA, 'Capienza massima']) {
-    await choose(page, name);
-    // As typed in Altro after pressing the button.
-    await page.evaluate(() => Object.assign(window.live().p, { frow: 60, fside: 40 }));
-    await button(page, 'Annulla').click();
-    const after = await state(page);
-    assert.deepEqual(after.tables, before.tables, name);
-    assert.deepEqual(rules(after.p), { party: true, frow: 60, fside: 40 }, name);
-  }
-  assert.deepEqual(errors, []);
-  await context.close();
-});
-
-test('undo after Capienza massima leaves the party rules off if they were', async () => {
-  const { page, context, errors } = await openApp(browser, { ...PHONE, ...(await arranged()) });
-  await choose(page, 'Capienza massima');
-  await button(page, 'Annulla').click();
-  assert.equal((await state(page)).p.party, false);
-  assert.deepEqual(errors, []);
-  await context.close();
-});
-
-test('undo of other actions leaves the party rules alone', async () => {
-  const { page, context, errors } = await openApp(browser, { ...PHONE, ...(await arranged()) });
-  const before = (await state(page)).tables;
-  await choose(page, FESTA);
-  const festa = (await state(page)).tables;
-  await choose(page, 'Capienza massima');
-  await button(page, 'Annulla').click();
-  let now = await state(page);
-  assert.deepEqual([now.tables, now.p.party], [festa, true]);
-  // The step of Festa still carries what was before it.
-  await button(page, 'Annulla').click();
-  now = await state(page);
-  assert.deepEqual([now.tables, now.p.party], [before, false]);
-  assert.deepEqual(errors, []);
-  await context.close();
 });
 
 test('on a phone a tap on an empty spot closes the options, a pan or a pinch does not', async () => {
@@ -433,6 +318,73 @@ test('the current fill order is told as pressed', async () => {
   assert.equal(await panel.locator('[aria-pressed="false"]').count(), 5);
   assert.deepEqual(errors, []);
   await context.close();
+});
+
+/** The check mark of a choice: its size, its color and how far it is from the right edge of its box. */
+const markIn = (choice, box) =>
+  choice.evaluate((e, box) => {
+    const svg = e.querySelector('svg:last-of-type');
+    const { width, height, right } = svg.getBoundingClientRect();
+    const edge = e.closest(box).getBoundingClientRect().right;
+    return { path: svg.innerHTML, width, height, color: getComputedStyle(svg).color, right: Math.round(edge - right) };
+  }, box);
+
+test('the chosen line of a list has the mark of "Ordina", on the right', async () => {
+  const tables = [
+    { x: 1600, y: 800, k: 2, h: [1, 1], p: 1 },
+    { x: 2100, y: 800, k: 2, h: [1, 1], p: 2 },
+  ];
+  const res = ['Rossi', 'Verdi'].map((n, i) => ({ id: i + 1, n, p: 4, t: '20:30', d: 120, r: '' }));
+  const narrow = { ...TABLET, viewport: { width: 960, height: 600 } };
+  for (const o of [PHONE, TABLET, narrow]) {
+    for (const colorScheme of ['light', 'dark']) {
+      const where = `${o.viewport.width} ${colorScheme}`;
+      const { page, context, errors } = await openApp(browser, {
+        ...o,
+        ...saved({ tables, res }),
+        device: { ...o.device, colorScheme },
+      });
+      await page.getByRole('tab', { name: 'Prenotazioni' }).click();
+      await button(page, 'Ordina').click();
+      const wanted = await markIn(page.getByRole('menuitemradio', { checked: true }), '.menu');
+      await page.keyboard.press('Escape');
+      await page.getByRole('tab', { name: 'Pianta' }).click();
+
+      const check = async (panel, name) => {
+        const chosen = panel.locator('.row[aria-pressed="true"]');
+        await chosen.waitFor();
+        assert.match(await chosen.textContent(), name);
+        assert.deepEqual(await markIn(chosen, '.card'), wanted, `${where} ${name}`);
+        const lines = await panel.locator('.row[aria-pressed]').evaluateAll((all) =>
+          all.map((e) => ({
+            words: e.querySelector('.row-text').getBoundingClientRect().left - e.getBoundingClientRect().left,
+            value: e.querySelector('.row-value')?.getBoundingClientRect().right,
+          })),
+        );
+        assert.ok(
+          lines.every((l) => l.words === 0),
+          `${where} ${name}: the words start at the edge`,
+        );
+        const values = lines.map((l) => l.value).filter(Boolean);
+        assert.ok(new Set(values).size <= 1, `${where} ${name}: the tables stay aligned ${values}`);
+      };
+      const arrange = options(page, o !== PHONE);
+      if (!(await arrange.count())) await arrow(page).click();
+      await arrange.getByRole('button', { name: /^Riempi in ordine/ }).click();
+      await check(arrange, /Quadrata/);
+      if (o === PHONE) await page.keyboard.press('Escape');
+
+      await page.locator('[data-table="Q1"]').press('Enter');
+      const sheet = page.getByRole('dialog');
+      await button(sheet, 'Gruppo').click();
+      await check(sheet, /Rossi.*Q1/);
+      await sheet.getByRole('button', { name: /^Nessuna/ }).click();
+      await button(sheet, 'Gruppo').click();
+      await check(sheet, /^Nessuna/);
+      assert.deepEqual(errors, [], where);
+      await context.close();
+    }
+  }
 });
 
 test('the options do not follow to another section', async () => {
@@ -522,23 +474,6 @@ test('a redraw that fails puts the tables and the party rules back', async () =>
   }
 });
 
-const ZONE = [2000, 1300, 200, 150];
-const bare = (more) => saved({ tables: [], res: [], ...more });
-const zones = async (page) => (await state(page)).zones;
-/** Waits for the frame and the render after a gesture. */
-const frame = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 1))));
-/** Screen point of a point of the plan. */
-const screenOf = (page, x, y) =>
-  page.locator('svg.plan > g').evaluate(
-    (g, [x, y]) => {
-      const p = new DOMPoint(x, y).matrixTransform(g.getScreenCTM());
-      return { x: p.x, y: p.y };
-    },
-    [x, y],
-  );
-const pressed = (page) =>
-  Promise.all(['Aggiungi tavolo', 'Zona libera'].map((n) => button(page, n).getAttribute('aria-pressed')));
-
 test('opening the options switches off the add and free zone modes', async () => {
   for (const o of [PHONE, TABLET]) {
     for (const mode of ['Aggiungi tavolo', 'Zona libera']) {
@@ -565,159 +500,5 @@ test('opening the options switches off the add and free zone modes', async () =>
       assert.deepEqual(errors, []);
       await context.close();
     }
-  }
-});
-
-test('creating and deleting a free zone can be undone', async () => {
-  const { page, context, errors } = await openApp(browser, { ...PHONE, ...bare({ zones: [] }) });
-  const touch = await fingers(page);
-  const undo = button(page, 'Annulla');
-  const drag = async (from, to) => {
-    await touch.drag(await screenOf(page, ...from), await screenOf(page, ...to));
-    await frame(page);
-  };
-  await button(page, 'Zona libera').click();
-  // Too small to be kept: nothing to undo.
-  await drag([1600, 1350], [1630, 1450]);
-  assert.equal(await undo.isDisabled(), true);
-
-  await drag([2000, 1300], [2200, 1450]);
-  assert.deepEqual(await zones(page), [ZONE]);
-  await undo.click();
-  assert.deepEqual(await zones(page), []);
-  assert.equal(await page.locator('[data-zone]').count(), 0);
-  assert.equal(await undo.isDisabled(), true);
-
-  await drag([2000, 1300], [2200, 1450]);
-  await touch.tap(await screenOf(page, 2100, 1375));
-  await frame(page);
-  assert.deepEqual(await zones(page), []);
-  await undo.click();
-  assert.deepEqual(await zones(page), [ZONE]);
-  assert.equal(await page.locator('[data-zone]').count(), 1);
-  // And then its creation.
-  await undo.click();
-  assert.deepEqual(await zones(page), []);
-  assert.equal(await undo.isDisabled(), true);
-  assert.deepEqual(errors, []);
-  await context.close();
-});
-
-test('tables and zones are undone in the order they were changed', async () => {
-  // A saved state with no zones field, as an old one.
-  const { page, context, errors } = await openApp(browser, { ...PHONE, ...bare() });
-  const touch = await fingers(page);
-  const undo = button(page, 'Annulla');
-  const now = async () => [(await state(page)).tables.length, (await zones(page)).length];
-  const [, given] = await now();
-  const add = async (x, y) => {
-    await button(page, 'Aggiungi tavolo').click();
-    await touch.tap(await screenOf(page, x, y));
-    await frame(page);
-    await button(page, 'Chiudi').click();
-    await button(page, 'Aggiungi tavolo').click();
-  };
-  await add(2100, 1000);
-  await button(page, 'Zona libera').click();
-  await touch.drag(await screenOf(page, 2000, 1300), await screenOf(page, 2200, 1450));
-  await frame(page);
-  await button(page, 'Zona libera').click();
-  await add(2300, 1000);
-  assert.deepEqual(await now(), [2, given + 1]);
-  for (const left of [
-    [1, given + 1],
-    [1, given],
-    [0, given],
-  ]) {
-    await undo.click();
-    assert.deepEqual(await now(), left);
-  }
-  assert.equal(await undo.isDisabled(), true);
-  assert.deepEqual(errors, []);
-  await context.close();
-});
-
-test('undo of a table step leaves the zones alone', async () => {
-  const { page, context, errors } = await openApp(browser, { ...PHONE, init: HOOK });
-  await choose(page, FESTA);
-  // As a zone changed meanwhile on another device.
-  await page.evaluate((z) => window.live().zones.push(z), ZONE);
-  const kept = await page.evaluate(() => window.live().zones);
-  await button(page, 'Annulla').click();
-  assert.deepEqual(await zones(page), kept);
-  assert.deepEqual(errors, []);
-  await context.close();
-});
-
-/** A first opening closed while the tables are being placed: the next load is free to end it. */
-async function cutShort() {
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  // The arrangement waits on short timers: here they never come.
-  await page.addInitScript(() => {
-    const real = window.setTimeout;
-    // The session storage may reach a reloaded page late on a slow computer.
-    const again = performance.getEntriesByType('navigation')[0]?.type === 'reload';
-    if (!again) window.setTimeout = (fn, ms, ...a) => (ms ? real(fn, ms, ...a) : 0);
-  });
-  await page.goto('file://' + APP);
-  await page.waitForFunction(() => document.documentElement.hasAttribute('data-busy'));
-  assert.equal((await state(page)).tables.length, 0);
-  return { page, context, errors };
-}
-
-test('a first opening whose arrangement never ended places the tables the next time', async () => {
-  const { page, context, errors } = await cutShort();
-  await page.reload();
-  await idle(page);
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('simSale2')).fresh);
-  assert.ok((await tables(page)) > 0);
-  // Once done it is not a first opening any more: emptied by the person, it stays empty.
-  await page.evaluate(() => {
-    const s = JSON.parse(localStorage.getItem('simSale2'));
-    localStorage.setItem('simSale2', JSON.stringify({ ...s, tables: [] }));
-  });
-  await page.reload();
-  await idle(page);
-  assert.equal(await tables(page), 0);
-  assert.deepEqual(errors, []);
-  await context.close();
-});
-
-test('a first opening cut short and then changed by the person is left as it is', async () => {
-  const { page, context, errors } = await cutShort();
-  await page.evaluate(() => {
-    const s = JSON.parse(localStorage.getItem('simSale2'));
-    s.res[0].n = 'Rossi';
-    localStorage.setItem('simSale2', JSON.stringify(s));
-  });
-  await page.reload();
-  await idle(page);
-  await page.waitForTimeout(500);
-  await idle(page);
-  assert.equal((await state(page)).tables.length, 0);
-  assert.equal((await state(page)).res[0].n, 'Rossi');
-  assert.deepEqual(errors, []);
-  await context.close();
-});
-
-test('the arrangement of a first opening is not a step that "Annulla" takes back', async () => {
-  for (const o of [PHONE, TABLET]) {
-    const { page, context, errors } = await openApp(browser, o);
-    await page.waitForFunction(() => JSON.parse(localStorage.getItem('simSale2')).fresh);
-    const first = await tables(page);
-    assert.ok(first > 0);
-    assert.equal(await button(page, 'Annulla').isDisabled(), true);
-    // One asked for is.
-    if (o === PHONE) await arrow(page).click();
-    await button(options(page, o === TABLET), FESTA).click();
-    await idle(page);
-    await button(page, 'Annulla').click();
-    assert.equal(await tables(page), first);
-    assert.equal(await button(page, 'Annulla').isDisabled(), true);
-    assert.deepEqual(errors, []);
-    await context.close();
   }
 });

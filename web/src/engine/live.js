@@ -4,6 +4,7 @@
 import { clone } from '../core/clone.js';
 import { opening, presence } from '../evening/now.js';
 import { modulesOf, placeKey } from '../tables/shape.js';
+import { plain } from '../tables/sides.js';
 import { fit } from './insert.js';
 import { eveningOf, outside } from './verdict.js';
 
@@ -43,7 +44,7 @@ function present(tables, state, now) {
   return kept.map((t) => {
     const holds = state(t.p) === 'here';
     if (t.lock || (!holds && end(t) <= now)) return t;
-    const out = state(t.p) === 'due' ? { ...t, p: null } : { ...t };
+    const out = state(t.p) === 'due' ? { ...plain(t), p: null } : { ...t };
     const next = Math.min(...kept.filter((u) => u !== t && start(u) > start(t) && overlap(t, u)).map(start));
     delete out.e;
     if (Number.isFinite(next)) out.e = next;
@@ -59,7 +60,8 @@ function* seat(tables, list, own, input, layouts) {
   for (const ways of ['plain', 'wall']) {
     for (const { r } of list) {
       if (out.some((t) => t.p === r.id)) continue;
-      const got = fit(out, r, { ...input, tables: out }, { own: own.get(r.id) ?? [], times: false, ways, layouts });
+      const how = { own: own.get(r.id) ?? [], held: input.held ?? input.tables, times: false, ways, layouts };
+      const got = fit(out, r, { ...input, tables: out }, how);
       work += got.work;
       if (got.tables) {
         out = got.tables;

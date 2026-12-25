@@ -194,7 +194,10 @@ test('bug 47: a group that keeps the name of its table is told where it stays', 
   await row(page, 'Bassi').click();
   await more(page, 4);
   await button(panel(page), 'Vedi chi cambia tavolo').click();
-  await seen(panel(page).getByText('resta S1, in un altro punto'));
+  // Drawn once, and said in words to who does not see it.
+  const verdi = panel(page).getByRole('listitem').filter({ hasText: 'Verdi' });
+  assert.deepEqual(await verdi.locator('i').allInnerTexts(), ['S1']);
+  assert.equal(await verdi.locator('.sr-only').innerText(), 'resta a S1, disposto diversamente');
   await finish(app);
 });
 

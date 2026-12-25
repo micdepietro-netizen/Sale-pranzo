@@ -1,16 +1,14 @@
 /* Serate salvate: the new evening, the card with date and name, the rows. */
-.new-evening {
+/* The empty page is as tall as the screen, for the middle of its free room. */
+.more:has(.empty),
+.more-page:has(.empty),
+.more-page > :has(> .empty) {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 52px;
-  border-radius: 26px;
-  background: var(--action);
-  color: var(--on-room);
-  font-size: 1.0625rem;
-  font-weight: 650;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+.more:has(.empty) {
+  min-height: 100%;
 }
 
 .more .evening-card {
@@ -45,6 +43,7 @@
   border: 0;
   border-radius: 22px;
   background: var(--fill);
+  font-size: 1rem;
   font-weight: 650;
 }
 .evening-date {
@@ -52,7 +51,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 14px 0 16px;
+  padding: 0 14px;
   white-space: nowrap;
 }
 .evening-date:focus-within {
@@ -70,9 +69,10 @@
 .evening-field > input {
   width: 190px;
   min-width: 0;
-  padding: 0 16px;
+  padding: 0 14px;
   color: inherit;
   font: inherit;
+  font-size: 1rem;
   font-weight: 650;
   text-align: right;
 }
@@ -81,26 +81,19 @@
 }
 .card.evening-card > .evening-card-actions {
   display: flex;
+  align-items: center;
   gap: 8px;
 }
 .evening-card-actions button {
   flex: auto;
-  min-height: 52px;
-  padding: 0 16px;
-  border-radius: 26px;
-  background: var(--fill);
-  font-weight: 650;
-}
-.evening-card-actions .primary {
-  background: var(--action);
-  color: var(--on-room);
+  width: auto;
 }
 
 .more .evening-row {
   min-height: 66px;
 }
 .evening-name-text {
-  font-weight: 650;
+  font-weight: 700;
 }
 .evening-end {
   display: flex;
@@ -124,7 +117,7 @@
 .evening-go {
   flex: none;
   display: grid;
-  place-items: center;
+  place-items: center end;
   width: 24px;
   height: 44px;
 }

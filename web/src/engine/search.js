@@ -17,8 +17,10 @@ import { scoreOf, single, tableRange } from './unit.js';
 export const DEFAULT_WORK = 3000000;
 /** Chains taken away at a time. */
 const REMOVED = 4;
+/** Rounds without a single table after which there is nothing to try. */
+export const EMPTY_ROUNDS = 8;
 /** What a group of input.must weighs besides its people: more than an evening has. */
-const MUST = 100000;
+export const MUST = 100000;
 
 /**
  * @typedef {{tables:object[],missing:{id:number,why:'time'|'people'|'room'}[],people:number,moves:object[],work:number}} Plan
@@ -44,6 +46,8 @@ export class Search {
     this.limits = { ...limits };
     this.seed = seed;
     this.rnd = seeded(seed);
+    /** Chains a round takes away, at most. */
+    this.removed = REMOVED;
     // For this run the records tied to a fixed one are fixed too. They keep their
     // place in the input, and leave without the lock put on them here.
     const tied = tiedTo(tables);
@@ -122,10 +126,15 @@ export class Search {
     for (const g of left.sort(byPeople)) yield* this.places.seat(g, order);
   }
 
-  /** One to four chains, half the time neighbours in the same room. */
+  /** A first plan that seats the groups one at a time, in this order. */
+  *startIn(groups) {
+    for (const g of groups) yield* this.places.seat(g, 0);
+  }
+
+  /** One to `removed` chains, half the time neighbours in the same room. */
   pick() {
     const { rnd, units } = this;
-    const n = Math.min(units.length, 1 + Math.floor(rnd() * REMOVED));
+    const n = Math.min(units.length, 1 + Math.floor(rnd() * this.removed));
     if (rnd() < 0.5) {
       const rest = [...units];
       return Array.from({ length: n }, () => rest.splice(Math.floor(rnd() * rest.length), 1)[0]);

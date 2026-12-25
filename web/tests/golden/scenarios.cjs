@@ -70,6 +70,14 @@ async function press(p, name) {
   await idle(p);
 }
 
+/** One of the buttons that replace the plan, with yes to its question. */
+async function replacePlan(p, name) {
+  await section(p, 'Pianta').getByRole('button', { name }).click();
+  await p.locator('dialog.confirm').getByRole('button', { name: 'Sostituisci' }).click();
+  await p.locator('dialog.confirm').waitFor({ state: 'detached' });
+  await idle(p);
+}
+
 /** A table for each group, by the engine, which needs the number of tables. */
 async function pack(p) {
   await giveStock(p);
@@ -115,7 +123,9 @@ async function messages(p) {
   const out = await list.evaluate((panel) =>
     [...panel.querySelectorAll('h3')].flatMap((h) =>
       [...h.nextElementSibling.children].map(
-        (row) => (h.textContent === 'Problemi' ? '! ' : '✓ ') + row.innerText.replace(/\s+/g, ' ').trim(),
+        (row) =>
+          (h.textContent === 'Problemi' ? '! ' : '✓ ') +
+          row.querySelector('.row-text').innerText.replace(/\s+/g, ' ').trim(),
       ),
     ),
   );
@@ -240,7 +250,6 @@ async function snapshot(p) {
   const layout = JSON.parse(
     await p.getByRole('textbox', { name: 'Copia o carica la disposizione', exact: true }).inputValue(),
   );
-  await button(p, 'Indietro').click();
   await go(p, 'Pianta');
   return { layout, kpis, messages: said, assigned };
 }
@@ -333,14 +342,14 @@ module.exports = [
   {
     name: 'party-preset-4-rows',
     run: async (p) => {
-      await press(p, /^Festa/);
+      await replacePlan(p, /^Festa/);
       return snapshot(p);
     },
   },
   {
     name: 'capacity-fill',
     run: async (p) => {
-      await press(p, /^Capienza/);
+      await replacePlan(p, /^Capienza/);
       return snapshot(p);
     },
   },

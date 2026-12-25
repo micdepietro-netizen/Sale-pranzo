@@ -3,6 +3,7 @@
 // saved evenings, the shared document and "Annulla". Values that come from
 // outside are checked: a bad one counts as missing.
 import { readTime } from '../reservations/model.js';
+import { cleanSeats } from '../tables/sides.js';
 
 const number =
   (min, max, whole = false) =>
@@ -120,12 +121,13 @@ function cleanPair(object, first, second, valid = () => true) {
 /**
  * A table's set up (s) and take down (e) minutes, and done: true when the
  * setting up at s has been carried out. Whoever changes s must drop done. Bad
- * values are dropped, and done without s.
+ * values are dropped, and done without s. The seats chosen by hand too, see
+ * cleanSeats.
  */
 export function cleanTable(t) {
   cleanPair(t, 's', 'e', (s, e) => s < e);
   if ('done' in t && !(t.done === true && 's' in t)) delete t.done;
-  return t;
+  return cleanSeats(t);
 }
 
 /**

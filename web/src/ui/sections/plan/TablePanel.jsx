@@ -1,7 +1,8 @@
 // What can be seen and changed of the touched table.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { MODULE, shape } from '../../../tables/shape.js';
-import { change, deleteSelected, modify, rotate, select } from '../../actions/tables.js';
+import { mirror, mirrorsOf, setGroup, sideCount } from '../../../tables/sides.js';
+import { change, chooseSeats, deleteSelected, modify, rotate, select } from '../../actions/tables.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { Panel } from '../../controls/Panel.jsx';
 import { Row } from '../../controls/Rows.jsx';
@@ -9,15 +10,18 @@ import { Segmented } from '../../controls/Segmented.jsx';
 import { Stepper } from '../../controls/Stepper.jsx';
 import { Switch } from '../../controls/Switch.jsx';
 import { ctx, resById, rev } from '../../context.js';
-import { floorGeometry, floorTables, standing } from '../../plan/atMinute.js';
+import { floorGeometry, floorTables, lateTables, standing } from '../../plan/atMinute.js';
 import { tableText, groupName } from '../../plan/labels.js';
 import { busy, panel, wide } from '../../view.js';
+import { SeatsDialog } from './SeatsDialog.jsx';
 import { headsOf, TableDrawing } from './TableDrawing.jsx';
 import { Presence } from '../bookings/Presence.jsx';
 
 const ROOM_CLASSES = ['saletta', 'rettangolare', 'quadrata'];
 const LONGEST = 14;
 const LONGEST_ARM = 10;
+/** The tallest table drawn in the card, in pixels, so that the whole card fits: phone, tablet. */
+const DRAWN = [78, 102];
 
 const count = (n, one, many) => `${n} ${+n === 1 ? one : many}`;
 
@@ -70,10 +74,40 @@ const reshape = (sh) =>
 
 const toggleHead = (head) => change((t) => (t.h[head] = t.h[head] ? 0 : 1));
 
+/** "Manuale": numbers chosen before come back, and then the table is fixed. */
+const toggleManual = (on) =>
+  change((t) => {
+    const sides = on ? (t.sides ?? Array(sideCount(t)).fill(null)) : t.sides;
+    chooseSeats(t, sides, on, on && sides.some((n) => n !== null));
+  });
+
+/** The two mirrors, with the icon that shows each. */
+const MIRRORS = [
+  ['vertical', 'Verticale', 'flip-horizontal-2'],
+  ['horizontal', 'Orizzontale', 'flip-vertical-2'],
+];
+
+/** Less and more around a number of modules, its name under it. */
+function Modules({ name, value, hidden, min, max, set }) {
+  return (
+    <Stepper
+      label={name}
+      text={
+        <>
+          {value} <small>{name}</small>
+          {hidden && <span class="sr-only">, {hidden}</span>}
+        </>
+      }
+      {...MODULES}
+      onLess={value > min ? () => set(value - 1) : undefined}
+      onMore={value < max ? () => set(value + 1) : undefined}
+    />
+  );
+}
+
 const assign = (id) =>
   change((t) => {
-    t.p = id;
-    delete t.pp;
+    setGroup(t, id);
     ctx.unplaced = ctx.unplaced.filter((other) => other !== id);
   });
 
@@ -87,16 +121,16 @@ function Groups({ table, onDone }) {
   const at = (id) => [...new Set(ctx.S.tables.flatMap((t, i) => (t.p === id ? [ctx.A.g[i].id] : [])))].join(', ');
   const chosen = resById(table.p)?.id ?? null;
   return (
-    <div class="card">
+    <div class="card groups">
       <Row icon="chevron-left" text="Indietro" onClick={onDone} />
-      <Row icon={chosen === null ? 'check' : null} text="Nessuna" onClick={() => choose(null)} />
+      <Row text="Nessuna" pressed={chosen === null} onClick={() => choose(null)} />
       {ctx.S.res.map((r) => (
         <Row
           key={r.id}
-          icon={chosen === r.id ? 'check' : null}
           text={groupName(r.n)}
           note={count(r.p, 'persona', 'persone')}
           value={at(r.id)}
+          pressed={chosen === r.id}
           onClick={() => choose(r.id)}
         />
       ))}
@@ -104,73 +138,73 @@ function Groups({ table, onDone }) {
   );
 }
 
-function Controls({ table: t, seats, room, free, onGroup, groupButton, onDelete }) {
-  const tablet = wide.value;
+function Controls({ table: t, seats, room, free, onGroup, groupButton, onDelete, onSeats }) {
   const s = shape(t);
   const sh = t.sh || 'I';
-  const length = `${s.k * MODULE} cm`;
-  const lengthEnds = {
-    onLess: s.k > (sh === 'U' ? 2 : 1) ? () => modify((u) => u.k--) : undefined,
-    onMore: s.k < LONGEST ? () => modify((u) => u.k++) : undefined,
-  };
-  const drawing = <TableDrawing table={t} seats={seats} room={room} free={free} onHead={toggleHead} />;
-  const arm = sh === 'U' ? 'Bracci' : 'Braccio';
-  const ends = headsOf(t);
+  const manual = !!t.manual;
+  const mirrored = mirrorsOf(t);
   return (
     <>
-      {tablet ? (
-        <>
-          {drawing}
-          <Stepper
-            label="Lunghezza"
-            text={
-              <>
-                {count(s.k, 'modulo', 'moduli')}
-                <span class="sr-only">, {length}</span>
-              </>
-            }
-            {...MODULES}
-            {...lengthEnds}
-          />
-        </>
-      ) : (
-        <Stepper label="Lunghezza" text={length} {...MODULES} {...lengthEnds}>
-          {drawing}
-        </Stepper>
-      )}
+      <TableDrawing table={t} seats={seats} room={room} free={free} onHead={toggleHead} tallest={DRAWN[+wide.value]} />
       <Segmented label="Forma" options={SHAPES} value={sh} onChange={reshape} />
-      {(sh !== 'I' || (tablet && ends.length > 0)) && (
-        <div class="card">
+      <div class="card sizes">
+        <div class="sizes-line">
+          <Modules
+            name="Moduli"
+            value={s.k}
+            hidden={`${s.k * MODULE} cm`}
+            min={sh === 'U' ? 2 : 1}
+            max={LONGEST}
+            set={(k) => modify((u) => (u.k = k))}
+          />
           {sh !== 'I' && (
-            <>
-              <div class="row">
-                <span class="stepper-name" aria-hidden="true">
-                  {arm}
-                </span>
-                <Stepper
-                  label={arm}
-                  text={`${s.a * MODULE} cm`}
-                  {...MODULES}
-                  onLess={s.a > 1 ? () => modify((u) => (u.a = s.a - 1)) : undefined}
-                  onMore={s.a < LONGEST_ARM ? () => modify((u) => (u.a = s.a + 1)) : undefined}
-                />
-              </div>
-              <Switch
-                label="Sedie anche sul lato interno"
-                checked={t.in !== 0}
-                onChange={(on) => change((u) => (u.in = on ? 1 : 0))}
-              />
-              {sh === 'L' && (
-                <Row icon="flip-horizontal-2" text="Specchia" onClick={() => modify((u) => (u.mir = u.mir ? 0 : 1))} />
-              )}
-            </>
+            <Modules
+              name={sh === 'U' ? 'Bracci' : 'Braccio'}
+              value={s.a}
+              min={1}
+              max={LONGEST_ARM}
+              set={(a) => modify((u) => (u.a = a))}
+            />
           )}
-          {tablet &&
-            ends.map(({ head, name }) => (
-              <Switch key={head} label={name} checked={!!t.h[head]} onChange={() => toggleHead(head)} />
-            ))}
         </div>
-      )}
+        {sh !== 'I' && (
+          <div class="sizes-line">
+            {MIRRORS.map(([axis, name, icon]) => (
+              <button
+                key={axis}
+                type="button"
+                class="flip"
+                aria-pressed={mirrored[axis] ? 'true' : 'false'}
+                onClick={() => modify((u) => mirror(u, axis))}
+              >
+                <Icon name={icon} />
+                {name}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <div class="card">
+        {sh !== 'I' && (
+          <Switch
+            label="Sedie anche sul lato interno"
+            checked={t.in !== 0}
+            disabled={manual}
+            onChange={(on) => change((u) => (u.in = on ? 1 : 0))}
+          />
+        )}
+        {headsOf(t).map(({ head, name }) => (
+          <Switch key={head} label={name} checked={!!t.h[head]} disabled={manual} onChange={() => toggleHead(head)} />
+        ))}
+        <Switch label="Manuale" checked={manual} onChange={toggleManual} />
+        <Row
+          text="Posti per lato"
+          value={<Icon name="chevron-right" />}
+          popup="dialog"
+          disabled={!manual}
+          onClick={onSeats}
+        />
+      </div>
       <div class="actions">
         <button type="button" onClick={rotate}>
           <Icon name="rotate-cw" />
@@ -216,6 +250,14 @@ export function TablePanel({ lowered, onCover, svgRef }) {
     refocus.current = false;
     (chooser ? body.current.querySelector('button') : groupButton.current)?.focus();
   }, [chooser]);
+  // The table whose seats by side are being chosen, with the sides it had. The
+  // popup never writes on another table, nor over a change of shape or mode.
+  const [seating, setSeating] = useState(null);
+  const same = (other) => other === t || (!!t.id && other.id === t.id);
+  const seatsOpen = !!seating && same(seating.table) && !!t.manual && sideCount(t) === seating.sides;
+  useLayoutEffect(() => {
+    if (seating && !seatsOpen) setSeating(null);
+  }, [seating, seatsOpen]);
   const show = (table) => (event) => {
     refocus.current = event?.detail === 0 || !!body.current.contains(document.activeElement);
     setChoosing(table);
@@ -233,6 +275,7 @@ export function TablePanel({ lowered, onCover, svgRef }) {
   // A placed group given to another table has no share there.
   const people = res && ((text.part && t.pp) || res.p);
   const room = ROOM_CLASSES[g.r] ?? 'outside';
+  const late = lateTables().some((s) => s.i === sel);
   // A number and its word stay on one line.
   const whole = (n, one, many) => <span class="whole">{count(n, one, many)}</span>;
   const places = whole(g.n, 'posto', 'posti');
@@ -246,11 +289,14 @@ export function TablePanel({ lowered, onCover, svgRef }) {
     places
   );
 
-  return (
+  const title = res ? groupName(res.n) : 'Tavolo libero';
+  const badge = <span class={'badge ' + (late ? 'late' : room)}>{g.id}</span>;
+
+  const panelOfTable = (
     <Panel
-      title={res ? groupName(res.n) : 'Tavolo libero'}
+      title={title}
       subtitle={subtitle}
-      badge={<span class={'badge ' + room}>{g.id}</span>}
+      badge={badge}
       onClose={() => select(-1)}
       focus={panel.value?.focus}
       fallback={() => svgRef.current}
@@ -272,10 +318,26 @@ export function TablePanel({ lowered, onCover, svgRef }) {
               onGroup={show(t)}
               groupButton={groupButton}
               onDelete={remove}
+              onSeats={() => setSeating({ table: t, sides: sideCount(t) })}
             />
           </>
         )}
       </div>
     </Panel>
+  );
+  // Beside the panel, not in it: its keys and its drag are not those of the popup.
+  return (
+    <>
+      {panelOfTable}
+      {seatsOpen && (
+        <SeatsDialog
+          badge={badge}
+          name={res && groupName(res.n)}
+          room={room}
+          free={!res}
+          onClose={() => setSeating(null)}
+        />
+      )}
+    </>
   );
 }

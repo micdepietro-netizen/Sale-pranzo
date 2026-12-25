@@ -11,7 +11,7 @@ test('a complete form has no errors', () => {
 });
 
 test('each missing or wrong field says what to do', () => {
-  assert.deepEqual(Object.keys(checkFields({})), ['device', 'name', 'server', 'pin']);
+  assert.deepEqual(Object.keys(checkFields({})), ['server', 'name', 'device', 'pin']);
   assert.match(checkFields({ ...ok, device: '  ' }).device, /Tablet sala/);
   assert.match(checkFields({ ...ok, server: '100.64 .0.5' }).server, /spazi/);
   assert.match(checkFields({ ...ok, pin: '12345' }).pin, /6 cifre/);

@@ -3,6 +3,7 @@
 // without a table that give way to one that had it.
 import { presence } from '../evening/now.js';
 import { placeKey } from '../tables/shape.js';
+import { plain } from '../tables/sides.js';
 import { fit } from './insert.js';
 import { outside } from './verdict.js';
 
@@ -24,7 +25,7 @@ function without(tables, id, carried) {
   const shared = new Set(tables.filter((t) => t.p !== id).map(placeKey));
   return tables.flatMap((t) => {
     if (t.p !== id) return [t];
-    return carried && !shared.has(placeKey(t)) ? [] : [{ ...t, p: null }];
+    return carried && !shared.has(placeKey(t)) ? [] : [{ ...plain(t), p: null }];
   });
 }
 

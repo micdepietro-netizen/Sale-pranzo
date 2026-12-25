@@ -3,7 +3,7 @@
 import { decimal, eveningMinutes, hhmm, toMinutes } from '../../../core/format.js';
 import { ROOMS } from '../../../plan/rooms.js';
 import { peopleAt, recordsOf } from '../../../evening/groups.js';
-import { seatedOver, tableStates } from '../../../evening/states.js';
+import { chartSpan, seatedOver, tableStates } from '../../../evening/states.js';
 import { interval, standsAt } from '../../../evening/timeline.js';
 import { geometry } from '../../../tables/geom.js';
 import { groupName, peopleText } from '../../plan/labels.js';
@@ -11,14 +11,6 @@ import { groupName, peopleText } from '../../plan/labels.js';
 const number = (name) => +name.slice(1);
 const count = (r) => Math.max(1, +r.p || 1);
 const total = (list) => list.reduce((sum, r) => sum + count(r), 0);
-
-/** The opening and the end of the chart, as the simulation of the others counts them. */
-function bounds(sim, times) {
-  const open = toMinutes(sim.open);
-  const close = toMinutes(sim.close) < open ? toMinutes(sim.close) + 1440 : toMinutes(sim.close);
-  const last = eveningMinutes(sim.last, open);
-  return { from: open, to: Math.max(close, Number.isNaN(last) ? close : last + 30, ...times) };
-}
 
 /** A row for each table name, with the groups that use it. */
 function rowsOf({ tables, res }, geometry, evening, sim) {
@@ -37,8 +29,6 @@ function rowsOf({ tables, res }, geometry, evening, sim) {
     const from = others.some((o) => (o.e ?? Infinity) <= (t.s ?? -Infinity)) ? Math.max(time.from, t.s) : time.from;
     const to = others.some((o) => (o.s ?? -Infinity) >= (t.e ?? Infinity)) ? Math.min(time.to, t.e) : time.to;
     if (to <= from) return;
-    // Arrived, not gone and past its time: there until marked gone, whatever the bar ends at.
-    const here = sim.now != null && r.arr != null && r.left == null && time.to <= sim.now;
     const groups = rows.get(name).groups;
     const bar = groups.get(r.id);
     if (bar) {
@@ -51,7 +41,6 @@ function rowsOf({ tables, res }, geometry, evening, sim) {
         to,
         people: peopleAt(t, r, recordsOf(r.id, others, from)),
         name: groupName(r.n),
-        here,
       });
     }
   });
@@ -70,10 +59,7 @@ export function realData(state, geometry, evening, { now }) {
   const { tables, res } = state;
   const sim = { ...state.sim, now };
   const rows = rowsOf(state, geometry, evening, sim);
-  const { from, to } = bounds(
-    sim,
-    rows.flatMap((row) => row.bars.map((b) => b.to)),
-  );
+  const { from, to } = chartSpan(evening, sim, now);
   const minutes = Array.from({ length: to - from + 1 }, (_, i) => from + i);
   const people = seatedOver(tables, res, evening.env, state.sim, { minutes, now, evening });
   const series = ROOMS.map((_, room) => ({ room, people: people.map((rooms) => rooms[room]) }));

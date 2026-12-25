@@ -1,19 +1,21 @@
 /* The proposals of "Disponi i tavoli" and the list of who changes table. */
 
-.who-moves ul {
+.who-list {
   list-style: none;
   margin: 0;
   padding: 0 14px;
 }
-.who-moves li {
+.who-list li {
   display: flex;
+  /* Many tables go under the name, rather than leave it no room. */
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-height: 56px;
   padding: 7px 0;
 }
 .who-name {
-  flex: 1;
+  flex: 1 1 5.5rem;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -21,7 +23,8 @@
   overflow-wrap: anywhere;
 }
 .who-name small {
-  font-size: 0.78125rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
   color: var(--text-2);
 }
 .who-tables {
@@ -43,36 +46,16 @@
   font-style: normal;
   font-weight: 700;
 }
-.who-same {
-  max-width: 55%;
-  font-size: 0.8125rem;
-  font-weight: 650;
-  text-align: right;
+.who-change {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
 }
 .who-note {
   margin: 0;
   font-size: 0.8125rem;
   color: var(--text-2);
-}
-.who-moves > .pri,
-.who-moves > .second {
-  flex: none;
-}
-/* The scrolling panel would cut the shadow into a box. */
-.panel .who-moves > .pri,
-.panel .proposal-list > .pri,
-.panel .arrange > .pri {
-  box-shadow: inset 0 1px 0 var(--action-shine);
-}
-.second {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  min-height: 48px;
-  border-radius: var(--radius-capsule);
-  background: var(--fill);
-  font-weight: 600;
 }
 
 /* The card of a phone takes the place of the tools. */
@@ -99,9 +82,11 @@
 .proposal-head > div {
   flex: 1;
   min-width: 0;
-}
-.proposal-head .round:disabled {
-  opacity: 0.35;
+  /* As high as with the search, so that the card stays still when it ends. */
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: calc(1.25rem + 52px);
 }
 .proposal-head h2 {
   margin: 0;
@@ -113,14 +98,22 @@
   font-size: 0.8125rem;
   color: var(--text-2);
 }
-.proposal-search button {
-  min-height: 32px;
-  margin-left: 6px;
-  padding: 0 12px;
-  border-radius: 16px;
+.proposal-search {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+/* "Ferma", beside what is being waited for: here and in the notice. */
+.stop {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
   background: var(--fill);
   color: var(--text);
-  font-weight: 600;
+  font-size: 0.875rem;
+  font-weight: 650;
 }
 .proposal-bar {
   height: 4px;
@@ -134,7 +127,7 @@
   display: block;
   width: 35%;
   height: 100%;
-  background: var(--action);
+  background: var(--action-text);
   animation: proposal-search 1.4s ease-in-out infinite alternate;
 }
 @keyframes proposal-search {
@@ -175,27 +168,20 @@
   margin-top: 4px;
   font-size: 0.8125rem;
 }
-.proposal-card > .pri {
-  flex: none;
-}
-.proposal-list > .pri {
-  flex: none;
-}
-.proposal-list .proposal-search {
-  text-align: center;
-}
 .proposal-box {
   flex: none;
   display: block;
-  padding: 10px 12px;
-  border: 2px solid transparent;
+  padding: 14px;
   border-radius: 20px;
   background: var(--fill);
   text-align: left;
 }
 .proposal-box[aria-pressed='true'] {
-  border-color: var(--text);
-  background: transparent;
+  --text-2: var(--segment-text);
+  --problem-text: var(--segment-problem);
+  background: var(--segment-on);
+  color: var(--segment-text);
+  box-shadow: 0 1px 4px var(--glass-shadow);
 }
 .proposal-box .proposal-numbers {
   text-align: center;
@@ -259,9 +245,6 @@
 .proposal-box .proposal-numbers {
   margin-top: 4px;
 }
-.proposal-list > .proposal-box {
-  padding-block: 12px;
-}
 /* The number that must be given: its box blinks red until it is. */
 .limit input[aria-invalid] {
   outline: 3px solid var(--problem);
@@ -273,13 +256,42 @@
     outline-color: transparent;
   }
 }
-.arrange > .second {
-  flex: none;
-}
 
-/* "Rifai da zero" lists who changes table, one a line. */
-dialog.confirm p {
-  max-height: 46vh;
+/* "Rifai da zero": the rows scroll, what is around them stays. */
+.confirm[open] {
+  display: flex;
+  flex-direction: column;
+}
+.confirm .who-list {
+  /* Keeps the hidden texts inside the scrolled box. */
+  position: relative;
+  min-height: 56px;
   overflow: auto;
-  white-space: pre-line;
+  overscroll-behavior: contain;
+}
+/* About two rows, on the lowest screens. */
+.confirm .who-list:has(> li + li) {
+  min-height: 116px;
+}
+/* The last row on screen fades while others are below it. */
+@supports (animation-timeline: scroll()) {
+  .confirm .who-list {
+    animation: rows-below linear both;
+    animation-timeline: scroll(self);
+  }
+}
+@keyframes rows-below {
+  0%,
+  99% {
+    mask-image: linear-gradient(black calc(100% - 40px), transparent);
+  }
+  100% {
+    mask-image: none;
+  }
+}
+.confirm .who-note {
+  margin-top: 10px;
+}
+.confirm .who-note + form {
+  margin-top: 16px;
 }

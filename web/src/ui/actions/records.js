@@ -1,5 +1,6 @@
 // The records of a plan of the engine as the evening takes them.
 import { resById } from '../context.js';
+import { setGroup } from '../../tables/sides.js';
 
 /**
  * Copies, each id once: a table used twice may come back with the same id on
@@ -12,8 +13,7 @@ export function recordsOf(tables) {
     if (t.id && ids.has(t.id)) delete t.id;
     ids.add(t.id);
     if (t.p != null && !resById(t.p)) {
-      t.p = null;
-      delete t.pp;
+      setGroup(t, null);
     }
     return t;
   });

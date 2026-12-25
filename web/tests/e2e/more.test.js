@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
+import { moving } from './serata.kit.mjs';
+import timed from './timed.cjs';
 
 const { APP, fingers, launch, openApp } = browserHelpers;
 
@@ -87,6 +89,56 @@ test('the list, a page, and the back button', async () => {
   await heading(page, 'Altro').waitFor();
   assert.deepEqual(errors, []);
   await context.close();
+});
+
+test('every row that opens a page has the arrow of Altro', async () => {
+  const state = moving(await timed.timedState(browser));
+  state.scen = { 'Capodanno 31/12': evening(Date.parse('2026-12-21T11:15+01:00')) };
+  /** The last icon of a row, its look and its distance from the edge of the box around the row. */
+  const arrow = (row) =>
+    row.evaluate((e) => {
+      const svg = [...e.querySelectorAll('.icon svg')].pop();
+      if (!svg) return null;
+      const { right, width, height, y } = svg.getBoundingClientRect();
+      const line = e.getBoundingClientRect();
+      return {
+        drawing: svg.innerHTML,
+        color: getComputedStyle(svg).stroke,
+        size: [width, height],
+        edge: Math.round(e.closest('.card, .summary-card, .move').getBoundingClientRect().right - right),
+        middle: Math.abs(y + height / 2 - line.y - line.height / 2) < 1,
+      };
+    });
+  for (const [options, scheme] of [
+    [PHONE, 'light'],
+    [TABLET, 'dark'],
+  ]) {
+    const device = { ...options.device, colorScheme: scheme };
+    const { page, context, errors } = await timed.openTimed(browser, { state, ...options, device });
+    const shown = page.locator('[role="tabpanel"]:not([hidden])');
+    const rows = {};
+    const see = async (name, row) => (rows[name] = await arrow(row));
+    await tab(page, 'Altro').click();
+    const model = await arrow(more(page).locator('[data-page="spaces"] .row'));
+    assert.equal(model.edge, 14);
+    // It leads where the row under it does, and has its own button: no arrow.
+    assert.equal(await more(page).locator('.link.action .row .icon').count(), 1);
+    await see('serate salvate', more(page).locator('[data-page="evenings"] .row'));
+    await see('collegamento', more(page).locator('[data-page="shared"] .row'));
+    await more(page).locator('[data-page="evenings"] .row').click();
+    await see('una serata', more(page).locator('.evening-row').first());
+    await tab(page, 'Serata').click();
+    await shown.getByRole('radio', { name: 'Riepilogo' }).click();
+    await see('tabella', button(shown, 'Tabella ogni 30 minuti'));
+    await shown.getByRole('radio', { name: 'Spostamenti' }).click();
+    await see('spostamento', shown.locator('button.move-line').first());
+    await tab(page, 'Pianta').click();
+    if (options === PHONE) await button(page, 'Opzioni per disporre').click();
+    await see('ordine', page.getByRole('button', { name: /^Riempi in ordine/ }));
+    for (const [name, found] of Object.entries(rows)) assert.deepEqual(found, model, `${name}, ${scheme}`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
 });
 
 test('save, open and delete an evening on this device', async () => {
@@ -277,6 +329,62 @@ test('each space writes its field in steps of 5 cm, within its limits', async ()
   await context.close();
 });
 
+/** Of each row with a stepper: the left of its buttons, the spaces around its number, how far that is from the middle. */
+const steppers = (rows) =>
+  rows.evaluateAll((all) =>
+    all.map((row) => {
+      const number = row.querySelector('.stepper b');
+      const [less, more] = [...row.querySelectorAll('.stepper button')].map((b) => b.getBoundingClientRect());
+      const box = number.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(number);
+      const text = range.getBoundingClientRect();
+      return {
+        columns: [less.left, more.left].map(Math.round),
+        gaps: [box.left - less.right, more.left - box.right].map(Math.round),
+        off: Math.abs((text.left + text.right) / 2 - (less.right + more.left) / 2),
+        fits: text.left >= box.left && text.right <= box.right,
+      };
+    }),
+  );
+
+test('the number of a space is between its buttons as in a booking, in one column for every row', async () => {
+  // One, two and three figures.
+  const p = { chair: 45, seat: 110, side: 35, wallc: 0, main: 120, party: true, frow: 45, fside: 100 };
+  const NARROW = { ...PHONE, viewport: { width: 360, height: 740 } };
+  for (const [options, size] of [
+    [PHONE, '100%'],
+    [NARROW, '130%'],
+    [TABLET, '100%'],
+  ]) {
+    const { page, context, errors } = await openMore(
+      browser,
+      { ...options, ...saved({ tables: [], res: [booked], p }) },
+      /^Spazi minimi/,
+    );
+    await page.evaluate((s) => (document.documentElement.style.fontSize = s), size);
+    const found = [];
+    for (const list of ['.space-list', '.spaces-rest']) {
+      const rows = await steppers(page.locator(`${list} .space`));
+      for (const row of rows) assert.deepEqual(row.columns, rows[0].columns, `${list} ${size}`);
+      found.push(...rows);
+    }
+    assert.equal(found.length, 7);
+    await tab(page, 'Prenotazioni').click();
+    const list = page.getByRole('tabpanel', { name: 'Prenotazioni', exact: true });
+    await list.getByRole('listitem').getByRole('button').first().click();
+    const people = page.locator('.row').filter({ has: group(page, 'Persone') });
+    await people.waitFor();
+    const [brother] = await steppers(people);
+    for (const row of found) {
+      assert.deepEqual(row.gaps, brother.gaps);
+      assert.ok(row.off < 1 && row.fits, JSON.stringify(row));
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
 test('touching a row marks its distance', async () => {
   const { page, context } = await openMore(browser, PHONE, /^Spazi minimi/);
   assert.equal(await drawing(page).getAttribute('aria-label'), 'Spazi in scala');
@@ -433,6 +541,7 @@ test('the layout page closes with the back button, and on a tablet leaves the li
     if (options === TABLET) {
       assert.ok((await layoutText(page).boundingBox()).x > 440);
       assert.ok(await heading(page, 'Altro').isVisible());
+      assert.equal(await button(page, 'Indietro').count(), 0, 'the list is the way back');
     }
     assert.equal(await page.evaluate(() => window.appBack()), true);
     await layoutText(page).waitFor({ state: 'hidden' });
@@ -443,6 +552,462 @@ test('the layout page closes with the back button, and on a tablet leaves the li
 });
 
 const isFocused = (locator) => locator.evaluate((e) => e === document.activeElement);
+
+test('on a tablet Escape closes the layout page, and the focus goes back to its row', async () => {
+  const { page, context, errors } = await openMore(browser, TABLET, /^Copia o carica/);
+  // The focus moves once the page is drawn.
+  await page.waitForFunction(() => document.activeElement.matches('.text-page h2'));
+  await page.keyboard.press('Escape');
+  await layoutText(page).waitFor({ state: 'hidden' });
+  // The page goes away first, then the focus comes back.
+  await page.waitForFunction(() => /^Copia o carica/.test(document.activeElement.textContent.trim()));
+  assert.ok(await isFocused(more(page).getByRole('button', { name: /^Copia o carica/ })));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+/** The arrow of the page shown: where it is, and how it looks with the focus of the keyboard. */
+async function arrow(page) {
+  const back = button(page, 'Indietro');
+  assert.equal(await back.count(), 1);
+  // The glass gets its edge one frame after the arrow appears.
+  await page.waitForFunction(() => document.querySelector('.glass.back')?.style.backdropFilter);
+  await page.keyboard.press('Shift');
+  await back.focus();
+  return back.evaluate((e) => {
+    const { x, y, width, height } = e.getBoundingClientRect();
+    const glass = getComputedStyle(e.parentElement);
+    const own = getComputedStyle(e);
+    return {
+      box: [x, y, width, height],
+      glass: [glass.backgroundColor, glass.boxShadow, glass.borderRadius, glass.backdropFilter.replace(/#[^)"]+/, '')],
+      own: [own.backgroundColor, own.color, own.outline, own.outlineOffset, own.borderRadius],
+      icon: e.innerHTML,
+    };
+  });
+}
+const INNER = {
+  'Spazi minimi': (page) => openPage(page, /^Spazi minimi/),
+  'Serate salvate': (page) => openPage(page, /^Serate salvate/),
+  'Impostazioni collegamento': (page) => openPage(page, /^Impostazioni collegamento/),
+  'Copia o carica la disposizione': (page) => openPage(page, /^Copia o carica/),
+  'Incolla prenotazioni': (page) => openItem(page, 'Incolla prenotazioni'),
+  'Copia come testo': (page) => openItem(page, 'Copia come testo'),
+  'Genera un esempio': (page) => openItem(page, 'Genera un esempio'),
+  'Tabella ogni 30 minuti': async (page) => {
+    await tab(page, 'Serata').click();
+    await page.getByRole('radio', { name: 'Riepilogo' }).click();
+    await button(page, 'Tabella ogni 30 minuti').click();
+  },
+};
+async function openPage(page, name) {
+  await tab(page, 'Altro').click();
+  await more(page).getByRole('button', { name }).click();
+}
+async function openItem(page, name) {
+  await tab(page, 'Prenotazioni').click();
+  await button(page, 'Altre azioni').click();
+  await page.getByRole('menuitem', { name }).click();
+}
+
+test('the back arrow is the same on every inner page', async () => {
+  // Without a clipboard the copied text has a page of its own.
+  const init = () => Object.defineProperty(navigator, 'clipboard', { value: undefined });
+  for (const options of [PHONE, TABLET])
+    for (const colorScheme of ['light', 'dark']) {
+      const device = { ...options.device, colorScheme };
+      const { page, context, errors } = await openApp(browser, { ...options, device, init });
+      let first;
+      for (const [title, go] of Object.entries(INNER)) {
+        await go(page);
+        await heading(page, title).waitFor();
+        const beside = options === TABLET && (await heading(page, 'Altro').isVisible());
+        if (beside) {
+          assert.equal(await button(page, 'Indietro').count(), 0, title);
+          continue;
+        }
+        const shown = await arrow(page);
+        first ??= shown;
+        assert.deepEqual(shown, first, `${title}, ${colorScheme}`);
+        await button(page, 'Indietro').click();
+        await heading(page, title).waitFor({ state: 'hidden' });
+      }
+      // Clear of the edges as the floating controls are; on a tablet at the start of the column.
+      const bar = await page.getByRole('tablist').boundingBox();
+      assert.deepEqual(first.box, [options === TABLET ? (1280 - 640) / 2 : bar.x, bar.x, 48, 48]);
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+});
+
+/** Without a clipboard the copied text has a page of its own. */
+const noClipboard = () => Object.defineProperty(navigator, 'clipboard', { value: undefined });
+/** The pages that fill the screen, with the button that must stay in sight. */
+const FULL = {
+  'Copia o carica la disposizione': 'Carica dal testo',
+  'Incolla prenotazioni': 'Carica dal testo',
+  'Copia come testo': 'Copia',
+  'Genera un esempio': 'Genera e sostituisci',
+};
+const boxOf = (locator) => locator.evaluate((e) => e.getBoundingClientRect().toJSON());
+
+test('the bar stays in sight on every inner page, and the buttons are above it', async () => {
+  // As it is, with large text, and with the height that a keyboard leaves.
+  const sizes = [
+    [PHONE, PHONE.viewport],
+    [PHONE, { width: 360, height: 740 }],
+    [PHONE, { width: 360, height: 420 }],
+    [TABLET, TABLET.viewport],
+    [TABLET, { width: 1280, height: 440 }],
+  ];
+  for (const [options, viewport] of sizes) {
+    const { page, context, errors } = await openApp(browser, { ...options, init: noClipboard });
+    for (const [title, go] of Object.entries(INNER)) {
+      await go(page);
+      await heading(page, title).waitFor();
+      await page.setViewportSize(viewport);
+      const where = `${title}, ${viewport.width} x ${viewport.height}`;
+      const covered = await page.getByRole('tab').evaluateAll((tabs) =>
+        tabs
+          .filter((tab) => {
+            const { x, y, width, height } = tab.getBoundingClientRect();
+            return tab.closest('[inert]') || !tab.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+          })
+          .map((tab) => tab.textContent),
+      );
+      assert.deepEqual(covered, [], where);
+      if (FULL[title]) {
+        const bar = await boxOf(page.getByRole('tablist'));
+        const act = await boxOf(button(page, FULL[title]));
+        const beside = act.left > bar.right;
+        assert.ok(act.bottom <= (beside ? viewport.height : bar.top), `${where}: ${act.bottom}, ${bar.top}`);
+        const field = page.locator('.text-page textarea, .text-page .card');
+        assert.ok((await boxOf(field)).height >= 90, where);
+      }
+      await page.setViewportSize(options.viewport);
+      await page.evaluate(() => window.appBack());
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+/** Holds the questions to the engine until let go. */
+const hold = (page) =>
+  page.evaluate(() => {
+    const send = Worker.prototype.postMessage;
+    const held = [];
+    Worker.prototype.postMessage = function (message) {
+      held.push(() => send.call(this, message));
+    };
+    window.letGo = () => {
+      Worker.prototype.postMessage = send;
+      held.forEach((one) => one());
+    };
+  });
+
+test('what was written in a page is not found in another evening', async () => {
+  const { page, context, errors } = await openApp(browser, { ...PHONE, init: noClipboard });
+  await INNER['Copia come testo'](page);
+  await page.locator('.text-page textarea').fill('12');
+  await tab(page, 'Altro').click();
+  await INNER['Serate salvate'](page);
+  await button(page, 'Nuova serata').click();
+  await page.getByLabel('Nome', { exact: true }).fill('Prova');
+  await button(page, 'Crea la serata').click();
+  await tab(page, 'Prenotazioni').click();
+  await page.locator('.bookings').waitFor();
+  assert.equal(await page.locator('.text-page').count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('during a calculation: a page being written stays, nothing is replaced, and "Ferma" is over the page', async () => {
+  for (const options of [PHONE, TABLET]) {
+    const { page, context, errors } = await openApp(browser, options);
+    await page.evaluate(() => {
+      const state = JSON.parse(localStorage.getItem('simSale2'));
+      localStorage.setItem('simSale2', JSON.stringify({ ...state, tables: [], sim: { ...state.sim, stock: 70 } }));
+    });
+    await page.reload();
+    await tab(page, 'Prenotazioni').click();
+    await hold(page);
+    await button(page, 'Disponi i tavoli').click();
+    await page.waitForFunction(() => document.documentElement.hasAttribute('data-busy'));
+    await INNER['Genera un esempio'](page);
+    assert.equal(await button(page, 'Genera e sostituisci').isDisabled(), true);
+    await page.getByLabel('Gruppi', { exact: true }).fill('12');
+    await page.evaluate(() => window.letGo());
+    await page.waitForFunction(() => !document.documentElement.hasAttribute('data-busy'));
+    assert.equal(await page.getByLabel('Gruppi', { exact: true }).inputValue(), '12');
+    assert.equal(await button(page, 'Genera e sostituisci').isDisabled(), false);
+    await button(page, 'Indietro').click();
+
+    await hold(page);
+    await button(page, 'Opzioni per disporre').click();
+    await button(page, 'Rifai da zero').click();
+    await INNER['Incolla prenotazioni'](page);
+    const stop = button(page, 'Ferma');
+    const over = (locator) =>
+      locator.evaluate((e) => {
+        const { x, y, width, height } = e.getBoundingClientRect();
+        return e.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      });
+    assert.equal(await over(stop), true);
+    for (const name of ['Indietro', 'Copia', 'Carica dal testo'])
+      assert.equal(await over(button(page, name)), true, name);
+    await stop.click();
+    await stop.waitFor({ state: 'detached' });
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('a page left by the bar is found again with what was written in it, until it is closed', async () => {
+  for (const options of [PHONE, TABLET]) {
+    const { page, context, errors } = await openApp(browser, { ...options, init: noClipboard });
+    for (const title of Object.keys(FULL)) {
+      const inPage = page.locator('.text-page');
+      const field =
+        title === 'Genera un esempio' ? inPage.getByLabel('Gruppi', { exact: true }) : inPage.getByRole('textbox');
+      await INNER[title](page);
+      const first = await field.inputValue();
+      await field.fill('12');
+      const home = title.startsWith('Copia o carica') ? 'Altro' : 'Prenotazioni';
+      for (const other of ['Serata', 'Pianta']) {
+        await tab(page, other).click();
+        assert.equal(await tab(page, other).getAttribute('aria-selected'), 'true');
+        assert.equal(await inPage.count(), 0);
+        await tab(page, home).click();
+        assert.equal(await field.inputValue(), '12', title);
+      }
+      assert.equal(await page.evaluate(() => window.appBack()), true);
+      await inPage.waitFor({ state: 'detached' });
+      assert.equal(await tab(page, home).getAttribute('aria-selected'), 'true');
+      // Closed by the person: it starts again.
+      await INNER[title](page);
+      assert.equal(await field.inputValue(), first, title);
+      await page.evaluate(() => window.appBack());
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('the keys go from a page to the bar, not to the list it covers', async () => {
+  const { page, context, errors } = await openApp(browser, PHONE);
+  await INNER['Incolla prenotazioni'](page);
+  await page.waitForFunction(() => document.activeElement.ariaLabel === 'Indietro');
+  assert.equal(await page.locator('.bookings-list').isVisible(), false);
+  const onTab = (name) => isFocused(tab(page, name));
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
+  assert.ok(await onTab('Prenotazioni'));
+  // The arrows of the bar go on through the page left open.
+  await page.keyboard.press('ArrowRight');
+  assert.ok(await onTab('Serata'));
+  await page.keyboard.press('ArrowLeft');
+  await heading(page, 'Incolla prenotazioni').waitFor();
+  assert.ok(await onTab('Prenotazioni'));
+  await page.keyboard.press('ArrowLeft');
+  assert.ok(await onTab('Pianta'));
+  await page.keyboard.press('ArrowRight');
+  await page.getByRole('textbox', { name: 'Incolla prenotazioni' }).press('Escape');
+  await page.locator('.text-page').waitFor({ state: 'detached' });
+  assert.ok(await page.locator('.bookings-list').isVisible());
+  assert.ok(await onTab('Prenotazioni'));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a page over the sheet of a group leaves the bar free, and the sheet is there when it closes', async () => {
+  const { page, context, errors } = await openApp(browser, PHONE);
+  await tab(page, 'Prenotazioni').click();
+  await page.locator('.booking-row').first().click();
+  const sheet = page.locator('.panel');
+  await sheet.waitFor();
+  const paste = async () => {
+    await button(page, 'Altre azioni').click();
+    await page.getByRole('menuitem', { name: 'Incolla prenotazioni' }).click();
+    await heading(page, 'Incolla prenotazioni').waitFor();
+  };
+  await paste();
+  assert.equal(await sheet.isVisible(), false);
+  await page.evaluate(() => window.appBack());
+  await sheet.waitFor();
+  await paste();
+  // Leaving the section closes the sheet, not the page.
+  await tab(page, 'Serata').click();
+  await tab(page, 'Prenotazioni').click();
+  await heading(page, 'Incolla prenotazioni').waitFor();
+  await button(page, 'Indietro').click();
+  await page.locator('.text-page').waitFor({ state: 'detached' });
+  assert.equal(await sheet.count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('on a tablet every full page is one column of 640 in the middle, in Altro as wide as its pages', async () => {
+  const init = () => Object.defineProperty(navigator, 'clipboard', { value: undefined });
+  /** Left edge and width of what the page of a title is made of. */
+  const parts = (page, title) =>
+    heading(page, title).evaluate((h) =>
+      [...h.closest('header').parentElement.children].map((e) => {
+        const { x, width } = e.getBoundingClientRect();
+        return [x, width];
+      }),
+    );
+  for (const viewport of [TABLET.viewport, { width: 960, height: 620 }]) {
+    const { page, context, errors } = await openApp(browser, { ...TABLET, viewport, init });
+    for (const title of ['Incolla prenotazioni', 'Copia come testo', 'Genera un esempio', 'Tabella ogni 30 minuti']) {
+      await INNER[title](page);
+      await heading(page, title).waitFor();
+      for (const part of await parts(page, title))
+        assert.deepEqual(part, [(viewport.width - 640) / 2, 640], `${title}, ${viewport.width}`);
+      if (title === 'Incolla prenotazioni') {
+        // A long line scrolls in the text, not the page.
+        const text = page.getByRole('textbox', { name: title });
+        await text.fill('Rossi;20:30;'.repeat(40));
+        assert.ok(await text.evaluate((e) => e.scrollWidth > e.clientWidth));
+        assert.ok(await text.evaluate((e) => e.parentElement.scrollWidth === e.parentElement.clientWidth));
+      }
+      await button(page, 'Indietro').click();
+    }
+    await INNER['Spazi minimi'](page);
+    const [column] = await parts(page, 'Spazi minimi');
+    await INNER['Copia o carica la disposizione'](page);
+    await layoutText(page).waitFor();
+    for (const part of await parts(page, 'Copia o carica la disposizione')) assert.deepEqual(part, column);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+/** Where the words of a title stand and how big they are. */
+const titleOf = (locator) =>
+  locator.evaluate((e) => {
+    const range = document.createRange();
+    range.selectNodeContents(e);
+    const { x, y, height } = range.getBoundingClientRect();
+    const { fontSize, fontWeight, letterSpacing } = getComputedStyle(e);
+    return { x, middle: y + height / 2, fontSize, fontWeight, letterSpacing };
+  });
+
+test('the title of each section is in one place, and so is the title of each inner page', async () => {
+  const init = () => Object.defineProperty(navigator, 'clipboard', { value: undefined });
+  for (const options of [PHONE, TABLET]) {
+    const { page, context, errors } = await openApp(browser, { ...options, init });
+    const tablet = options === TABLET;
+    await tab(page, 'Prenotazioni').click();
+    const section = await titleOf(heading(page, 'Prenotazioni'));
+    assert.equal(section.x, tablet ? 24 : 20);
+    assert.equal(section.fontSize, '30px');
+    // The controls beside it are as high as the panel or the edge of the screen.
+    const bar = await page.getByRole('tablist').boundingBox();
+    assert.equal((await page.locator('.bookings-caps').boundingBox()).y, bar.x);
+    await tab(page, 'Altro').click();
+    assert.deepEqual(await titleOf(heading(page, 'Altro')), section);
+
+    let first;
+    for (const [title, go] of Object.entries(INNER)) {
+      await go(page);
+      await heading(page, title).waitFor();
+      const shown = await titleOf(heading(page, title));
+      assert.equal(shown.fontSize, '22px', title);
+      const back = button(page, 'Indietro');
+      if (await back.count()) {
+        const arrow = await back.boundingBox();
+        assert.equal(shown.x, arrow.x + arrow.width + 12, title);
+      }
+      // Its place from the left goes with the arrow, or with the list it is beside.
+      delete shown.x;
+      first ??= shown;
+      assert.ok(Math.abs(shown.middle - first.middle) < 1, `${title}: ${shown.middle}, ${first.middle}`);
+      assert.deepEqual({ ...shown, middle: 0 }, { ...first, middle: 0 }, title);
+      if (await back.count()) await back.click();
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+/** The box of a field, with the letters written in it, and its ring with the focus of the keyboard. */
+async function fieldLook(field) {
+  await field.page().keyboard.press('Shift');
+  // A card just opened takes the focus a frame later.
+  await field.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await field.focus();
+  return field.evaluate((e) => {
+    const box = e.closest('.pill, .evening-date') ?? e;
+    // The date is written beside its field, which lies unseen over the box.
+    const { color, fontSize } = getComputedStyle(e.type === 'date' ? box : e);
+    const { backgroundColor, borderRadius, height } = getComputedStyle(box);
+    // Around the box, or around the field where it fills the box.
+    const ringed = [box, e].find((el) => getComputedStyle(el).outlineStyle === 'solid');
+    const ring = ringed && [getComputedStyle(ringed).borderRadius, ringed.offsetWidth === box.offsetWidth];
+    return { backgroundColor, borderRadius, height, color, fontSize, ring };
+  });
+}
+const FIELD_LOOK = { height: '44px', borderRadius: '22px', fontSize: '16px', ring: ['22px', true] };
+const FIELDS = {
+  'Tabella ogni 30 minuti': ['Apertura', 'Ultimo ingresso', 'Chiusura', 'Riassetto del tavolo, minuti'],
+  'Genera un esempio': ['Gruppi', '% coppie', 'Variante casuale'],
+  'Impostazioni collegamento': ['Indirizzo del server', 'Il tuo nome', 'Dispositivo', 'Codice di accesso'],
+  'Serate salvate': ['Data', 'Nome'],
+};
+
+test('the fields to fill in look the same on every page', async () => {
+  for (const options of [PHONE, TABLET])
+    for (const colorScheme of ['light', 'dark']) {
+      const device = { ...options.device, colorScheme };
+      const { page, context, errors } = await openApp(browser, { ...options, device });
+      let first;
+      const same = async (label) => {
+        const shown = await fieldLook(page.getByLabel(label, { exact: true }));
+        first ??= shown;
+        assert.deepEqual(shown, first, `${label}, ${colorScheme}`);
+      };
+      for (const [title, labels] of Object.entries(FIELDS)) {
+        await INNER[title](page);
+        await heading(page, title).waitFor();
+        // The fields of Riepilogo are under its table.
+        if (title.startsWith('Tabella')) await button(page, 'Indietro').click();
+        if (title === 'Serate salvate') await button(page, 'Nuova serata').click();
+        for (const label of labels) await same(label);
+        if (await button(page, 'Indietro').isVisible()) await button(page, 'Indietro').click();
+      }
+      const { height, borderRadius, fontSize, ring } = first;
+      assert.deepEqual({ height, borderRadius, fontSize, ring }, FIELD_LOOK);
+      await tab(page, 'Prenotazioni').click();
+      await page.locator('.booking-row').first().click();
+      await same('Ora di arrivo');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+});
+
+test('on a small phone with large text no value lies over its label, nor out of its row', async () => {
+  const { page, context, errors } = await openApp(browser, { ...PHONE, viewport: { width: 360, height: 740 } });
+  await page.evaluate(() => (document.documentElement.style.fontSize = '130%'));
+  const wrong = () =>
+    page.locator('label.row').evaluateAll((rows) =>
+      rows
+        .filter((row) => {
+          const [name, value] = [...row.children].map((e) => e.getBoundingClientRect());
+          const beside = name.bottom > value.top && value.bottom > name.top;
+          return (beside && name.right > value.left) || value.right > row.getBoundingClientRect().right + 0.5;
+        })
+        .map((row) => row.textContent),
+    );
+  await INNER['Genera un esempio'](page);
+  assert.equal(await page.locator('label.row').count(), 7);
+  assert.deepEqual(await wrong(), []);
+  await button(page, 'Indietro').click();
+  await page.locator('.booking-row').first().click();
+  assert.equal(await page.locator('label.row').count(), 3);
+  assert.deepEqual(await wrong(), []);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
 
 test('an evening of the old app with the same name is not the open one', async () => {
   const state0 = { tables: [at(1600, 800)], res: [], scen: { '31/12': evening(1e12, [at(700, 700), at(1600, 800)]) } };
@@ -693,14 +1258,41 @@ test('a swiped row keeps the name of the evening where it can be read', async ()
   await context.close();
 });
 
-test('each room has a dot of its color', async () => {
-  const { page, context } = await openMore(browser, PHONE, /^Spazi minimi/);
-  const colors = await page
-    .locator('.room-size .room-dot')
-    .evaluateAll((dots) => dots.map((d) => getComputedStyle(d).backgroundColor));
-  assert.equal(new Set(colors).size, 3, colors.join());
-  assert.ok(!colors.includes('rgba(0, 0, 0, 0)'));
-  await context.close();
+test('each room has the square sign of the plan, and the words start under its name', async () => {
+  for (const colorScheme of ['light', 'dark']) {
+    const options = { ...TABLET, device: { ...TABLET.device, colorScheme } };
+    const { page, context, errors } = await openApp(browser, options);
+    const signs = (selector, pseudo) =>
+      page.locator(selector).evaluateAll((all, pseudo) => {
+        const props = ['display', 'width', 'height', 'marginRight', 'borderRadius', 'backgroundColor'];
+        return all.map((e) => props.map((p) => getComputedStyle(e, pseudo)[p]));
+      }, pseudo);
+    const plan = await signs('.legend li span', '::before');
+    assert.equal(new Set(plan.map((s) => s.at(-1))).size, 3, String(plan));
+    await tab(page, 'Altro').click();
+    await more(page)
+      .getByRole('button', { name: /^Spazi minimi/ })
+      .click();
+    await page.locator('.room-dot').first().waitFor();
+    assert.deepEqual(await signs('.room-dot'), plan, colorScheme);
+    const starts = await page.locator('.room-size').evaluateAll((rooms) =>
+      rooms.map((room) => {
+        const left = (node) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return range.getClientRects()[0].left;
+        };
+        const small = room.querySelector('small');
+        return [room.querySelector('.room-dot').nextSibling, small.firstChild, ...small.children].map(left);
+      }),
+    );
+    for (const [name, ...words] of starts) {
+      assert.equal(words.length, 3);
+      for (const x of words) assert.ok(Math.abs(x - name) < 0.5, `${x} under ${name}`);
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
 });
 
 test('the line of the open evening says when it has changes to save', async () => {
@@ -766,6 +1358,43 @@ test('the lines of a room start under its name, not under the dot', async () => 
     assert.equal(lefts.length, 3);
     for (const [name, ...lines] of lefts) {
       for (const line of lines) assert.ok(Math.abs(line - name) < 1, `${line} ${name}`);
+    }
+    await context.close();
+  }
+});
+
+test('the words of a space keep off the lines as in the other rows, and a row of one line stays 52 high', async () => {
+  // Narrow enough for words on three lines.
+  const small = { ...PHONE, viewport: { width: 340, height: 740 } };
+  for (const options of [small, PHONE, TABLET]) {
+    const { page, context } = await openMore(browser, options, /^Spazi minimi/);
+    await page.getByRole('switch', { name: /^Regole da festa/ }).click();
+    const { above, rows } = await page.locator('.spaces').evaluate((spaces) => ({
+      above: parseFloat(getComputedStyle(spaces.querySelector('.room-size .row')).paddingTop),
+      rows: [...spaces.querySelectorAll('.space')].map((row) => {
+        const range = document.createRange();
+        range.selectNodeContents(row.querySelector('.row-text'));
+        const words = range.getBoundingClientRect();
+        const box = row.getBoundingClientRect();
+        const top = box.top + parseFloat(getComputedStyle(row).borderTopWidth);
+        return {
+          top: words.top - top,
+          bottom: box.bottom - words.bottom,
+          height: box.bottom - top,
+          words: words.height,
+        };
+      }),
+    }));
+    assert.equal(rows.length, 7);
+    if (options === small)
+      assert.ok(
+        rows.some((r) => r.words > 45),
+        'no row on three lines',
+      );
+    for (const r of rows) {
+      // The box of the letters can stand 1 px over its line.
+      assert.ok(Math.min(r.top, r.bottom) >= above - 1, JSON.stringify({ above, ...r }));
+      if (r.words < 25) assert.ok(Math.abs(r.height - 52) < 0.1, JSON.stringify(r));
     }
     await context.close();
   }
@@ -845,7 +1474,7 @@ test('"Annulla" asks before it drops changes made after an opening', async () =>
   await button(page, 'Annulla').click();
   assert.equal(await question.getByRole('heading').textContent(), 'Torni alla serata «31/12»?');
   assert.ok(await question.getByText(ASKS, { exact: true }).isVisible());
-  assert.equal(await button(question, 'Torna indietro').getAttribute('class'), 'act');
+  assert.equal(await button(question, 'Torna indietro').getAttribute('class'), 'primary');
   await button(question, 'Annulla').click();
   await question.waitFor({ state: 'detached' });
   assert.equal((await state(page)).res[0].p, 5);
