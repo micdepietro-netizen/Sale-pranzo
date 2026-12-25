@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fitGroup } from '../../src/engine/insert.js';
-import { updateEvening } from '../../src/engine/keep.js';
+import { redoEvening, updateEvening } from '../../src/engine/keep.js';
+import { alternatives } from '../../src/engine/other.js';
 import { planEvening, solve } from '../../src/engine/plan.js';
 import { checkEvening } from '../../src/evening/check.js';
+import { movesList } from '../../src/evening/movelist.js';
 import { standsAt } from '../../src/evening/timeline.js';
 import { modulesOf } from '../../src/tables/shape.js';
 import { makeEnv, table } from '../helpers.js';
@@ -196,6 +198,39 @@ test('a table from storage during service says when it was asked for', () => {
   const carried = fitGroup([SET[0]], group(2, 2, '21:00'), room({ tables: [SET[0]] }));
   assert.deepEqual(marks(carried.tables), [room().now]);
   assert.equal(carried.tables.filter((t) => t.brought !== undefined).length, 1);
+});
+
+test('a table from storage not yet carried keeps its row through the plans made again', () => {
+  const reservations = [group(1, 2, '19:30', { arr: 1170, d: 240 }), group(2, 2, '21:00')];
+  const first = [table({ x: 1600, y: 800, p: 1 })];
+  const input = (tables, now, res = reservations) => inputFor(res, { tables, now });
+  const { tables } = fitGroup(first, reservations[1], input(first, 1215));
+  const rows = (list, res = reservations) =>
+    movesList(list, res, makeEnv({}, res), at(1225), { now: 1225 })
+      .filter((e) => e.kind === 'bring')
+      .map((e) => e.groups[0].id);
+  assert.deepEqual(rows(tables), [2]);
+  // It grows, and the engine joins the new table with a free one.
+  const extra = table({ x: tables[1].x + 80, y: tables[1].y });
+  const bigger = [reservations[0], group(2, 5, '21:00')];
+  const joined = fitGroup([...tables, extra], bigger[1], input([...tables, extra], 1225, bigger));
+  assert.ok(joined.tables.some((t) => t.p === 2 && t.s !== undefined));
+  assert.deepEqual(rows(joined.tables, bigger), [2]);
+  // "Disponi", "Rifai da zero" and "Prova un'altra".
+  const last = (steps) => {
+    let step = steps.next();
+    let found;
+    for (; !step.done; step = steps.next()) found = step.value ?? found;
+    return step.value ?? found;
+  };
+  for (const list of [tables, joined.tables]) {
+    const res = list === tables ? reservations : bigger;
+    assert.deepEqual(rows(last(updateEvening(input(list, 1225, res))).tables, res), [2]);
+    assert.deepEqual(rows(last(redoEvening(input(list, 1225, res))).tables, res), [2]);
+    const best = solve(input(list, 1225, res)).best;
+    assert.deepEqual(rows(best.tables, res), [2]);
+    for (const plan of last(alternatives(input(list, 1225, res), best))) assert.deepEqual(rows(plan.tables, res), [2]);
+  }
 });
 
 test('during service a divided group gets as many tables as it asked for, those of the room first', () => {

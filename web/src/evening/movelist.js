@@ -2,11 +2,12 @@
 // after one for the preparation of the room. The moves are those of
 // checkEvening; here they are gathered and named.
 import { hhmm, toMinutes } from '../core/format.js';
-import { modulesOf, placeKey } from '../tables/shape.js';
+import { modulesOf } from '../tables/shape.js';
 import { checkEvening } from './check.js';
 import { eveningOf } from './evening.js';
 import { minuteOf, nameOf } from './groups.js';
 import { tableNames } from './names.js';
+import { laterOn, takers } from './now.js';
 import { numbered } from './sentences.js';
 import { corners, kindOf, renamed, servedBy, setUps, takenApart, unique } from './setups.js';
 import { interval, moments, standsAt } from './timeline.js';
@@ -162,46 +163,57 @@ function entryOf(set, at, context) {
   };
 }
 
+const tablesText = (n) => (n === 1 ? '1 tavolo' : `${n} tavoli`);
+
+/** The words of the row for tables from storage; among: it has more than one step. */
+export const BRING = {
+  title: (names, group) => `Aggiungi ${list(names)} per ${group}`,
+  step: (name, modules, among) => `Aggiungi ${tablesText(modules)}${among ? ` per ${name}` : ''}`,
+  count: (modules) => `${tablesText(modules)} da aggiungere`,
+};
+
 /**
- * A row for the tables each group waits for from storage: a place brought with
- * the evening begun, asked of the first group that uses it.
+ * The first group to need a table from storage. Before it is carried it may be
+ * joined, divided or left by its group: what takes its floor or modules counts.
  */
-function bringing({ tables, names, byId, sim, now }) {
-  const places = new Map();
+function firstFor(table, { tables, byId, sim, env }) {
+  const reached = new Set([table]);
+  // A set visits also what is added while going through it.
+  for (const t of reached) {
+    if (t.e !== undefined) [...laterOn(tables, t), ...takers(tables, t, env)].forEach((u) => reached.add(u));
+  }
+  return groupsOf([...reached], byId, sim)[0];
+}
+
+/** A row for the tables asked from storage at once for a group. */
+function bringing(context) {
+  const { tables, names, now } = context;
+  const rows = new Map();
   tables.forEach((t, i) => {
     // With a set-up time it is moved by a set-up, which has its own row.
     if (t.brought === undefined || t.s !== undefined) return;
-    const key = placeKey(t);
-    places.set(key, [...(places.get(key) ?? []), i]);
-  });
-  const rows = new Map();
-  for (const records of places.values()) {
-    const own = records.map((i) => tables[i]);
-    const [group] = groupsOf(own, byId, sim);
-    if (!group) continue;
-    const at = Math.max(own[0].brought, group.arrival);
-    const done = own.every((t) => t.carried);
-    const key = [at, group.id, done].join();
-    if (!rows.has(key)) rows.set(key, { at, group, done, records: [], found: [] });
+    const group = firstFor(t, context);
+    if (!group) return;
+    const done = !!t.carried;
+    // Not by the time of the row: an arrival changes it, and the row stays the same.
+    const key = [t.brought, group.id, done].join();
+    if (!rows.has(key)) rows.set(key, { at: Math.max(t.brought, group.arrival), group, done, records: [], found: [] });
     const row = rows.get(key);
-    row.records.push(...records);
-    row.found.push({ name: names[records[0]], modules: modulesOf(own[0]).length });
-  }
+    row.records.push(i);
+    row.found.push({ name: names[i], modules: modulesOf(t).length });
+  });
   return [...rows.values()].map(({ at, group, done, records, found }) => {
     found.sort((a, b) => byNumber(a.name, b.name));
     const involved = found.map((x) => x.name);
     return {
       kind: 'bring',
       at,
-      title: `Porta ${list(involved)} per ${group.name}`,
+      title: BRING.title(involved, group.name),
       groups: [group],
       tables: involved,
       moves: found.map(({ name, modules }, i) => ({
         n: i + 1,
-        text:
-          modules === 1
-            ? `Porta il tavolo ${name} al suo nuovo posto.`
-            : `Porta ${modules} tavoli di ${name} al loro nuovo posto.`,
+        text: BRING.step(name, modules, found.length > 1),
         moves: [],
       })),
       modules: found.reduce((sum, x) => sum + x.modules, 0),
@@ -264,7 +276,7 @@ export function movesList(tables, reservations, env, sim, { now, moves }) {
   );
   const minute =
     now === null ? null : minuteOf(eveningOf(tables, reservations, env, sim), { at: now, now, moves: all });
-  const context = { tables, names: tableNames(tables, env), byId, sim, now, minute };
+  const context = { tables, names: tableNames(tables, env), byId, sim, env, now, minute };
   // Also the minutes when something should move and nothing can.
   const cuts = moments(tables)
     .slice(1)

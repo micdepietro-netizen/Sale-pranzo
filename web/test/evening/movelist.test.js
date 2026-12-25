@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { movesList } from '../../src/evening/movelist.js';
+import { keyOf } from '../../src/ui/sections/evening/movesData.js';
 import { table } from '../helpers.js';
 import { booking } from './drawn.kit.js';
 import { env, listOf, SIM, texts } from './moves.kit.js';
@@ -214,10 +215,10 @@ test('a table from storage is a row at the time its group needs it', () => {
   const entry = {
     kind: 'bring',
     at: 1260,
-    title: 'Porta R1 per Rossi',
+    title: 'Aggiungi R1 per Rossi',
     groups: [{ id: 1, name: 'Rossi', people: 4, arrival: 1260 }],
     tables: ['R1'],
-    moves: [{ n: 1, text: 'Porta il tavolo R1 al suo nuovo posto.', moves: [] }],
+    moves: [{ n: 1, text: 'Aggiungi 1 tavolo', moves: [] }],
     modules: 1,
     blocked: 0,
     occupied: [],
@@ -234,17 +235,17 @@ test('a table brought for a group already due is needed from then', () => {
   const reservations = [booking(1, 'Rossi', '19:30', 90, 4)];
   const [entry] = listOf([fromStorage(1100, { p: 1, k: 2 })], reservations, 1230);
   assert.deepEqual([entry.at, entry.late, entry.modules], [1215, true, 2]);
-  assert.deepEqual(texts(entry), ['Porta 2 tavoli di R1 al loro nuovo posto.']);
+  assert.deepEqual(texts(entry), ['Aggiungi 2 tavoli']);
 });
 
 test('the tables from storage of one group are one row, but a done one stays apart', () => {
   const reservations = [booking(1, 'Rossi', '21:00', 90, 8, {})];
   const tables = [fromStorage(1100, { p: 1 }), fromStorage(1500, { p: 1 })];
   const rows = (list) => listOf(list, reservations, 1230).map((e) => [e.title, e.records, e.done]);
-  assert.deepEqual(rows(tables), [['Porta R1 e R2 per Rossi', [0, 1], false]]);
+  assert.deepEqual(rows(tables), [['Aggiungi R1 e R2 per Rossi', [0, 1], false]]);
   assert.deepEqual(rows([{ ...tables[0], carried: true }, tables[1]]), [
-    ['Porta R1 per Rossi', [0], true],
-    ['Porta R2 per Rossi', [1], false],
+    ['Aggiungi R1 per Rossi', [0], true],
+    ['Aggiungi R2 per Rossi', [1], false],
   ]);
 });
 
@@ -254,8 +255,47 @@ test('one table from storage used twice is one row, for its first group', () => 
   const bring = listOf(tables, reservations, 1215).filter((e) => e.kind === 'bring');
   assert.deepEqual(
     bring.map((e) => [e.at, e.title, e.records]),
-    [[1230, 'Porta R1 per Rossi', [1]]],
+    [[1230, 'Aggiungi R1 per Rossi', [1]]],
   );
+});
+
+test('with more tables each step says which one', () => {
+  const reservations = [booking(1, 'Rossi', '21:00', 90, 8)];
+  const [entry] = listOf([fromStorage(1100, { p: 1, k: 2 }), fromStorage(1600, { p: 1 })], reservations, 1230);
+  assert.deepEqual(texts(entry), ['Aggiungi 2 tavoli per R1', 'Aggiungi 1 tavolo per R2']);
+  assert.equal(entry.modules, 3);
+});
+
+const brought = (list) => list.filter((e) => e.kind === 'bring').map((e) => [e.at, e.title, e.records, e.done]);
+
+test('the row passes to the next group when the first one of a reused table has cancelled', () => {
+  const reservations = [booking(2, 'Bianchi', '22:10', 60, 4)];
+  const tables = [fromStorage(1100, { e: 1310 }), fromStorage(1100, { p: 2, s: 1310 })];
+  assert.deepEqual(brought(listOf(tables, reservations, 1215)), [[1330, 'Aggiungi R1 per Bianchi', [0], false]]);
+  const carried = [{ ...tables[0], carried: true }, tables[1]];
+  assert.equal(brought(listOf(carried, reservations, 1215))[0][3], true);
+});
+
+test('a table not yet brought and then joined or divided keeps its row', () => {
+  const reservations = [booking(1, 'Rossi', '21:00', 90, 5), booking(2, 'Bianchi', '21:15', 90, 2)];
+  const joined = [fromStorage(1100, { e: 1225 }), at(1180, { e: 1225 }), at(1100, { k: 2, p: 1, s: 1225 })];
+  assert.deepEqual(brought(listOf(joined, reservations, 1215)), [[1260, 'Aggiungi R1 per Rossi', [0], false]]);
+  // Divided: the two parts go to two groups, the row is of the first to come.
+  const divided = [fromStorage(1100, { k: 2, e: 1225 }), at(1100, { p: 2, s: 1225 }), at(1180, { p: 1, s: 1225 })];
+  assert.deepEqual(brought(listOf(divided, reservations, 1215)), [[1260, 'Aggiungi R1 per Rossi', [0], false]]);
+  // Moved away whole: found where it went.
+  const slid = [fromStorage(1100, { e: 1225 }), at(1250, { p: 1, s: 1225 })];
+  assert.deepEqual(brought(listOf(slid, reservations, 1215)), [[1260, 'Aggiungi R1 per Rossi', [0], false]]);
+  // Dragged by hand, it is the same record somewhere else.
+  const dragged = [fromStorage(1600, { p: 1 })];
+  assert.deepEqual(brought(listOf(dragged, reservations, 1215)), [[1260, 'Aggiungi R1 per Rossi', [0], false]]);
+});
+
+test('the arrival changes the time of the row, not its key', () => {
+  const tables = [fromStorage(1100, { p: 1 })];
+  const row = (marks) => listOf(tables, [booking(1, 'Rossi', '21:00', 90, 4, marks)], 1241)[0];
+  assert.deepEqual([row({}).at, row({ arr: 1240 }).at], [1260, 1240]);
+  assert.equal(keyOf(row({ arr: 1240 })), keyOf(row({})));
 });
 
 test('no row for a table of before the opening, nor for one no group uses', () => {

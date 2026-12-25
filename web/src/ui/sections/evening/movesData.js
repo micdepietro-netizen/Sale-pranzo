@@ -15,7 +15,8 @@ export function movesNow() {
   return built.list;
 }
 
-export const keyOf = (entry) => `${entry.at}:${entry.records.join()}`;
+// The time of a row from storage follows the arrival of its group: not part of its key.
+export const keyOf = (entry) => `${entry.kind === 'bring' ? entry.kind : entry.at}:${entry.records.join()}`;
 
 /** What "Fatto" writes on the records of the entry. */
 const markOf = (entry) => (entry.kind === 'bring' ? 'carried' : 'done');

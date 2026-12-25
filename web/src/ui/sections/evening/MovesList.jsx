@@ -1,15 +1,21 @@
 // "Spostamenti": the moves of the evening in order of time.
 import { hhmm } from '../../../core/format.js';
+import { BRING } from '../../../evening/movelist.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { peopleText } from '../../plan/labels.js';
 import { keyOf, markDone, takeBack } from './movesData.js';
 
 /** "8 persone alle 21:45 · 1 tavolo da spostare" */
-function about({ groups, modules }) {
+function about({ kind, groups, modules }) {
   const people = groups.reduce((sum, g) => sum + g.people, 0);
   return [
     groups.length > 0 && `${peopleText(people)} alle ${hhmm(groups[0].arrival)}`,
-    modules > 0 && (modules === 1 ? '1 tavolo da spostare' : `${modules} tavoli da spostare`),
+    modules > 0 &&
+      (kind === 'bring'
+        ? BRING.count(modules)
+        : modules === 1
+          ? '1 tavolo da spostare'
+          : `${modules} tavoli da spostare`),
   ]
     .filter(Boolean)
     .join(' · ');

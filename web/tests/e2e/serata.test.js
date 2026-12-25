@@ -95,16 +95,16 @@ test('a table brought from storage is a row with "Fatto" and "Non fatto"', async
   const brought = list(section).filter({ hasText: 'per Bianchi' });
   assert.match(
     await brought.innerText(),
-    /22:00[\s\S]*Porta .* per Bianchi\s+4 persone alle 22:00 · 1 tavolo da spostare/,
+    /22:00[\s\S]*Aggiungi .* per Bianchi\s+4 persone alle 22:00 · 1 tavolo da aggiungere/,
   );
-  await section.getByRole('button', { name: /^Fatto: Porta .* per Bianchi/ }).click();
+  await section.getByRole('button', { name: /^Fatto: Aggiungi .* per Bianchi/ }).click();
   assert.equal((await saved(page)).tables[6].carried, true);
   assert.match(await brought.innerText(), /fatto/);
-  await section.getByRole('button', { name: /^Non fatto: Porta .* per Bianchi/ }).click();
+  await section.getByRole('button', { name: /^Non fatto: Aggiungi .* per Bianchi/ }).click();
   assert.equal((await saved(page)).tables[6].carried, undefined);
   await brought.getByRole('button', { name: /22:00/ }).click();
   const card = section.getByRole('group', { name: 'Spostamento' });
-  assert.match(await card.innerText(), /Porta il tavolo .* al suo nuovo posto\./);
+  assert.match(await card.innerText(), /Aggiungi 1 tavolo/);
   assert.equal(await section.locator('.move-made').count(), 1);
   assert.deepEqual(errors, []);
   await context.close();
