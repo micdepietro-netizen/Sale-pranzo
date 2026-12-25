@@ -26,6 +26,8 @@ import { closeSheet, LiveSheet } from './LiveSheet.jsx';
 /** Screen space of the controls of a phone: capsule and rooms above, the bar below. */
 const PHONE = { top: 124, right: 0, bottom: 82, left: 0 };
 const MARGIN = 12;
+/** Less than this over a sheet is no place to bring a table to. */
+const MIN_STRIP = 48;
 
 const VIEWS = [
   ['plan', 'Pianta'],
@@ -107,7 +109,9 @@ function LivePlan({ floor, open, selected }) {
       bottom: PHONE.bottom + Math.max(MARGIN, size.safeBottom),
     });
   const sheet = !tablet && selected >= 0 && covered > 0;
-  const area = base && sheet ? { ...base, bottom: Math.max(base.bottom, covered) } : base;
+  // A sheet that leaves no plan under the controls moves nothing.
+  const room = !!base && base.h - base.top - covered >= MIN_STRIP;
+  const area = base && sheet && room ? { ...base, bottom: Math.max(base.bottom, covered) } : base;
   const roomView = () => space?.view ?? roomCamera(liveRoom.peek(), base);
   const seen = () => {
     const { moved, lifted } = liveCamera.peek();
@@ -144,7 +148,7 @@ function LivePlan({ floor, open, selected }) {
       if (liveCamera.peek().lifted) lift(null);
       return;
     }
-    if (!sheet) return;
+    if (!sheet || !room) return;
     const at = seen();
     const bb = floor.all[selected].bb;
     if ((bb[1] + bb[3] - at.y) * at.k <= base.h - covered) return;

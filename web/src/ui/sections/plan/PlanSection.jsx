@@ -395,6 +395,9 @@ export function PlanSection() {
       keep = rects;
       to = fit(keep);
     }
+    // A tall sheet may leave a strip the table only fits in drawn tiny, or not at
+    // all: it keeps its place.
+    if (now.area.tight && (!to || to.k < from.k * 0.4)) return;
     // Where nothing clears every control, at least out from under the panel.
     let placed = to ?? reveal(from, bb, now.area);
     // Another table comes to the middle of the space left free above the sheet,

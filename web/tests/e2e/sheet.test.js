@@ -15,7 +15,8 @@ const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: tru
 
 let browser;
 before(async () => {
-  browser = await launch();
+  // The view is tested with a strip of plan over the sheet: see browser.cjs.
+  browser = Object.assign(await launch(), { shortSheet: true });
 });
 after(async () => {
   await browser.close();

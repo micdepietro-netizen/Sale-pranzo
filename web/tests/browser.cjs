@@ -40,12 +40,32 @@ function leaveLive() {
   watch.observe(document, { childList: true, subtree: true });
 }
 
+/**
+ * The sheet of a phone stopped at 80% of the page, which left a strip of plan
+ * over it. For the tests of how the view shows the touched table in that strip:
+ * how high the sheet rises now is in sheetheight.test.js.
+ */
+function shortSheet() {
+  const add = () => {
+    const style = document.createElement('style');
+    style.textContent = '.shell:not(.wide) .panel { max-height: 80% }';
+    document.documentElement.append(style);
+  };
+  if (document.documentElement) return add();
+  new MutationObserver((_, watch) => {
+    if (!document.documentElement) return;
+    watch.disconnect();
+    add();
+  }).observe(document, { childList: true });
+}
+
 /** Every context leaves Live, unless stayOnLive asks for the app as it opens. */
 async function launch() {
   const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   const newContext = browser.newContext.bind(browser);
   browser.newContext = async ({ stayOnLive, ...options } = {}) => {
     const context = await newContext(options);
+    if (browser.shortSheet) await context.addInitScript(shortSheet);
     if (!stayOnLive) await context.addInitScript(leaveLive);
     return context;
   };

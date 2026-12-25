@@ -13,7 +13,8 @@ const TALL = { viewport: { width: 412, height: 1142 }, device: { hasTouch: true,
 
 let browser;
 before(async () => {
-  browser = await launch();
+  // The view is tested with a strip of plan over the sheet: see browser.cjs.
+  browser = Object.assign(await launch(), { shortSheet: true });
 });
 after(async () => {
   await browser.close();

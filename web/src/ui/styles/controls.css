@@ -81,7 +81,9 @@
   left: 8px;
   right: 8px;
   bottom: max(8px, env(safe-area-inset-bottom, 0px));
-  max-height: 80%;
+  /* As high as its content asks, up to under the controls at the top: the
+     capsule of Pianta and a gap, more with large text. It scrolls only there. */
+  max-height: calc(100% - var(--top) - 3.75rem - max(8px, env(safe-area-inset-bottom, 0px)));
   border-radius: var(--radius-sheet);
   display: flex;
   flex-direction: column;
