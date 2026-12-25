@@ -279,6 +279,23 @@ test('deleted with changes that the plan on screen does not have: they were not 
   assert.match(lastingText(lasting.value), /: le tue modifiche non sono state inviate\.$/);
 });
 
+test('deleted with an older copy of the same name on screen: the changes were not sent', async () => {
+  // The copy does not have the table either, but it is another evening.
+  ctx.S.scen['31/12'] = { tables: [table('z', 2000)], res: [], zones: [], savedAt: 1 };
+  lose();
+  ctx.S.tables.splice(1, 1);
+  ctx.refresh();
+  await wait();
+  await reopenPage();
+  await actions.open('31/12');
+  server.delete('31/12');
+  down = false;
+  await retry();
+  await hello();
+  await wait(500);
+  assert.match(lastingText(lasting.value), /: le tue modifiche non sono state inviate\.$/);
+});
+
 test('a change made while the evening is being opened again is not lost', async () => {
   const read = api.get;
   let release;

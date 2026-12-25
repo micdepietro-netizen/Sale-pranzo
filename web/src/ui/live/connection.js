@@ -237,7 +237,8 @@ function gone(name, onScreen = ctx.S.name === name) {
 
 /** The plan on screen is that evening, with these changes in it. */
 function onPlan(name, ops) {
-  if (ctx.S.name !== name) return false;
+  // With "opened", it is a copy of this device that has the same name.
+  if (ctx.S.name !== name || ctx.S.opened) return false;
   const doc = toDoc(ctx.S, newTableId);
   return !diff(doc, applyOps(doc, ops)).length;
 }
