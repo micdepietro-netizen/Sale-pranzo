@@ -9,12 +9,14 @@ const APP = path.resolve(__dirname, '..', 'dist', 'index.html');
 /**
  * The app opens on Live, and most tests start elsewhere: at every load goes, as
  * soon as the page is drawn, to the section its saved state names, or else to
- * Pianta. The app writes "live" over that name, so it is read as it is written.
+ * Pianta. The app writes "live" over that name, so it is read just before the
+ * first write. The storage is never touched as the document starts: on a file
+ * page a state written just before a reload is then often lost.
  */
 function leaveLive() {
-  // A blank page has no storage. And where the Android app sends what waits, a
-  // click of the test would count as work of a person: it stays as it opens.
-  if (location.protocol === 'about:' || location.hash === '#send') return;
+  // Where the Android app sends what waits, a click of the test would count as
+  // work of a person: the page stays as it opens.
+  if (location.hash === '#send') return;
   const sections = { layout: 'plan', sim: 'evening', bookings: 'bookings', evening: 'evening', more: 'more' };
   let to = 'plan';
   const note = (state) => {
@@ -27,10 +29,14 @@ function leaveLive() {
       // Not a saved state: nothing is named.
     }
   };
-  note(localStorage.getItem('simSale2'));
   const { setItem } = Storage.prototype;
+  let first = true;
   Storage.prototype.setItem = function (key, value) {
-    if (key === 'simSale2') note(value);
+    if (key === 'simSale2') {
+      if (first) note(this.getItem(key));
+      first = false;
+      note(value);
+    }
     return setItem.call(this, key, value);
   };
   const watch = new MutationObserver(() => {
@@ -114,10 +120,20 @@ async function openApp(
   return { page, context, errors };
 }
 
-/** Aspetta la fine dei calcoli in corso. */
+/**
+ * Aspetta la fine dei calcoli in corso. And, on Pianta, its drawing: a section
+ * gone to after the opening is measured a frame later, and is empty until then.
+ */
 function idle(page) {
   return page.waitForFunction(
-    () => !document.documentElement.hasAttribute('data-busy') && document.getElementById('app').childElementCount > 0,
+    () => {
+      const plan = document.querySelector('#section-plan:not([hidden]) .plan-section');
+      return (
+        !document.documentElement.hasAttribute('data-busy') &&
+        document.getElementById('app').childElementCount > 0 &&
+        !(plan?.clientWidth && !plan.querySelector(':scope > .plan'))
+      );
+    },
     null,
     { timeout: 600000 },
   );
