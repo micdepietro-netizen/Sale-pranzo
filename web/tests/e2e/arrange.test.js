@@ -28,7 +28,7 @@ import {
   useBrowser,
 } from './arrange.kit.mjs';
 
-const { fingers, idle, openApp } = browserHelpers;
+const { fingers, idle, openApp, openCard } = browserHelpers;
 
 useBrowser();
 
@@ -90,7 +90,7 @@ test('on a tablet the options are in the right panel while no table is touched',
   assert.equal(await arrow(page).count(), 0);
   // Back has nothing to close here.
   assert.equal(await page.evaluate(() => window.appBack()), false);
-  await page.locator('[data-table="Q2"]').click();
+  await openCard(page.locator('[data-table="Q2"]'));
   assert.equal(await region.count(), 0);
   await arrow(page).press('Enter');
   assert.equal(await region.count(), 1);
@@ -212,7 +212,7 @@ test('a calculation that fails leaves the plan and says so for a moment', async 
 
 test('arranging closes the panel of the touched table', async () => {
   const { page, context, errors } = await openApp(browser, { ...TABLET, ...(await arranged()) });
-  await page.locator('[data-table="Q2"]').click();
+  await openCard(page.locator('[data-table="Q2"]'));
   await main(page).click();
   await idle(page);
   assert.equal(await page.getByRole('dialog').count(), 0);
@@ -391,7 +391,7 @@ test('the options do not follow to another section', async () => {
   const { page, context, errors } = await openApp(browser, TABLET);
   const tab = (name) => page.getByRole('tab', { name });
   const leave = async () => {
-    await page.locator('[data-table="Q2"]').click();
+    await openCard(page.locator('[data-table="Q2"]'));
     await arrow(page).click();
     await tab('Serata').click();
   };
@@ -483,7 +483,7 @@ test('opening the options switches off the add and free zone modes', async () =>
       const { page, context, errors } = await openApp(browser, { ...o, ...start });
       const touch = await fingers(page);
       // On a tablet the arrow is there only while a table is touched.
-      if (tablet) await page.locator('[data-table="Q2"]').click();
+      if (tablet) await openCard(page.locator('[data-table="Q2"]'));
       await button(page, mode).click();
       const before = await state(page);
       await arrow(page).click();

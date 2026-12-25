@@ -1,14 +1,14 @@
-// The only modal of the app: it asks before something that cannot be undone.
+// The only modal of the app: it asks before something that cannot be undone, or tells a result.
 import { render } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 
-function Confirm({ title, text, content, action, danger, onAnswer }) {
+function Confirm({ title, text, content, action, danger, single, centered, onAnswer }) {
   const dialog = useRef(null);
   useLayoutEffect(() => dialog.current.showModal(), []);
   return (
     // Escape closes it without a return value.
     <dialog
-      class="confirm"
+      class={centered ? 'confirm centered' : 'confirm'}
       aria-label={title}
       ref={dialog}
       onClose={() => onAnswer(dialog.current.returnValue === 'yes')}
@@ -17,8 +17,8 @@ function Confirm({ title, text, content, action, danger, onAnswer }) {
       {text && <p>{text}</p>}
       {content}
       <form method="dialog">
-        <button autofocus>Annulla</button>
-        <button value="yes" class={danger ? 'act' : 'primary'}>
+        {!single && <button autofocus>Annulla</button>}
+        <button value="yes" class={danger ? 'act' : 'primary'} autofocus={single}>
           {action}
         </button>
       </form>
@@ -32,7 +32,8 @@ let shown = null;
 /**
  * Resolves to true for the action, false for "Annulla" or Escape. danger: the
  * action makes something disappear, and is red; the others have the color of the main action. content: more
- * than a text, drawn above the buttons. A question asked while another is open
+ * than a text, drawn above the buttons. single: only the action, to tell
+ * something. centered: the title in the middle. A question asked while another is open
  * waits for its answer.
  */
 export function ask(question) {

@@ -96,10 +96,22 @@ test('the card: drawing, shape, the measures on two lines, the switches, the act
       'Posti per lato',
     ]);
 
+    // A line keeps the same card: only the buttons of the arm, which it has not, are off.
     await card(page).getByRole('radio', { name: 'In linea' }).click();
-    assert.equal(await card(page).locator('.sizes-line').count(), 1);
-    assert.equal(await card(page).getByRole('group', { name: 'Braccio' }).count(), 0);
-    assert.equal(await button(card(page), 'Verticale').count(), 0);
+    const off = () =>
+      card(page)
+        .locator('.panel-content > :not(.art-box) [aria-disabled="true"]')
+        .evaluateAll((all) =>
+          all.map((e) => e.closest('.stepper')?.getAttribute('aria-label') ?? e.textContent.trim()),
+        );
+    assert.deepEqual(await card(page).locator('.panel-content .card:not(.sizes) .row-text').allTextContents(), names);
+    const arm = card(page).getByRole('group', { name: 'Braccio' });
+    assert.equal(await arm.locator('b').textContent(), '0 Braccio');
+    assert.deepEqual(await off(), ['Braccio', 'Braccio', 'Posti per lato']);
+    await button(arm, 'Aggiungi un modulo').click({ force: true });
+    assert.deepEqual([(await first(page)).sh, (await first(page)).a], ['I', 0]);
+    await button(card(page), 'Verticale').click();
+    assert.equal(await button(card(page), 'Verticale').getAttribute('aria-pressed'), 'true');
     await card(page).getByRole('radio', { name: 'A U' }).click();
     assert.equal(await card(page).getByRole('group', { name: 'Bracci', exact: true }).count(), 1);
     await end(app);

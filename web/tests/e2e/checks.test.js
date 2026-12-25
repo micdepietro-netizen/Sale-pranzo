@@ -396,7 +396,7 @@ test('a long evening name is shown as written, shortened, and the buttons stay o
 test('from the options or a table, the capsule leads to Altro with the bottom bar working', async () => {
   for (const open of [
     (page) => button(page, 'Opzioni per disporre').click(),
-    async (page) => (await fingers(page)).tap(center(await table(page, 'Q1').locator('.top').boundingBox())),
+    async (page) => (await fingers(page)).doubleTap(center(await table(page, 'Q1').locator('.top').boundingBox())),
   ]) {
     const { page, context, errors } = await openApp(browser, { ...PHONE, ...plan(NEAR) });
     await open(page);
@@ -449,7 +449,7 @@ test('a table with a problem carries a mark that covers nothing of it, of one si
     await page.mouse.wheel(0, -300);
     await settled(page);
     assert.equal(await check(), size);
-    await (await fingers(page)).tap(center(await table(page, 'Q1').locator('.top').boundingBox()));
+    await (await fingers(page)).doubleTap(center(await table(page, 'Q1').locator('.top').boundingBox()));
     await settled(page);
     assert.equal(await check(), size);
     assert.deepEqual(errors, []);
@@ -544,7 +544,7 @@ test('the distances of the touched table stay in sight above its sheet', async (
       const { page, context, errors } = await openApp(browser, o);
       if (id === 'R2') await button(page, 'Tutte').click();
       await settled(page);
-      await (await fingers(page)).tap(center(await table(page, id).locator('.top').boundingBox()));
+      await (await fingers(page)).doubleTap(center(await table(page, id).locator('.top').boundingBox()));
       await settled(page);
       assert.ok((await page.locator('.plan .distance.own').count()) > 0);
       assert.deepEqual(await hiddenLabels(page), [], `${o.viewport.width} ${id}`);
@@ -565,7 +565,7 @@ test('from the sheet of another table, the capsule brings the problem on screen 
       .click();
     await settled(page);
     const other = await page.locator('[data-table]:not(.bad)').getAttribute('data-table');
-    await (await fingers(page)).tap(center(await table(page, other).locator('.top').boundingBox()));
+    await (await fingers(page)).doubleTap(center(await table(page, other).locator('.top').boundingBox()));
     await settled(page);
     await capsule(page).click();
     await settled(page);
@@ -575,7 +575,7 @@ test('from the sheet of another table, the capsule brings the problem on screen 
     // It is the view the person has asked for: another sheet gives it back.
     const view = () => page.locator('.plan > g').getAttribute('style');
     const asked = await view();
-    await (await fingers(page)).tap(center(await table(page, 'Q1').locator('.top').boundingBox()));
+    await (await fingers(page)).doubleTap(center(await table(page, 'Q1').locator('.top').boundingBox()));
     await settled(page);
     await button(page.getByRole('dialog'), 'Chiudi').click();
     await settled(page);

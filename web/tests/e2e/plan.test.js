@@ -445,36 +445,37 @@ test('tables are buttons: Tab reaches them, Enter and Space touch them', async (
   await context.close();
 });
 
-test('with touch the first touch selects and does not move, the second drags', async () => {
+test('with touch a drag pans until a tap has marked the table', async () => {
   const { page, context, errors } = await two(TALL);
   const touch = await fingers(page);
   const k = await scale(page);
   let from = await center(page, 'Q1');
   const view = await screenOf(page, 0, 0);
-  // Moving at once pans.
-  // Upwards too: the card of a straight table is tall, and the table must stay
-  // above it to be dragged next.
+  // Moving at once pans, and marks nothing.
   await touch.drag(from, offset(from, -60, -200));
   await frame(page);
-  assert.deepEqual(await touched(page), ['Q1']);
+  assert.deepEqual(await touched(page), []);
   assert.deepEqual([(await tables(page))[0].x, (await tables(page))[0].y], [1600, 800]);
   assert.ok(Math.abs((await screenOf(page, 0, 0)).x - (view.x - 60)) < 2, 'the view moved');
 
+  await touch.tap(await center(page, 'Q1'));
+  await frame(page);
+  assert.deepEqual(await touched(page), ['Q1']);
   from = await center(page, 'Q1');
   await touch.drag(from, offset(from, 100 * k, 100 * k));
   await frame(page);
   const [moved] = await tables(page);
   assert.ok(Math.abs(moved.x - 1700) <= 5 && Math.abs(moved.y - 900) <= 5, `${moved.x},${moved.y}`);
 
-  // Another table is selected on touch down, and a tap on an empty spot lets go.
-  // Without the sheet of the first one, which may still be sliding over it.
-  await button(page, 'Chiudi').click();
-  await settled(page);
+  // Another table is marked when the finger is lifted, and a tap on an empty
+  // spot lets go.
   const other = await center(page, 'Q2');
   await touch.start(other);
   await frame(page);
-  assert.deepEqual(await touched(page), ['Q2']);
+  assert.deepEqual(await touched(page), ['Q1']);
   await touch.end();
+  await frame(page);
+  assert.deepEqual(await touched(page), ['Q2']);
   await settled(page);
   await touch.tap(await screenOf(page, 2200, 1000));
   await frame(page);
@@ -554,7 +555,7 @@ test('a second finger ends the drag where it is, and so does a cancel', async ()
   const touch = await fingers(page);
   const k = await scale(page);
   let from = await center(page, 'Q1');
-  await touch.tap(from);
+  await touch.doubleTap(from);
   // The view moves the table above the sheet, which is tall.
   await page.waitForTimeout(100);
   await settled(page);
@@ -571,6 +572,9 @@ test('a second finger ends the drag where it is, and so does a cancel', async ()
   assert.ok(Math.abs((await tables(page))[0].x - 1700) <= 5);
   assert.equal((await tables(page))[0].y, 800);
 
+  // The two fingers took the mark away.
+  await touch.tap(await center(page, 'Q1'));
+  await settled(page);
   from = await center(page, 'Q1');
   await touch.start(from);
   await touch.move(offset(from, 0, 100 * (await scale(page))));
@@ -868,11 +872,13 @@ test('a touched free table keeps an outline in the room color inside the white o
 
 test('the outline of a touched table keeps its width at every zoom', async () => {
   const { page, context } = await openApp(browser, PHONE);
-  await table(page, 'Q2').focus();
-  await page.keyboard.press('Enter');
+  // Marked by one click: the sheet of its card would hide "Tutte".
+  await table(page, 'Q2').click();
   const home = await outlineWidth(page, 'Q2');
   await button(page, 'Tutte').click();
   await settled(page);
+  // The whole plan was asked for: the mark went away, a click puts it back.
+  await table(page, 'Q2').click();
   for (const width of [home, await outlineWidth(page, 'Q2')]) assert.ok(width >= 2.5 && width < 3.5, String(width));
   await context.close();
 });

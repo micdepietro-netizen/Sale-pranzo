@@ -50,6 +50,14 @@ const UPDATE = {
 const SHARED = [
   ['altro, connected', (page) => more(page)],
   [
+    'popup of a new version',
+    async (page) => {
+      await more(page);
+      await page.locator('.updates').getByRole('button', { name: 'Aggiorna', exact: true }).click();
+      await page.getByRole('dialog', { name: 'Disponibile v3.0.2' }).waitFor();
+    },
+  ],
+  [
     'saved evenings on the server',
     async (page) => {
       await more(page, /^Serate salvate/);

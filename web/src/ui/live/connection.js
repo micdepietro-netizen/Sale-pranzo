@@ -518,7 +518,13 @@ export async function connect(config) {
     store: store(),
     listening,
   });
-  live.updates = new Updates({ api, onChange: () => live.render() });
+  const updates = new Updates({
+    api,
+    onChange: () => live.render(),
+    onTick: () => live.updatesUI.onTick(),
+    onResult: (result) => live.updatesUI.onResult(updates, result),
+  });
+  live.updates = updates;
   watchPage();
   openEvents();
   presenceTimer = setInterval(everyPresence, PRESENCE_MS);

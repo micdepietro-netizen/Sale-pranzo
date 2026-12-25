@@ -141,6 +141,9 @@ export function TableAnswer({ booking: r, onTime }) {
   // While it is asked again the answer keeps its room.
   const pending = blank || (asking && looking && timed && !others);
   const height = useRef(0);
+  // A booking opened without a table is asked at once: its line has its room from
+  // the start, as the sheet keeps the height it opens with.
+  const expected = useRef(wanted && !own);
   useLayoutEffect(() => {
     if (!pending) height.current = box.current?.offsetHeight ?? 0;
   });
@@ -233,7 +236,13 @@ export function TableAnswer({ booking: r, onTime }) {
   // Without the number of tables nothing is asked and nothing is said.
   if (!askable(r) || !stock || !wanted) return null;
   const room = pending && height.current ? { minHeight: `${height.current}px` } : undefined;
-  const content = line();
+  const soon = blank && !room && expected.current && (
+    <p class="answer-yes" style={{ visibility: 'hidden' }}>
+      <Icon name="check" />
+      &nbsp;
+    </p>
+  );
+  const content = soon || line();
   if (!content && !room) return null;
   return (
     <div class="table-answer" role="status" ref={box} style={room}>

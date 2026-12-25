@@ -15,11 +15,13 @@ import { watchScreen } from './screen.js';
 import { currentSnapshot, load, save } from './storage.js';
 import { back, busy, panel, section } from './view.js';
 
-/** The panel of the touched table is open as long as Pianta shows one. */
+/** The card of the marked table is shown when open and Pianta is. */
 function followSelection() {
   // Read, so that a change of what is touched runs this again.
   void rev.value;
-  const open = section.value === 'plan' && !!ctx.S.tables[ctx.sel];
+  // Gone with its table, however that went.
+  if (!ctx.S.tables[ctx.sel]) ctx.card = false;
+  const open = section.value === 'plan' && ctx.card;
   const shown = panel.peek()?.kind === 'table';
   if (open && !shown) panel.value = { kind: 'table', close: () => select(-1) };
   else if (!open && shown) panel.value = null;

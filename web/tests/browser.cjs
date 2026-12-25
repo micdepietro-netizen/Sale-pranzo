@@ -67,6 +67,10 @@ async function fingers(page) {
       await send('touchStart', [p]);
       await send('touchEnd');
     },
+    /** Two taps close together: the events are queued at once, not one by one. */
+    async doubleTap(p) {
+      await Promise.all([send('touchStart', [p]), send('touchEnd'), send('touchStart', [p]), send('touchEnd')]);
+    },
     async drag(from, to, steps = 6) {
       await send('touchStart', [from]);
       for (let i = 1; i <= steps; i++) {
@@ -78,6 +82,9 @@ async function fingers(page) {
     },
   };
 }
+
+/** Opens the card of a table as a person does with a mouse; with fingers, doubleTap(). */
+const openCard = (table, options) => table.dblclick(options);
 
 /**
  * "Disponi i tavoli" needs the number of tables and does nothing without it:
@@ -100,4 +107,4 @@ async function keepPlan(page) {
   if (await keep.count()) await keep.click();
 }
 
-module.exports = { APP, launch, openApp, idle, fingers, giveStock, keepPlan };
+module.exports = { APP, launch, openApp, idle, fingers, openCard, giveStock, keepPlan };

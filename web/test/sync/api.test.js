@@ -235,3 +235,11 @@ test('an answer without the evening in it is an error, not an empty evening', as
   const whole = { name: 'A', seq: 3, doc: { t: {}, r: {} } };
   assert.deepEqual(await serverApi('h', '1', async () => json(200, whole)).get('A'), whole);
 });
+
+test('a refusal carries the seconds to wait, when the server says them', async () => {
+  const refuse = (headers) => serverApi('h', '1', async () => ({ ...json(429, { error: 'presto' }), headers }));
+  const after = (value) => refuse(new Headers(value === null ? {} : { 'retry-after': value }));
+  await assert.rejects(after('42').askUpdate('check'), { status: 429, retryAfter: 42 });
+  for (const value of [null, 'domani'])
+    await assert.rejects(after(value).askUpdate('check'), (e) => e.status === 429 && e.retryAfter === undefined);
+});

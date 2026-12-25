@@ -74,6 +74,8 @@ func (a *App) appPage(w http.ResponseWriter, _ *http.Request) {
 	a.serveFile(w, "index.html", "text/html; charset=utf-8", "")
 }
 
+// apk is always at the same address, which the installed apps know; the file it
+// saves says its version.
 func (a *App) apk(w http.ResponseWriter, _ *http.Request) {
-	a.serveFile(w, apkName, "application/vnd.android.package-archive", apkName)
+	a.serveFile(w, apkName, "application/vnd.android.package-archive", "simulatore-sale-"+a.Version+".apk")
 }

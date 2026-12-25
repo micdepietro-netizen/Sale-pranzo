@@ -5,7 +5,7 @@ import browserHelpers from '../browser.cjs';
 import { moving } from './serata.kit.mjs';
 import timed from './timed.cjs';
 
-const { APP, fingers, launch, openApp } = browserHelpers;
+const { APP, fingers, launch, openApp, openCard: openTable } = browserHelpers;
 
 const PHONE = { viewport: { width: 412, height: 892 }, device: { hasTouch: true, isMobile: true } };
 const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: true, isMobile: true } };
@@ -174,7 +174,7 @@ test('opening an evening brings its tables, and can be undone', async () => {
   };
   const { page, context, errors } = await openApp(browser, saved({ tables: [at(1600, 800)], res: [], scen }));
   // Touch the only table, so that opening has something to let go of.
-  await page.locator('[data-table]').click();
+  await openTable(page.locator('[data-table]'));
   await dialog(page).waitFor();
   await tab(page, 'Altro').click();
   await more(page)

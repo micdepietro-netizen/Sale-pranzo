@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -87,7 +88,9 @@ func (a *App) askUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := a.clock()
-	if in.Action == update.Check && now.Sub(a.lastCheck) < checkEvery {
+	if left := checkEvery - now.Sub(a.lastCheck); in.Action == update.Check && left > 0 {
+		// Whole seconds, rounded up: the page counts them down.
+		w.Header().Set("Retry-After", strconv.Itoa(int((left+time.Second-1)/time.Second)))
 		writeError(w, http.StatusTooManyRequests, "Controllo appena chiesto: riprova tra un minuto.")
 		return
 	}

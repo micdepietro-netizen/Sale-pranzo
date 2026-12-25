@@ -117,6 +117,9 @@ func TestAskForAnUpdate(t *testing.T) {
 	if r = u.post(t, check); r.code != http.StatusTooManyRequests || r.json(t)["error"] == nil {
 		t.Fatalf("too soon: %d %q", r.code, r.body)
 	}
+	if got := r.header.Get("Retry-After"); got != "1" {
+		t.Fatalf("seconds left: %q", got)
+	}
 	// Confirming right after the check is allowed.
 	if r = u.post(t, install); r.code != http.StatusAccepted || u.request() != "install" {
 		t.Fatalf("install: %d %q", r.code, u.request())
@@ -188,5 +191,25 @@ func TestUpdateRequestNotWritten(t *testing.T) {
 	// The failure does not use up the request of this minute.
 	if r := u.post(t, check); r.code != http.StatusInternalServerError {
 		t.Fatalf("%d", r.code)
+	}
+}
+
+func TestTooSoonSaysTheSecondsLeft(t *testing.T) {
+	u := newUpdateServer(t)
+	u.post(t, check)
+	start := u.now
+	for _, c := range []struct {
+		after time.Duration
+		want  string
+	}{{0, "60"}, {time.Millisecond, "60"}, {15 * time.Second, "45"}, {time.Minute - time.Millisecond, "1"}} {
+		u.now = start.Add(c.after)
+		r := u.post(t, check)
+		if r.code != http.StatusTooManyRequests || r.header.Get("Retry-After") != c.want {
+			t.Errorf("after %s: %d, Retry-After %q", c.after, r.code, r.header.Get("Retry-After"))
+		}
+		// The page inside the app, of another origin, may read it.
+		if got := r.header.Get("Access-Control-Expose-Headers"); got != "Retry-After" {
+			t.Errorf("exposed: %q", got)
+		}
 	}
 }

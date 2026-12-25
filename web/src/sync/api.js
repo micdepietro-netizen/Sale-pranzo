@@ -119,7 +119,13 @@ export function serverApi(base, pin, fetchFn = (...a) => fetch(...a), timeout = 
     // While in doubt only a ping can tell that the server is current again.
     if (path !== PING && !unsure) tellServerAge(false);
     if (res.status === OUTDATED_STATUS) tellOutdated();
-    if (!res.ok) throw new ServerError(res.status, data.error || `Errore ${res.status} dal server.`);
+    if (!res.ok) {
+      const error = new ServerError(res.status, data.error || `Errore ${res.status} dal server.`);
+      // Seconds to wait before asking again, from a server that says it.
+      const after = Number(res.headers?.get('retry-after'));
+      if (after > 0) error.retryAfter = after;
+      throw error;
+    }
     return data;
   }
   /** Whether the ping says that the server is older than this page. */

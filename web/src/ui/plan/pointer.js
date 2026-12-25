@@ -2,7 +2,18 @@
 import { signal } from '@preact/signals';
 import { standOf } from '../../evening/stand.js';
 import { ROOMS } from '../../plan/rooms.js';
-import { addAt, addZone, change, deleteSelected, deleteZone, drop, moveTo, rotate, select } from '../actions/tables.js';
+import {
+  addAt,
+  addZone,
+  change,
+  deleteSelected,
+  deleteZone,
+  drop,
+  moveTo,
+  openCard,
+  rotate,
+  select,
+} from '../actions/tables.js';
 import { ctx } from '../context.js';
 import { snap5 } from '../dom.js';
 import { holdMinute } from '../moment.js';
@@ -179,16 +190,16 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
       return;
     }
     const i = +table.dataset.index;
-    // A finger drags only a table touched before, so that panning stays easy.
+    const t = ctx.S.tables[i];
+    // A finger drags only a table marked before, so that panning stays easy.
     const drags = !busy.peek() && (e.pointerType === 'mouse' || ctx.sel === i);
     focus(table);
     press.value = 'held';
-    select(i);
+    // Marked only once the press proves a tap or a drag: see finish() and move().
     if (!drags) {
-      gesture = { ...base, kind: 'pan' };
+      gesture = { ...base, kind: 'pan', table: t };
       return;
     }
-    const t = ctx.S.tables[i];
     const [x, y] = onPlan(at);
     const members = standOf(ctx.S.tables, t);
     taken = members;
@@ -204,6 +215,7 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
     const { area } = current();
     if (gesture.kind === 'pinch') {
       if (pointers.size < 2) return;
+      unmark();
       const { center, spread } = pinch();
       const scaled = zoomAt(current().camera, ...gesture.center, spread / gesture.spread, area);
       keep.zoomed(pan(scaled, center[0] - gesture.center[0], center[1] - gesture.center[1], area));
@@ -212,12 +224,18 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
     }
     gesture.at = at;
     if (!gesture.moved && distance(at, gesture.start) < gesture.slop) return;
+    const first = !gesture.moved;
     gesture.moved = true;
     if (gesture.kind === 'pan') {
+      // Moving the plan takes the mark away, unless a busy page holds its table.
+      if (first && !(gesture.table && gesture.table === ctx.S.tables[ctx.sel])) unmark();
       const now = current();
       keep.panned(pan(now.camera, at[0] - gesture.last[0], at[1] - gesture.last[1], area), area, now.room);
       gesture.last = at;
     } else if (gesture.kind === 'drag') {
+      // A table dragged with the mouse is marked, without opening its card.
+      const i = locate(gesture);
+      if (i >= 0) markByHand(i);
       press.value = 'drag';
       frame ||= requestAnimationFrame(follow);
     } else if (gesture.erase === null) {
@@ -227,24 +245,60 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
     }
   }
 
+  /**
+   * Marks table i, -1 for none, by a gesture on the plan: a card it closes
+   * leaves the view where it is. Under a drag the mark stays.
+   */
+  const markByHand = (i) => {
+    if (i === ctx.sel) return;
+    current().leave?.();
+    select(i);
+  };
+  /** Every other action on the plan takes the mark away. */
+  const unmark = () => {
+    if (!still && press.peek() !== 'drag') markByHand(-1);
+  };
+
+  /** The sheets of the arranging options and of the checks close at a tap on the plan of a phone. */
+  const shutSheets = () => {
+    if (['arrange', 'checks'].includes(panel.peek()?.kind) && !wide.peek()) panel.value = null;
+  };
+
+  /**
+   * True at the second of two taps close together on the same thing, a table or
+   * null for the empty plan, with nothing else done in between.
+   */
+  function twice(e, at, table) {
+    const near = lastTap && e.timeStamp - lastTap.time < DOUBLE_MS && distance(at, lastTap.at) < DOUBLE_PX;
+    // Another device may send a new copy of a table, with the same id.
+    const same = near && (lastTap.table === table || (!!table?.id && lastTap.table?.id === table.id));
+    lastTap = same ? null : { time: e.timeStamp, at, table };
+    return same;
+  }
+
+  /** A tap marks a table, a double tap opens its card. */
+  function tapTable(e, g) {
+    const i = locate(g);
+    if (i < 0) return;
+    shutSheets();
+    if (twice(e, g.at, g.table)) openCard(i);
+    else markByHand(i);
+  }
+
   function tap(e, at) {
     if (!still && mode.peek() === 'add') {
       // One table at a time.
       if (addAt(...onPlan(at))) mode.value = null;
       return;
     }
-    if (lastTap && e.timeStamp - lastTap.time < DOUBLE_MS && distance(at, lastTap.at) < DOUBLE_PX) {
+    if (twice(e, at, null)) {
       // Back to the chosen room.
       keep.chosen();
-      lastTap = null;
       return;
     }
-    lastTap = { time: e.timeStamp, at };
     if (still) return;
     select(-1);
-    // The sheets of the arranging options and of the checks close as the one of
-    // a table does.
-    if (['arrange', 'checks'].includes(panel.peek()?.kind) && !wide.peek()) panel.value = null;
+    shutSheets();
   }
 
   /** The pointer is lifted, or the system took it. */
@@ -273,6 +327,9 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
     }
     if (pointers.size) return;
     press.value = null;
+    const tapped = !gesture.moved && !cancelled && (gesture.empty || !!gesture.table);
+    // Anything else done between two taps keeps them apart.
+    if (!tapped) lastTap = null;
     if (gesture.kind === 'drag') {
       finishDrag();
       // The last step may find the table gone and hold it again.
@@ -283,9 +340,10 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
       if (gesture.erase !== null) {
         if (!cancelled) deleteZone(gesture.erase);
       } else if (drawn) addZone(drawn);
-    } else if (gesture.empty && !gesture.moved && !cancelled) {
+    } else if (gesture.empty && tapped) {
       tap(e, gesture.at);
     }
+    if (gesture.table && tapped) tapTable(e, gesture);
     gesture = null;
   }
 
@@ -297,6 +355,8 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
     // A pinch on a trackpad comes as ctrl and small deltas; a wheel notch with
     // ctrl must not jump.
     const factor = e.ctrlKey ? Math.exp(-Math.min(25, Math.max(-25, delta)) * 0.01) : Math.exp(-delta * 0.0015);
+    lastTap = null;
+    unmark();
     keep.zoomed(zoomAt(current().camera, ...local(e), factor, area));
   }
 
@@ -319,6 +379,7 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
   };
 
   function key(e) {
+    lastTap = null;
     if (still || e.ctrlKey || e.metaKey || e.altKey) return;
     // Nothing changes under a drag; Tab still moves the focus.
     if (gesture?.kind === 'drag') {
@@ -341,7 +402,7 @@ export function bindPlan(svg, current, { still = false, view = camera } = {}) {
     }
     if (table && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
-      select(+table.dataset.index);
+      openCard(+table.dataset.index);
       // Chosen with the keys: the focus goes to its panel.
       panel.value = { ...panel.peek(), focus: {} };
       return;
