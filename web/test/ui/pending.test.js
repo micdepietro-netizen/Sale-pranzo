@@ -191,3 +191,17 @@ test('no room for one more record until the old ones go: it is still kept', asyn
   assert.deepEqual((await store(storage, null, 'b').take('31/12', A)).ops, [op('1')]);
   assert.deepEqual([...storage.map.keys()], [PENDING_KEY + 'b ' + A + ' 31/12']);
 });
+
+test('two records that name each other: the changes are not lost', async () => {
+  const storage = fakeStorage();
+  store(storage, null, 'a').write(record([op('1')]));
+  const at = time;
+  // "a" did not answer: "b" takes its record and is closed before writing again.
+  const first = await store(storage, null, 'b').take('31/12', A);
+  assert.equal(first.at, at, 'what is handed over keeps the time of the changes');
+  // "a" takes it back, and its page dies before it removes the other one.
+  await store(dying(storage, 1), null, 'a').take('31/12', A);
+  const c = store(storage, null, 'c');
+  assert.equal(c.count(A), 1);
+  assert.deepEqual((await c.take('31/12', A)).ops, [op('1')]);
+});

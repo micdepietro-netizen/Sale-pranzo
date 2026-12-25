@@ -150,7 +150,8 @@ export function pendingStore({ storage, channel, tab, later = setTimeout, now = 
         // Written before the others go, naming them: a page closed in between
         // loses nothing and leaves nothing twice.
         const took = taken.filter((r) => !own(r.key)).map((r) => `${r.at} ${r.key}`);
-        const written = write({ ...kept, took });
+        // Later than what it names: two records can never name each other.
+        const written = write({ ...kept, at: at + 1, took });
         drop();
         // No room until they are gone.
         if (!written) write(kept);
