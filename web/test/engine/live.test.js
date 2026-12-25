@@ -202,6 +202,22 @@ test('during service "Disponi" adds a table for who is out and moves nobody', ()
   assertClean(tables, reservations, input);
 });
 
+test('during service the largest first are tried too when someone is left out', () => {
+  const reservations = [...COUPLE, group(2, 2, '21:00'), group(3, 8, '21:15')];
+  const input = inputFor(reservations, { tables: SET, now: 1215, ...stocked(4) });
+  const run = updateEvening(input);
+  let step = run.next();
+  while (!step.done) step = run.next();
+  const { missing, tables } = step.value;
+  assert.deepEqual(
+    missing.map((m) => m.id),
+    [2],
+  );
+  assert.ok(own(tables, 3).length);
+  assert.deepEqual(own(tables, 1), SET);
+  assertClean(tables, reservations, input);
+});
+
 test('who has a table never moves during service, whoever asks', () => {
   const people = [2, 4, 6, 8, 3, 5];
   for (let seed = 0; seed < 12; seed++) {

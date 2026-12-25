@@ -123,7 +123,8 @@ function* oneRoom(evening, tables, input, least) {
  * "Disponi i tavoli" with tables already there. Every group with a table keeps
  * it; the others enter as with fitGroup, by arrival. It yields the plan as soon
  * as it has one, after each group seated, on a table of its own first and then
- * against the wall, and only then looks for a change of tables for those still
+ * against the wall; during service, with someone out, the largest first are
+ * tried too. Only then it looks for a change of tables for those still
  * out (swap.js): the page shows the result and nobody waits for the rest.
  * When someone is still out after that, unless input.fromNothing is false, it
  * plans one room at a time again and then, if need be, from nothing as
@@ -172,6 +173,24 @@ function* update(given) {
   }
   // Before service a table left alone goes back to storage.
   const carried = !inService(input.held, input.reservations, sim, now);
+  // During service each group gets its table alone: by arrival the room may fill
+  // up badly, so the largest first are tried too.
+  if (!carried && outside(evening, tables).length) {
+    let other = input.tables;
+    const atWall = [];
+    for (const way of ['plain', 'wall']) {
+      const list = outside(evening, other).sort((a, b) => b.group.p - a.group.p);
+      const run = yield* enter(other, list, input, layouts, way);
+      work += run.work;
+      other = run.tables;
+      atWall.push(...run.wall);
+    }
+    if (evening.plan(other).plan.people > evening.plan(tables).plan.people) {
+      tables = other;
+      wall.splice(0, wall.length, ...atWall);
+      yield clone(answer());
+    }
+  }
   const kept = answer();
 
   const limit = Number.isFinite(input.work) ? input.work : DEFAULT_WORK;
