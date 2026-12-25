@@ -1,9 +1,10 @@
 // "Arrivato", "Andato via" and "È ancora qui" of Live, and the warning on a
 // group past its time.
 import { hhmm } from '../../../core/format.js';
-import { arrive, leave, sittingBefore, sittingNow, statesNow, stillHere } from '../../actions/presence.js';
+import { mayArrive } from '../../../evening/livelist.js';
+import { arrive, leave, notArrived, sittingBefore, sittingNow, statesNow, stillHere } from '../../actions/presence.js';
 import { Icon } from '../../controls/Icon.jsx';
-import { resById, rev } from '../../context.js';
+import { ctx, resById, rev } from '../../context.js';
 import { presentMinute } from '../../moment.js';
 import { groupName } from '../../plan/labels.js';
 
@@ -99,13 +100,20 @@ export function Presence({ id }) {
       <LateNotice id={id} states={states} />
       {r.arr == null ? (
         <>
-          <Button main icon="log-in" text="Arrivato" onClick={() => arrive(id)} />
-          <Sent id={id} states={states} />
+          {mayArrive(r, presentMinute(), ctx.S.sim) && (
+            <>
+              <Button main icon="log-in" text="Arrivato" onClick={() => arrive(id)} />
+              <Sent id={id} states={states} />
+            </>
+          )}
           {/* Seated by the clock alone, it may also have left. */}
           {row.state === 'seated' && <Button icon="log-out" text="Andato via" onClick={() => leave(id)} />}
         </>
       ) : (
-        <Button main icon="log-out" text="Andato via" onClick={() => leave(id)} />
+        <>
+          <Button main icon="log-out" text="Andato via" onClick={() => leave(id)} />
+          <Button icon="undo-2" text="Non ancora arrivato" onClick={() => notArrived(id)} />
+        </>
       )}
     </>
   );
@@ -127,5 +135,6 @@ export function rowPresence(id, states, about) {
       : { button: button('È ancora qui', stillHere) };
   }
   if (r.arr != null || row.state === 'seated' || row.state === 'late') return { button: button('Andato via', leave) };
+  if (!mayArrive(r, presentMinute(), ctx.S.sim)) return {};
   return { button: button('Arrivato', arrive, true) };
 }

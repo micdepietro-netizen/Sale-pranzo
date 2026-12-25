@@ -56,7 +56,9 @@ export function arrive(id) {
   const done = rememberList();
   r.arr = now;
   delete r.left;
-  for (const earlier of before) earlier.left = now;
+  delete r.sentBy;
+  // Noted on them, so that "Non ancora arrivato" brings them back, on any device.
+  for (const earlier of before) Object.assign(earlier, { left: now, sentBy: id });
   done();
   ctx.refresh();
 }
@@ -68,6 +70,7 @@ export function leave(id) {
   if (now === null || !r || busy.peek()) return;
   const done = rememberList();
   r.left = now;
+  delete r.sentBy;
   if (r.arr > now) delete r.arr;
   done();
   ctx.refresh();
@@ -79,6 +82,25 @@ export function stillHere(id) {
   if (presentMinute() === null || r?.left == null || busy.peek() || sittingNow(id).length) return;
   const done = rememberList();
   delete r.left;
+  delete r.sentBy;
+  done();
+  ctx.refresh();
+}
+
+/**
+ * "Non ancora arrivato": the arrival was marked by mistake. The group is as
+ * before, and so are those its "Arrivato" marked as gone.
+ */
+export function notArrived(id) {
+  const r = resById(id);
+  if (presentMinute() === null || r?.arr == null || r.left != null || busy.peek()) return;
+  const done = rememberList();
+  for (const other of ctx.S.res) {
+    if (other.sentBy !== id || other.left !== r.arr) continue;
+    delete other.left;
+    delete other.sentBy;
+  }
+  delete r.arr;
   done();
   ctx.refresh();
 }

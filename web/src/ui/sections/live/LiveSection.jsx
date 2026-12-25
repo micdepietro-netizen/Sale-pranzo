@@ -20,7 +20,7 @@ import { compact, liveCamera, liveRoom, liveView, narrow, panel, wide } from '..
 import { Rooms, useSize } from '../plan/PlanSection.jsx';
 import { LiveCapsule } from './LiveCapsule.jsx';
 import { LiveList, liveSummary } from './LiveList.jsx';
-import { closeSheet, LiveSheet } from './LiveSheet.jsx';
+import { closeSheet, holderOf, LiveSheet } from './LiveSheet.jsx';
 
 /** Screen space of the controls of a phone: capsule and rooms above, the bar below. */
 const PHONE = { top: 124, right: 0, bottom: 82, left: 0 };
@@ -124,7 +124,7 @@ function LivePlan({ floor, open, selected }) {
     if (i < 0) return closeSheet();
     const t = ctx.S.tables[i];
     const state = floorNow().states?.find((s) => s.i === i);
-    const res = (state ? state.who?.id : resById(t.p)?.id) ?? null;
+    const res = resById(holderOf(t, state))?.id ?? null;
     panel.value = { kind: 'live', table: t, id: t.id, res, close: closeSheet, focus: keys ? {} : undefined };
   };
   const current = useRef(null);

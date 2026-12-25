@@ -196,7 +196,7 @@ test('a touched table has its sheet, with the buttons of its group and nothing o
     await panel
       .getByRole('button')
       .evaluateAll((all) => all.map((b) => b.getAttribute('aria-label') ?? b.innerText.trim())),
-    ['Chiudi', 'Andato via'],
+    ['Chiudi', 'Andato via', 'Non ancora arrivato'],
   );
   assert.equal(await still(page), start);
   await settle(page);
@@ -232,7 +232,9 @@ test('a touched table has its sheet, with the buttons of its group and nothing o
 });
 
 test('a group seated by the clock has both buttons; a free table and one in riassetto none', async () => {
-  const app = await open();
+  const state = await timedState(browser);
+  state.res.find((r) => r.n === 'Conti').t = '22:30';
+  const app = await open({ state });
   const { page } = app;
   const panel = sheet(page);
   await tap(page, 'Q2');
@@ -539,5 +541,111 @@ test('the second line of the capsule stays on one, 360 x 740 with large text', a
     .getByRole('radio')
     .evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent));
   assert.deepEqual(cut, []);
+  await end(app);
+});
+
+const sheetButtons = (page) =>
+  sheet(page)
+    .getByRole('button')
+    .evaluateAll((all) => all.map((b) => b.getAttribute('aria-label') ?? b.innerText.trim()));
+
+for (const [name, size] of [
+  ['a phone', PHONE],
+  ['a tablet', TABLET],
+]) {
+  test(`"Non ancora arrivato" gives the evening back as before the mark, later too, ${name}`, async () => {
+    const app = await open({ size });
+    const { page } = app;
+    const marks = async () => (await saved(page)).res.map(({ n, arr, left, sentBy }) => ({ n, arr, left, sentBy }));
+    const before = await marks();
+    // Gallo sit down where Colombo still are.
+    await mark(page, 'Gallo', 'Arrivato');
+    assert.equal((await group(page, 'Colombo')).left, 1270);
+    // Another press in between, so that it is not the last step.
+    await mark(page, 'Giordano', 'Arrivato');
+    assert.equal(await row(page, 'Gallo').getByRole('button').count(), 1, 'not in the list');
+    // Later, and after a reload, as on another device that has only the saved evening.
+    await page.clock.fastForward('15:00');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await idle(page);
+    const table5 = live(page).locator('.plan [data-table="R5"]');
+    await table5.focus();
+    await page.keyboard.press('Enter');
+    assert.deepEqual(await sheetButtons(page), ['Chiudi', 'Andato via', 'Non ancora arrivato']);
+    const back = button(sheet(page), 'Non ancora arrivato');
+    assert.equal(await back.getAttribute('class'), 'second');
+    await settle(page);
+    await back.click();
+    const after = await marks();
+    for (const n of ['Gallo', 'Colombo']) {
+      assert.deepEqual(
+        after.find((r) => r.n === n),
+        before.find((r) => r.n === n),
+        n,
+      );
+    }
+    assert.equal((await group(page, 'Giordano')).arr, 1270);
+    // One step of "Annulla".
+    await button(sheet(page), 'Chiudi').click();
+    await tab(page, 'Pianta').click();
+    await button(page, 'Annulla').click();
+    assert.equal((await group(page, 'Colombo')).left, 1270);
+    assert.equal((await group(page, 'Colombo')).sentBy, (await group(page, 'Gallo')).id);
+    await end(app);
+  });
+}
+
+test('two presses on "Arrivato" do not take it back with the second', async () => {
+  const app = await open();
+  const { page } = app;
+  await tap(page, 'Q7');
+  await settle(page);
+  const box = await button(sheet(page), 'Arrivato').boundingBox();
+  const touch = await fingers(page);
+  // Where "Non ancora arrivato" will be, under "Andato via".
+  await touch.tap({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  await button(sheet(page), 'Non ancora arrivato').click();
+  assert.equal((await group(page, 'Giordano')).arr, 1270);
+  await end(app);
+});
+
+/** Bruno, of R3, due at the time given: it is 21:10. */
+const bruno = async (t) => {
+  const state = await timedState(browser);
+  state.res.find((r) => r.n === 'Bruno').t = t;
+  return open({ state });
+};
+
+test('a group due within the hour has its sheet at its free table, and "Arrivato" in the list', async () => {
+  const app = await bruno('22:10');
+  const { page } = app;
+  await tap(page, 'R3');
+  assert.equal(await sheet(page).locator('h2').textContent(), 'Bruno');
+  assert.equal(await sheet(page).locator('.panel-title p').textContent(), '6 persone alle 22:10');
+  assert.deepEqual(await sheetButtons(page), ['Chiudi', 'Arrivato']);
+  await settle(page);
+  await button(sheet(page), 'Arrivato').click();
+  assert.equal((await group(page, 'Bruno')).arr, 1270);
+  await settle(page);
+  await button(sheet(page), 'Non ancora arrivato').click();
+  await button(sheet(page), 'Chiudi').click();
+  await openList(page);
+  assert.equal(await row(page, 'Bruno').getByRole('button').textContent(), 'Arrivato');
+  await end(app);
+});
+
+test('more than an hour before, the table is free, says who comes next and marks nobody', async () => {
+  const app = await bruno('22:11');
+  const { page } = app;
+  await tap(page, 'R3');
+  assert.equal(await sheet(page).locator('h2').textContent(), 'Tavolo libero');
+  assert.equal(await sheet(page).locator('.panel-title p').textContent(), 'Bruno, 6 persone alle 22:11');
+  assert.deepEqual(await sheetButtons(page), ['Chiudi']);
+  await button(sheet(page), 'Chiudi').click();
+  await openList(page);
+  assert.equal(await row(page, 'Bruno').getByRole('button').count(), 0);
+  // The hour begins: the list and the sheet take it up by themselves.
+  await page.clock.fastForward('01:00');
+  await row(page, 'Bruno').getByRole('button', { name: 'Arrivato' }).waitFor();
   await end(app);
 });

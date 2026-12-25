@@ -1,6 +1,12 @@
 // The groups of the list of Live, in the order a waiter looks for them.
 import { interval } from './timeline.js';
 
+/** A group may be marked as arrived from this many minutes before its time. */
+const EARLY = 60;
+
+/** Whether "Arrivato" may be pressed for r at minute now; a time that cannot be read does not say no. */
+export const mayArrive = (r, now, sim) => !((interval(r, sim)?.from ?? now) - now > EARLY);
+
 /** Numbers in order, what cannot be read last. */
 const by = (value) => (a, b) => (value(a) ?? Infinity) - (value(b) ?? Infinity) || 0;
 
