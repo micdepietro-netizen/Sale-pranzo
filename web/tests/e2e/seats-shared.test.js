@@ -20,7 +20,7 @@ after(async () => {
   await server.stop();
 });
 
-const l = { x: 1550, y: 800, sh: 'L', k: 6, a: 2, h: [1, 1], p: null, manual: 1, sides: Array(6).fill(null) };
+const l = { x: 1550, y: 800, sh: 'L', k: 6, a: 2, h: [1, 1], p: null, manual: 1, sides: Array(6).fill(null), of: null };
 const popup = (page) => page.getByRole('dialog', { name: 'Posti per lato' });
 const card = (page) => page.getByRole('dialog', { name: 'Tavolo libero' });
 const plus = (page) => button(popup(page).getByRole('group', { name: 'Lato giallo' }), 'Aggiungi un posto').click();

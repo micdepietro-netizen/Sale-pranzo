@@ -36,7 +36,14 @@ const RGB = [
 const saved = (tables) => ({
   init: [
     (s) => !localStorage.getItem('simSale2') && localStorage.setItem('simSale2', s),
-    JSON.stringify({ tables, res: [{ id: 1, n: 'Rossi', t: '20:30', d: 120, r: '', p: 19 }] }),
+    JSON.stringify({
+      // Chosen seats name the group they were chosen for.
+      tables: tables.map((t) => (t.sides ? { of: t.p ?? null, ...t } : t)),
+      res: [
+        { id: 1, n: 'Rossi', t: '20:30', d: 120, r: '', p: 19 },
+        { id: 2, n: 'Bianchi', t: '20:30', d: 120, r: '', p: 4 },
+      ],
+    }),
   ],
 });
 
@@ -409,4 +416,58 @@ test('the minus and plus of the card and of the popup are wide enough for a fing
     assert.deepEqual(await sizes(popup(page)), []);
     await end(app);
   }
+});
+
+const give = async (page, name) => {
+  await button(card(page), 'Gruppo').click();
+  await card(page)
+    .getByRole('button', { name: new RegExp('^' + name) })
+    .click();
+};
+
+test('given to another group, or to "Nessuna", the table has normal seats again and stays fixed', async () => {
+  for (const [name, group] of [
+    ['Bianchi', 2],
+    ['Nessuna', null],
+  ]) {
+    const app = await open(PHONE, [{ ...L, manual: 1, sides: [11, null, null, null, null, null], lock: 1 }]);
+    const { page } = app;
+    assert.equal(await card(page).locator('.art .chair[data-side="0"]').count(), 11);
+    await give(page, name);
+    const now = await first(page);
+    assert.deepEqual([now.p, now.manual, now.sides, now.lock], [group, undefined, undefined, 1], name);
+    assert.equal(await manual(page).getAttribute('aria-checked'), 'false');
+    await manual(page).click();
+    assert.equal(await card(page).locator('.art .chair[data-side="0"]').count(), 6, 'what fits there');
+    await end(app);
+  }
+});
+
+test('seats chosen on a free table stay for the group put there', async () => {
+  const app = await open(PHONE, [{ ...L, p: null, manual: 1, sides: Array(6).fill(null) }]);
+  const { page } = app;
+  await byside(page).click();
+  await press(page, 0, 'Aggiungi', 5);
+  assert.match(await subtitle(page), /^\d+ posti$/);
+  await button(popup(page), 'OK').click();
+  await give(page, 'Rossi');
+  const now = await first(page);
+  assert.deepEqual([now.p, now.manual, now.sides[0]], [1, 1, 11]);
+  assert.equal(await card(page).locator('.art .chair[data-side="0"]').count(), 11);
+  await end(app);
+});
+
+test('a side covered in part shows the centimeters of its free stretch for each seat', async () => {
+  // Under the first module of the lower side.
+  const app = await open(PHONE, [
+    at(1600, 800, { manual: 1, sides: [null, null, null, null] }),
+    at(1600, 880, { k: 1 }),
+  ]);
+  const { page } = app;
+  await byside(page).click();
+  assert.equal(await number(page, 1), '2');
+  assert.equal(await line(page, 1).locator('small').textContent(), '80 cm');
+  await press(page, 1, 'Aggiungi');
+  assert.equal(await line(page, 1).locator('small').textContent(), '53 cm');
+  await end(app);
 });

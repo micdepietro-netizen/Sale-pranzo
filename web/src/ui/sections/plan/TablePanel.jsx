@@ -1,8 +1,8 @@
 // What can be seen and changed of the touched table.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { MODULE, shape } from '../../../tables/shape.js';
-import { mirror, mirrorsOf, sideCount } from '../../../tables/sides.js';
-import { change, deleteSelected, modify, rotate, select, writeSeats } from '../../actions/tables.js';
+import { mirror, mirrorsOf, setGroup, setSeats, sideCount } from '../../../tables/sides.js';
+import { change, deleteSelected, modify, rotate, select } from '../../actions/tables.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { Panel } from '../../controls/Panel.jsx';
 import { Row } from '../../controls/Rows.jsx';
@@ -78,7 +78,7 @@ const toggleHead = (head) => change((t) => (t.h[head] = t.h[head] ? 0 : 1));
 const toggleManual = (on) =>
   change((t) => {
     const sides = on ? (t.sides ?? Array(sideCount(t)).fill(null)) : t.sides;
-    writeSeats(t, on, sides);
+    setSeats(t, sides, on);
     if (on && sides.some((n) => n !== null)) t.lock = 1;
   });
 
@@ -108,8 +108,7 @@ function Modules({ name, value, hidden, min, max, set }) {
 
 const assign = (id) =>
   change((t) => {
-    t.p = id;
-    delete t.pp;
+    setGroup(t, id);
     ctx.unplaced = ctx.unplaced.filter((other) => other !== id);
   });
 
