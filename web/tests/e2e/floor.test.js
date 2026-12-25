@@ -179,8 +179,9 @@ test('a minute that passes under a dragged table waits for the drop, which lets 
   assert.equal(await planOf(page).locator('.time-pill b').textContent(), '21:10');
   await page.mouse.up();
   await page.waitForFunction(() => document.querySelector('#section-plan .time-pill b').textContent === '21:55');
-  // The record standing there now is the one touched.
-  assert.ok(await page.getByRole('heading', { name: 'Neri' }).isVisible());
+  // The record standing there now is the one marked, and a drag opens no card.
+  await planOf(page).locator('[data-table][aria-pressed="true"][aria-label*="Neri"]').waitFor();
+  assert.equal(await page.getByRole('heading', { name: 'Neri' }).count(), 0);
   assert.deepEqual(errors, []);
   await context.close();
 });
