@@ -80,9 +80,7 @@ test('the card: drawing, shape, the measures on two lines, the switches, the act
     assert.equal(await card(page).locator('.sizes-line').count(), 2);
     assert.match(await card(page).getByRole('group', { name: 'Moduli' }).locator('b').textContent(), /^6 Moduli/);
     assert.equal(await card(page).getByRole('group', { name: 'Braccio' }).locator('b').textContent(), '2 Braccio');
-    const names = await card(page)
-      .locator('.panel-content .card:not(.sizes) .row-text')
-      .allTextContents();
+    const names = await card(page).locator('.panel-content .card:not(.sizes) .row-text').allTextContents();
     assert.deepEqual(names, [
       'Sedie anche sul lato interno',
       'Capotavola a sinistra',
@@ -167,9 +165,7 @@ test('each side has its colour, on its chairs too, and the edges touch at every 
       assert.ok(chairs.length > sides);
       for (const [side, color] of chairs) assert.equal(color, RGB[side]);
     }
-    const names = await popup(page)
-      .locator('.seats-rows .row-text > span')
-      .allTextContents();
+    const names = await popup(page).locator('.seats-rows .row-text > span').allTextContents();
     assert.deepEqual(
       names,
       COLOURS.slice(0, sides).map((c) => `Lato ${c}`),
@@ -276,10 +272,7 @@ test('"Manuale" off and on: the numbers come back and the table is fixed again',
 
 test('a side against another table is gray and cannot be changed; its number is kept', async () => {
   // Under the first, along the whole of its lower side.
-  const app = await open(PHONE, [
-    at(1600, 800, { manual: 1, sides: [null, 9, null, null] }),
-    at(1600, 880, {}),
-  ]);
+  const app = await open(PHONE, [at(1600, 800, { manual: 1, sides: [null, 9, null, null] }), at(1600, 880, {})]);
   const { page } = app;
   await byside(page).click();
   assert.equal(await number(page, 1), '0');
@@ -354,7 +347,10 @@ test('the whole card fits without scrolling on a phone and on a tablet', async (
     ]) {
       const app = await open(options, [{ ...table, sides: Array(sides).fill(null) }]);
       const { page } = app;
-      const fits = () => card(page).locator('.panel-body').evaluate((e) => e.scrollHeight <= e.clientHeight);
+      const fits = () =>
+        card(page)
+          .locator('.panel-body')
+          .evaluate((e) => e.scrollHeight <= e.clientHeight);
       assert.ok(await fits(), `off, ${sides} sides, ${options.viewport.width}`);
       await manual(page).click();
       assert.ok(await fits(), `on, ${sides} sides, ${options.viewport.width}`);
@@ -396,6 +392,21 @@ test('large text cuts nothing of the card and of the popup; dark colours stay re
     assert.deepEqual(wider, [], `${options.viewport.width}`);
     const ok = await button(popup(page), 'OK').boundingBox();
     assert.ok(ok.y + ok.height <= options.viewport.height);
+    await end(app);
+  }
+});
+
+test('the minus and plus of the card and of the popup are wide enough for a finger', async () => {
+  for (const options of [SMALL, PHONE, TABLET, screen(960, 600)]) {
+    const app = await open(options, [{ ...U, manual: 1, sides: Array(8).fill(null) }]);
+    const { page } = app;
+    const sizes = (scope) =>
+      scope
+        .locator('.stepper .round')
+        .evaluateAll((all) => all.map((e) => [e.offsetWidth, e.offsetHeight]).filter(([w, h]) => w < 40 || h < 34));
+    assert.deepEqual(await sizes(card(page)), []);
+    await byside(page).click();
+    assert.deepEqual(await sizes(popup(page)), []);
     await end(app);
   }
 });

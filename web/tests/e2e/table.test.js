@@ -85,7 +85,6 @@ test('touching a table opens its panel and leaves the table in sight', async () 
 
 test('length, heads, shape, rotate, fixed, group and delete change the table', async () => {
   for (const options of [PHONE, TABLET]) {
-    const phone = options === PHONE;
     const { page, context, errors } = await openApp(browser, {
       ...options,
       ...one(

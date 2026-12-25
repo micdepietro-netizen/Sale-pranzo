@@ -4,12 +4,12 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { geometry } from '../../../tables/geom.js';
 import { MOST_SEATS } from '../../../tables/sides.js';
-import { change } from '../../actions/tables.js';
+import { change, writeSeats } from '../../actions/tables.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { useSheetDrag } from '../../controls/sheetDrag.js';
 import { Stepper } from '../../controls/Stepper.jsx';
 import { ctx, env } from '../../context.js';
-import { floorGeometry, standing } from '../../plan/atMinute.js';
+import { standing } from '../../plan/atMinute.js';
 import { seatsText } from '../../plan/labels.js';
 import { wide } from '../../view.js';
 import { TableDrawing } from './TableDrawing.jsx';
@@ -28,7 +28,13 @@ export function SeatsDialog({ badge, name, room, free, onClose }) {
 
   const indexes = standing() ?? ctx.S.tables.map((_, i) => i);
   if (!indexes.includes(ctx.sel)) indexes.push(ctx.sel);
-  const base = floorGeometry(standing())[ctx.sel].sides;
+  /** The sides of the table on the floor at the minute shown, with `table` in its place. */
+  const onFloor = (table) =>
+    geometry(
+      indexes.map((i) => (i === ctx.sel ? table : ctx.S.tables[i])),
+      env(),
+    )[indexes.indexOf(ctx.sel)];
+  const base = onFloor(t).sides;
   const number = (i) => edits[i] ?? base[i].n;
   // A number that is the normal one is not a choice; a blocked side keeps its own.
   const sides = base.map((side, i) => {
@@ -36,10 +42,7 @@ export function SeatsDialog({ badge, name, room, free, onClose }) {
     return number(i) === side.normal ? null : number(i);
   });
   const draft = { ...t, sides };
-  const found = geometry(
-    indexes.map((i) => (i === ctx.sel ? draft : ctx.S.tables[i])),
-    env(),
-  )[indexes.indexOf(ctx.sel)];
+  const found = onFloor(draft);
   const shown = found.sides;
 
   const step = (i, by) => setEdits((now) => ({ ...now, [i]: (now[i] ?? base[i].n) + by }));
@@ -47,7 +50,7 @@ export function SeatsDialog({ badge, name, room, free, onClose }) {
     close();
     if (base.every((side, i) => side.blocked || number(i) === side.n)) return;
     change((u) => {
-      u.sides = sides;
+      writeSeats(u, true, sides);
       u.lock = 1;
     });
   };

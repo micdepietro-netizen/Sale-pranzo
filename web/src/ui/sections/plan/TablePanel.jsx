@@ -2,7 +2,7 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { MODULE, shape } from '../../../tables/shape.js';
 import { mirror, mirrorsOf, sideCount } from '../../../tables/sides.js';
-import { change, deleteSelected, modify, rotate, select } from '../../actions/tables.js';
+import { change, deleteSelected, modify, rotate, select, writeSeats } from '../../actions/tables.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { Panel } from '../../controls/Panel.jsx';
 import { Row } from '../../controls/Rows.jsx';
@@ -77,10 +77,9 @@ const toggleHead = (head) => change((t) => (t.h[head] = t.h[head] ? 0 : 1));
 /** "Manuale": numbers chosen before come back, and then the table is fixed. */
 const toggleManual = (on) =>
   change((t) => {
-    if (!on) return delete t.manual;
-    t.manual = 1;
-    t.sides ??= Array(sideCount(t)).fill(null);
-    if (t.sides.some((n) => n !== null)) t.lock = 1;
+    const sides = on ? (t.sides ?? Array(sideCount(t)).fill(null)) : t.sides;
+    writeSeats(t, on, sides);
+    if (on && sides.some((n) => n !== null)) t.lock = 1;
   });
 
 /** The two mirrors, with the icon that shows each. */
@@ -148,14 +147,7 @@ function Controls({ table: t, seats, room, free, onGroup, groupButton, onDelete,
   const mirrored = mirrorsOf(t);
   return (
     <>
-      <TableDrawing
-        table={t}
-        seats={seats}
-        room={room}
-        free={free}
-        onHead={toggleHead}
-        tallest={DRAWN[+wide.value]}
-      />
+      <TableDrawing table={t} seats={seats} room={room} free={free} onHead={toggleHead} tallest={DRAWN[+wide.value]} />
       <Segmented label="Forma" options={SHAPES} value={sh} onChange={reshape} />
       <div class="card sizes">
         <div class="sizes-line">

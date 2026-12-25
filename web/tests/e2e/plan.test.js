@@ -7,6 +7,9 @@ const { APP, fingers, launch, openApp } = browserHelpers;
 
 const PHONE = { viewport: { width: 412, height: 892 }, device: { hasTouch: true, isMobile: true } };
 const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: true, isMobile: true } };
+// The card of a straight table holds 250 px more of switches than it used to:
+// on a screen as much taller, the plan above the sheet keeps the same room.
+const TALL = { viewport: { width: 412, height: 1142 }, device: { hasTouch: true, isMobile: true } };
 
 let browser;
 before(async () => {
@@ -443,13 +446,15 @@ test('tables are buttons: Tab reaches them, Enter and Space touch them', async (
 });
 
 test('with touch the first touch selects and does not move, the second drags', async () => {
-  const { page, context, errors } = await two(PHONE);
+  const { page, context, errors } = await two(TALL);
   const touch = await fingers(page);
   const k = await scale(page);
   let from = await center(page, 'Q1');
   const view = await screenOf(page, 0, 0);
   // Moving at once pans.
-  await touch.drag(from, offset(from, -60, 0));
+  // Upwards too: the card of a straight table is tall, and the table must stay
+  // above it to be dragged next.
+  await touch.drag(from, offset(from, -60, -200));
   await frame(page);
   assert.deepEqual(await touched(page), ['Q1']);
   assert.deepEqual([(await tables(page))[0].x, (await tables(page))[0].y], [1600, 800]);
@@ -550,6 +555,9 @@ test('a second finger ends the drag where it is, and so does a cancel', async ()
   const k = await scale(page);
   let from = await center(page, 'Q1');
   await touch.tap(from);
+  // The view moves the table above the sheet, which is tall.
+  await page.waitForTimeout(100);
+  await settled(page);
   from = await center(page, 'Q1');
   await touch.start({ ...from, id: 1 });
   await touch.move({ ...offset(from, 100 * k, 0), id: 1 });

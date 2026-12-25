@@ -23,8 +23,7 @@ after(async () => {
 const l = { x: 1550, y: 800, sh: 'L', k: 6, a: 2, h: [1, 1], p: null, manual: 1, sides: Array(6).fill(null) };
 const popup = (page) => page.getByRole('dialog', { name: 'Posti per lato' });
 const card = (page) => page.getByRole('dialog', { name: 'Tavolo libero' });
-const plus = (page) =>
-  button(popup(page).getByRole('group', { name: 'Lato giallo' }), 'Aggiungi un posto').click();
+const plus = (page) => button(popup(page).getByRole('group', { name: 'Lato giallo' }), 'Aggiungi un posto').click();
 
 /** Anna and Marco on a new shared evening with one table, Anna with the popup open. */
 async function two(name) {

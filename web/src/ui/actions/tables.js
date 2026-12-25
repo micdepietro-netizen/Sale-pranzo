@@ -95,6 +95,13 @@ export function change(fn, undoable = true) {
   ctx.refresh();
 }
 
+/** The one place of the page that writes the seats chosen by hand. */
+export function writeSeats(t, manual, sides) {
+  if (manual) t.manual = 1;
+  else delete t.manual;
+  if (sides) t.sides = sides;
+}
+
 /** Changes the shape of the touched table, keeping it centered where it was. */
 export function modify(fn) {
   change((t) => {
