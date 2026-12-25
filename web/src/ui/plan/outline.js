@@ -1,6 +1,9 @@
 // The outline of a table made of square modules, with rounded corners.
 import { MODULE } from '../../tables/shape.js';
 
+/** The length of a chair on a seat of `length`: narrower where the seats are close. */
+export const chairLength = (most, length) => Math.min(most, 0.75 * length);
+
 /** SVG path around the modules [x, y, w, h], which touch side by side. */
 export function outline(modules, radius) {
   // Sides run clockwise, so the two copies of a shared side cancel out.

@@ -16,7 +16,7 @@ import {
   tableText,
 } from './labels.js';
 import { fontLoaded, textWidth } from './measure.js';
-import { longestRun, outline } from './outline.js';
+import { longestRun, outline, chairLength } from './outline.js';
 import { paperAlarms } from './paperAlarms.js';
 import { PaperMarks, wordBoxes } from './PaperMarks.jsx';
 import { PrintDistances } from './PrintDistances.jsx';
@@ -111,7 +111,7 @@ function Zones({ zones, paper, still }) {
 /** A chair drawn in the middle of its zone, facing the table; narrower where seats are close. */
 export function chair([x, y, w, h, side]) {
   const length = side % 2 ? h : w;
-  const wide = Math.min(40, length * 0.75);
+  const wide = chairLength(40, length);
   const off = (length - wide) / 2;
   if (side === 0) return [x + off, y + h - 36, wide, 28];
   if (side === 2) return [x + off, y + 8, wide, 28];

@@ -1,7 +1,7 @@
 // What can be done to the tables and the free zones of the plan.
 import { standOf } from '../../evening/stand.js';
 import { heightOf, newTable, widthOf } from '../../tables/shape.js';
-import { reseat } from '../../tables/sides.js';
+import { reseat, setSeats } from '../../tables/sides.js';
 import { ctx, remember, rememberZones, rev, roomOf } from '../context.js';
 import { snap5 } from '../dom.js';
 import { busy } from '../view.js';
@@ -93,6 +93,12 @@ export function change(fn, undoable = true) {
   reseat(t, was);
   together(t, was, others);
   ctx.refresh();
+}
+
+/** Writes the seats by side. fixed: the person chose numbers, so the table is fixed by itself. */
+export function chooseSeats(t, sides, manual, fixed) {
+  setSeats(t, sides, manual);
+  if (fixed) t.lock = 1;
 }
 
 /** Changes the shape of the touched table, keeping it centered where it was. */

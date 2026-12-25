@@ -3,8 +3,8 @@
 // table in its place.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { geometry } from '../../../tables/geom.js';
-import { MOST_SEATS, setSeats } from '../../../tables/sides.js';
-import { change } from '../../actions/tables.js';
+import { MOST_SEATS } from '../../../tables/sides.js';
+import { change, chooseSeats } from '../../actions/tables.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { useSheetDrag } from '../../controls/sheetDrag.js';
 import { Stepper } from '../../controls/Stepper.jsx';
@@ -36,9 +36,10 @@ export function SeatsDialog({ badge, name, room, free, onClose }) {
     )[indexes.indexOf(ctx.sel)];
   const base = onFloor(t).sides();
   const number = (i) => edits[i] ?? base[i].n;
-  // A number that is the normal one is not a choice; a blocked side keeps its own.
+  // A side nobody changed here, or a blocked one, keeps what is stored. A changed
+  // number that is the normal one is not a choice.
   const sides = base.map((side, i) => {
-    if (side.blocked) return t.sides[i];
+    if (side.blocked || number(i) === side.n) return t.sides[i];
     return number(i) === side.normal ? null : number(i);
   });
   const draft = { ...t, sides };
@@ -49,10 +50,7 @@ export function SeatsDialog({ badge, name, room, free, onClose }) {
   const confirm = () => {
     close();
     if (base.every((side, i) => side.blocked || number(i) === side.n)) return;
-    change((u) => {
-      setSeats(u, sides);
-      u.lock = 1;
-    });
+    change((u) => chooseSeats(u, sides, true, true));
   };
   const seats = seatsText(found.n);
 

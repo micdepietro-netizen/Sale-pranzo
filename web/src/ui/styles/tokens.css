@@ -75,9 +75,9 @@
   --problem-line: light-dark(#c4263a, #ff5c6c);
 
   /* The sides of a manual table, in their order, and its top under them. The
-     two darkest are lighter on the dark sheets. */
+     darkest are lighter on the dark sheets. */
   --side-1: #f2b900;
-  --side-2: #8a3ffc;
+  --side-2: light-dark(#8a3ffc, #a56eff);
   --side-3: #ff7a00;
   --side-4: #ff4fa3;
   --side-5: #12b5e5;
@@ -87,6 +87,9 @@
   --side-none: light-dark(#8b9499, #76838a);
   --manual-top: #4d565a;
   --on-manual: #ffffff;
+
+  /* A popup over a sheet: nothing shows through it. */
+  --popup: light-dark(rgb(250 252 252), rgb(40 50 54));
 
   --radius-capsule: 26px;
   --radius-bar: 33px;

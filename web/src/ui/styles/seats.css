@@ -5,7 +5,7 @@
   flex-wrap: wrap;
   column-gap: 20px;
   /* Cuts the dividing line when there is nothing beside it, not the focus. */
-  clip-path: inset(-4px -3px);
+  clip-path: inset(-4px -5px);
 }
 .sizes-line > * {
   flex: 1 1 0;
@@ -66,7 +66,7 @@
   column-gap: 9px;
 }
 .wide .sizes-line:first-child > :nth-child(2)::before {
-  left: -5px;
+  left: -6px;
 }
 .wide .sizes .stepper {
   gap: 2px;
@@ -141,7 +141,7 @@
   border: 0;
   border-radius: var(--radius-sheet);
   overflow: hidden;
-  background: var(--glass-solid);
+  background: var(--popup);
   color: var(--text);
   box-shadow:
     0 0 0 0.75px var(--glass-edge),
@@ -173,7 +173,7 @@
 }
 .seats-rows {
   flex: 1 1 auto;
-  min-height: min(150px, 100%);
+  min-height: 150px;
   overflow: hidden auto;
   overscroll-behavior: contain;
 }
@@ -212,7 +212,8 @@
   min-width: 1.9em;
   font-weight: 750;
 }
-.seats-rows .blocked > :not(.stepper) {
+.seats-rows .blocked > :not(.stepper),
+.seats-rows .blocked b {
   opacity: 0.55;
 }
 /* Narrow screens: the names stay on one line, the buttons keep their size. */

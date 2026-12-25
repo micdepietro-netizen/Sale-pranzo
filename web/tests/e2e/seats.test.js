@@ -471,3 +471,94 @@ test('a side covered in part shows the centimeters of its free stretch for each 
   assert.equal(await line(page, 1).locator('small').textContent(), '53 cm');
   await end(app);
 });
+
+test('OK keeps the stored number of a side nobody touched, also when it is the normal one', async () => {
+  // Eight on a line of eight modules: what fits there, chosen when it was shorter.
+  const app = await open(PHONE, [at(1550, 800, { k: 8, manual: 1, sides: [8, null, null, null] })]);
+  const { page } = app;
+  await byside(page).click();
+  await press(page, 1, 'Aggiungi');
+  await button(popup(page), 'OK').click();
+  assert.deepEqual((await first(page)).sides, [8, 9, null, null]);
+  await button(card(page).getByRole('group', { name: 'Moduli' }), 'Aggiungi un modulo').click();
+  assert.equal(await card(page).locator('.art .chair[data-side="0"]').count(), 8);
+  await end(app);
+});
+
+test('a phone held sideways keeps the rows of the popup usable, and OK in sight', async () => {
+  for (const options of [screen(740, 360), screen(915, 412)]) {
+    const app = await open(options, [{ ...U, manual: 1, sides: Array(8).fill(null) }]);
+    const { page } = app;
+    await byside(page).click();
+    await popup(page).locator('.art svg').waitFor();
+    const height = await popup(page)
+      .locator('.seats-rows')
+      .evaluate((e) => e.clientHeight);
+    assert.ok(height >= 150, `${options.viewport.width}: ${height} px of rows`);
+    const ok = await button(popup(page), 'OK').boundingBox();
+    assert.ok(ok.y >= 0 && ok.y + ok.height <= options.viewport.height);
+    await button(row(page, 7), 'Aggiungi un posto').click();
+    await end(app);
+  }
+});
+
+test('nothing shows through the popup, and a blocked row is gray with its number', async () => {
+  for (const colorScheme of ['light', 'dark']) {
+    const options = { ...PHONE, device: { ...PHONE.device, colorScheme } };
+    const app = await open(options, [at(1600, 800, { manual: 1, sides: [null, 9, null, null] }), at(1600, 880, {})]);
+    const { page } = app;
+    await byside(page).click();
+    const ground = await popup(page).evaluate((e) => getComputedStyle(e).backgroundColor);
+    assert.match(ground, /^rgb\(/, `solid in ${colorScheme}: ${ground}`);
+    const dim = (i) =>
+      line(page, i)
+        .locator('b')
+        .evaluate((e) => +getComputedStyle(e).opacity);
+    assert.deepEqual([await dim(0), await dim(1)], [1, 0.55]);
+    await end(app);
+  }
+});
+
+test('"Manuale" does not move the card under the finger', async () => {
+  for (const options of [PHONE, TABLET]) {
+    for (const table of [L, U]) {
+      const app = await open(options, [table]);
+      const { page } = app;
+      // The sheet measures itself once the drawing has its size.
+      await card(page).locator('.art svg').waitFor();
+      await page.waitForTimeout(300);
+      const before = await manual(page).boundingBox();
+      await manual(page).click();
+      await page.waitForTimeout(300);
+      assert.deepEqual(await manual(page).boundingBox(), before, `${options.viewport.width}`);
+      await end(app);
+    }
+  }
+});
+
+test('the focus ring of the last button of each line is whole', async () => {
+  for (const options of [PHONE, TABLET]) {
+    const app = await open(options, [L]);
+    const { page } = app;
+    for (const name of ['Orizzontale', 'Aggiungi un modulo']) {
+      const target = button(card(page), name).last();
+      await target.focus();
+      // As the keys leave it.
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Tab');
+      const cut = await target.evaluate((e) => {
+        const style = getComputedStyle(e);
+        const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+        const box = e.closest('.sizes-line');
+        // inset(-4px -5px): the sides are the second length, or the only one.
+        const [top, side = top] = getComputedStyle(box)
+          .clipPath.match(/-?[\d.]+(?=px)/g)
+          .map(Number);
+        const room = box.getBoundingClientRect().right - side - e.getBoundingClientRect().right;
+        return { ring, room, matches: e.matches(':focus-visible') };
+      });
+      assert.ok(cut.matches && cut.room >= cut.ring, `${name}: ${JSON.stringify(cut)}`);
+    }
+    await end(app);
+  }
+});
