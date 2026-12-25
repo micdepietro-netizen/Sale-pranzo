@@ -930,3 +930,22 @@ test('"Disponi i tavoli" proposes who changes table to seat the one left out', a
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('when nobody gets a table the card says so and "OK" only closes it', async () => {
+  const tables = [table(1600, 2, 1)];
+  const res = [group(1, 'Rossi', 4), group(2, 'Bianchi', 8)];
+  for (const size of [PHONE, TABLET]) {
+    const { page, context, errors } = await openApp(browser, { ...size, ...saved(tables, res, { stock: 2 }) });
+    await arrange(page).click();
+    await searched(page);
+    await page.getByText('Nessun posto', { exact: true }).first().waitFor();
+    const text = await page.locator('body').innerText();
+    assert.doesNotMatch(text, /Tavoli assegnati|Chi aveva un tavolo|Tieni|sulla pianta/);
+    const before = await places(page);
+    await button(page, 'OK').click();
+    await page.getByText('Nessun posto', { exact: true }).first().waitFor({ state: 'detached' });
+    assert.deepEqual(await places(page), before);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});

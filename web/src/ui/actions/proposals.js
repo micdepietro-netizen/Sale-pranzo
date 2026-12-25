@@ -27,7 +27,8 @@ const AGAIN = 2;
 
 /**
  * The card of the proposals, or null: {list: plans, shown: index, searching,
- * update: whether the tables people have were kept, proposal: of who changes
+ * update: whether the tables people have were kept, had: the groups with a table
+ * when the button was pressed, proposal: of who changes
  * table, asking to be confirmed}.
  */
 export const proposals = signal(null);
@@ -155,7 +156,7 @@ function recompute(groups) {
   old.replaced = true;
   const why = satDown(groups);
   // The same step of "Annulla" goes on.
-  start(() => {}, { pushed: old.pushed, why });
+  start(() => {}, { pushed: old.pushed, why, since: old.since });
   notice.value = why;
 }
 
@@ -255,7 +256,7 @@ async function search(at, done) {
     // Stopped by hand, what is shown stays.
     if (proposals.peek()?.stopped || !show(at, plan)) return;
     shownAt = performance.now();
-    proposals.value = { list: [plan], shown: 0, searching: true, update: kind === 'updateEvening' };
+    proposals.value = { list: [plan], shown: 0, searching: true, update: kind === 'updateEvening', had: at.since };
     first(true);
   };
   const paced = (plan) => {
@@ -326,7 +327,7 @@ async function search(at, done) {
 
 /** Asks the engine for plans of the evening on screen. */
 /** `before`: the tables to plan from, when not those on screen. */
-function start(done, { again = 0, pushed = false, why = '', before = ctx.S.tables, had } = {}) {
+function start(done, { again = 0, pushed = false, why = '', before = ctx.S.tables, had, since } = {}) {
   thePlanner().cancel();
   select(-1);
   mode.value = null;
@@ -341,6 +342,8 @@ function start(done, { again = 0, pushed = false, why = '', before = ctx.S.table
   // again from one proposal to another.
   run = {
     had,
+    // Asked again because someone sat down, the press is still the same one.
+    since: since ?? had,
     kind,
     input: question({ tables: before }),
     // Kept as they are, whatever is done to the plan.
@@ -386,7 +389,7 @@ function askAgain(at) {
   // Not once a group we gave a table to has arrived at it: it sits there now.
   const arrived = (r) => r.arr != null && !at.had.has(r.id) && ctx.S.tables.some((t) => t.p === r.id);
   const ours = at.pushed && contents(ctx.S.tables) === at.shown && !ctx.S.res.some(arrived);
-  const from = ours ? { before: at.before, had: at.had, pushed: true } : {};
+  const from = ours ? { before: at.before, had: at.had, since: at.since, pushed: true } : {};
   queueMicrotask(() => {
     if (searching) thePlanner().cancel();
     proposals.value = null;
