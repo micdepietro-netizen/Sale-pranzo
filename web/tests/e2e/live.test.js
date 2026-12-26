@@ -37,6 +37,12 @@ const view = (page) =>
   live(page)
     .locator('.plan > g')
     .evaluate((g) => getComputedStyle(g).transform);
+/**
+ * From here the time of the page moves only with page.clock.runFor(): what is
+ * done 250 ms apart is so also on a busy computer. Still 21:10.
+ */
+const freeze = (page) => page.clock.pauseAt(new Date('2026-12-24T21:10:50+01:00'));
+
 /** The view once it has stopped moving. */
 async function still(page) {
   let last;
@@ -419,18 +425,20 @@ for (const gap of [80, 150, 250]) {
         return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
       };
       const twice = async (locator) => {
-        await settle(page);
+        await page.clock.runFor(600);
         const at = await centre(locator);
         await touch.tap(at);
-        await page.waitForTimeout(gap);
+        await page.clock.runFor(gap);
         await touch.tap(at);
-        await page.waitForTimeout(200);
+        await page.clock.runFor(200);
       };
+      await freeze(page);
       await tap(page, 'Q7');
       await twice(button(sheet(page), 'Arrivato'));
       const giordano = await group(page, 'Giordano');
       assert.deepEqual([giordano.arr, giordano.left], [1270, undefined], 'sheet');
       await button(sheet(page), 'Chiudi').click();
+      await page.clock.runFor(100);
       if (size === PHONE) await openList(page);
       // The row leaves and the next one takes its place.
       await twice(row(page, 'Marino').getByRole('button'));
@@ -447,10 +455,13 @@ for (const gap of [80, 150, 250]) {
     const before = (await saved(page)).res;
     const touch = await fingers(page);
     const at = await middle(page, 'Q6');
+    await freeze(page);
     await touch.tap(at);
-    await page.waitForTimeout(gap);
+    await page.clock.runFor(gap);
+    // The sheet is up, with "Arrivato" under the finger.
+    assert.ok(await button(sheet(page), 'Arrivato').isVisible());
     await touch.tap(at);
-    await page.waitForTimeout(700);
+    await page.clock.runFor(700);
     assert.deepEqual((await saved(page)).res, before);
     await end(app);
   });
@@ -461,17 +472,17 @@ test('who is late is all the capsule says, and a touch leads to the table', asyn
   const { page } = app;
   const rooms = live(page).getByRole('group', { name: 'Sale', exact: true });
   await rooms.getByRole('button', { name: /^Saletta/ }).click();
-  const off = async () => {
-    const box = await table(page, 'R5').locator('.top').boundingBox();
-    return box.x + box.width > 412 || box.x < 0;
-  };
-  await still(page);
-  assert.ok(await off());
+  // The view glides there: on a busy computer it may start late.
+  const inSight = (wanted) =>
+    page.waitForFunction((yes) => {
+      const box = document.querySelector('#section-live .plan [data-table="R5"] .top').getBoundingClientRect();
+      return (box.left >= 0 && box.right <= 412) === yes;
+    }, wanted);
+  await inSight(false);
   await live(page)
     .getByRole('button', { name: /R5: in ritardo/ })
     .click();
-  await still(page);
-  assert.ok(!(await off()));
+  await inSight(true);
   assert.equal(await live(page).locator('.plan .alarm').count(), 0, 'no problem of space');
   await end(app);
 });
@@ -611,13 +622,16 @@ for (const [name, size] of [
 test('two presses on "Arrivato" do not take it back with the second', async () => {
   const app = await open();
   const { page } = app;
+  await freeze(page);
   await tap(page, 'Q7');
-  await settle(page);
+  await page.clock.runFor(600);
   const box = await button(sheet(page), 'Arrivato').boundingBox();
   const touch = await fingers(page);
   // Where "Non ancora arrivato" will be, under "Andato via".
   await touch.tap({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  await page.clock.runFor(100);
   await button(sheet(page), 'Non ancora arrivato').click();
+  await page.clock.runFor(100);
   assert.equal((await group(page, 'Giordano')).arr, 1270);
   await end(app);
 });
