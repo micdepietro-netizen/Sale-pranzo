@@ -4,6 +4,7 @@
   /* With large text the second one goes under the first. */
   flex-wrap: wrap;
   column-gap: 20px;
+  row-gap: 8px;
   /* Cuts the dividing line when there is nothing beside it, not the focus. */
   clip-path: inset(-4px -5px);
 }
@@ -38,6 +39,7 @@
   font-weight: 550;
 }
 .flip {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -49,6 +51,12 @@
   background: var(--fill);
   font-size: 0.8125rem;
   font-weight: 650;
+}
+/* 44 for the finger, the same drawing. */
+.flip::after {
+  content: '';
+  position: absolute;
+  inset: -3px 0;
 }
 .flip .icon svg {
   width: 20px;
@@ -75,7 +83,7 @@
   font-size: 0.6875rem;
 }
 .narrow .panel .card.sizes {
-  padding: 0 2px;
+  padding: 0 8px;
 }
 .narrow .sizes-line {
   column-gap: 2px;

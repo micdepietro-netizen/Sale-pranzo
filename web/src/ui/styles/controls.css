@@ -355,12 +355,29 @@
   font-weight: 550;
 }
 .card .stepper .round {
+  position: relative;
   width: 40px;
   height: 34px;
   border-radius: 17px;
 }
+/* 44 for the finger, the same drawing. */
+.card .stepper .round::after {
+  content: '';
+  position: absolute;
+  inset: -5px -2px;
+}
+/* Room for the last one to grow, or its row could be scrolled sideways. */
+.card .stepper .round:last-child {
+  margin-right: 2px;
+}
+/* A row with them is as high as the others: they reach into its padding. */
+.card .row .stepper {
+  min-height: 46px;
+  margin-block: -7px;
+}
 .card .stepper b {
-  min-width: 4.5em;
+  /* As wide as the longest duration: the minus does not move. */
+  min-width: 5.5em;
   font-size: 0.9375rem;
 }
 .stepper-name {
