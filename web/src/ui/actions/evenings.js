@@ -117,6 +117,7 @@ export async function saveCopy(name, date) {
   for (const r of res) {
     delete r.arr;
     delete r.left;
+    delete r.sentBy;
   }
   const sim = { ...S.sim, date };
   if (live.api) {

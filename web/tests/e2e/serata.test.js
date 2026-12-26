@@ -85,6 +85,107 @@ test('Fatto writes the move and the departure, in one step, and is taken back', 
   await context.close();
 });
 
+/** Serata on the list, on a state that a reload does not write again. */
+async function kept(state = moving(example)) {
+  const opened = await openApp(browser, {
+    ...PHONE,
+    web: true,
+    init: [(s) => localStorage.getItem('simSale2') || localStorage.setItem('simSale2', s), JSON.stringify(state)],
+    routes: (page) => page.clock.setFixedTime(new Date('2026-12-24T21:10:00+01:00')),
+  });
+  const section = opened.page.getByRole('tabpanel', { name: 'Serata' });
+  await view(section, 'Spostamenti');
+  return { ...opened, section };
+}
+
+const done = (section) => section.getByRole('button', { name: /^Fatto: .* per Rossi/ }).click();
+const undone = (section) => section.getByRole('button', { name: /^Non fatto: .* per Rossi/ }).click();
+
+async function reload(page, section, change) {
+  if (change) {
+    const state = await saved(page);
+    change(state);
+    await page.evaluate((s) => localStorage.setItem('simSale2', s), JSON.stringify(state));
+  }
+  await page.reload();
+  await view(section, 'Spostamenti');
+}
+
+test('bug 27: "Non fatto" after a reload brings back who "Fatto" sent away', async () => {
+  const { page, context, errors, section } = await kept();
+  await done(section);
+  // As on another device, where the records are in another order, and with the
+  // new table dragged since.
+  await reload(page, section, (s) => {
+    s.tables[2].x += 40;
+    s.tables.reverse();
+  });
+  await undone(section);
+  const state = await saved(page);
+  assert.equal(state.res[2].left, undefined);
+  assert.equal(state.res[2].sentBy, undefined);
+  assert.equal(state.res[2].arr, 1185);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('bug 27: a departure written again since "Fatto" stays', async () => {
+  const { page, context, errors, section } = await kept();
+  await done(section);
+  // Written by a page that does not note who sent the group away: another minute.
+  await reload(page, section, (s) => (s.res[2].left = 1275));
+  await undone(section);
+  assert.equal((await saved(page)).res[2].left, 1275);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('bug 27: "Annulla" of a "Non fatto" leaves it able to be pressed again', async () => {
+  const { page, context, errors, section } = await kept();
+  await done(section);
+  await undone(section);
+  await page.getByRole('tab', { name: 'Pianta', exact: true }).click();
+  await page.getByRole('button', { name: 'Annulla' }).click();
+  await page.getByRole('tab', { name: 'Serata', exact: true }).click();
+  await view(section, 'Spostamenti');
+  await undone(section);
+  assert.equal((await saved(page)).res[2].left, undefined);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('bug 27: "Non fatto" of one of two set-ups for the same group leaves who the other sent away', async () => {
+  const state = moving(example);
+  state.res[0].p = 16;
+  state.res.push({ ...state.res[2], id: 4, n: 'Gallo' });
+  // The second set-up at the minute of the first, for Rossi too, where Gallo sits.
+  Object.assign(state.tables[3], { e: 1300 });
+  Object.assign(state.tables[4], { e: 1300, p: 4 });
+  Object.assign(state.tables[5], { s: 1300, p: 1 });
+  const { page, context, errors, section } = await kept(state);
+  await section.getByRole('button', { name: 'Fatto: Unisci R1 e R2 per Rossi', exact: true }).click();
+  await section.getByRole('button', { name: 'Fatto: Unisci R3 e R4 per Rossi', exact: true }).click();
+  await reload(page, section);
+  await section.getByRole('button', { name: 'Non fatto: Unisci R1 e R2 per Rossi', exact: true }).click();
+  const { res } = await saved(page);
+  assert.deepEqual([res[2].left, res[3].left], [undefined, 1270]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('bug 27: "Non fatto" of a table from storage brings back nobody', async () => {
+  const state = moving(example);
+  // Joined at 21:40 where it stands: the row and the set-up have the same minute and place.
+  state.tables[0].brought = 1200;
+  const { page, context, errors, section } = await kept(state);
+  await section.getByRole('button', { name: /^Fatto: Aggiungi .* per Rossi/ }).click();
+  await section.getByRole('button', { name: /^Fatto: Unisci .* per Rossi/ }).click();
+  await section.getByRole('button', { name: /^Non fatto: Aggiungi .* per Rossi/ }).click();
+  assert.equal((await saved(page)).res[2].left, 1270);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('a table brought from storage is a row with "Fatto" and "Non fatto"', async () => {
   const state = moving(example);
   // Asked for at 21:00 for Bianchi, due at 22:00.

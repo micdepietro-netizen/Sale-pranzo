@@ -255,7 +255,7 @@ test('on the server too the date of a copy stays in the copy', async () => {
 test('a copy with another date does not take what happened on its day', async () => {
   const marked = structuredClone(DATA);
   for (const part of [marked, marked.scen.Vigilia]) {
-    part.res = [{ ...party(1), arr: 1230, left: 1300 }, party(2)];
+    part.res = [{ ...party(1), arr: 1230, left: 1300, sentBy: 2 }, party(2)];
     part.tables = [{ ...table, p: 1, s: 1200, e: 1300, done: true }];
   }
   const { page, context, errors } = await start(PHONE, marked);
@@ -266,7 +266,8 @@ test('a copy with another date does not take what happened on its day', async ()
   await rowOf(page, 'Pranzo').getByText('aperta').waitFor();
   const s = await state(page);
   for (const copy of [s, s.scen.Pranzo]) {
-    assert.deepEqual([copy.res[0].arr, copy.res[0].left, copy.tables[0].done], [undefined, undefined, undefined]);
+    const { arr, left, sentBy } = copy.res[0];
+    assert.deepEqual([arr, left, sentBy, copy.tables[0].done], [undefined, undefined, undefined, undefined]);
     assert.deepEqual([copy.tables[0].p, copy.tables[0].s, copy.tables[0].e], [1, 1200, 1300]);
   }
   assert.deepEqual([s.scen.Vigilia.res[0].arr, s.scen.Vigilia.tables[0].done], [1230, true]);
