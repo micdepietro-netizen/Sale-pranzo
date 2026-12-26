@@ -698,3 +698,38 @@ test('on a tablet the rows of the list have an arrow alone, round, beside the te
     await end(app);
   }
 });
+
+test('without groups the list says so in the middle of the free room', async () => {
+  const app = await open({ state: { ...(await timedState(browser)), res: [], tables: [] } });
+  const { page } = app;
+  await openList(page);
+  const words = await live(page).getByText('Nessuna prenotazione').boundingBox();
+  assert.ok(Math.abs(words.y + words.height / 2 - PHONE.viewport.height / 2) < 60, `${words.y}`);
+  await end(app);
+});
+
+test('with large text the time and the seated stay on one line, beside the selector', async () => {
+  const app = await open({ size: NARROW });
+  const { page } = app;
+  await page.addStyleTag({ content: 'html { font-size: 130% }' });
+  await openList(page);
+  const line = await live(page).locator('.bookings-title p').boundingBox();
+  const views = await live(page).getByRole('radiogroup').boundingBox();
+  assert.ok(line.height < 30, `${line.height}`);
+  assert.ok(views.x >= line.x + line.width && views.x + views.width <= 360, `${views.x}`);
+  await end(app);
+});
+
+test('a lost connection is written whole in the capsule of a tablet', async () => {
+  const app = await open({ size: { viewport: { width: 960, height: 600 }, device: TABLET.device } });
+  const { page } = app;
+  const cut = await live(page)
+    .locator('.evening-state > span:last-child')
+    .evaluate((e) => {
+      e.textContent = 'Non collegato, invio dopo';
+      e.parentElement.className = 'evening-state note';
+      return e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight;
+    });
+  assert.equal(cut, false);
+  await end(app);
+});
