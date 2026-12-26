@@ -450,7 +450,10 @@ test('in service a group late takes at once the table another group has left, al
   await page.getByRole('tab', { name: 'Pianta', exact: true }).click();
   // Time for the check of the whole evening, which runs off the drawing.
   await page.waitForTimeout(1500);
-  assert.doesNotMatch(await page.locator('#section-plan .evening-name').innerText(), /non pronto|problemi/);
+  assert.doesNotMatch(
+    await page.locator('#section-plan .problem-dot').getAttribute('aria-label'),
+    /non pronto|problemi/,
+  );
   await mark(page, 'Bassi', 'Arrivato');
   assert.deepEqual(await given(), before);
   assert.equal(await page.getByText('non è pronto').count(), 0);

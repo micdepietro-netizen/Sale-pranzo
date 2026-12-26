@@ -69,7 +69,7 @@ async function open(file, init) {
   return { page, context, errors };
 }
 
-test('the copy says that the server is to be updated, in the capsule and in Altro', async () => {
+test('the copy says that the server is to be updated, over the plan and in Altro', async () => {
   const bridge = (server) => {
     const stored = { device: 'Telefono', name: 'Marco', server, pin: '123456', client: 'old' };
     window.AndroidApp = { config: () => JSON.stringify(stored), canUpdate: () => true, updateApp: () => {} };

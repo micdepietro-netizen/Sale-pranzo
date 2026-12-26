@@ -103,11 +103,6 @@
 .wide .split {
   min-width: 230px;
 }
-/* A long name stops before the tools. */
-.wide .evening-name {
-  max-width: max(110px, calc(100vw - 870px));
-}
-
 .heads .segmented button {
   gap: 2px;
   font-size: 0.90625rem;

@@ -454,7 +454,14 @@ test('the frame of the focused name has its own room, on a phone and on a tablet
     await row(page, 'Verdi').click();
     const name = panel(page).getByRole('textbox', { name: 'Nome' });
     await name.focus();
-    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => a.animationName !== 'problem-pulse')
+          .map((a) => a.finished),
+      ),
+    );
     const room = await name.evaluate((e) => {
       const style = getComputedStyle(e);
       const out = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
@@ -485,7 +492,14 @@ test('the heading of a group is laid out as in the card of its table, and its na
     const app = await open(size, data);
     const { page } = app;
     const heading = async () => {
-      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+      await page.evaluate(() =>
+        Promise.all(
+          document
+            .getAnimations()
+            .filter((a) => a.animationName !== 'problem-pulse')
+            .map((a) => a.finished),
+        ),
+      );
       return panel(page).evaluate((e) => {
         const top = e.getBoundingClientRect().top;
         const place = (selector) => {
@@ -625,7 +639,14 @@ test('on a phone 360 x 740 the panel fields are 44 px high and its two buttons a
     assert.ok((await field.boundingBox()).height >= 44);
   }
   // Without scrolling, and once the sheet is in place.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.animationName !== 'problem-pulse')
+        .map((a) => a.finished),
+    ),
+  );
   for (const name of ['Vedi in pianta', 'Elimina']) {
     const whole = await button(panel(page), name).evaluate((e) => {
       const box = e.getBoundingClientRect();
@@ -767,7 +788,7 @@ test('"Vedi in pianta" brings the room into view, wherever the plan was left', a
   await row(page, 'Verdi').click();
   await button(panel(page), 'Vedi in pianta').click();
   await button(panel(page), 'Chiudi').click();
-  await page.waitForFunction(() => document.getAnimations().length === 0);
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.animationName === 'problem-pulse'));
   const box = await page.locator('[data-table="S1"] .top').boundingBox();
   assert.ok(box.x >= 0 && box.x + box.width <= PHONE.viewport.width, JSON.stringify(box));
   await finish(app);

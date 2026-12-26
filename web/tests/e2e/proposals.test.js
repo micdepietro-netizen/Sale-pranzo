@@ -886,11 +886,13 @@ test('80: "Ferma" in the last half second stops all the same', async () => {
 
 test('81: "Annulla" also takes back what the arrangement said of the groups left out', async () => {
   const check = async (page) => {
-    const said = () => page.locator('.evening-state').innerText();
+    const said = () => page.locator('#section-plan .problem-dot').getAttribute('aria-label');
     await arrange(page).click();
     await searched(page);
     await button(region(page), 'Tieni questa').click();
-    await page.waitForFunction(() => /Senza posto|problemi/.test(document.querySelector('.evening-state').textContent));
+    await page.waitForFunction(() =>
+      /Senza posto|problemi/.test(document.querySelector('#section-plan .problem-dot').ariaLabel),
+    );
     await button(page, 'Annulla').click();
     assert.deepEqual(await places(page), []);
     await page.waitForTimeout(500);

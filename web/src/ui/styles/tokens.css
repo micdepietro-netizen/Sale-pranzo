@@ -26,6 +26,8 @@
   --action: light-dark(#8a1c30, #862040);
   --action-text: light-dark(#8a1c30, #ff9aaa);
   --problem: #c4263a;
+  /* The other end of the pulse of the dot: the white number stays readable. */
+  --problem-deep: #6e1521;
   --problem-text: light-dark(#b3202f, #ff9aa2);
   --saletta: light-dark(#1c69c4, #2f76cc);
   --saletta-floor: light-dark(#cfe2f8, #1b3048);

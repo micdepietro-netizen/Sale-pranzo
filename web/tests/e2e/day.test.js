@@ -17,9 +17,9 @@ after(async () => {
 });
 
 const planOf = (page) => page.getByRole('tabpanel', { name: 'Pianta' });
-const capsule = (page) => planOf(page).locator('.evening-name');
+const dot = (page) => planOf(page).locator('.problem-dot');
 const says = (page, text) =>
-  page.waitForFunction((t) => document.querySelector('.evening-state > span:last-child').textContent === t, text);
+  page.waitForFunction((t) => document.querySelector('#section-plan .problem-dot').ariaLabel === t, text);
 const listed = async (page) => (await page.locator('.checks .row-text').allTextContents()).map((text) => text.trim());
 
 for (const [device, options] of [
@@ -47,9 +47,9 @@ for (const [device, options] of [
     state.sim.stock = 40;
     const { page, context, errors } = await openTimed(browser, { ...options, state });
     await page.waitForFunction(() =>
-      /^\d+ problemi$/.test(document.querySelector('.evening-state').textContent.slice(1)),
+      /^\d+ problemi$/.test(document.querySelector('#section-plan .problem-dot').ariaLabel),
     );
-    await capsule(page).click();
+    await dot(page).click();
     const rows = await listed(page);
     assert.ok(rows.includes('Servono 51 tavoli da 80 × 80, ne avete 40'), rows.join('\n'));
     assert.ok(rows.includes('R5: Colombo doveva liberare alle 20:45'), rows.join('\n'));
@@ -71,7 +71,7 @@ test('who waits for a table still taken is named with it, and a touch goes there
   state.res.find((r) => r.n === 'Gallo').t = '21:00';
   const { page, context, errors } = await openTimed(browser, { ...PHONE, state });
   await says(page, '2 problemi');
-  await capsule(page).click();
+  await dot(page).click();
   const rows = await listed(page);
   assert.ok(rows.includes('R5: Gallo attende, prenotazione 21:00'), rows.join('\n'));
   assert.ok(rows.includes('R5: Colombo doveva liberare alle 20:45'), rows.join('\n'));

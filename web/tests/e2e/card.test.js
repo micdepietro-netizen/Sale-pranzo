@@ -35,7 +35,7 @@ const view = (page) => page.locator('.plan > g').getAttribute('style');
 const frame = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 30))));
 const settled = async (page) => {
   await frame(page);
-  await page.waitForFunction(() => document.getAnimations().length === 0);
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.animationName === 'problem-pulse'));
 };
 const middle = async (page, id) => {
   const b = await table(page, id).locator('.top').boundingBox();

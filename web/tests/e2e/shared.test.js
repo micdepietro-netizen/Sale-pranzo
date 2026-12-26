@@ -436,10 +436,10 @@ test('with a sheet open on a phone the notice that stays covers no control above
   }
 });
 
-const capsule = (page) => page.getByRole('tabpanel', { name: 'Pianta' }).locator('.evening-state');
-const says2 = (page, text) => capsule(page).getByText(text).waitFor({ timeout: 30000 });
+const dot = (page) => page.getByRole('tabpanel', { name: 'Pianta' }).locator('.problem-dot');
+const noticed = (page, text) => page.locator('.notice').getByText(text).waitFor({ timeout: 30000 });
 
-test('the capsule says the changes will be sent later, after a problem of the tables', async () => {
+test('a notice says the changes will be sent later, and the dot keeps the problem', async () => {
   const own = await startServer(build);
   const a = await openApp(browser, { url: own.url + '/app' });
   await connect(a.page, 'Anna', 'Tablet');
@@ -449,14 +449,16 @@ test('the capsule says the changes will be sent later, after a problem of the ta
   await choose(a.page, 'Q2');
   for (let i = 0; i < moves; i++) await a.page.keyboard.press('Shift+ArrowDown');
   await a.page.keyboard.press('Escape');
-  await capsule(a.page).and(a.page.locator('.bad')).waitFor();
-  const problem = await capsule(a.page).textContent();
+  await dot(a.page).and(a.page.locator('.bad')).waitFor();
+  const problem = await dot(a.page).getAttribute('aria-label');
   await own.stop();
-  await a.page.waitForTimeout(1000);
-  assert.equal(await capsule(a.page).textContent(), problem, 'the problem stays first');
-  // With no problem left, the note comes before "Passaggi rispettati".
-  for (let i = 0; i < moves; i++) await button(a.page, 'Annulla').click();
-  await says2(a.page, 'Non collegato, invio dopo');
+  await noticed(a.page, 'Non collegato, invio dopo');
+  assert.equal(await dot(a.page).getAttribute('aria-label'), problem);
+  // Only where the plan is looked at.
+  await tab(a.page, 'Prenotazioni');
+  assert.equal(await a.page.getByText('Non collegato, invio dopo').count(), 0);
+  await tab(a.page, 'Live');
+  await noticed(a.page, 'Non collegato, invio dopo');
   await end(a);
 });
 
@@ -486,7 +488,7 @@ test('the notice that stays covers no heading with any sheet, and closing it mov
     { kind: 'unsent', id: '1', items: [{ name: 'Q2' }, { name: 'Q4' }], by: 'Francesca', evening: '' },
     { kind: 'deleted', id: '2', name: 'Capodanno secondo turno', onScreen: false },
   ];
-  // Two groups seated at tables too small for them: the capsule opens "Controlli".
+  // Two groups seated at tables too small for them: the dot opens "Controlli".
   const table = (x, p) => ({ x, y: 800, k: 1, h: [1, 1], p });
   const group = (id) => ({ id, n: 'Gruppo ' + id, t: '20:30', p: 12, d: 120, r: '', sh: 'A' });
   const data = { tables: [table(1600, 1), table(2100, 2)], res: [group(1), group(2)], nid: 3 };
@@ -523,7 +525,7 @@ test('the notice that stays covers no heading with any sheet, and closing it mov
       await page.waitForTimeout(600);
       assert.deepEqual(await covered(page), [], `${viewport.width}, ${what}`);
     };
-    await page.getByRole('tabpanel', { name: 'Pianta' }).locator('.evening-name').click();
+    await page.getByRole('tabpanel', { name: 'Pianta' }).locator('.problem-dot').click();
     await clear('Controlli');
     // Dragged down and held there.
     const head = await page.locator('.panel-head').boundingBox();
