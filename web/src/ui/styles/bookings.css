@@ -138,7 +138,7 @@
   --gone: calc(var(--bar-space) + 10px + var(--actions, 52px));
   --fade: calc(var(--gone) + 40px);
 }
-.shell:not(.wide) .bookings:not(.live-page) .bookings-list::after {
+.shell:not(.wide) .bookings:not(.live-page) .bookings-list:not(:has(> .empty))::after {
   height: var(--fade);
 }
 .wide .bookings-list {
@@ -406,10 +406,11 @@
   --beyond: max(0px, (44px - 1.15em) / 2);
   display: block;
   position: relative;
-  width: calc(100% + 32px);
+  /* Not further to the right: the X there keeps its whole place to touch. */
+  width: calc(100% + 28px);
   min-height: 44px;
-  margin: calc(-1 * var(--beyond)) -16px;
-  padding: 0 16px;
+  margin: calc(-1 * var(--beyond)) -12px calc(-1 * var(--beyond)) -16px;
+  padding: 0 12px 0 16px;
   border: 0;
   border-radius: 22px;
   background: transparent;
@@ -418,14 +419,10 @@
   letter-spacing: inherit;
   text-overflow: ellipsis;
   /* The frame is around the line, with some room between it and the letters. */
-  outline-offset: calc(2px - var(--beyond));
+  outline-offset: calc(1px - var(--beyond));
 }
 .booking-name::selection {
   background: color-mix(in srgb, var(--action) 24%, transparent);
-}
-/* Clear of the frame of the name. */
-.panel-title h2:has(.booking-name) + p {
-  margin-top: 5px;
 }
 .booking-select select,
 .example-page input {
@@ -455,6 +452,12 @@ label.row:has(.pill, .booking-select) {
 label.row:has(.pill, .booking-select) .stepper-name {
   flex: 1 0 auto;
   max-width: 100%;
+}
+/* The narrowest phones: room for the longest choice beside its label. */
+@media (max-width: 380px) {
+  .booking-content .card {
+    padding: 0 10px;
+  }
 }
 /* The drawn shapes are higher than the icon of "Auto": one height, one line of names. */
 .booking-content .segmented .icon {
