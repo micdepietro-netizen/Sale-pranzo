@@ -63,6 +63,8 @@ const GROUP = 33;
 const CUT = 29;
 /** Room taken by the lock at the end of a table. */
 export const LOCK = 24;
+/** Room left free around a name such as "Q10" on one module. */
+const TWO_DIGITS = 14;
 
 /**
  * Fits the text of a table of two modules or more on a side of length
@@ -92,8 +94,10 @@ export function fitLabel({ id, count, group, part }, length, locked, measure) {
 export function fitSingle({ id, count, locked }, measure) {
   const space = MODULE - 8;
   const people = count.split(' ')[0];
+  // From the tenth table on a name of three letters would touch the edges.
+  const margin = /\d\d/.test(id) ? TWO_DIGITS : 0;
   return {
-    name: Math.min(NAME, (locked ? space - LOCK : space) / measure(id, 700)),
+    name: Math.min(NAME, (space - Math.max(margin, locked ? LOCK : 0)) / measure(id, 700)),
     group: people,
     second: Math.min(GROUP, space / measure(people, 500)),
   };

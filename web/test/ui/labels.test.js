@@ -94,10 +94,16 @@ test('on a one module table both lines shrink to fit, and the name leaves the lo
   const free = fitSingle({ id: 'R7', count: '4', locked: false }, even);
   assert.deepEqual([free.name, free.second], [36, 33]);
   const long = fitSingle({ id: 'R100', count: '100/100', locked: false }, even);
-  assert.equal(long.name, 30);
+  assert.equal(long.name, 58 / even('R100'), 'two digits keep off the edges');
   assert.equal(long.second, 72 / even('100/100'));
   const fixed = fitSingle({ id: 'R12', count: '4', locked: true }, even);
   assert.deepEqual([fixed.name, fixed.second], [48 / even('R12'), 33]);
+});
+
+test('from the tenth table on a name of one module is smaller, and no other', () => {
+  const name = (id) => fitSingle({ id, count: '4', locked: false }, (text) => text.length * 0.64).name;
+  assert.equal(name('Q9'), 36);
+  assert.equal(name('Q10'), 58 / (3 * 0.64));
 });
 
 test('one seat is said in the singular', () => {
