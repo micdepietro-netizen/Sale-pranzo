@@ -155,8 +155,18 @@ function toPlan() {
 
 function Actions({ onAdd, empty, under }) {
   const glass = useGlass();
+  const box = useRef(null);
+  // How high the two buttons are: the list of a phone ends over them.
+  useLayoutEffect(() => {
+    const actions = box.current;
+    const note = () => actions.parentElement.style.setProperty('--actions', `${actions.offsetHeight}px`);
+    note();
+    const observer = new ResizeObserver(note);
+    observer.observe(actions);
+    return () => observer.disconnect();
+  }, []);
   return (
-    <div class="bookings-actions">
+    <div class="bookings-actions" ref={box}>
       <button type="button" class="glass bookings-add" ref={glass} disabled={!!busy.value} onClick={onAdd}>
         <Icon name="plus" />
         Aggiungi
@@ -295,6 +305,15 @@ export function BookingsSection() {
     const above = Math.max(0, Math.min(60, box.clientHeight - covered - row.offsetHeight));
     box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - above;
   });
+
+  useLayoutEffect(() => {
+    const row = tablet && touched && rows.current.get(touched.id);
+    if (!row) return;
+    // Only up, for a row the bar covers: any other opens where it is.
+    const margin = parseFloat(getComputedStyle(row).scrollMarginBottom) || 0;
+    const over = row.getBoundingClientRect().bottom - (list.current.getBoundingClientRect().bottom - margin);
+    if (over > 0) list.current.scrollTop += over;
+  }, [touched?.id, tablet]);
 
   const onAdd = () => {
     const id = add();

@@ -440,6 +440,7 @@
 }
 .summary-card strong {
   font-size: 1.0625rem;
+  font-weight: 700;
   white-space: nowrap;
 }
 .summary-card .problem strong {
@@ -498,8 +499,9 @@
 }
 /* Android draws a time field much wider than its time: the label keeps its
    place. 6.75em holds "10:30 PM" and the arrow, 6.5em just so in the narrow panel. */
+/* The time ends as far from the edge as the number of the other pills. */
 .pill:has(input[type='time']) {
-  padding: 0 6px;
+  padding: 0 12px 0 0;
 }
 .pill input[type='time'] {
   width: 6.75em;
@@ -518,13 +520,13 @@
   padding: 4px 8px 4px 12px;
 }
 .narrow .pill:has(input[type='time']) {
-  padding: 0 4px;
+  padding: 0 12px 0 0;
 }
 .narrow .pill input[type='time'] {
   width: 6.5em;
 }
 .narrow .summary-card label {
-  gap: 6px;
+  gap: 2px;
 }
 /* With large text the field goes under its label, which breaks between words
    only when it does not fit by itself. */

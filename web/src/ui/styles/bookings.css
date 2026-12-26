@@ -11,7 +11,7 @@
   flex-direction: column;
 }
 .wide .bookings-main {
-  right: calc(var(--right) + var(--panel-width) + 10px);
+  right: calc(var(--right) + var(--panel-width) + 12px);
 }
 .bookings-head {
   display: flex;
@@ -32,7 +32,7 @@
   }
   .wide .bookings-add,
   .wide .bookings-actions .split-main {
-    padding: 0 14px;
+    padding: 0 13px;
   }
   .wide .bookings-actions {
     gap: 8px;
@@ -77,6 +77,13 @@
   font-size: 0.875rem;
   font-weight: 500;
   color: var(--text-2);
+}
+/* Live: its line stays whole, and the selector beside it gives way. */
+.live-page .bookings-head {
+  flex-wrap: nowrap;
+}
+.live-page .bookings-title p {
+  white-space: nowrap;
 }
 .bookings-title p b {
   font-weight: 650;
@@ -128,9 +135,22 @@
   --fade: calc(var(--bar-space) + 110px);
   --gone: calc(var(--bar-space) + 10px);
 }
+/* Over the buttons of Prenotazioni, which are higher on two lines: the list is
+   gone before they begin, and the last row still comes clear of the fade. */
+.shell:not(.wide) .bookings:not(.live-page) .bookings-list {
+  --gone: calc(var(--bar-space) + 10px + var(--actions, 52px));
+  --fade: calc(var(--gone) + 40px);
+}
+.shell:not(.wide) .bookings:not(.live-page) .bookings-list:not(:has(> .empty))::after {
+  height: var(--fade);
+}
 .wide .bookings-list {
   --fade: calc(var(--bar-space) + 50px);
   --gone: 40px;
+}
+/* The chosen row is brought whole over the bar. */
+.wide .booking-row[aria-current='true'] {
+  scroll-margin-bottom: calc(var(--bar-space) + 40px);
 }
 /* Room to scroll the last row clear of the floating controls. */
 .bookings-list::after {
@@ -142,7 +162,7 @@
   display: flex;
   align-items: flex-start;
   gap: 24px;
-  padding-right: 8px;
+  padding-right: 0;
 }
 .wide .bookings-column {
   flex: 1;
@@ -159,7 +179,7 @@
   justify-content: space-between;
   align-items: baseline;
   flex-wrap: wrap;
-  padding: 14px 6px 7px;
+  padding: 14px 8px 7px;
 }
 .bookings-time h2 {
   margin: 0;
@@ -185,7 +205,8 @@
   gap: 12px;
   width: 100%;
   min-height: 54px;
-  padding: 6px 16px 6px 9px;
+  /* The mark starts where the title and the time of its group do. */
+  padding: 6px 16px 6px 8px;
   text-align: left;
   position: relative;
   scroll-margin: 60px 0;
@@ -194,7 +215,7 @@
   content: '';
   position: absolute;
   top: 0;
-  left: 61px;
+  left: 60px;
   right: 0;
   height: 1px;
   background: var(--fill);
@@ -226,12 +247,20 @@
 .late:is(.booking-mark, .badge) {
   --room: var(--problem);
 }
-.booking-mark.lost {
-  font-size: 1.125rem;
+/* A group without a table: the triangle with "!" on a pale red square. */
+:is(.booking-mark, .booking-badge):is(.lost, .none) {
+  background: color-mix(in srgb, var(--problem-line) 14%, var(--card));
 }
-.booking-mark.none,
-.badge.none {
-  --room: var(--fill);
+:is(.booking-mark, .booking-badge):is(.lost, .none) svg {
+  width: 26px;
+  height: 26px;
+  fill: var(--problem-line);
+  color: var(--problem-line);
+}
+/* The stroke and the dot inside the triangle. */
+:is(.booking-mark, .booking-badge):is(.lost, .none) svg path + path {
+  stroke: var(--card);
+  stroke-width: 2.5;
 }
 .booking-badge {
   text-align: center;
@@ -337,12 +366,21 @@
 }
 /* No panel beside it: the free room is the whole width. */
 .wide .bookings-list:has(> .empty) {
-  margin-right: calc(-1 * (var(--right) + var(--panel-width) + 10px));
+  margin-right: calc(-1 * (var(--right) + var(--panel-width) + 12px));
   padding: 0 var(--right) var(--bar-space) var(--left);
 }
 /* The longest button keeps one line on a narrow phone with large text. */
 .bookings-empty {
   padding-inline: 0;
+}
+/* Live, without groups: its words in the middle of the free room too. */
+.live-page .bookings-list:has(.empty),
+.live-page .bookings-column:has(> .empty) {
+  display: flex;
+  flex-direction: column;
+}
+.live-page .bookings-column:has(> .empty) {
+  flex: 1 0 auto;
 }
 .bookings-empty .empty-title {
   margin-bottom: 8px;
@@ -371,19 +409,24 @@
   --beyond: max(0px, (44px - 1.15em) / 2);
   display: block;
   position: relative;
-  width: calc(100% + 24px);
+  /* Not further to the right: the X there keeps its whole place to touch. */
+  width: calc(100% + 31px);
   min-height: 44px;
-  margin: calc(-1 * var(--beyond)) -12px;
-  padding: 0 12px;
+  margin: calc(-1 * var(--beyond)) -12px calc(-1 * var(--beyond)) -19px;
+  padding: 0 12px 0 19px;
   border: 0;
-  border-radius: 16px;
+  border-radius: 24px;
   background: transparent;
   color: inherit;
   font: inherit;
   letter-spacing: inherit;
   text-overflow: ellipsis;
-  /* The frame is around the line, clear of the one under it. */
+  /* The frame is around the line, clear of the one under it, and away from the
+     first letter. */
   outline-offset: calc(-1px - var(--beyond));
+}
+.booking-name::selection {
+  background: color-mix(in srgb, var(--action-text) 28%, transparent);
 }
 .booking-select select,
 .example-page input {
@@ -408,10 +451,21 @@
 label.row:has(.pill, .booking-select) {
   flex-wrap: wrap;
   justify-content: flex-end;
+  column-gap: 8px;
 }
 label.row:has(.pill, .booking-select) .stepper-name {
   flex: 1 0 auto;
   max-width: 100%;
+}
+/* The narrowest phones: room for the longest choice beside its label. */
+@media (max-width: 380px) {
+  .booking-content .card {
+    padding: 0 10px;
+  }
+}
+/* The drawn shapes are higher than the icon of "Auto": one height, one line of names. */
+.booking-content .segmented .icon {
+  height: 26px;
 }
 .booking-select {
   display: flex;
@@ -423,6 +477,9 @@ label.row:has(.pill, .booking-select) .stepper-name {
   appearance: none;
   field-sizing: content;
   cursor: pointer;
+  padding: 0;
+  /* As the numbers above, so that the longest choice stays beside its label. */
+  font-size: 0.9375rem;
 }
 .booking-select option {
   background: var(--card);

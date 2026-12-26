@@ -793,3 +793,160 @@ test('"Vedi in pianta" brings the room into view, wherever the plan was left', a
   assert.ok(box.x >= 0 && box.x + box.width <= PHONE.viewport.width, JSON.stringify(box));
   await finish(app);
 });
+
+test('a group without a table has the red triangle, in the list and in its card', async () => {
+  for (const [data, without] of [
+    [three(), ['Bassi', 'Alti']],
+    [{ ...three(), tables: [] }, ['Bassi', 'Verdi', 'Alti']],
+  ]) {
+    const app = await open(PHONE, data);
+    const { page } = app;
+    for (const name of await names(page)) {
+      const mark = row(page, name).locator('.booking-mark');
+      assert.equal(await mark.locator('.lucide-triangle-alert').count(), without.includes(name) ? 1 : 0, name);
+      if (without.includes(name)) assert.match(await mark.textContent(), /senza posto|da disporre/);
+    }
+    await row(page, 'Alti').click();
+    assert.equal(await panel(page).locator('.booking-badge .lucide-triangle-alert').count(), 1);
+    await finish(app);
+  }
+});
+
+const SMALL = { viewport: { width: 960, height: 600 }, device: TABLET.device };
+const NARROW = { viewport: { width: 360, height: 740 }, device: PHONE.device };
+/** Enough groups to scroll, with the first one still without a table. */
+const many = () => ({
+  tables: [],
+  res: Array.from({ length: 30 }, (_, i) => booking(i + 1, 'Gruppo ' + (i + 1), '20:00', 2)),
+  nid: 31,
+});
+const large = (page) => page.addStyleTag({ content: 'html { font-size: 130% }' });
+const rect = (locator) => locator.evaluate((e) => e.getBoundingClientRect().toJSON());
+
+test('the title, the time and the table mark of the list start from one place', async () => {
+  for (const size of [PHONE, NARROW]) {
+    const app = await open(size, three());
+    const { page } = app;
+    const starts = await Promise.all(
+      ['.bookings-title h1', '.bookings-time h2', '.booking-mark'].map(
+        async (s) => (await rect(section(page).locator(s).first())).x,
+      ),
+    );
+    assert.equal(new Set(starts).size, 1, `${starts}`);
+    await finish(app);
+  }
+});
+
+test('on a tablet the list ends on the edge of the buttons over it', async () => {
+  for (const size of [TABLET, SMALL]) {
+    const app = await open(size, many());
+    const { page } = app;
+    const card = await rect(section(page).locator('.bookings-card').last());
+    const split = await rect(section(page).locator('.bookings-actions .split'));
+    assert.equal(card.right, split.right);
+    await finish(app);
+  }
+});
+
+test('on a phone the list is gone before the two buttons, on one line or two', async () => {
+  for (const [size, big] of [
+    [PHONE, false],
+    [NARROW, true],
+  ]) {
+    const app = await open(size, many());
+    const { page } = app;
+    if (big) await large(page);
+    const list = section(page).locator('.bookings-list');
+    const over = async () => {
+      const top = Math.min(
+        ...(await section(page)
+          .locator('.bookings-actions button')
+          .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().top))),
+      );
+      const gone = await list.evaluate((e) => {
+        const probe = document.createElement('div');
+        probe.style.cssText = 'position:absolute;height:var(--gone)';
+        e.append(probe);
+        const height = probe.getBoundingClientRect().height;
+        probe.remove();
+        return e.getBoundingClientRect().bottom - height;
+      });
+      return gone <= top + 0.5;
+    };
+    await page.waitForFunction(() => document.querySelector('.bookings').style.getPropertyValue('--actions'));
+    assert.equal(await over(), true, `${size.viewport.width} ${big}`);
+    await finish(app);
+  }
+});
+
+test('on a tablet a chosen row under the bar is brought over it', async () => {
+  const app = await open(TABLET, many());
+  const { page } = app;
+  const bar = await rect(page.locator('.tabbar'));
+  const all = section(page).locator('.bookings-column').first().locator('.booking-row');
+  const under = await all.evaluateAll(
+    (rows, top) => rows.findIndex((r) => r.getBoundingClientRect().bottom > top),
+    bar.y,
+  );
+  await all.nth(under).evaluate((e) => e.click());
+  await panel(page).waitFor();
+  await page.waitForFunction(
+    ([at, top]) =>
+      document.querySelector('.bookings-column').querySelectorAll('.booking-row')[at].getBoundingClientRect().bottom <=
+      top,
+    [under, bar.y],
+  );
+  await finish(app);
+});
+
+test('in the card of a booking no label is run over, and the names of the shapes are on one line', async () => {
+  for (const [size, big] of [
+    [SMALL, false],
+    [SMALL, true],
+    [NARROW, true],
+  ]) {
+    const app = await open(size, three());
+    const { page } = app;
+    if (big) await large(page);
+    await row(page, 'Verdi').click();
+    const crossed = await panel(page)
+      .locator('.booking-content .row')
+      .evaluateAll((all) =>
+        all.flatMap((line) => {
+          const range = document.createRange();
+          range.selectNodeContents(line.querySelector('.stepper-name'));
+          const words = range.getBoundingClientRect();
+          const control = line.querySelector('.stepper, .booking-select, .pill').getBoundingClientRect();
+          return words.right > control.left && words.bottom > control.top && words.top < control.bottom
+            ? [line.textContent]
+            : [];
+        }),
+      );
+    assert.deepEqual(crossed, []);
+    const names = await panel(page)
+      .locator('.segmented button > span:last-child')
+      .evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)));
+    assert.equal(new Set(names).size, 1, `${names}`);
+    // "Come impostato" beside its label: a small tablet, and a narrow phone with large text.
+    const head = await rect(panel(page).getByRole('combobox', { name: 'Capotavola' }));
+    const label = await rect(panel(page).getByText('Capotavola', { exact: true }));
+    if (!big || size === NARROW) assert.ok(head.top < label.bottom && head.left > label.left, `${size.viewport.width}`);
+    await finish(app);
+  }
+});
+
+test('the numbers of a card weigh as in the lists, and its time ends as far from the edge as they do', async () => {
+  const app = await open(PHONE, three());
+  const { page } = app;
+  await row(page, 'Verdi').click();
+  const weights = await panel(page)
+    .locator('.card .stepper b')
+    .evaluateAll((all) => all.map((e) => getComputedStyle(e).fontWeight));
+  assert.deepEqual([...new Set(weights)], ['700']);
+  const field = panel(page).getByRole('textbox', { name: 'Nome' });
+  assert.notEqual(await field.evaluate((e) => getComputedStyle(e, '::selection').backgroundColor), 'rgba(0, 0, 0, 0)');
+  const time = panel(page).locator('input[type="time"]');
+  const pill = panel(page).locator('.pill:has(input[type="time"])');
+  assert.equal((await rect(pill)).right - (await rect(time)).right, 12);
+  await finish(app);
+});

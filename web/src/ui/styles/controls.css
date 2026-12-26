@@ -324,6 +324,16 @@
 .card .row .stepper {
   gap: 4px;
 }
+/* The label is never run over: with no room the stepper goes under it. */
+.card .row:has(> .stepper) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: 8px;
+}
+.card .row:has(> .stepper) > .stepper-name {
+  flex: 1 0 auto;
+  max-width: 100%;
+}
 .card > * + * {
   border-top: 1px solid var(--fill);
 }
@@ -416,9 +426,10 @@
   margin-block: -7px;
 }
 .card .stepper b {
-  /* As wide as the longest duration: the minus does not move. */
-  min-width: 5.5em;
+  /* As wide as the longest duration, so the minus does not move, but no wider with large text. */
+  min-width: min(5.5em, 82px);
   font-size: 0.9375rem;
+  font-weight: 700;
 }
 .stepper-name {
   flex: 1;

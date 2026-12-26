@@ -184,7 +184,7 @@ export function BookingPanel({ booking: r, visit, state, open, row, onClose, onR
       subtitle={`${people} ${people === 1 ? 'persona' : 'persone'} alle ${r.t}`}
       badge={
         <span class={'badge booking-badge ' + markClass(state)} aria-hidden="true">
-          {state.mark}
+          {state.state === 'table' ? state.mark : <Icon name="triangle-alert" />}
         </span>
       }
       onClose={onClose}

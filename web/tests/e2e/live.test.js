@@ -514,7 +514,14 @@ for (const [name, size, large] of [
           const b = row.querySelector('b');
           const small = row.querySelector('small');
           const lines = small.getBoundingClientRect().height / parseFloat(getComputedStyle(small).lineHeight);
-          return b.scrollWidth > b.clientWidth || lines > 1.5 ? [b.textContent] : [];
+          // Beside the round arrow of a tablet the line takes two, broken between who and when.
+          const cut = row.querySelector('.sign')
+            ? [...small.querySelectorAll('span')].some(
+                (s) =>
+                  s.getClientRects().length > 1 || s.getBoundingClientRect().right > row.getBoundingClientRect().right,
+              )
+            : lines > 1.5;
+          return b.scrollWidth > b.clientWidth || cut ? [b.textContent] : [];
         }),
       );
     assert.deepEqual(bad, []);
@@ -685,5 +692,49 @@ test('with nobody late the dot is green, and only a sign', async () => {
     await dot.evaluate((e) => [e.tagName, e.ariaHidden, e.classList.contains('bad')].join()),
     'SPAN,true,false',
   );
+  await end(app);
+});
+
+test('on a tablet the rows of the list have an arrow alone, round, beside the text', async () => {
+  for (const size of [TABLET, { viewport: { width: 960, height: 600 }, device: TABLET.device }]) {
+    const app = await open({ size });
+    const { page } = app;
+    for (const [name, label, icon] of [
+      ['Gallo', 'Arrivato, Gallo', 'log-in'],
+      ['Riva', 'Andato via, Riva', 'log-out'],
+    ]) {
+      const sign = row(page, name).getByRole('button', { name: label, exact: true });
+      assert.equal((await sign.textContent()).trim(), '');
+      assert.equal(await sign.locator('.lucide-' + icon).count(), 1);
+      const box = await sign.boundingBox();
+      assert.deepEqual([box.width, box.height], [44, 44], name);
+      const line = await row(page, name).locator('.booking-row').boundingBox();
+      assert.ok(line.height <= 62, `${name}: a row of ${line.height}`);
+    }
+    await settle(page);
+    await row(page, 'Riva').getByRole('button', { name: 'Andato via, Riva' }).click();
+    assert.notEqual((await group(page, 'Riva')).left, undefined);
+    await end(app);
+  }
+});
+
+test('without groups the list says so in the middle of the free room', async () => {
+  const app = await open({ state: { ...(await timedState(browser)), res: [], tables: [] } });
+  const { page } = app;
+  await openList(page);
+  const words = await live(page).getByText('Nessuna prenotazione').boundingBox();
+  assert.ok(Math.abs(words.y + words.height / 2 - PHONE.viewport.height / 2) < 60, `${words.y}`);
+  await end(app);
+});
+
+test('with large text the time and the seated stay on one line, beside the selector', async () => {
+  const app = await open({ size: NARROW });
+  const { page } = app;
+  await page.addStyleTag({ content: 'html { font-size: 130% }' });
+  await openList(page);
+  const line = await live(page).locator('.bookings-title p').boundingBox();
+  const views = await live(page).getByRole('radiogroup').boundingBox();
+  assert.ok(line.height < 30, `${line.height}`);
+  assert.ok(views.x >= line.x + line.width && views.x + views.width <= 360, `${views.x}`);
   await end(app);
 });
