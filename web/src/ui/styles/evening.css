@@ -22,6 +22,10 @@
   opacity: 0.55;
 }
 
+.evening-capsule {
+  /* Also with large text nothing touches its edges. */
+  padding-block: 6px;
+}
 .evening-capsule b {
   font-size: 1.375rem;
   line-height: 1.15;
