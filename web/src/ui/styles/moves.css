@@ -196,6 +196,7 @@
 }
 .move-card h3 {
   margin: 0;
+  text-align: center;
   font-size: 1.0625rem;
 }
 .move-card ol {
