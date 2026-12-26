@@ -399,3 +399,17 @@ test('on a tablet with large text no row of Live leaves its mark alone on a line
     await context.close();
   }
 });
+
+test('the pressed dot darkens where it is seen, not in the ring around it', async () => {
+  const { page, context, errors } = await open(TABLET);
+  const dot = page.locator('#section-plan .problem-dot');
+  const box = await dot.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  assert.equal(await css(dot, 'backgroundImage'), 'none');
+  assert.match(await css(dot.locator('i'), 'backgroundImage'), /^linear-gradient/);
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
+  assert.deepEqual(errors, []);
+  await context.close();
+});

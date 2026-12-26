@@ -91,6 +91,13 @@
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
+/* Pressed, the circle that is seen darkens, not the ring the finger has around it. */
+button.problem-dot:active:not(:disabled, [aria-disabled='true']) {
+  background-image: none !important;
+}
+button.problem-dot:active i {
+  background-image: linear-gradient(var(--press), var(--press));
+}
 .problem-dot.bad i {
   background: var(--problem);
   animation: problem-pulse 1.5s ease-in-out infinite;
