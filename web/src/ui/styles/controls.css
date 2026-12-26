@@ -344,7 +344,8 @@
   border-radius: 17px;
 }
 .card .stepper b {
-  min-width: 4em;
+  /* As wide for every value, but no wider with large text, where room is short. */
+  min-width: min(4.5em, 62px);
   font-size: 0.9375rem;
   font-weight: 700;
 }
