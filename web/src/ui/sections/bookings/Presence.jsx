@@ -86,7 +86,9 @@ export function LateNotice({ id, states }) {
         !
       </span>
       <div>
-        <b>Doveva liberare alle {hhmm(row.until)}</b>
+        <b>
+          <Glued text={`Doveva liberare alle ${hhmm(row.until)}`} />
+        </b>
         {row.next && (
           <p>
             <Glued text={`Qui alle ${hhmm(row.next.at)} arriva ${groupName(row.next.name)}, in ${row.next.people}.`} />

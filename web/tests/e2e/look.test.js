@@ -432,3 +432,34 @@ test('with large text "Spostamenti" stays clear of the minus beside it, on a tab
     await context.close();
   }
 });
+
+test('no time is left alone on its line', async () => {
+  const { page, context, errors } = await open(NARROW);
+  await large(page);
+  await tab(page, 'Live');
+  await button(page, 'Elenco')
+    .or(page.getByRole('radio', { name: 'Elenco' }))
+    .click();
+  const rows = page.locator('.live-groups .booking-text small');
+  await rows.first().waitFor();
+  const broken = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('.live-groups small, .panel-title p, .notice-box b')]
+        .filter((e) => /alle \d/.test(e.textContent) && e.checkVisibility())
+        .filter((e) => {
+          const times = e.querySelectorAll('.unbroken');
+          return ![...times].some((t) => /^(alle|dalle) \d/.test(t.textContent) && t.getClientRects().length === 1);
+        })
+        .map((e) => e.textContent),
+    );
+  assert.deepEqual(await broken(), []);
+  await tab(page, 'Prenotazioni');
+  await page
+    .getByRole('button', { name: /Santoro/ })
+    .first()
+    .click();
+  await page.getByRole('dialog').waitFor();
+  assert.deepEqual(await broken(), []);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

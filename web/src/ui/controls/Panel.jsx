@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { wide } from '../view.js';
 import { useGlass } from './glass.js';
+import { Glued } from './Glued.jsx';
 import { Icon } from './Icon.jsx';
 import { useSheetDrag } from './sheetDrag.js';
 import { useSheetMotion } from './sheetMotion.js';
@@ -123,7 +124,7 @@ export function Panel({
           {badge}
           <div class="panel-title">
             {heading ?? <h2>{title}</h2>}
-            {subtitle && <p>{subtitle}</p>}
+            {subtitle && <p>{typeof subtitle === 'string' ? <Glued text={subtitle} /> : subtitle}</p>}
           </div>
           {!docked && (
             <button type="button" class="round" aria-label="Chiudi" onClick={onClose} ref={close}>

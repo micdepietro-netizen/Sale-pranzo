@@ -284,7 +284,12 @@ export function TablePanel({ lowered, onCover, svgRef, problem }) {
   const subtitle = res ? (
     <>
       {whole(people, 'persona', 'persone')}
-      {res.t && ' alle ' + res.t}
+      {res.t && (
+        <>
+          {' '}
+          <span class="unbroken">alle {res.t}</span>
+        </>
+      )}
       {+people !== g.n && <>, {places}</>}
     </>
   ) : (

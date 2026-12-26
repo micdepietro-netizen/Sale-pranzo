@@ -55,7 +55,11 @@ function LiveRow({ part, booking: r, state, states }) {
             {when && (
               <>
                 <i>{between}</i>
-                <span class={between === ' ' ? undefined : 'until'}>{when}</span>
+                <span class={between === ' ' ? undefined : 'until'}>
+                  {when.slice(0, when.indexOf('alle '))}
+                  {/* The time never alone on a line. */}
+                  <span class="unbroken">{when.slice(when.indexOf('alle '))}</span>
+                </span>
               </>
             )}
           </small>
