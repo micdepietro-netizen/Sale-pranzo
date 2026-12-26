@@ -42,7 +42,6 @@ async function open(change, { size = PHONE, now } = {}) {
   const saved = JSON.stringify(change(sample) ?? sample);
   const app = await openApp(browser, {
     ...size,
-    web: true,
     init: [(s) => localStorage.getItem('simSale2') || localStorage.setItem('simSale2', s), saved],
     routes: now && ((page) => page.clock.install({ time: new Date(now) })),
   });

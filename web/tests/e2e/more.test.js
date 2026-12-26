@@ -21,7 +21,6 @@ after(async () => {
 const at = (x, y, o) => ({ x, y, k: 2, h: [1, 1], p: null, ...o });
 /** A state written once, so that a reload keeps what the page saved. */
 const saved = (state) => ({
-  web: true,
   init: [(s) => localStorage.getItem('simSale2') ?? localStorage.setItem('simSale2', s), JSON.stringify(state)],
 });
 const evening = (savedAt, tables = []) => ({ tables, res: [], zones: [], savedAt });

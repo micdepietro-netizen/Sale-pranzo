@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
 const coverage = require('./coverage.cjs');
 
 const APP = path.resolve(__dirname, '..', 'dist', 'index.html');
-/** Where the page is with `web`: no server answers there, the tests do. */
+/** Where the page is said to be: no server answers there, the tests do. */
 const WEB = 'http://localhost:9/index.html';
 
 /**
@@ -89,14 +89,25 @@ async function launch() {
  * disposizione sia finita. init è uno script da eseguire prima della pagina,
  * anche come [funzione, argomento]. routes adds page routes before the page loads,
  * device adds browser context options such as hasTouch or colorScheme. With
- * live the app stays on Live, as it opens. With web the file comes from a web
+ * live the app stays on Live, as it opens. The file comes from a web
  * address: this browser finds the storage of a file page empty after one reload
- * out of six, so a test that reloads and needs what was saved asks for it.
+ * out of six. With allow, or web: false, it is a file, as the copy inside the
+ * Android app is.
  * Restituisce la pagina e gli errori raccolti.
  */
 async function openApp(
   browser,
-  { file = APP, url, allow, viewport = { width: 1300, height: 1000 }, init, routes, device, live, web } = {},
+  {
+    file = APP,
+    url,
+    allow,
+    viewport = { width: 1300, height: 1000 },
+    init,
+    routes,
+    device,
+    live,
+    web = !url && !allow,
+  } = {},
 ) {
   const context = await browser.newContext({
     viewport,

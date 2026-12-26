@@ -29,7 +29,6 @@ const two = () => ({
 async function open(size, tab = 'Prenotazioni', state = two()) {
   const app = await openApp(browser, {
     ...size,
-    web: true,
     init: [(s) => localStorage.getItem('simSale2') ?? localStorage.setItem('simSale2', s), JSON.stringify(state)],
   });
   await go(app.page, tab);
