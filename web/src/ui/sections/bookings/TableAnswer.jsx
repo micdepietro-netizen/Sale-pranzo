@@ -34,7 +34,7 @@ function wallPlace(tables, id) {
   return `${ROOMS[roomOf(tables[i])]?.name ?? 'Fuori sala'}, ${seats} posti`;
 }
 
-export function TableAnswer({ booking: r, onTime }) {
+export function TableAnswer({ booking: r, visit, onTime }) {
   // The evening may change while the props stay the same.
   void rev.value;
   const id = r.id;
@@ -50,7 +50,7 @@ export function TableAnswer({ booking: r, onTime }) {
   // Leaving the booking saves it.
   useEffect(
     () => () => {
-      if (written.delete(id)) save(id).catch((error) => console.warn(error));
+      if (written.delete(id)) save(id, visit).catch((error) => console.warn(error));
     },
     [id],
   );
@@ -214,7 +214,7 @@ export function TableAnswer({ booking: r, onTime }) {
                 // The evening changed since the answer: it is asked again.
                 if (signature(id) !== got.sig) return setGot(null);
                 written.delete(id);
-                write(answer.tables);
+                write(answer.tables, visit);
               }}
             >
               Usa il tavolo al muro
@@ -224,7 +224,7 @@ export function TableAnswer({ booking: r, onTime }) {
         {proposed && (
           <>
             {said(newWarnings(proposed.proposal.tables))}
-            <button type="button" class="answer-moves" onClick={() => (moving.value = proposed)}>
+            <button type="button" class="answer-moves" onClick={() => (moving.value = { ...proposed, visit })}>
               Vedi chi cambia tavolo
             </button>
           </>

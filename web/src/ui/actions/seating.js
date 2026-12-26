@@ -7,7 +7,7 @@ import { tableNames } from '../../evening/names.js';
 import { readTime } from '../../reservations/model.js';
 import { placeKey } from '../../tables/shape.js';
 import { plain } from '../../tables/sides.js';
-import { ctx, env, rememberList, resById } from '../context.js';
+import { ctx, env, rememberBooking, rememberList, resById } from '../context.js';
 import { presentMinute } from '../moment.js';
 import { question, stockGiven, thePlanner } from '../planning.js';
 import { busy } from '../view.js';
@@ -83,10 +83,13 @@ export function newWarnings(tables) {
   return warnings(tables).filter((w) => !now.has(same(w)));
 }
 
-/** Puts these tables on the plan, in one step, unless somebody would be left without. */
-export function write(tables) {
+/**
+ * Puts these tables on the plan, unless somebody would be left without: a step
+ * of "Annulla", the same as what the visit of the booking wrote, if any.
+ */
+export function write(tables, visit) {
   if (busy.peek() || sameRecords(ctx.S.tables, tables) || losers(ctx.S.tables, tables).length) return;
-  const done = rememberList();
+  const done = visit ? rememberBooking(visit) : rememberList();
   ctx.S.tables = recordsOf(tables);
   ctx.sel = -1;
   done();
@@ -179,7 +182,7 @@ export function markFull(id, full) {
  * Saving a booking: it gets the tables of the answer about the evening as it is
  * now. A table against the wall is never taken here.
  */
-export async function save(id) {
+export async function save(id, visit) {
   const from = openEvening();
   // Another device may go on changing the evening: a few times are enough.
   for (let i = 0; i < 4; i++) {
@@ -188,7 +191,7 @@ export async function save(id) {
     // Another evening was opened meanwhile: its booking with this id is not this one.
     if (openEvening() !== from) return;
     if (!resById(id) || signature(id) !== sig) continue;
-    if (answer.tables && !answer.wall) return write(answer.tables);
+    if (answer.tables && !answer.wall) return write(answer.tables, visit);
     noteAnswer(id, false);
     return markFull(id, !isPast(resById(id)));
   }

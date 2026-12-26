@@ -376,8 +376,8 @@ test('"Annulla" after a new list asks only if the list changed since', async () 
   assert.equal((await state(page)).res.length, 3);
 
   await paste();
-  await row(page, 'Rosa').click();
-  await button(panel(page).getByRole('group', { name: 'Persone', exact: true }), 'Una persona in più').click();
+  // A change that is no step of its own: a group added.
+  await button(section(page), 'Aggiungi').click();
   await button(panel(page), 'Chiudi').click();
   await panel(page).waitFor({ state: 'detached' });
   await undo();
@@ -386,7 +386,7 @@ test('"Annulla" after a new list asks only if the list changed since', async () 
   // The back button of Android answers no.
   assert.equal(await page.evaluate(() => window.appBack()), true);
   await question.waitFor({ state: 'detached' });
-  assert.equal((await state(page)).res[0].p, 4);
+  assert.equal((await state(page)).res.length, 2);
   await button(page, 'Annulla').click();
   await answer(page, 'Torna indietro');
   assert.equal((await state(page)).res.length, 3);

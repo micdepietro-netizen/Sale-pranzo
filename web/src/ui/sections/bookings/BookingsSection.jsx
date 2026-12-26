@@ -1,6 +1,6 @@
 // The list of reservations, with the panel of the touched one.
 import { signal } from '@preact/signals';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { formatReservations, parseReservations } from '../../../reservations/model.js';
 import {
   add,
@@ -209,6 +209,8 @@ export function BookingsSection() {
   const tablet = wide.value;
   const open = panel.value;
   const chosen = bookingOf(open);
+  // Kept while who changes table is shown over the booking.
+  const visit = useMemo(() => ({}), [chosen?.id]);
   const touched = chosen ? res.find((r) => r.id === chosen.id) : null;
   const states = listStates();
   const lost = [...states.values()].filter((s) => s.state === 'lost').length;
@@ -393,7 +395,7 @@ export function BookingsSection() {
   const confirmMoves = () => {
     moving.value = null;
     const why = refusal(change);
-    if (!why) return write(change.proposal.tables);
+    if (!why) return write(change.proposal.tables, change.visit);
     // The booking is opened again, and asks again.
     notice.value = why;
     openBooking(change.id);
@@ -426,6 +428,7 @@ export function BookingsSection() {
       {touched && !arranging && !change && (
         <BookingPanel
           booking={touched}
+          visit={visit}
           state={states.get(touched)}
           open={chosen}
           row={() => rows.current.get(touched.id)}

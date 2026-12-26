@@ -6,7 +6,7 @@ import { generateReservations } from '../../reservations/generate.js';
 import { newReservation, readTime, sortReservations } from '../../reservations/model.js';
 import { DEFAULT_SIM } from '../../state/defaults.js';
 import { presentMinute } from '../moment.js';
-import { ctx, forgetArrangement, rememberList, resById, rev } from '../context.js';
+import { ctx, forgetArrangement, rememberBooking, rememberList, resById, rev } from '../context.js';
 import { setGroup } from '../../tables/sides.js';
 import { newReservationId } from '../live/connection.js';
 import { save } from '../storage.js';
@@ -141,11 +141,21 @@ export function add() {
   return r.id;
 }
 
+/**
+ * Writes the value, as part of the step of "Annulla" of this visit of the panel;
+ * without a visit it is no step.
+ */
+function writeValue(r, key, value, visit) {
+  const done = visit && rememberBooking(visit);
+  r[key] = value;
+  done?.();
+}
+
 /** Writes one of today's fields of a reservation, saved at once. */
-export function setField(id, key, value) {
+export function setField(id, key, value, visit) {
   const r = resById(id);
   if (!r || busy.peek() || r[key] === value) return;
-  r[key] = value;
+  writeValue(r, key, value, visit);
   ctx.refresh();
 }
 
@@ -162,10 +172,10 @@ function calculate() {
 }
 
 /** setField for the values of less and more: the value changes at once. */
-export function setCount(id, key, value) {
+export function setCount(id, key, value, visit) {
   const r = resById(id);
   if (!r || busy.peek() || r[key] === value) return;
-  r[key] = value;
+  writeValue(r, key, value, visit);
   const wait = last + PAUSE - performance.now();
   if (wait <= 0) return calculate();
   // Saved and shared now: the app may be closed, or a change of another arrive,
