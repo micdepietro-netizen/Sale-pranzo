@@ -506,7 +506,7 @@
   width: 6.5em;
 }
 .narrow .summary-card label {
-  gap: 6px;
+  gap: 2px;
 }
 /* With large text the field goes under its label, which breaks between words
    only when it does not fit by itself. */

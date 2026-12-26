@@ -32,7 +32,7 @@
   }
   .wide .bookings-add,
   .wide .bookings-actions .split-main {
-    padding: 0 14px;
+    padding: 0 13px;
   }
   .wide .bookings-actions {
     gap: 8px;
@@ -79,6 +79,9 @@
   color: var(--text-2);
 }
 /* Live: its line stays whole, and the selector beside it gives way. */
+.live-page .bookings-head {
+  flex-wrap: nowrap;
+}
 .live-page .bookings-title p {
   white-space: nowrap;
 }
@@ -407,19 +410,20 @@
   display: block;
   position: relative;
   /* Not further to the right: the X there keeps its whole place to touch. */
-  width: calc(100% + 28px);
+  width: calc(100% + 31px);
   min-height: 44px;
-  margin: calc(-1 * var(--beyond)) -12px calc(-1 * var(--beyond)) -16px;
-  padding: 0 12px 0 16px;
+  margin: calc(-1 * var(--beyond)) -12px calc(-1 * var(--beyond)) -19px;
+  padding: 0 12px 0 19px;
   border: 0;
-  border-radius: 22px;
+  border-radius: 24px;
   background: transparent;
   color: inherit;
   font: inherit;
   letter-spacing: inherit;
   text-overflow: ellipsis;
-  /* The frame is around the line, with some room between it and the letters. */
-  outline-offset: calc(1px - var(--beyond));
+  /* The frame is around the line, clear of the one under it, and away from the
+     first letter. */
+  outline-offset: calc(-1px - var(--beyond));
 }
 .booking-name::selection {
   background: color-mix(in srgb, var(--action) 24%, transparent);
