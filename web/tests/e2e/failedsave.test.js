@@ -10,7 +10,7 @@ import sharing from './sharing.cjs';
 
 const { launch, openApp } = browserHelpers;
 const { buildServer, startServer } = serverHelpers;
-const { at, choose, connect, openShared, share, until } = sharing;
+const { at, mark, connect, openShared, share, until } = sharing;
 
 let browser;
 let build;
@@ -40,7 +40,7 @@ test('a write that fails: nothing is taken as kept until it is in the file', asy
   // A folder where the temporary file goes: nothing can be written.
   fs.mkdirSync(file() + '.tmp');
   const refused = a.page.waitForResponse((r) => r.url().endsWith('/api/ops') && r.status() === 503);
-  await choose(a.page, 'Q2');
+  await mark(a.page, 'Q2');
   await a.page.keyboard.press('Shift+ArrowRight');
   await refused;
   // The others have it at once; the file is as before.

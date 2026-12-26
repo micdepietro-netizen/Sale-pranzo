@@ -8,7 +8,7 @@ import sharing from './sharing.cjs';
 
 const { launch, openApp } = browserHelpers;
 const { PIN, buildServer, startServer } = serverHelpers;
-const { at, back, button, choose, connected, share, tab, until } = sharing;
+const { at, back, button, choose, connected, mark, share, tab, until } = sharing;
 
 let browser;
 let server;
@@ -369,7 +369,7 @@ test('inside the app the reload is the app’s, after the changes have been sent
   // A change to a shared evening that cannot reach the server holds the reload.
   await share(page, 'aggiornamento');
   await page.route('**/api/ops', (r) => r.abort());
-  await choose(page, 'Q2');
+  await mark(page, 'Q2');
   await page.keyboard.press('Shift+ArrowRight');
   await tab(page, 'Altro');
   await button(page, 'Ricarica').click();
@@ -390,7 +390,7 @@ test('inside the app the reload is the app’s, after the changes have been sent
   assert.equal(await page.evaluate(() => window.__reloads), 1);
 
   await page.route('**/api/ops', (r) => r.abort());
-  await choose(page, 'Q2');
+  await mark(page, 'Q2');
   await page.keyboard.press('Shift+ArrowRight');
   await tab(page, 'Altro');
   await button(page, 'Usa la versione del server').click();

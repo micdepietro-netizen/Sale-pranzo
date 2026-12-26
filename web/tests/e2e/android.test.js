@@ -9,7 +9,7 @@ import { CONFIG, browser, build, calls, refusing, server, useServer } from './an
 
 const { openApp } = browserHelpers;
 const { PIN, startServer } = serverHelpers;
-const { at, back, button, choose, connected, evenings, people, row, says, share, tab, until } = sharing;
+const { at, back, button, mark, connected, evenings, people, row, says, share, tab, until } = sharing;
 
 useServer();
 
@@ -140,7 +140,7 @@ test('closed and opened again without the server: the changes are sent when it i
   await page.reload();
   await tab(page, 'Altro');
   await says(page, /riprovo tra poco/);
-  await choose(page, 'Q2');
+  await mark(page, 'Q2');
   await page.keyboard.press('Shift+ArrowRight');
   await until(page, (s, t) => s.tables.find((u) => u.id === t.id).x === t.x + 25, start);
   spare = await startServer(build, spare.addr);
@@ -174,7 +174,7 @@ test('started without the server, another evening opened: it stays, and the chan
   await page.reload();
   await tab(page, 'Altro');
   await says(page, /riprovo tra poco/);
-  await choose(page, 'Q2');
+  await mark(page, 'Q2');
   await page.keyboard.press('Shift+ArrowRight');
   await until(page, (s, t) => s.tables.find((u) => u.id === t.id).x === t.x + 25, start);
   await page.keyboard.press('Escape');

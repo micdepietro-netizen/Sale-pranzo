@@ -8,7 +8,7 @@ import { browser, build, calls, newBridge, onServer, refusing, server, useServer
 
 const { openApp } = browserHelpers;
 const { PIN, startServer } = serverHelpers;
-const { at, button, choose, connected, says, share, tab, until } = sharing;
+const { at, button, mark, connected, says, share, tab, until } = sharing;
 
 useServer();
 
@@ -35,7 +35,7 @@ async function leftWaiting(name, client) {
   await spare.stop();
   await tab(page, 'Altro');
   await says(page, /riprovo/);
-  await choose(page, 'Q2');
+  await mark(page, 'Q2');
   await page.keyboard.press('Shift+ArrowRight');
   await until(page, (s, t) => s.tables.find((u) => u.id === t.id).x === t.x + 25, start);
   assert.deepEqual(await calls(page), [
@@ -133,8 +133,9 @@ test('a change made in the copy: closing the notice does not take the app away',
   await atStart();
   await says(page, /la tua modifica non è stata inviata/);
   // With the keys alone, as with a keyboard at a tablet.
+  // Marked by a click: a card would leave the plan out of reach of the keys.
+  await page.locator(`[data-table="Q2"]`).click({ force: true });
   await page.locator(`[data-table="Q2"]`).focus();
-  await page.keyboard.press('Enter');
   await page.keyboard.press('Shift+ArrowRight');
   await button(page, 'Chiudi l’avviso').click();
   await page.waitForTimeout(1500);
