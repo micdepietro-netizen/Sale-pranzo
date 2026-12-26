@@ -24,10 +24,13 @@ const REACH = 4 * CATCH;
 
 /**
  * series has, for each room, the people at every minute from `from` to `to`.
- * onChange gets a time on a step of 5 minutes, one of the two ends, or present.
+ * onChange gets a time on a step of 5 minutes, one of the two ends, or null for
+ * present. With present before or after the chart it is past the end on its
+ * side: a finger or an arrow that goes beyond that end gets it, and following
+ * says it is what is shown.
  * onHold says when a finger or a mouse takes the handle, and lets it go.
  */
-export function TimeChart({ series, from, to, now, present, onChange, onHold }) {
+export function TimeChart({ series, from, to, now, present, following, onChange, onHold }) {
   const [ref, { w, h }] = useBox();
   const frame = useRef(0);
   const wanted = useRef(null);
@@ -58,14 +61,18 @@ export function TimeChart({ series, from, to, now, present, onChange, onHold }) 
 
   // The present minute, when the chart has it.
   const here = present !== null && present >= from && present <= to ? present : null;
+  const beyond = present === null || here !== null ? 0 : present < from ? -1 : 1;
+  const give = (t) => onChange(t === present ? null : t);
   const timeAt = (e) => {
     const box = ref.current.getBoundingClientRect();
     const scale = (box.width - 2 * SIDE) / span;
     let px = e.clientX - box.left - SIDE;
     let side = 0;
+    // Out of the chart on the side of the present.
+    if (beyond && (beyond < 0 ? e.clientX < box.left : e.clientX > box.right)) return null;
     if (here !== null) {
       const off = px - (here - from) * scale;
-      if (Math.abs(off) <= CATCH) return here;
+      if (Math.abs(off) <= CATCH) return null;
       side = Math.sign(off);
       if (Math.abs(off) < REACH) px += side * (((Math.abs(off) - CATCH) * REACH) / (REACH - CATCH)) - off;
     }
@@ -74,7 +81,8 @@ export function TimeChart({ series, from, to, now, present, onChange, onHold }) 
     // Outside the catch, a step on the side of the finger.
     if (side > 0) t = Math.max(t, (Math.floor(here / STEP) + 1) * STEP);
     if (side < 0) t = Math.min(t, (Math.ceil(here / STEP) - 1) * STEP);
-    return Math.min(to, Math.max(from, t));
+    t = Math.min(to, Math.max(from, t));
+    return t === present ? null : t;
   };
   const down = (e) => {
     if (e.button !== 0) return;
@@ -98,11 +106,17 @@ export function TimeChart({ series, from, to, now, present, onChange, onHold }) 
     const by = KEYS[e.key];
     if (to_ === undefined && by === undefined) return;
     e.preventDefault();
-    if (to_ !== undefined) return onChange(to_);
+    if (to_ !== undefined) return give(to_);
+    if (beyond && now === (beyond < 0 ? from : to)) {
+      // Followed, the chart shows its end for it: the next stop is that end.
+      const outward = by * beyond > 0;
+      if (following) return outward ? undefined : give(now);
+      if (outward) return give(present);
+    }
     // On the steps of 5 minutes, and the present one is a stop between them.
     let next = (by > 0 ? Math.floor((now + by) / STEP) : Math.ceil((now + by) / STEP)) * STEP;
     if (here !== null && (here - now) * by > 0 && (next - here) * by > 0) next = here;
-    onChange(Math.min(to, Math.max(from, next)));
+    give(Math.min(to, Math.max(from, next)));
   };
 
   return (

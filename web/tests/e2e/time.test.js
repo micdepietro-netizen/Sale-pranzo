@@ -318,3 +318,154 @@ test('on another day there is nothing to catch', async () => {
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+/** Takes the line of the chart and lets it go at x, also out of the chart. */
+async function dragLine(page, x) {
+  const start = await chartPoint(chart(page), await valueNow(page));
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(x, start.y, { steps: 8 });
+  await page.mouse.up();
+}
+const ends = async (page) => ({
+  from: +(await chart(page).getAttribute('aria-valuemin')),
+  to: +(await chart(page).getAttribute('aria-valuemax')),
+  box: await chart(page).boundingBox(),
+});
+const playButton = (page) => planOf(page).getByRole('button', { name: 'Avvia animazione' });
+const keys = async (page, list) => {
+  for (const [key, shown] of list) {
+    await step(page, key, 1);
+    await pillSays(page, shown);
+  }
+};
+
+test('with the present before the chart, the line dragged past its start follows it again', async () => {
+  const { page, context, errors } = await openChart('18:00', NARROW);
+  await pillSays(page, '18:00 adesso');
+  const { from, to, box } = await ends(page);
+  const start = await chartPoint(chart(page), from);
+  const play = await playButton(page).boundingBox();
+  // Between play and the chart there is room to go past it.
+  assert.ok(box.x - (play.x + play.width) >= 6, `${box.x} ${play.x}`);
+  // Played to its end.
+  await playButton(page).click();
+  await page.clock.runFor('00:20');
+  await pillSays(page, '00:00 scelta');
+  await dragLine(page, box.x - 4);
+  await pillSays(page, '18:00 adesso');
+  assert.equal(await valueNow(page), from);
+  // A finger that wants the start gets it, up to the edge of the chart, dragged or tapped.
+  for (const x of [start.x - 9, start.x, box.x + 1]) {
+    await dragLine(page, x);
+    await pillSays(page, '19:30 scelta');
+    await dragLine(page, box.x - 4);
+    await pillSays(page, '18:00 adesso');
+    await page.mouse.click(x, start.y);
+    await pillSays(page, '19:30 scelta');
+  }
+  // Let go on play, it does not start it.
+  await dragLine(page, play.x + play.width / 2);
+  await pillSays(page, '18:00 adesso');
+  await page.clock.runFor('00:02');
+  await pillSays(page, '18:00 adesso');
+  assert.ok(await playButton(page).isVisible());
+  // The other side of the chart has no present.
+  await dragLine(page, box.x + box.width + 12);
+  assert.equal(await valueNow(page), to);
+  await pillSays(page, '00:00 scelta');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a finger dragged past the start of the chart follows the present before it', async () => {
+  const { page, context, errors } = await openChart('18:00', NARROW);
+  const { from, box } = await ends(page);
+  const here = await chartPoint(chart(page), from + 120);
+  const session = await context.newCDPSession(page);
+  const touch = (type, x) =>
+    session.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: type === 'touchEnd' ? [] : [{ x, y: here.y }],
+    });
+  await page.touchscreen.tap(here.x, here.y);
+  await pillSays(page, '21:30 scelta');
+  await touch('touchStart', here.x);
+  for (const x of [here.x - 60, box.x + 20, box.x - 6, box.x - 30]) await touch('touchMove', x);
+  await touch('touchEnd');
+  await pillSays(page, '18:00 adesso');
+  assert.ok(await playButton(page).isVisible());
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('with the keys the present before the chart is the stop before its start', async () => {
+  const { page, context, errors } = await openChart('18:00', NARROW);
+  await keys(page, [
+    ['ArrowLeft', '18:00 adesso'],
+    ['ArrowRight', '19:30 scelta'],
+    ['ArrowRight', '19:35 scelta'],
+    ['ArrowLeft', '19:30 scelta'],
+    ['ArrowLeft', '18:00 adesso'],
+    ['ArrowUp', '19:30 scelta'],
+    ['ArrowDown', '18:00 adesso'],
+    ['PageUp', '19:30 scelta'],
+    ['PageDown', '18:00 adesso'],
+    // Home and End are the ends of the chart.
+    ['Home', '19:30 scelta'],
+    ['Home', '19:30 scelta'],
+    ['End', '00:00 scelta'],
+    ['ArrowRight', '00:00 scelta'],
+  ]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('with the present after the chart, past its end it is followed again', async () => {
+  const state = await timedState(browser);
+  state.res.forEach((r) => delete r.arr);
+  const { page, context, errors } = await openTimed(browser, { ...NARROW, state, now: '2026-12-25T00:30:00+01:00' });
+  await pill(page).click();
+  await pillSays(page, '00:30 adesso');
+  const { to, box } = await ends(page);
+  const end = await chartPoint(chart(page), to);
+  await page.mouse.click((box.x + end.x) / 2, end.y);
+  assert.match(await pill(page).textContent(), /scelta/);
+  await dragLine(page, box.x + box.width + 4);
+  await pillSays(page, '00:30 adesso');
+  await dragLine(page, end.x + 8);
+  await pillSays(page, '00:00 scelta');
+  await keys(page, [
+    ['ArrowRight', '00:30 adesso'],
+    ['ArrowRight', '00:30 adesso'],
+    ['ArrowLeft', '00:00 scelta'],
+    ['ArrowUp', '00:30 adesso'],
+    ['End', '00:00 scelta'],
+    ['PageUp', '00:30 adesso'],
+  ]);
+  // The other side of the chart has no present.
+  await dragLine(page, box.x - 20);
+  await pillSays(page, '19:30 scelta');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('just after the minute changes, the present drawn is still the present', async () => {
+  const { page, context, errors } = await openChart('21:12', NARROW);
+  const { x, y } = await chartPoint(chart(page), AT_2112);
+  await page.mouse.click(x + 60, y);
+  await planOf(page).locator('.time-pill.dark').waitFor();
+  // The clock goes on, and the page is not drawn again yet.
+  await page.clock.setSystemTime(new Date('2026-12-24T21:13:00+01:00'));
+  await page.mouse.click(x, y);
+  await pillSays(page, '21:13 adesso');
+  await page.clock.runFor('01:00');
+  await pillSays(page, '21:14 adesso');
+  await step(page, 'ArrowLeft', 1);
+  await pillSays(page, '21:10 scelta');
+  await page.clock.setSystemTime(new Date('2026-12-24T21:15:30+01:00'));
+  await step(page, 'ArrowRight', 1);
+  await pillSays(page, '21:15 adesso');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

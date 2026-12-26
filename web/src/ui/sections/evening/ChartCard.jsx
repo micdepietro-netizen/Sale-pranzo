@@ -2,7 +2,7 @@
 // through the evening.
 import { useGlass } from '../../controls/glass.js';
 import { Icon } from '../../controls/Icon.jsx';
-import { choose, presentMinute } from '../../moment.js';
+import { choose, pickedMinute, presentMinute } from '../../moment.js';
 import { TimeChart } from './TimeChart.jsx';
 import { usePlay } from './usePlay.js';
 
@@ -22,7 +22,9 @@ export function ChartCard({ series, from, to, now, get, label, extra = '', child
         to={to}
         now={now}
         present={presentMinute()}
-        onChange={choose}
+        following={pickedMinute() === null}
+        // null is the present as drawn: the clock may have gone on since.
+        onChange={(t) => choose(t ?? presentMinute())}
         onHold={hold}
       />
     </div>
