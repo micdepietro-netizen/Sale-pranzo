@@ -223,6 +223,9 @@
   color: var(--ground);
   font-weight: 750;
 }
+.move-part {
+  display: block;
+}
 .move-card .move-note {
   flex: none;
 }

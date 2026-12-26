@@ -1,4 +1,5 @@
 // The saved evenings: save, open, delete.
+import { glued } from '../../../core/format.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { isChanged, isOpen, isUnsaved } from '../../../state/evenings.js';
 import { open, remove } from '../../actions/evenings.js';
@@ -23,7 +24,7 @@ function Evening({ evening, current, changed, revealed, onReveal, onOpen, onEdit
   const { name, savedAt, by, date, groups } = evening;
   // The day of the evening; one saved before dates says when it was saved.
   const note = date
-    ? [listDay(date), groups !== undefined && groupsLabel(groups), by && `da ${by}`]
+    ? [listDay(date), groups !== undefined && glued(groupsLabel(groups)), by && `da ${by}`]
     : [savedAt && `salvata ${when(savedAt)}${by ? ` da ${by}` : ''}`];
   const [drag, setDrag] = useState(null);
   const start = useRef(null);

@@ -1,6 +1,6 @@
 // "Arrivato", "Andato via" and "È ancora qui" of Live, and the warning on a
 // group past its time.
-import { hhmm } from '../../../core/format.js';
+import { glued, hhmm } from '../../../core/format.js';
 import { mayArrive } from '../../../evening/livelist.js';
 import { arrive, leave, notArrived, sittingBefore, sittingNow, statesNow, stillHere } from '../../actions/presence.js';
 import { Icon } from '../../controls/Icon.jsx';
@@ -77,9 +77,7 @@ export function LateNotice({ id, states }) {
       <div>
         <b>Doveva liberare alle {hhmm(row.until)}</b>
         {row.next && (
-          <p>
-            Qui alle {hhmm(row.next.at)} arriva {groupName(row.next.name)}, in {row.next.people}.
-          </p>
+          <p>{glued(`Qui alle ${hhmm(row.next.at)} arriva ${groupName(row.next.name)}, in ${row.next.people}.`)}</p>
         )}
       </div>
     </div>

@@ -1,5 +1,5 @@
 // "Spostamenti": the moves of the evening in order of time.
-import { hhmm } from '../../../core/format.js';
+import { glued, hhmm } from '../../../core/format.js';
 import { BRING } from '../../../evening/movelist.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { peopleText } from '../../plan/labels.js';
@@ -18,7 +18,7 @@ function about({ kind, groups, modules }) {
           : `${modules} tavoli da spostare`),
   ]
     .filter(Boolean)
-    .join(' · ');
+    .map(glued);
 }
 
 /** What a waiter has to know before pressing "Fatto". */
@@ -117,7 +117,15 @@ export function MovesList({ entries, shown, onShow }) {
                 <When entry={entry} next={entry === next} />
                 <span class="move-what">
                   <b>{entry.title}</b>
-                  <small>{about(entry)}</small>
+                  <small>
+                    {/* One line each; the dot is only read aloud. */}
+                    {about(entry).map((part, i) => (
+                      <span key={part} class="move-part">
+                        {i > 0 && <span class="sr-only"> · </span>}
+                        {part}
+                      </span>
+                    ))}
+                  </small>
                 </span>
                 <Icon name="chevron-right" />
               </button>

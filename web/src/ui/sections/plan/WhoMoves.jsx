@@ -1,6 +1,7 @@
 // Who changes table to make room, before it is done. Used by "Disponi i tavoli"
 // and by "Prenotazioni": it reads the evening on screen, which the proposal is
 // about, and changes nothing by itself. "Rifai da zero" asks with the same rows.
+import { glued } from '../../../core/format.js';
 import { useState } from 'preact/hooks';
 import { tableNames } from '../../../evening/names.js';
 import { ROOMS } from '../../../plan/rooms.js';
@@ -55,7 +56,7 @@ function Change({ from, to }) {
   );
 }
 
-const people = (r) => `${peopleText(r.p)}${r.t ? ` alle ${r.t}` : ''}`;
+const people = (r) => glued(`${peopleText(r.p)}${r.t ? ` alle ${r.t}` : ''}`);
 
 /**
  * One row for each group: from which table to which. Without `from` the group

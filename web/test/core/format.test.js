@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decimal, eveningMinutes, hhmm, shortDateTime, toMinutes } from '../../src/core/format.js';
+import { decimal, eveningMinutes, glued, hhmm, shortDateTime, toMinutes } from '../../src/core/format.js';
 
 test('time conversions', () => {
   assert.equal(toMinutes('20:30'), 1230);
@@ -28,4 +28,10 @@ test('an hour before six belongs to the night after an evening opening', () => {
   assert.equal(eveningMinutes('00:30', toMinutes('06:00')), 1470);
   assert.equal(eveningMinutes('00:30', toMinutes('05:59')), 30);
   assert.equal(eveningMinutes('01:00', toMinutes('00:30')), 60);
+});
+
+test('a number or a time is not left alone on its line', () => {
+  assert.equal(glued('Qui alle 21:50 arriva Gallo, in 5.'), 'Qui alle\u00a021:50 arriva Gallo, in\u00a05.');
+  assert.equal(glued('fino alle 21:30, 19 gruppi e 1 tavolo'), 'fino alle\u00a021:30, 19\u00a0gruppi e 1\u00a0tavolo');
+  assert.equal(glued('Pin 4 mine'), 'Pin 4 mine');
 });

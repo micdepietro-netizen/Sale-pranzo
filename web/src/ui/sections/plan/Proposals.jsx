@@ -1,5 +1,6 @@
 // The proposals of "Disponi i tavoli": a card at the bottom of a phone, the
 // right panel of a tablet, or the list of who changes table.
+import { glued } from '../../../core/format.js';
 import { confirmMoves, keep, proposals, said, showProposal, stop } from '../../actions/proposals.js';
 import { useGlass } from '../../controls/glass.js';
 import { Icon } from '../../controls/Icon.jsx';
@@ -40,7 +41,7 @@ function outOf(plan) {
   if (!first) return '';
   const what = LACKING[why] ?? `${first.p} persone${first.t ? ` alle ${first.t}` : ''}`;
   const who = `${first.n}, ${what}`;
-  return `Fuori: ${who}${rest.length ? ` e altri ${rest.length}` : ''}`;
+  return glued(`Fuori: ${who}${rest.length ? ` e altri ${rest.length}` : ''}`);
 }
 
 /** The numbers of a plan and what is wrong with it. */

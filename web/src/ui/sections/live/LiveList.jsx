@@ -1,6 +1,6 @@
 // The groups of the evening by what a waiter has to do with them.
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { hhmm } from '../../../core/format.js';
+import { glued, hhmm } from '../../../core/format.js';
 import { liveList } from '../../../evening/livelist.js';
 import { seatedByRoom } from '../../../evening/states.js';
 import { statesNow } from '../../actions/presence.js';
@@ -29,7 +29,9 @@ export function liveSummary() {
   return `${hhmm(now)}, ${seated} ${seated === 1 ? 'seduto' : 'seduti'}`;
 }
 
-function said(part, r, row) {
+const said = (part, r, row) => glued(words(part, r, row));
+
+function words(part, r, row) {
   const people = peopleText(r.p);
   if (part === 'due') return `${people} alle ${r.t}`;
   if (row.until === null) return people;

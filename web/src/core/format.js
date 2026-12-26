@@ -35,3 +35,11 @@ export function shortDateTime(ms) {
 export function decimal(n, digits) {
   return n.toFixed(digits).replace('.', ',');
 }
+
+const COUNTED = 'persone|persona|gruppi|gruppo|tavoli|tavolo|posti|cm|min';
+const GLUE = new RegExp(`(?<![\\p{L}])(alle|dalle|in) (?=\\d)|(\\d) (?=(${COUNTED})(?!\\p{L}))`, 'gu');
+
+/** A sentence that breaks with no number or time left alone on its line. */
+export function glued(text) {
+  return String(text).replace(GLUE, (_, word, digit) => (word ?? digit) + '\u00a0');
+}

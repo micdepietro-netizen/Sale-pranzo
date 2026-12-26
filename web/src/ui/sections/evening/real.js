@@ -118,7 +118,7 @@ function without(res, seated, sim) {
     label: 'Senza tavolo',
     value:
       rest > 0
-        ? `${groups.length} gruppi, ${peopleText(total(groups)).replace(' ', '\u00a0')}`
+        ? `${groups.length}\u00a0gruppi, ${peopleText(total(groups)).replace(' ', '\u00a0')}`
         : peopleText(total(groups)),
     note: lines.join('\n'),
     problem: true,

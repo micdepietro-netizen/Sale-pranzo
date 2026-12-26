@@ -143,7 +143,7 @@ test('more than three lost groups are counted, and only three are named', () => 
   const all = { ...sim, out: many.map(() => ({ lost: 'attesa oltre 20 min' })) };
   const line = (n) => `${n} alle 20:30, attesa oltre 20 min`;
   const found = numbers(all, many, 10)[2];
-  assert.equal(found.value, '5 gruppi, 25\u00a0persone');
+  assert.equal(found.value, '5\u00a0gruppi, 25\u00a0persone');
   assert.equal(found.note, [...names.slice(0, 3).map(line), 'e altri 2'].join('\n'));
   const four = numbers({ ...all, out: all.out.slice(0, 4) }, many.slice(0, 4), 10)[2];
   assert.equal(four.note.split('\n').at(-1), 'e un altro');
