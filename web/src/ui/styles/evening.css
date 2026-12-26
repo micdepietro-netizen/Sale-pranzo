@@ -26,6 +26,10 @@
   /* Also with large text nothing touches its edges. */
   padding-block: 6px;
 }
+/* The arrow back is under play: the words are the last ones. */
+.evening-capsule.chosen:not(:has(.time-back)) {
+  padding-right: 18px;
+}
 .evening-capsule b {
   font-size: 1.375rem;
   line-height: 1.15;

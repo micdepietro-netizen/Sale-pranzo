@@ -93,6 +93,9 @@ export function lateNow() {
     }));
 }
 
+/** The problems, a group waiting after the late one it waits for, then the rest. */
+const rank = (p) => (p.ok ? 2 : p.unmarked ? 1 : 0);
+
 /** One line for each text, however many records or moments say it. */
 function once(list) {
   const byText = new Map();
@@ -123,7 +126,7 @@ export function useProblems(checked, floor) {
     // Under a finger the late groups are those of before.
     if (timed && !dragged) lastLate.current = lateNow();
     const late = timed ? lastLate.current : [];
-    const list = [...plain, ...late].sort((a, b) => a.ok - b.ok);
+    const list = [...plain, ...late].sort((a, b) => rank(a) - rank(b));
     const wrong = list.filter((p) => !p.ok);
     return { list, wrong, marked: tableProblems(plain, S.tables.length) };
   }, [checked, made, timed, now, dragged, timed && version, ctx.unplaced, ctx.autoSplit]);
