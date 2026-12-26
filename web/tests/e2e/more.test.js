@@ -251,6 +251,39 @@ test('a row swiped left shows "Elimina", which asks', async () => {
   await context.close();
 });
 
+test('the saved evenings have a heading and no sentence, and keys and mouse still delete and rename', async () => {
+  const { page, context, errors } = await openMore(
+    browser,
+    { ...PHONE, device: {}, ...withEvenings(['26/12', '24/12']) },
+    /^Serate/,
+  );
+  assert.equal(await more(page).locator('.more-hint, .shared-head > :not(h3)').count(), 0);
+  assert.ok(await heading(page, 'Su questo dispositivo').isVisible());
+  // Keys.
+  await button(page, 'Altre azioni per 26/12').focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await button(dialog(page), 'Annulla').click();
+  await page.keyboard.press('Escape');
+  // Mouse, by the dots and by dragging the row.
+  await button(page, 'Altre azioni per 26/12').click();
+  // Its right side: with a mouse the dots are drawn over its left one.
+  await button(page, 'Elimina').click({ position: { x: 80, y: 20 } });
+  await button(dialog(page), 'Annulla').click();
+  await button(page, 'Altre azioni per 26/12').click();
+  await button(page, 'Elimina').waitFor({ state: 'hidden' });
+  const box = await rowOf(page, '24/12').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 - 150, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await button(page, 'Elimina').click({ position: { x: 80, y: 20 } });
+  await button(dialog(page), 'Elimina').click();
+  await rowOf(page, '24/12').waitFor({ state: 'detached' });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('a vertical swipe on a row scrolls the page', async () => {
   const names = Array.from({ length: 14 }, (_, i) => `Serata ${i + 1}`);
   const { page, context, errors } = await openMore(browser, { ...PHONE, ...withEvenings(names) }, /^Serate/);
