@@ -11,7 +11,7 @@
   flex-direction: column;
 }
 .wide .bookings-main {
-  right: calc(var(--right) + var(--panel-width) + 10px);
+  right: calc(var(--right) + var(--panel-width) + 12px);
 }
 .bookings-head {
   display: flex;
@@ -155,7 +155,7 @@
   display: flex;
   align-items: flex-start;
   gap: 24px;
-  padding-right: 8px;
+  padding-right: 0;
 }
 .wide .bookings-column {
   flex: 1;
@@ -359,7 +359,7 @@
 }
 /* No panel beside it: the free room is the whole width. */
 .wide .bookings-list:has(> .empty) {
-  margin-right: calc(-1 * (var(--right) + var(--panel-width) + 10px));
+  margin-right: calc(-1 * (var(--right) + var(--panel-width) + 12px));
   padding: 0 var(--right) var(--bar-space) var(--left);
 }
 /* The longest button keeps one line on a narrow phone with large text. */
