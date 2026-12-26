@@ -147,6 +147,8 @@
 }
 .link.action .mini {
   z-index: 1;
+  /* As wide with "Salvata" as with "Salva". */
+  min-width: 5.5rem;
 }
 .more .evening-current {
   font-size: 0.875rem;
