@@ -97,7 +97,7 @@ function awaited(set, at, { names, tables, byId, sim, minute }) {
       const all = minute.evening.own(r.id);
       // A table given to a group already late stands from then only.
       const first = Math.max(time.from, Math.min(...all.map((t) => t.s ?? -Infinity)));
-      const own = all.filter((t) => standsAt(t, first));
+      const own = first < at ? all.filter((t) => standsAt(t, first)) : [];
       const old = olds.find((o) => own.some((t) => minute.evening.near(o).has(t)));
       return old ? [{ from: time.from, table: names[tables.indexOf(old)], name: nameOf(r) }] : [];
     })
