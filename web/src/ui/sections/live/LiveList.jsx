@@ -8,7 +8,7 @@ import { ctx, env, rev } from '../../context.js';
 import { eveningNow, presentMinute } from '../../moment.js';
 import { groupName, peopleText } from '../../plan/labels.js';
 import { busy } from '../../view.js';
-import { markClass } from '../bookings/BookingRow.jsx';
+import { Mark } from '../bookings/BookingRow.jsx';
 import { listStates } from '../bookings/listStates.js';
 import { rowPresence } from '../bookings/Presence.jsx';
 
@@ -43,7 +43,7 @@ function LiveRow({ part, booking: r, state, states }) {
   return (
     <li>
       <div class="booking-row">
-        <span class={'booking-mark ' + markClass(state)}>{state.mark}</span>
+        <Mark state={state} />
         <span class="booking-text">
           <b id={id} class={String(r.n ?? '').trim() ? undefined : 'unnamed'}>
             {groupName(r.n)}

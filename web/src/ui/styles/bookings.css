@@ -226,12 +226,20 @@
 .late:is(.booking-mark, .badge) {
   --room: var(--problem);
 }
-.booking-mark.lost {
-  font-size: 1.125rem;
+/* A group without a table: the triangle with "!" on a pale red square. */
+:is(.booking-mark, .booking-badge):is(.lost, .none) {
+  background: color-mix(in srgb, var(--problem-line) 14%, transparent);
 }
-.booking-mark.none,
-.badge.none {
-  --room: var(--fill);
+:is(.booking-mark, .booking-badge):is(.lost, .none) svg {
+  width: 26px;
+  height: 26px;
+  fill: var(--problem-line);
+  color: var(--problem-line);
+}
+/* The stroke and the dot inside the triangle. */
+:is(.booking-mark, .booking-badge):is(.lost, .none) svg path + path {
+  stroke: var(--card);
+  stroke-width: 2.5;
 }
 .booking-badge {
   text-align: center;

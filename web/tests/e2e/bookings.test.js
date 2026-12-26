@@ -772,3 +772,21 @@ test('"Vedi in pianta" brings the room into view, wherever the plan was left', a
   assert.ok(box.x >= 0 && box.x + box.width <= PHONE.viewport.width, JSON.stringify(box));
   await finish(app);
 });
+
+test('a group without a table has the red triangle, in the list and in its card', async () => {
+  for (const [data, without] of [
+    [three(), ['Bassi', 'Alti']],
+    [{ ...three(), tables: [] }, ['Bassi', 'Verdi', 'Alti']],
+  ]) {
+    const app = await open(PHONE, data);
+    const { page } = app;
+    for (const name of await names(page)) {
+      const mark = row(page, name).locator('.booking-mark');
+      assert.equal(await mark.locator('.lucide-triangle-alert').count(), without.includes(name) ? 1 : 0, name);
+      if (without.includes(name)) assert.match(await mark.textContent(), /senza posto|da disporre/);
+    }
+    await row(page, 'Alti').click();
+    assert.equal(await panel(page).locator('.booking-badge .lucide-triangle-alert').count(), 1);
+    await finish(app);
+  }
+});
