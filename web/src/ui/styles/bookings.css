@@ -441,6 +441,9 @@ label.row:has(.pill, .booking-select) .stepper-name {
   appearance: none;
   field-sizing: content;
   cursor: pointer;
+  padding: 0;
+  /* As the numbers above, so that the longest choice stays beside its label. */
+  font-size: 0.9375rem;
 }
 .booking-select option {
   background: var(--card);
