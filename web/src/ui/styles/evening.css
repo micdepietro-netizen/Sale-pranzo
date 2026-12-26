@@ -551,7 +551,7 @@
   width: 100%;
   max-width: 640px;
   border-collapse: collapse;
-  border-radius: 20px;
+  border-radius: var(--radius-card);
   overflow: hidden;
   background: var(--card);
   font-size: 0.8125rem;
@@ -562,11 +562,11 @@
   text-align: right;
 }
 .half-hours th:first-child {
-  padding-left: 8px;
+  padding-left: 16px;
   text-align: left;
 }
 .half-hours :is(th, td):last-child {
-  padding-right: 8px;
+  padding-right: 16px;
 }
 .half-hours thead th {
   vertical-align: bottom;
