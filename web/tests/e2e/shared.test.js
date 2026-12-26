@@ -83,7 +83,7 @@ test('the code is checked, two devices edit together, the server restarts', asyn
 
   await connect(b.page, 'Marco', 'Telefono');
   await evenings(b.page);
-  await says(b.page, 'le vedono tutti');
+  await b.page.getByRole('heading', { name: 'Sul server' }).waitFor();
   assert.match(await row(b.page, '31/12').textContent(), /salvata .* da Anna/);
   await back(b.page);
   await openShared(b.page, '31/12');

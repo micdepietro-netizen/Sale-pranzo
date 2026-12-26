@@ -2,7 +2,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { hhmm } from '../../../core/format.js';
 import { useGlass } from '../../controls/glass.js';
-import { Icon } from '../../controls/Icon.jsx';
 import { Segmented } from '../../controls/Segmented.jsx';
 import { ctx, resById, rev } from '../../context.js';
 import { drawnNow, floorGeometry, lateTables } from '../../plan/atMinute.js';
@@ -11,7 +10,7 @@ import { Plan } from '../../plan/Plan.jsx';
 import { peopleText } from '../../plan/labels.js';
 import { bindPlan } from '../../plan/pointer.js';
 import { tabletSpace } from '../../plan/tablet.js';
-import { eveningNow, followPresent, isTimed, pickedMinute, presentMinute, shownMinute } from '../../moment.js';
+import { eveningNow, isTimed, pickedMinute, presentMinute, shownMinute } from '../../moment.js';
 import {
   compact,
   eveningCamera,
@@ -87,8 +86,8 @@ function Capsule({ title, children }) {
   );
 }
 
-/** The capsule of a chosen time; with back, the way back to now stands in it, as no chart has it. */
-function ChosenCapsule({ at, present, back, children }) {
+/** The capsule of a chosen time. */
+function ChosenCapsule({ at, children }) {
   const glass = useGlass();
   return (
     <div class="glass capsule evening-capsule chosen" ref={glass}>
@@ -97,17 +96,6 @@ function ChosenCapsule({ at, present, back, children }) {
         <span class="sr-only">, scelta</span>
       </span>
       <span>{children}</span>
-      {back && (
-        <button
-          type="button"
-          class="time-back"
-          aria-label={'Torna ad adesso, ' + hhmm(present)}
-          onClick={followPresent}
-        >
-          <Icon name="rotate-ccw" />
-          <small>{hhmm(present)}</small>
-        </button>
-      )}
     </div>
   );
 }
@@ -352,8 +340,7 @@ function Evening({ size }) {
     );
   } else {
     capsule = chosenTime ? (
-      // The chart has its own way back, where there is one.
-      <ChosenCapsule key="chosen" at={tNow} present={present} back={shown === 'moves'}>
+      <ChosenCapsule key="chosen" at={tNow}>
         {who}
       </ChosenCapsule>
     ) : (

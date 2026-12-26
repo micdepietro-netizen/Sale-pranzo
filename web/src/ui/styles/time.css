@@ -20,8 +20,7 @@
   border-radius: var(--radius-capsule);
   text-align: left;
 }
-.time-pill,
-.time-back {
+.time-pill {
   flex: none;
   display: flex;
   flex-direction: column;
@@ -31,8 +30,6 @@
   min-height: 44px;
   border-radius: 22px;
   line-height: 1.15;
-}
-.time-pill {
   padding: 3px 9px;
   background: var(--fill);
 }
@@ -44,14 +41,6 @@
 .time-pill.dark {
   background: var(--text);
   color: var(--ground);
-}
-.time-back {
-  min-width: 44px;
-  gap: 1px;
-}
-.time-back small {
-  font-size: 0.6875rem;
-  font-weight: 700;
 }
 /* After a touch the chart has the focus, with no frame; the keys show it. */
 :root:not([data-keys]) .plan-time .time-slider:focus-visible {
@@ -114,25 +103,19 @@ button.problem-dot:active i {
   }
 }
 
-/* With the way back beside the time, and on a narrow phone or a small tablet, the name
-   keeps its room. */
-.plan-section .top-row:has(.time-back) {
-  gap: 6px;
-}
-.name-capsule:has(.time-back),
+/* On a narrow phone or a small tablet the name keeps its room. */
 .small .name-capsule {
   gap: 2px;
   padding-right: 2px;
 }
-.name-capsule:has(.time-back) .evening-name,
 .small .name-capsule .evening-name {
   padding: 7px 0 7px 8px;
 }
 .small .plan-section .top-row:has(.name-capsule) {
   gap: 6px;
 }
-/* The time, when it ends the capsule, keeps off its edge. */
-.small .name-capsule:not(:has(.time-back)) {
+/* The time, which ends the capsule, keeps off its edge. */
+.small .name-capsule {
   padding-right: 4px;
 }
 /* Three blocks on one line have no more room for larger letters, as the five
@@ -140,9 +123,6 @@ button.problem-dot:active i {
 .name-capsule .evening-name b,
 .name-capsule .time-pill b {
   font-size: min(1.125rem, 18px);
-}
-.name-capsule .time-back small {
-  font-size: min(0.6875rem, 12px);
 }
 @media (max-width: 389px) {
   .plan-section .top-row:has(.name-capsule) {
@@ -162,21 +142,6 @@ button.problem-dot:active i {
   .top-row:has(.name-capsule) .undo button {
     width: 44px;
   }
-}
-/* The narrowest rows: a phone of 360 and a small tablet with a chosen time. */
-@media (max-width: 389px) {
-  .plan-section .top-row:has(.time-back) {
-    gap: 4px;
-  }
-  .name-capsule:has(.time-back) .evening-title {
-    gap: 0;
-  }
-}
-.small .plan-section .top-row:has(.time-back) {
-  gap: 4px;
-}
-.small .name-capsule:has(.time-back) .evening-title {
-  gap: 0;
 }
 .small .name-capsule .time-pill {
   min-width: 50px;

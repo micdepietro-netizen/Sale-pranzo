@@ -229,30 +229,23 @@ export function EveningsPage() {
       </p>
       <div class="shared-head">
         <h3 class="more-group">{live.api ? 'Sul server' : 'Su questo dispositivo'}</h3>
-        {live.api && <span>le vedono tutti</span>}
       </div>
       {evenings.length ? (
-        <>
-          <ul class="card evenings" ref={rows}>
-            {evenings.map((e) => (
-              <Evening
-                key={e.name}
-                evening={e}
-                current={opened && e.name === current}
-                changed={changed}
-                revealed={revealed === e.name}
-                onReveal={(yes) => setRevealed(yes ? e.name : null)}
-                onOpen={(from) => onOpen(e.name, from)}
-                onEdit={() => (card.value = 'open')}
-                onDelete={() => onDelete(e.name)}
-              />
-            ))}
-          </ul>
-          <p class="more-hint">
-            Scorri una serata verso sinistra per eliminarla.
-            {opened && ' Tocca quella aperta per cambiare data o nome.'}
-          </p>
-        </>
+        <ul class="card evenings" ref={rows}>
+          {evenings.map((e) => (
+            <Evening
+              key={e.name}
+              evening={e}
+              current={opened && e.name === current}
+              changed={changed}
+              revealed={revealed === e.name}
+              onReveal={(yes) => setRevealed(yes ? e.name : null)}
+              onOpen={(from) => onOpen(e.name, from)}
+              onEdit={() => (card.value = 'open')}
+              onDelete={() => onDelete(e.name)}
+            />
+          ))}
+        </ul>
       ) : (
         <div class="empty">
           <p class="empty-title">Nessuna serata salvata</p>

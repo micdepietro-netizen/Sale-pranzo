@@ -99,7 +99,7 @@ test('inside the app the simulator connects by itself, with the app settings', a
   await connected(page);
   await people(page).filter({ hasText: 'Anna · Tablet' }).filter({ hasText: 'tu' }).waitFor();
   // This is the copy inside the app.
-  await says(page, /Stai usando la copia del simulatore/);
+  await says(page, 'Sessione locale in attesa del server');
   await tab(page, 'Pianta');
   await page.locator('.notice').getByText(/copia/).waitFor();
   await tab(page, 'Altro');

@@ -39,10 +39,21 @@ const first = async (page) => (await state(page)).tables[0];
 const touched = (page) =>
   page.locator('[data-table][aria-pressed="true"]').evaluateAll((all) => all.map((e) => e.dataset.table));
 const frame = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 30))));
-const settled = async (page) => {
-  await frame(page);
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.animationName === 'problem-pulse'));
-};
+/** No glide for 5 frames on end: a busy computer may take some to start one. */
+const settled = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((done) => {
+        let quiet = 0;
+        const look = () => {
+          const still = document.getAnimations().every((a) => a.animationName === 'problem-pulse');
+          quiet = still ? quiet + 1 : 0;
+          if (quiet === 5) done();
+          else requestAnimationFrame(() => setTimeout(look));
+        };
+        look();
+      }),
+  );
 const middle = async (locator) => {
   const box = await locator.locator('.top').boundingBox();
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };

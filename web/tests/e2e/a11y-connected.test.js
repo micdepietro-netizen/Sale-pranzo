@@ -61,7 +61,7 @@ const SHARED = [
     'saved evenings on the server',
     async (page) => {
       await more(page, /^Serate salvate/);
-      await page.getByText('le vedono tutti').waitFor();
+      await page.getByRole('heading', { name: 'Sul server' }).waitFor();
     },
   ],
   [

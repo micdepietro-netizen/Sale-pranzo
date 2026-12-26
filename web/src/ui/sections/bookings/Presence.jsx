@@ -23,8 +23,9 @@ export const hush = () => (quietUntil = performance.now() + QUIET_MS);
  * label: the button shows its icon alone, and this is what it is called.
  */
 function Button({ icon, text, main, about, label, onClick }) {
-  const press = () => {
-    if (performance.now() < quietUntil) return;
+  const press = (e) => {
+    // When the finger pressed, not when a busy page gets to it.
+    if (e.timeStamp < quietUntil) return;
     hush();
     onClick();
   };

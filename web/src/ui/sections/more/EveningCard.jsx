@@ -81,11 +81,7 @@ export function EveningCard({ current, names, onDone, onCancel }) {
           onBlur={() => !current && typed?.trim() === '' && setTyped(null)}
         />
       </label>
-      <p class="more-hint">
-        {current
-          ? 'Con un altro nome ne salva una copia.'
-          : 'Parte senza prenotazioni, con le impostazioni di questa serata.'}
-      </p>
+      <p class="more-hint">{current ? 'Scrivi un nome diverso per una nuova copia' : 'Inizio senza prenotazioni'}</p>
       <div class="evening-card-actions">
         <button type="button" class="second" onClick={onCancel}>
           Annulla

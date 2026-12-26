@@ -77,4 +77,24 @@ async function openTimed(browser, { state, now = NOW, ...options } = PHONE) {
   });
 }
 
-module.exports = { PHONE, TABLET, NOW, timedState, openTimed };
+/** The point of the chart at a minute: its line keeps 10 pixels from the sides. */
+async function chartPoint(slider, minute) {
+  const [box, from, to] = await Promise.all([
+    slider.boundingBox(),
+    slider.getAttribute('aria-valuemin'),
+    slider.getAttribute('aria-valuemax'),
+  ]);
+  return { x: box.x + 10 + ((minute - from) / (to - from)) * (box.width - 20), y: box.y + box.height - 20 };
+}
+
+/** Takes the line of the chart and lets it go `off` pixels from a minute. */
+async function dragTo(page, slider, minute, off = 0) {
+  const start = await chartPoint(slider, +(await slider.getAttribute('aria-valuenow')));
+  const end = await chartPoint(slider, minute);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(end.x + off, end.y, { steps: 8 });
+  await page.mouse.up();
+}
+
+module.exports = { PHONE, TABLET, NOW, timedState, openTimed, chartPoint, dragTo };
