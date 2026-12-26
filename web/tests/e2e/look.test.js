@@ -463,3 +463,23 @@ test('no time is left alone on its line', async () => {
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('on a tablet of 960 with large text the time of Serata keeps off the edge of its box', async () => {
+  const { page, context, errors } = await open({ ...TABLET, viewport: SMALL.viewport });
+  await large(page);
+  await tab(page, 'Serata');
+  const box = page.locator('.evening-capsule');
+  await box.waitFor();
+  const gaps = await box.evaluate((e) => {
+    const edge = e.getBoundingClientRect();
+    return [...e.children].map((c) => {
+      const words = document.createRange();
+      words.selectNodeContents(c);
+      const r = words.getBoundingClientRect();
+      return Math.min(r.left - edge.left, edge.right - r.right);
+    });
+  });
+  assert.ok(Math.min(...gaps) >= 8, `${gaps}`);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

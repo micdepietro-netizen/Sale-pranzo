@@ -30,6 +30,13 @@
 .evening-capsule.chosen:not(:has(.time-back)) {
   padding-right: 18px;
 }
+/* The top of a narrow tablet has no room for larger letters in it. */
+.narrow .evening-capsule b {
+  font-size: min(1.375rem, 22px);
+}
+.narrow .evening-capsule > span:not(.time-pill) {
+  font-size: min(0.78125rem, 14px);
+}
 .evening-capsule b {
   font-size: 1.375rem;
   line-height: 1.15;
