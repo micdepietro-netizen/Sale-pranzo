@@ -494,6 +494,10 @@
   outline: 2px solid var(--text);
   outline-offset: 2px;
 }
+/* The narrow panel has no room to spare beside its words. */
+.narrow .evening-side {
+  padding: 10px;
+}
 .narrow .summary-card li {
   gap: 6px;
   padding: 4px 8px 4px 12px;
