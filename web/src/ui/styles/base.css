@@ -11,6 +11,12 @@
 [hidden] {
   display: none !important;
 }
+/* The sizes are ours: no setting of the device or of the browser makes the letters larger. */
+html {
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
 html,
 body {
   height: 100%;

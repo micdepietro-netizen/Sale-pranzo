@@ -182,6 +182,8 @@ public class MainActivity extends ComponentActivity {
     s.setJavaScriptEnabled(true);
     s.setDomStorageEnabled(true);
     s.setAllowFileAccess(true);
+    // The sizes are ours: larger letters in Android's settings do not change the page.
+    s.setTextZoom(100);
     view.setWebViewClient(new Client());
     view.addJavascriptInterface(new Bridge(), "AndroidApp");
     // Or Android draws a line around the page once a key or a double tap focuses it.

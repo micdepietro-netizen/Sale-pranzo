@@ -1,7 +1,9 @@
 // The owner's small corrections of looks: pressed buttons, popups, large text and
 // the other points of the pass on the graphics.
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { chromium } from 'playwright';
 import browserHelpers from '../browser.cjs';
 import timed from './timed.cjs';
 
@@ -482,4 +484,22 @@ test('on a tablet of 960 with large text the time of Serata keeps off the edge o
   assert.ok(Math.min(...gaps) >= 8, `${gaps}`);
   assert.deepEqual(errors, []);
   await context.close();
+});
+
+test('the letters keep our sizes, whatever the browser is set to', async () => {
+  // As a person who has asked for letters half as large again.
+  const larger = await chromium.launch({
+    ...(process.env.CHROMIUM_PATH && { executablePath: process.env.CHROMIUM_PATH }),
+    args: ['--blink-settings=defaultFontSize=24,minimumFontSize=0'],
+  });
+  const page = await larger.newPage();
+  const dist = join(import.meta.dirname, '..', '..', 'dist');
+  const landing = join(import.meta.dirname, '..', '..', '..', 'server', 'internal', 'web', 'assets', 'landing.html');
+  await page.setContent('<p>x</p>');
+  assert.equal(await css(page.locator('html'), 'fontSize'), '24px', 'the setting is on');
+  for (const file of [join(dist, 'index.html'), join(dist, 'config.html'), landing]) {
+    await page.goto('file://' + file);
+    assert.equal(await css(page.locator('html'), 'fontSize'), '16px', file);
+  }
+  await larger.close();
 });
