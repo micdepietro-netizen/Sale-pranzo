@@ -217,6 +217,14 @@
 .wide .top-row {
   justify-content: flex-start;
 }
+/* A long name is cut: what stands beside it is never pushed away. */
+.top-row > .evening-name {
+  min-width: 0;
+}
+/* The capsules stop short of the tools, which stand on the same line. */
+.wide:not(.small) .plan-section:not(.live-section) .top-row {
+  right: calc(var(--right) + var(--panel-width) + 24px + 392px);
+}
 .top-row > .glass {
   position: relative;
   pointer-events: auto;
@@ -546,9 +554,6 @@
 .small.wide .split {
   min-width: 0;
 }
-.small.wide .evening-name {
-  max-width: none;
-}
 .small {
   --dock-width: 306px;
 }
@@ -566,9 +571,13 @@
 .narrow .tools button {
   width: 44px;
 }
+/* Larger letters would push the tools under the undo. */
+.narrow .dock .split-main {
+  font-size: min(1rem, 16px);
+}
 .narrow .dock {
   right: calc(var(--right) + var(--panel-width) + 10px);
 }
-.narrow .top-row .capsule:not(.tools) {
+.narrow .top-row .capsule:not(.tools, .name-capsule) {
   padding: 0 14px;
 }

@@ -8,7 +8,7 @@ import { select } from '../../actions/tables.js';
 import { ArrangeButton } from '../../controls/ArrangeButton.jsx';
 import { useGlass } from '../../controls/glass.js';
 import { ctx, resById, rev } from '../../context.js';
-import { connectionNote, othersOnEvening } from '../../live/state.js';
+import { othersOnEvening } from '../../live/state.js';
 import { bringIn, center, limit, reveal, roomCamera, uncover } from '../../plan/camera.js';
 import { atHome, chosen, shownAt, START, viewOf } from '../../plan/home.js';
 import { passagesOf, pickDistances, pillSize, withGrid, zoomStep } from '../../plan/labels.js';
@@ -35,7 +35,7 @@ import { Tools, Undo } from './Tools.jsx';
 const MARGIN = 12;
 const PHONE = { top: 124, right: 0, bottom: 140, left: 0 };
 /** The bottom when the chart of the time stands where the tools are. */
-const PHONE_CHART = 282;
+const PHONE_CHART = 208;
 /** And when the card of the proposals does. */
 const PHONE_CARD = 318;
 /** What a touched table must not lie under on a phone, besides the sheet. */
@@ -470,13 +470,7 @@ export function PlanSection() {
         />
       )}
       <div class="top-row">
-        <EveningCapsule
-          wrong={wrong}
-          notes={list.length - wrong.length}
-          note={connectionNote()}
-          compact={!!area?.tight}
-          onShow={showTables}
-        />
+        <EveningCapsule wrong={wrong} notes={list.length - wrong.length} />
         <Undo />
       </div>
       {(tablet || (!charted && !proposing)) && (

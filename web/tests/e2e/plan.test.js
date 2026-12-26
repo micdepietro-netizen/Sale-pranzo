@@ -23,7 +23,8 @@ after(async () => {
 const plan = (page) => page.getByRole('group', { name: 'Pianta delle tre sale con i tavoli' });
 const table = (page, id) => page.locator(`[data-table="${id}"]`);
 /** Waits for the view to stop moving. */
-const settled = (page) => page.waitForFunction(() => document.getAnimations().length === 0);
+const settled = (page) =>
+  page.waitForFunction(() => document.getAnimations().every((a) => a.animationName === 'problem-pulse'));
 const saved = (state) => ({
   init: [(s) => localStorage.setItem('simSale2', s), JSON.stringify(state)],
 });

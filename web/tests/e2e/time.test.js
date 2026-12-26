@@ -23,7 +23,7 @@ const chart = (page) => planOf(page).getByRole('slider', { name: 'Ora della sera
 const pillSays = (page, text) =>
   page.waitForFunction(
     (t) => document.querySelector('#section-plan .time-pill').textContent === t,
-    text.replace(' ', ''),
+    text.replace(' ', ', '),
   );
 const step = async (page, key, times) => {
   await chart(page).focus();
@@ -59,13 +59,14 @@ test('a touch on the time opens the chart, and a button goes back to now', async
   for (const d of shapes) assert.doesNotMatch(d, /NaN|undefined/);
   await step(page, 'ArrowRight', 5);
   await pillSays(page, '21:35 scelta');
-  assert.equal(await card.getByRole('button', { name: 'Adesso, 21:10' }).count(), 1);
+  assert.equal(await card.getByRole('button', { name: 'Torna ad adesso, 21:10' }).count(), 1);
   // Over the bar, and nothing of it outside the screen.
   const [box, bar] = [await card.boundingBox(), await page.getByRole('tablist').boundingBox()];
   assert.ok(box.y + box.height <= bar.y && box.x >= 0 && box.x + box.width <= 412);
-  await card.getByRole('button', { name: 'Chiudi' }).click();
+  // A second touch on the time closes it.
+  await pill(page).click();
   assert.equal(await chart(page).count(), 0);
-  assert.equal(await pill(page).textContent(), '21:35scelta');
+  assert.equal(await pill(page).textContent(), '21:35, scelta');
   // The chosen time stays when the present moves.
   await page.clock.runFor('01:00');
   await pillSays(page, '21:35 scelta');
@@ -97,7 +98,7 @@ test('Serata shows the same minute, and Android back closes the chart first', as
   await context.close();
 });
 
-test('on another day there is no present: the opening time, and the date under the name', async () => {
+test('on another day there is no present: the opening time, and nothing under the name', async () => {
   const state = await timedState(browser, { date: '2026-12-31' });
   state.name = 'Capodanno';
   state.tables = [];
@@ -105,14 +106,14 @@ test('on another day there is no present: the opening time, and the date under t
   const { page, context, errors } = await openTimed(browser, { ...PHONE, state });
   await pillSays(page, '19:30 scelta');
   assert.equal(await back(page).count(), 0);
-  assert.equal(await planOf(page).locator('.evening-state').textContent(), 'gio 31/12');
+  assert.equal((await planOf(page).locator('.evening-name').textContent()).trim(), 'Capodanno');
   assert.equal(await pill(page).evaluate((e) => e.classList.contains('dark')), false);
   await pill(page).click();
   await step(page, 'ArrowRight', 1);
   await pillSays(page, '19:35 scelta');
   assert.equal(
     await planOf(page)
-      .getByRole('button', { name: /^Adesso/ })
+      .getByRole('button', { name: /^Torna/ })
       .count(),
     0,
   );
@@ -143,13 +144,13 @@ test('on a tablet the chart takes the place of the legend and the options stay',
   await context.close();
 });
 
-test('on a narrow phone the name and the problems stay whole beside the time', async () => {
+test('on a narrow phone the name stays whole beside the time, the way back and the dot', async () => {
   const { page, context } = await openTimed(browser, { ...PHONE, viewport: { width: 360, height: 740 } });
   await pill(page).click();
   await step(page, 'ArrowRight', 5);
   await pill(page).click();
   const cut = await planOf(page)
-    .locator('.evening-name b, .evening-state > span:last-child')
+    .locator('.evening-name b')
     .evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth || e.clientHeight > 24).length);
   assert.equal(cut, 0);
   const [capsule, undo] = await Promise.all(
@@ -162,16 +163,14 @@ test('on a narrow phone the name and the problems stay whole beside the time', a
 test('the open chart follows the changes of the tables', async () => {
   const { page, context, errors } = await openTimed(browser, TABLET);
   await pill(page).click();
-  const seated = planOf(page).locator('.plan-time header p span');
+  const seated = planOf(page).locator('.plan-time .sr-only').first();
   const before = await seated.textContent();
   // Santoro are 14.
   await openCard(planOf(page).locator('[data-table="Q1"]'));
   await page.getByRole('button', { name: 'Elimina', exact: true }).click();
-  await page.waitForFunction(
-    (text) => document.querySelector('.plan-time header p span').textContent !== text,
-    before,
-    { timeout: 5000 },
-  );
+  await page.waitForFunction((text) => document.querySelector('.plan-time .sr-only').textContent !== text, before, {
+    timeout: 5000,
+  });
   assert.equal(parseInt(await seated.textContent(), 10), parseInt(before, 10) - 14);
   assert.deepEqual(errors, []);
   await context.close();

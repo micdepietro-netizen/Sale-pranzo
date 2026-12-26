@@ -41,7 +41,7 @@ const touched = (page) =>
 const frame = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 30))));
 const settled = async (page) => {
   await frame(page);
-  await page.waitForFunction(() => document.getAnimations().length === 0);
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.animationName === 'problem-pulse'));
 };
 const middle = async (locator) => {
   const box = await locator.locator('.top').boundingBox();
@@ -1071,7 +1071,7 @@ async function gliding(options, tables = [NEAR]) {
   /** A spot of the drawing with nothing on it. */
   const empty = tablet ? { x: 300, y: 600 } : { x: 30, y: height - 200 };
   /** A swipe from the empty spot; the place under the middle stays where the finger left it. */
-  const swipe = async (what) => {
+  const swipe = async (what, dx = 10) => {
     await glideHeld(page);
     const on = await page.evaluate((p) => {
       const e = document.elementFromPoint(p.x, p.y);
@@ -1081,7 +1081,7 @@ async function gliding(options, tables = [NEAR]) {
     await touch.start(empty);
     await frame(page);
     const stopped = await scale(page);
-    for (let i = 1; i <= 4; i++) await touch.move({ x: empty.x + 10 * i, y: empty.y + 5 * i });
+    for (let i = 1; i <= 4; i++) await touch.move({ x: empty.x + dx * i, y: empty.y + 5 * i });
     await frame(page);
     near(await scale(page), stopped, `${what}: nothing changes under the finger`);
     const left = await planAt(page, center);
@@ -1153,7 +1153,9 @@ test('a swipe during the glide back from a table ends at the scale of before', a
     assert.ok((await scale(page)) < home * 0.98, `${where}: drawn smaller`);
     await holdGlides(page);
     await button(panel(page), 'Chiudi').click();
-    await swipe(where);
+    // To the left: the dot of the problems moves where the table is placed, and a
+    // swipe to the right would end against the edge of the plan.
+    await swipe(where, -6);
     near(await scale(page), home, where);
     assert.deepEqual(errors, []);
     await context.close();

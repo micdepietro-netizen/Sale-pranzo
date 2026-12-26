@@ -11,7 +11,7 @@ import { Plan } from '../../plan/Plan.jsx';
 import { peopleText } from '../../plan/labels.js';
 import { bindPlan } from '../../plan/pointer.js';
 import { tabletSpace } from '../../plan/tablet.js';
-import { choose, eveningNow, followPresent, isTimed, pickedMinute, presentMinute, shownMinute } from '../../moment.js';
+import { eveningNow, followPresent, isTimed, pickedMinute, presentMinute, shownMinute } from '../../moment.js';
 import {
   compact,
   eveningCamera,
@@ -24,6 +24,7 @@ import {
   wide,
 } from '../../view.js';
 import { useSize } from '../plan/PlanSection.jsx';
+import { ChartCard } from './ChartCard.jsx';
 import { eveningData, halfHours, momentAt, numbers } from './data.js';
 import { HalfHourTable } from './HalfHourTable.jsx';
 import { MoveCard } from './MoveCard.jsx';
@@ -34,9 +35,7 @@ import { moveShapes } from './moveShapes.js';
 import { realData, realHalfHours, realNumbers } from './real.js';
 import { Summary } from './Summary.jsx';
 import { TablesOverTime } from './TablesOverTime.jsx';
-import { TimeChart } from './TimeChart.jsx';
 import { useBox } from './useBox.js';
-import { usePlay } from './usePlay.js';
 
 /**
  * Space the floating controls take on the plan, see evening.css. On a phone part
@@ -88,20 +87,27 @@ function Capsule({ title, children }) {
   );
 }
 
-/** The capsule of a chosen time, with the way back to now, as in Pianta. */
-function ChosenCapsule({ at, present, children }) {
+/** The capsule of a chosen time; with back, the way back to now stands in it, as no chart has it. */
+function ChosenCapsule({ at, present, back, children }) {
   const glass = useGlass();
   return (
     <div class="glass capsule evening-capsule chosen" ref={glass}>
       <span class="time-pill dark">
         <b>{hhmm(at)}</b>
-        <small>scelta</small>
+        <span class="sr-only">, scelta</span>
       </span>
       <span>{children}</span>
-      <button type="button" class="time-back" aria-label={'Torna ad adesso, ' + hhmm(present)} onClick={followPresent}>
-        <Icon name="rotate-ccw" />
-        <small>{hhmm(present)}</small>
-      </button>
+      {back && (
+        <button
+          type="button"
+          class="time-back"
+          aria-label={'Torna ad adesso, ' + hhmm(present)}
+          onClick={followPresent}
+        >
+          <Icon name="rotate-ccw" />
+          <small>{hhmm(present)}</small>
+        </button>
+      )}
     </div>
   );
 }
@@ -111,19 +117,6 @@ function Views({ value }) {
   return (
     <div class="glass evening-views" ref={glass}>
       <Segmented label="Vista" options={VIEWS} value={value} onChange={chooseView} />
-    </div>
-  );
-}
-
-function ChartCard({ data, now }) {
-  const glass = useGlass();
-  const [playing, toggle, hold] = usePlay(data.from, data.to, () => eveningMinute(data), choose);
-  return (
-    <div class="glass sheet evening-chart" role="group" aria-label="Persone sedute" ref={glass}>
-      <button type="button" class="play" aria-label={playing ? 'Pausa' : 'Avvia animazione'} onClick={toggle}>
-        <Icon name={playing ? 'pause' : 'play'} />
-      </button>
-      <TimeChart series={data.series} from={data.from} to={data.to} now={now} onChange={choose} onHold={hold} />
     </div>
   );
 }
@@ -325,6 +318,17 @@ function Evening({ size }) {
   const people = S.res.reduce((sum, r) => sum + Math.max(1, +r.p || 1), 0);
   const seated = data.seated[tNow - data.from] || 0;
 
+  const who = (
+    <>
+      {seated} {seated === 1 ? 'seduto' : 'seduti'}
+      {moment?.waiting > 0 && (
+        <>
+          , <em>{moment.waiting} in attesa</em>
+        </>
+      )}
+    </>
+  );
+  const chosenTime = present !== null && pickedMinute() !== null;
   let capsule;
   if (move) {
     capsule = (
@@ -332,7 +336,7 @@ function Evening({ size }) {
         {move.done ? 'spostamento fatto' : 'spostamento da fare'}
       </Capsule>
     );
-  } else if (shown === 'moves') {
+  } else if (shown === 'moves' && !chosenTime) {
     const count = toDo === 1 ? '1 spostamento da fare' : `${toDo || 'nessuno'} spostamenti da fare`;
     capsule = (
       // Without a present minute there is no time to tell.
@@ -347,26 +351,16 @@ function Evening({ size }) {
       </Capsule>
     );
   } else {
-    const who = (
-      <>
-        {seated} {seated === 1 ? 'seduto' : 'seduti'}
-        {moment?.waiting > 0 && (
-          <>
-            , <em>{moment.waiting} in attesa</em>
-          </>
-        )}
-      </>
+    capsule = chosenTime ? (
+      // The chart has its own way back, where there is one.
+      <ChosenCapsule key="chosen" at={tNow} present={present} back={shown === 'moves'}>
+        {who}
+      </ChosenCapsule>
+    ) : (
+      <Capsule key="time" title={hhmm(tNow)}>
+        {who}
+      </Capsule>
     );
-    capsule =
-      present !== null && pickedMinute() !== null ? (
-        <ChosenCapsule key="chosen" at={tNow} present={present}>
-          {who}
-        </ChosenCapsule>
-      ) : (
-        <Capsule key="time" title={hhmm(tNow)}>
-          {who}
-        </Capsule>
-      );
   }
   const space = size && planSpace(size, tablet);
   const scrolls = !tablet && shown !== 'plan';
@@ -399,7 +393,16 @@ function Evening({ size }) {
       ) : (
         <Views value={shown} />
       )}
-      {!move && shown !== 'moves' && (tablet || shown !== 'summary') && <ChartCard data={data} now={tNow} />}
+      {!move && shown !== 'moves' && (tablet || shown !== 'summary') && (
+        <ChartCard
+          series={data.series}
+          from={data.from}
+          to={data.to}
+          now={tNow}
+          get={() => eveningMinute(data)}
+          label="Persone sedute"
+        />
+      )}
     </>
   );
 }

@@ -1,8 +1,9 @@
 /* Live: the selector beside the capsule, and the rows with their button. */
 .live-views {
   border-radius: var(--radius-capsule);
-  flex: 0 1 11rem;
-  min-width: 0;
+  flex: 1 1 130px;
+  max-width: 11rem;
+  min-width: 130px;
 }
 .live-views .segmented {
   min-height: 52px;
@@ -20,16 +21,14 @@
   margin-left: auto;
   flex-basis: 11rem;
 }
-/* The second line of the capsule stays on one: the selector gives way. */
+/* A long name is cut: the dot and the selector stay. */
 .live-section .top-row {
   gap: 8px;
 }
 .live-section .top-row .capsule {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: 72%;
-}
-.live-section .evening-state span {
-  white-space: nowrap;
 }
 .live-groups {
   margin: 0;

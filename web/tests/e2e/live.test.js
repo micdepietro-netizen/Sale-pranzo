@@ -119,8 +119,10 @@ test('at the top the evening, the present minute, the two views and the rooms', 
   const app = await open({ size: NARROW });
   const { page } = app;
   const top = live(page).locator('.top-row');
-  assert.match(await top.textContent(), /24\/12.*R5: in ritardo.*21:10adesso/);
-  assert.equal(await top.locator('.capsule').first().getByRole('button').count(), 1, 'the late table');
+  // Only the date and the time, then the dot with the number of who is late.
+  assert.match(await top.locator('.capsule').first().textContent(), /^24\/1221:10, adesso$/);
+  const late = top.getByRole('button', { name: 'R5: in ritardo' });
+  assert.equal(await late.textContent(), '1');
   const views = live(page).getByRole('radiogroup', { name: 'Live' });
   assert.equal(await views.getByRole('radio', { name: 'Pianta' }).getAttribute('aria-checked'), 'true');
   const box = await views.boundingBox();
@@ -346,7 +348,7 @@ test('an evening of another day has no buttons, and everybody is to arrive', asy
   const app = await open({ state });
   const { page } = app;
   // The minute the plan shows, written as Pianta writes a chosen one.
-  assert.match(await live(page).locator('.time-pill').innerText(), /^\d\d:\d\d\s+scelta$/);
+  assert.match(await live(page).locator('.time-pill').innerText(), /^\d\d:\d\d\s*, scelta$/);
   await live(page).locator('.plan [data-table]').first().focus();
   await page.keyboard.press('Enter');
   assert.equal(await sheet(page).getByRole('button').count(), 1, 'only X');
@@ -529,14 +531,18 @@ for (const [name, size, large] of [
   });
 }
 
-test('the second line of the capsule stays on one, 360 x 740 with large text', async () => {
+test('the date, the dot and the views stay whole, 360 x 740 with large text', async () => {
   const app = await open({ size: NARROW });
   const { page } = app;
   await page.addStyleTag({ content: 'html { font-size: 130% }' });
-  const line = await live(page).locator('.evening-state span').boundingBox();
-  assert.ok(line.height < 30, `${line.height}`);
+  const name = await live(page)
+    .locator('.evening-name b')
+    .evaluate((e) => e.scrollWidth - e.clientWidth);
+  assert.equal(name, 0);
+  const capsule = await live(page).locator('.name-capsule').boundingBox();
+  const dot = await live(page).locator('.problem-dot').boundingBox();
   const views = await live(page).getByRole('radiogroup').boundingBox();
-  assert.ok(views.x + views.width <= 360);
+  assert.ok(capsule.x + capsule.width <= dot.x && dot.x + dot.width <= views.x && views.x + views.width <= 360);
   const cut = await live(page)
     .getByRole('radio')
     .evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent));
@@ -666,5 +672,18 @@ test('"Disponi i tavoli" in an evening begun with nobody at a table seats all, a
   // Those due by now sit by the clock, the one still to come is waited for.
   for (const name of ['Riva', 'Ferri']) await row(page, name).getByRole('button', { name: 'Andato via' }).waitFor();
   await row(page, 'Giordano').getByRole('button', { name: 'Arrivato', exact: true }).waitFor();
+  await end(app);
+});
+
+test('with nobody late the dot is green, and only a sign', async () => {
+  const state = await timedState(browser);
+  state.res.find((r) => r.n === 'Colombo').left = 1250;
+  const app = await open({ state });
+  const dot = live(app.page).locator('.problem-dot');
+  assert.equal(await dot.textContent(), '');
+  assert.equal(
+    await dot.evaluate((e) => [e.tagName, e.ariaHidden, e.classList.contains('bad')].join()),
+    'SPAN,true,false',
+  );
   await end(app);
 });

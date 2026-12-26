@@ -19,7 +19,7 @@ export function TimePill({ onToggle }) {
         onClick={onToggle}
       >
         <b>{hhmm(at)}</b>
-        <small>{adesso ? 'adesso' : 'scelta'}</small>
+        <span class="sr-only">, {adesso ? 'adesso' : 'scelta'}</span>
       </button>
       {/* The open chart has its own. */}
       {present !== null && !adesso && !open && (
