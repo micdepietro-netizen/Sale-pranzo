@@ -273,11 +273,12 @@
 .confirm .who-list:has(> li + li) {
   min-height: 116px;
 }
-/* The last row on screen fades while others are below it. */
+/* The last row on screen fades while others are below it, here and in every
+   sheet that scrolls. It moves nothing, so it stays with reduced motion. */
 @supports (animation-timeline: scroll()) {
-  .confirm .who-list {
-    animation: rows-below linear both;
-    animation-timeline: scroll(self);
+  :is(.confirm .who-list, .panel-body, .seats-body, .seats-rows) {
+    animation: rows-below linear both !important;
+    animation-timeline: scroll(self) !important;
   }
 }
 @keyframes rows-below {
