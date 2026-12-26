@@ -377,3 +377,25 @@ test('on a tablet of 960 the rows of a booking keep one line, and Moduli and Bra
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('on a tablet with large text no row of Live leaves its mark alone on a line', async () => {
+  for (const date of ['2026-12-24', '2026-12-31']) {
+    const state = await timed.timedState(browser, { date });
+    const { page, context, errors } = await openTimed(browser, { ...TABLET, viewport: SMALL.viewport, state });
+    await large(page);
+    await tab(page, 'Live');
+    const rows = page.locator('.live-groups .booking-row');
+    await rows.first().waitFor();
+    const alone = await rows.evaluateAll(
+      (all) =>
+        all.filter(
+          (row) =>
+            row.querySelector('.booking-text').getBoundingClientRect().top >=
+            row.firstElementChild.getBoundingClientRect().bottom,
+        ).length,
+    );
+    assert.equal(alone, 0, date);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});

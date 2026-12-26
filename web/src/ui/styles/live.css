@@ -70,11 +70,14 @@
   display: grid;
   place-items: center;
 }
-.live-groups .booking-row:has(> .sign) {
+/* A tablet keeps the mark beside the text in the rows with no button too. */
+.live-groups .booking-row:has(> .sign),
+.wide .live-groups .booking-row:not(:has(> button)) {
   flex-wrap: nowrap;
   padding-block: 3px;
 }
-.live-groups .booking-row:has(> .sign) .booking-text {
+.live-groups .booking-row:has(> .sign) .booking-text,
+.wide .live-groups .booking-row:not(:has(> button)) .booking-text {
   flex: 1;
   min-width: 0;
 }
