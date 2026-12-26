@@ -324,7 +324,10 @@
   position: absolute;
   left: var(--left);
   bottom: calc(var(--bottom) + var(--bar-height) + 38px);
-  width: 290px;
+  /* As wide as its figures, which large text makes longer. */
+  width: max-content;
+  min-width: 290px;
+  max-width: var(--bar-width);
   padding: 10px 12px;
   border-radius: var(--radius-card);
   /* Readable with the plan panned under it. */
@@ -339,6 +342,7 @@
   align-items: baseline;
 }
 .legend p {
+  gap: 20px;
   margin: 0;
   padding-bottom: 10px;
 }
@@ -350,6 +354,7 @@
   color: var(--text-2);
 }
 .legend ul {
+  max-width: 16.625rem;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -470,6 +475,8 @@
 
 /* A small tablet: the seats on one line, over the bar. */
 .small .legend {
+  min-width: 0;
+  max-width: none;
   bottom: calc(var(--bottom) + var(--bar-height) + 8px);
   display: flex;
   align-items: center;
@@ -508,6 +515,7 @@
   font-size: 0.9375rem;
 }
 .small .legend ul {
+  max-width: none;
   display: flex;
   gap: 10px;
 }
