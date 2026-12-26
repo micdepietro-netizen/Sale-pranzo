@@ -80,13 +80,9 @@
 /* A small tablet: a low strip, without the figures of the rooms. */
 .small .evening-chart {
   bottom: calc(var(--bottom) + var(--bar-height) + 8px);
-  height: 92px;
+  height: 106px;
   gap: 8px;
-  padding: 8px 16px 6px 8px;
-}
-.small .evening-chart .play {
-  width: 44px;
-  height: 44px;
+  padding: 6px 16px 6px 8px;
 }
 .small .time-legend {
   position: absolute;
@@ -95,14 +91,38 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
-.play {
-  width: 48px;
-  height: 48px;
+/* Play, and under it the way back to now: two circles of one size. */
+.chart-keys {
+  display: flex;
   flex: none;
+  flex-direction: column;
+  gap: 10px;
+  width: 42px;
+  height: 94px;
+}
+/* 42 to see and 44 for the finger: the last pixel around is clear. */
+.chart-keys button {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  min-width: 0;
+  min-height: 0;
+  margin: -1px;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background-clip: padding-box;
+}
+.chart-keys .time-back {
+  background-color: var(--fill);
+}
+.chart-keys .time-back .icon svg {
+  width: 18px;
+  height: 18px;
+}
+.play {
   display: grid;
   place-items: center;
-  border-radius: 50%;
-  background: var(--text);
+  background-color: var(--text);
   color: var(--ground);
 }
 .play svg {

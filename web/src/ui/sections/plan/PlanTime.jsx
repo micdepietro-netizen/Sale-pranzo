@@ -1,15 +1,10 @@
 // The chart of Pianta: it opens from the time in the capsule and chooses it.
 import { useMemo } from 'preact/hooks';
-import { hhmm } from '../../../core/format.js';
 import { chartSpan, seatedOver } from '../../../evening/states.js';
 import { ROOMS } from '../../../plan/rooms.js';
-import { useGlass } from '../../controls/glass.js';
-import { Icon } from '../../controls/Icon.jsx';
 import { ctx, env } from '../../context.js';
-import { choose, eveningNow, followPresent, pickedMinute, presentMinute, shownMinute } from '../../moment.js';
-import { timeOpen } from '../../view.js';
-import { TimeChart } from '../evening/TimeChart.jsx';
-import { usePlay } from '../evening/usePlay.js';
+import { eveningNow, presentMinute, shownMinute } from '../../moment.js';
+import { ChartCard } from '../evening/ChartCard.jsx';
 
 /** People of each room through the evening, as TimeChart reads them, and at `at`. */
 function useSeries(from, to, at) {
@@ -39,38 +34,23 @@ function useSeries(from, to, at) {
  * says so, and the chart would not be drawn again.
  */
 export function PlanTime() {
-  const glass = useGlass();
   const { sim } = ctx.S;
   const at = shownMinute();
-  const present = presentMinute();
-  const { from, to } = chartSpan(eveningNow(), sim, present);
+  const { from, to } = chartSpan(eveningNow(), sim, presentMinute());
   const { series, seated, inside } = useSeries(from, to, at);
-  const [playing, toggle, hold] = usePlay(from, to, shownMinute, choose);
   return (
-    <div class="glass sheet plan-time" role="group" aria-label="Ora mostrata" ref={glass}>
-      <header>
-        <p>
-          <b>{hhmm(at)}</b>
-          <span>
-            {seated} {seated === 1 ? 'seduto' : 'seduti'}
-          </span>
-        </p>
-        {present !== null && pickedMinute() !== null && (
-          <button type="button" class="now" onClick={followPresent}>
-            <Icon name="rotate-ccw" />
-            Adesso, {hhmm(present)}
-          </button>
-        )}
-        <button type="button" class="close" aria-label="Chiudi" onClick={() => (timeOpen.value = false)}>
-          <Icon name="x" />
-        </button>
-      </header>
-      <div class="plan-time-chart">
-        <button type="button" class="play" aria-label={playing ? 'Pausa' : 'Avvia animazione'} onClick={toggle}>
-          <Icon name={playing ? 'pause' : 'play'} />
-        </button>
-        <TimeChart series={series} from={from} to={to} now={inside} onChange={choose} onHold={hold} />
-      </div>
-    </div>
+    <ChartCard
+      series={series}
+      from={from}
+      to={to}
+      now={inside}
+      get={shownMinute}
+      label="Ora mostrata"
+      extra=" plan-time"
+    >
+      <span class="sr-only">
+        {seated} {seated === 1 ? 'seduto' : 'seduti'}
+      </span>
+    </ChartCard>
   );
 }

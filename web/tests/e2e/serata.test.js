@@ -331,7 +331,16 @@ test('bug 49: a chosen time says so, and one touch goes back to now', async () =
   assert.equal(await back.count(), 0);
   await section.getByRole('slider', { name: 'Ora della serata' }).focus();
   await page.keyboard.press('ArrowRight');
-  assert.match(await capsule(section), /21:15\s+scelta/);
+  assert.match(await capsule(section), /21:15\s*, scelta/);
+  // The way back stands under play, in the card of the chart.
+  assert.equal(
+    await section
+      .locator('.evening-chart')
+      .getByRole('button', { name: /^Torna/ })
+      .count(),
+    1,
+  );
+  assert.equal(await section.locator('.evening-capsule button').count(), 0);
   await back.click();
   assert.match(await capsule(section), /21:10\s+4 seduti/);
   assert.equal(await back.count(), 0);
@@ -493,4 +502,56 @@ test('on another day no bar is late', async () => {
   await section.locator('.times .bar').first().waitFor();
   assert.equal(await section.locator('.times .bar.late').count(), 0);
   await context.close();
+});
+
+test('point 8: in Spostamenti the chosen time stays at the top, with the way back', async () => {
+  for (const options of [PHONE, TABLET]) {
+    const { page, context, errors, section } = await open(undefined, options);
+    await section.getByRole('slider', { name: 'Ora della serata' }).focus();
+    await page.keyboard.press('ArrowRight');
+    await view(section, 'Spostamenti');
+    assert.match(await capsule(section), /21:15\s*, scelta\s+\d+ sedut/);
+    const back = section.locator('.evening-capsule').getByRole('button', { name: 'Torna ad adesso, 21:10' });
+    const box = await back.boundingBox();
+    assert.ok(box.width >= 44 && box.height >= 44);
+    await back.click();
+    assert.match(await capsule(section), /21:10\s+2 spostamenti da fare/);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('Pianta and Serata have the same card: play does not move, the way back is its size', async () => {
+  for (const options of [PHONE, TABLET, SMALL_TABLET]) {
+    const { page, context, errors, section } = await open(undefined, options);
+    const measure = (card) =>
+      card.evaluate((e) => {
+        const top = e.getBoundingClientRect().top;
+        const keys = [...e.querySelectorAll('.chart-keys button')].map((b) => {
+          const r = b.getBoundingClientRect();
+          // 44 for the finger, a clear pixel around the circle.
+          const clear = getComputedStyle(b).borderTopWidth;
+          return [r.width, r.height, r.y - top, clear];
+        });
+        return { height: e.getBoundingClientRect().height, keys };
+      });
+    const one = await measure(section.locator('.evening-chart'));
+    assert.equal(one.keys.length, 1);
+    await section.getByRole('slider', { name: 'Ora della serata' }).focus();
+    await page.keyboard.press('ArrowRight');
+    const two = await measure(section.locator('.evening-chart'));
+    const [play, back] = two.keys;
+    assert.deepEqual(play, one.keys[0]);
+    assert.deepEqual([play[0], play[1], back[0], back[1], play[3], back[3]], [44, 44, 44, 44, '1px', '1px']);
+    assert.equal(back[2] - play[2], 52, 'circles of 42, 10 apart');
+    await page.getByRole('tab', { name: 'Pianta' }).click();
+    const plan = page.getByRole('tabpanel', { name: 'Pianta' });
+    await plan.locator('.time-pill').click();
+    assert.deepEqual(await measure(plan.locator('.evening-chart')), two);
+    // Its own way back is in the card alone, and there is no title nor X.
+    assert.equal(await plan.getByRole('button', { name: /^Torna/ }).count(), 1);
+    assert.equal(await plan.getByRole('button', { name: 'Chiudi', exact: true }).count(), 0);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
 });
