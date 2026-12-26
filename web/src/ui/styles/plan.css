@@ -578,6 +578,7 @@
 .narrow .dock {
   right: calc(var(--right) + var(--panel-width) + 10px);
 }
-.narrow .top-row .capsule:not(.tools) {
+/* The capsule of name and time has its own padding. */
+.narrow .top-row .capsule:not(.tools, .name-capsule) {
   padding: 0 14px;
 }
