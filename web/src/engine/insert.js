@@ -209,14 +209,16 @@ function prepare(tables, reservation, input, { own, checks, layouts, held: their
    * During service, a group that asked to be divided: as many tables as asked,
    * in joined rooms, those of the room first and the others from storage.
    */
-  function divided(group, all, seat = group) {
+  function divided(group, all, waiting) {
     const parts = split(group.p, group.tv);
     const rooms = group.room < 0 ? [...new Map(ROOMS.map((_, r) => [roomGroup(r, env.p), r])).values()] : [group.room];
     // For each of them, the lists with no part seated, with one, with two and so on.
     const ways = rooms.map((room) => {
       const steps = [kept];
       for (const p of parts) {
-        const next = inRoom({ ...seat, p, tv: 1, room }, steps.at(-1));
+        // A part of a group late takes what serves it from its time, or else from now.
+        const part = (seat) => inRoom({ ...seat, p, tv: 1, room }, steps.at(-1));
+        const next = part(group) ?? (waiting && part(waiting));
         if (!next) break;
         steps.push(next);
       }
@@ -291,7 +293,7 @@ function prepare(tables, reservation, input, { own, checks, layouts, held: their
       else failed.add(call);
     }
     if (waiting) found ??= joinedOrFree(waiting, all);
-    if (serving && group.tv > 1) return found ?? (anew ? divided(group, all, waiting ?? group) : null);
+    if (serving && group.tv > 1) return found ?? (anew ? divided(group, all, waiting) : null);
     if (!found && anew && serving) found = onNew(group, all);
     if (!found && anew) found = firstPassing(fromShed(built(added).squeezed(), kept), all, true);
     return found;

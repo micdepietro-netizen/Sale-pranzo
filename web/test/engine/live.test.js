@@ -475,3 +475,14 @@ test('a group late and divided takes one table of the room and one from storage'
   assert.equal(own(out.tables, 2).filter((t) => t.x === 1900).length, 1);
   assert.deepEqual(warningsAt(out.tables, reservations, 1215), []);
 });
+
+test('a group late and divided keeps a table free until the next group comes', () => {
+  // Booked at 20:00 both tables are free in time for those at 22:20, sitting down now they are not.
+  const reservations = [COMING, group(4, 4, '22:20'), group(5, 4, '22:20'), group(2, 8, '20:00', { tv: 2 })];
+  const tables = [held, four({ x: 1600, y: 1200, p: 4 }), four({ x: 1900, y: 1200, p: 5 })];
+  const out = fitGroup(tables, reservations[3], inputFor(reservations, { tables, now: 1215, ...stocked(9) }));
+  assert.deepEqual(own(out.tables, 2).map(spot).sort(), [
+    [1600, 1200],
+    [1900, 1200],
+  ]);
+});
