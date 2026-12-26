@@ -353,3 +353,27 @@ test('on a small tablet with a card open the date is whole, also with a chosen t
     await context.close();
   }
 });
+
+test('on a tablet of 960 the rows of a booking keep one line, and Moduli and Braccio stand side by side', async () => {
+  const { page, context, errors } = await open({ ...TABLET, viewport: SMALL.viewport });
+  await page.locator('[data-table="R5"]').dblclick({ force: true });
+  await page.getByRole('dialog').waitFor();
+  const tops = await page
+    .locator('.sizes-line:first-child > *')
+    .evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)));
+  assert.equal(new Set(tops).size, 1, `${tops}`);
+  await page.keyboard.press('Escape');
+  await tab(page, 'Prenotazioni');
+  await page
+    .getByRole('button', { name: /Santoro/ })
+    .first()
+    .click();
+  await page.getByRole('dialog').waitFor();
+  const rows = await page
+    .locator('.panel .card .row:has(> .stepper)')
+    .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().height));
+  assert.equal(rows.length, 3);
+  assert.ok(Math.max(...rows) < 56, `${rows}`);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

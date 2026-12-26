@@ -424,6 +424,18 @@
 .card .stepper .round:last-child {
   margin-right: 2px;
 }
+/* The narrow panel: narrower buttons, so that a label and its stepper keep one
+   line and Moduli and Braccio stay side by side. The finger still has 44. */
+.narrow .panel .card .stepper .round {
+  width: 36px;
+}
+.narrow .panel .card .stepper .round::after {
+  inset: -5px -4px;
+}
+/* The last one of a line takes the rest from its left: nothing to scroll. */
+.narrow .panel .card .stepper .round:last-child::after {
+  inset: -5px -2px -5px -6px;
+}
 /* A row with them is as high as the others: they reach into its padding. */
 .card .row .stepper {
   min-height: 46px;

@@ -423,13 +423,30 @@ test('the minus and plus of the card and of the popup are wide enough for a fing
   for (const options of [SMALL, PHONE, TABLET, screen(960, 600)]) {
     const app = await open(options, [{ ...U, manual: 1, sides: Array(8).fill(null) }]);
     const { page } = app;
-    const sizes = (scope) =>
+    const sizes = (scope, least) =>
       scope
         .locator('.stepper .round')
-        .evaluateAll((all) => all.map((e) => [e.offsetWidth, e.offsetHeight]).filter(([w, h]) => w < 40 || h < 34));
-    assert.deepEqual(await sizes(card(page)), []);
+        .evaluateAll(
+          (all, least) => all.map((e) => [e.offsetWidth, e.offsetHeight]).filter(([w, h]) => w < least || h < 34),
+          least,
+        );
+    // The narrow panel of a small tablet draws them narrower, for Moduli and Braccio to
+    // stand side by side; what the finger gets stays 44.
+    assert.deepEqual(await sizes(card(page), options.viewport.width === 960 ? 36 : 40), []);
+    const finger = await card(page)
+      .locator('.stepper .round')
+      .evaluateAll((all) =>
+        all.map((e) => {
+          const after = getComputedStyle(e, '::after');
+          return e.offsetWidth - parseFloat(after.left) - parseFloat(after.right);
+        }),
+      );
+    assert.ok(
+      finger.every((w) => w >= 44),
+      `${finger}`,
+    );
     await byside(page).click();
-    assert.deepEqual(await sizes(popup(page)), []);
+    assert.deepEqual(await sizes(popup(page), 40), []);
     await end(app);
   }
 });
