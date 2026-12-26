@@ -58,6 +58,11 @@
   --switch-on: light-dark(var(--on), #00a878);
   --knob: #ffffff;
   --backdrop: rgb(10 20 25 / 45%);
+  /* Smoked glass over the plan, the same in both themes, and what stands on it. */
+  --film: rgb(14 19 23 / 88%);
+  --on-film: #ffffff;
+  /* The bottom bar over the film: its names must still be read. */
+  --glass-on-film: light-dark(rgb(255 255 255 / 76%), rgb(58 70 75 / 52%));
   --surface: light-dark(#f8fafa, #262f33);
   --resetting: light-dark(#646e73, #59656a);
   --module-mark: rgb(255 255 255 / 45%);

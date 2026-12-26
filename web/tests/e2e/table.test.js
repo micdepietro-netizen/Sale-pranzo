@@ -76,8 +76,8 @@ test('touching a table opens its panel and leaves the table in sight', async () 
       assert.match(await panel(page).textContent(), new RegExp(`${id}.*${group}.*${count} persone alle \\d\\d:\\d\\d`));
       assert.deepEqual(await touched(page), [id]);
       await uncovered(page, id);
-      // The sheet may lie over the next one.
-      if (id === 'Q2' && options === PHONE) {
+      // The sheet may lie over the next one, and a tablet darkens the plan.
+      if (id === 'Q2') {
         await button(panel(page), 'Chiudi').click();
         // The plan slides back under the tall sheet that left: only then is Q6 where it is tapped.
         await settled(page);
@@ -346,8 +346,11 @@ test('opened with the keyboard the panel takes the focus and gives it back', asy
   assert.equal(await active(), 'Q2');
   await page.keyboard.press('r');
   assert.equal((await state(page)).tables[1].rot, 1);
+  // The plan is darkened under the card: another table is opened once it is closed.
+  await page.keyboard.press('Escape');
+  await panel(page).waitFor({ state: 'detached' });
   await openCard(table(page, 'Q1').locator('.top'));
-  assert.equal(await panel(page).count(), 1, 'another table changes the content');
+  await panel(page).waitFor();
   await frame(page);
   assert.equal(await active(), 'Q1');
   await page.keyboard.press('Delete');

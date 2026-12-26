@@ -83,7 +83,11 @@ test('the card: drawing, shape, the measures on two lines, the switches, the act
     const parts = await card(page)
       .locator('.panel-content > *')
       .evaluateAll((all) => all.map((e) => e.className));
-    assert.deepEqual(parts, ['art-box', 'segmented', 'card sizes', 'card', 'actions']);
+    const column = ['art-box', 'segmented', 'card sizes', 'card', 'actions'];
+    // A tablet draws the table beside the column, and keeps the actions at its bottom.
+    assert.deepEqual(parts, options === TABLET ? column.slice(1, -1) : column);
+    assert.equal(await card(page).locator('.art').count(), 1);
+    assert.equal(await card(page).locator('.actions button').count(), 4);
     assert.equal(await card(page).locator('.sizes-line').count(), 2);
     assert.match(await card(page).getByRole('group', { name: 'Moduli' }).locator('b').textContent(), /^6 Moduli/);
     assert.equal(await card(page).getByRole('group', { name: 'Braccio' }).locator('b').textContent(), '2 Braccio');

@@ -75,31 +75,49 @@ function heads(edges, k) {
 /** The names of the two head seats of a table, in the order of the screen. */
 export const headsOf = (t) => heads(shape(t).edges, 1).map(({ head, name }) => ({ head, name }));
 
-/** Width of the element, kept up to date. */
-function useWidth() {
+/**
+ * The large drawing of a tablet: the card it is shaped for, its scale, the
+ * module a big table is still enlarged to, and the most width it takes.
+ */
+const BIG = { width: 248, height: 102, zoom: 2, module: 40, most: 820, gap: 16 };
+
+/** Size of the element, kept up to date. */
+function useSize() {
   const ref = useRef(null);
-  const [width, setWidth] = useState(0);
+  const [size, setSize] = useState([0, 0]);
   useLayoutEffect(() => {
-    const measure = () => setWidth(ref.current.clientWidth);
+    const measure = () => {
+      const { clientWidth: w, clientHeight: h } = ref.current;
+      setSize((old) => (old[0] === w && old[1] === h ? old : [w, h]));
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(ref.current);
     return () => observer.disconnect();
   }, []);
-  return [ref, width];
+  return [ref, size];
 }
 
-/** tallest, share: the most the table may be high, in pixels and as a part of the screen. */
-export function TableDrawing({ table: t, seats, room, free, onHead, tallest, share = SHARE }) {
-  const [ref, width] = useWidth();
+/**
+ * tallest, share: the most the table may be high, in pixels and as a part of the
+ * screen. big fills its box instead, as large as twice the drawing of a card.
+ * bad: red, as on the plan.
+ */
+export function TableDrawing({ table: t, seats, room, free, bad, onHead, tallest, share = SHARE, big }) {
+  const [ref, [width, height]] = useSize();
   const s = shape(t);
   const manual = !!t.manual;
-  const m = Math.max(
-    8,
-    Math.min(LARGEST, (width - 2 * PAD) / s.w, Math.min(tallest, window.innerHeight * share) / s.h),
-  );
+  const space = big ? [BIG.width, BIG.height] : [width, Math.min(tallest, window.innerHeight * share)];
+  const m = Math.max(8, Math.min(LARGEST, (space[0] - 2 * PAD) / s.w, space[1] / s.h));
   const k = m / MODULE;
   const size = [s.w * m + 2 * PAD, s.h * m + 2 * PAD];
+  const zoom = big
+    ? Math.min(
+        Math.max(BIG.zoom, BIG.module / m),
+        Math.min(BIG.most, width - 2 * BIG.gap) / size[0],
+        (height - 2 * BIG.gap) / size[1],
+      )
+    : 1;
   // Chairs shrink with small modules.
   const small = Math.min(1, m / 50) / k;
   const chair = (i, j, d) => chairBox(i, j, d, 24 * small, 16 * small, 4 * small);
@@ -111,20 +129,6 @@ export function TableDrawing({ table: t, seats, room, free, onHead, tallest, sha
   const ends = manual ? [] : heads(s.edges, k);
   // Coloured edge of a manual table, in pixels.
   const edge = Math.max(4, Math.min(8, m * 0.14));
-
-  const modules = s.c.map(([i, j]) => [i * MODULE, j * MODULE]);
-  const set = new Set(s.c.map((c) => c.join()));
-  const tick = Math.min(8, m * 0.15) / k;
-  const inset = Math.min(6, m * 0.12) / k;
-  let joints = '';
-  for (const [i, j] of s.c) {
-    const x = i * MODULE;
-    const y = j * MODULE;
-    if (set.has([i + 1, j].join()))
-      joints += `M${x + MODULE} ${y + inset}v${tick}M${x + MODULE} ${y + MODULE - inset - tick}v${tick}`;
-    if (set.has([i, j + 1].join()))
-      joints += `M${x + inset} ${y + MODULE}h${tick}M${x + MODULE - inset - tick} ${y + MODULE}h${tick}`;
-  }
 
   // The length is written on the long side, which comes first in the shape.
   const [i0, j0] = s.c[0];
@@ -138,14 +142,38 @@ export function TableDrawing({ table: t, seats, room, free, onHead, tallest, sha
   // A digit or a letter is about 0.6 of the font size.
   const fits = font <= m - 2 && measure.length * font * 0.6 <= s.k * m - 4;
 
+  const modules = s.c.map(([i, j]) => [i * MODULE, j * MODULE]);
+  const set = new Set(s.c.map((c) => c.join()));
+  const tick = Math.min(8, m * 0.15) / k;
+  const inset = Math.min(6, m * 0.12) / k;
+  // The dashes beside the written length stop before it, or go.
+  const half = (measure.length * font * 0.3 + 2) / k;
+  const short = Math.min(tick, MODULE / 2 - (font * 0.36 + 2) / k - inset);
+  const centre = ((upright ? j0 + j1 : i0 + i1) / 2 + 0.5) * MODULE;
+  /** A dash at each end of the joint between two modules; turn: horizontal. */
+  const dashes = (i, j, turn) => {
+    const px = (turn ? i : i + 1) * MODULE;
+    const py = (turn ? j + 1 : j) * MODULE;
+    const beside = fits && turn === upright && (upright ? i === i0 : j === j0);
+    const d = beside && Math.abs((upright ? py : px) - centre) < half ? short : tick;
+    if (d * k < 2) return '';
+    return turn
+      ? `M${px + inset} ${py}h${d}M${px + MODULE - inset - d} ${py}h${d}`
+      : `M${px} ${py + inset}v${d}M${px} ${py + MODULE - inset - d}v${d}`;
+  };
+  let joints = '';
+  for (const [i, j] of s.c) {
+    if (set.has([i + 1, j].join())) joints += dashes(i, j, false);
+    if (set.has([i, j + 1].join())) joints += dashes(i, j, true);
+  }
   return (
-    <div class="art-box" ref={ref}>
-      {width > 0 && (
+    <div class={big ? 'art-box big' : 'art-box'} ref={ref}>
+      {width > 0 && zoom > 0 && (
         <div
-          class={manual ? `art manual ${room}` : free ? `art free ${room}` : `art ${room}`}
-          style={{ width: `${size[0]}px`, height: `${size[1]}px` }}
+          class={`art ${manual ? 'manual ' : free ? 'free ' : ''}${room}${bad ? ' bad' : ''}`}
+          style={{ width: `${size[0] * zoom}px`, height: `${size[1] * zoom}px` }}
         >
-          <svg width={size[0]} height={size[1]} aria-hidden="true">
+          <svg width={size[0] * zoom} height={size[1] * zoom} viewBox={`0 0 ${size[0]} ${size[1]}`} aria-hidden="true">
             <g transform={`translate(${PAD} ${PAD}) scale(${k})`}>
               {sides.map((e) => (
                 <rect key={[e.i, e.j, e.d].join()} class="chair" {...box(chair(e.i, e.j, e.d))} />
@@ -174,7 +202,7 @@ export function TableDrawing({ table: t, seats, room, free, onHead, tallest, sha
                     y1={from[1]}
                     x2={to[0]}
                     y2={to[1]}
-                    style={{ stroke: color(i), strokeWidth: `${edge}px` }}
+                    style={{ stroke: color(i), strokeWidth: `${edge * zoom}px` }}
                   />
                 ))}
               {manual &&
@@ -207,7 +235,7 @@ export function TableDrawing({ table: t, seats, room, free, onHead, tallest, sha
             <button
               key={e.head}
               type="button"
-              style={{ left: `${e.x}px`, top: `${e.y}px` }}
+              style={{ left: `${e.x * zoom}px`, top: `${e.y * zoom}px` }}
               aria-label={e.name}
               title={e.name}
               aria-pressed={t.h[e.head] ? 'true' : 'false'}

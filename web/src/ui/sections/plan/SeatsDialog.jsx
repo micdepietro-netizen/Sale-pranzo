@@ -18,7 +18,7 @@ import { TableDrawing } from './TableDrawing.jsx';
 /** In the order of the sides: the colours are --side-1 and on. */
 const COLOURS = ['giallo', 'viola', 'arancio', 'rosa', 'celeste', 'lime', 'blu', 'marrone'];
 
-export function SeatsDialog({ badge, name, room, free, onClose }) {
+export function SeatsDialog({ badge, name, room, free, bad, onClose }) {
   const t = ctx.S.tables[ctx.sel];
   const dialog = useRef(null);
   useLayoutEffect(() => dialog.current.showModal(), []);
@@ -72,7 +72,7 @@ export function SeatsDialog({ badge, name, room, free, onClose }) {
         </header>
       </div>
       <div class="seats-body">
-        <TableDrawing table={draft} seats={found.ch} room={room} free={free} tallest={240} share={0.22} />
+        <TableDrawing table={draft} seats={found.ch} room={room} free={free} bad={bad} tallest={240} share={0.22} />
         <div class="card seats-rows">
           {shown.map((side, i) => (
             <div key={i} class={side.blocked ? 'row blocked' : 'row'}>

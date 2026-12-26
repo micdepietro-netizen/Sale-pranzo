@@ -128,6 +128,46 @@
     translate: 0 calc(100% + 24px);
   }
 }
+/* The card of a table on a tablet: the whole height, its actions at the bottom,
+   and its drawing large on the darkened plan beside it. */
+.wide .panel.full {
+  bottom: var(--bottom);
+}
+.panel-foot {
+  flex: none;
+  min-width: 0;
+  margin: 10px 0 0;
+  padding: 0;
+  border: 0;
+}
+.plan-film {
+  position: absolute;
+  inset: 0;
+  background: var(--film);
+}
+@media (prefers-reduced-transparency: no-preference) {
+  .shell:has(section:not([hidden]) .plan-film) > .tabbar {
+    background: var(--glass-on-film);
+  }
+}
+/* The bars stay over it. */
+.plan-section:has(.plan-film) :is(.top-row, .dock, .plan-time) {
+  z-index: 1;
+}
+.panel-beside {
+  position: absolute;
+  top: 4.25rem;
+  right: 100%;
+  bottom: calc(var(--bar-height) + 8px);
+  width: calc(100vw - var(--panel-width) - var(--right));
+}
+/* The chart of the time takes its room too. */
+.plan-section:has(.plan-time) .panel-beside {
+  bottom: calc(var(--bar-height) + 10px + 12.125rem);
+}
+.small .plan-section:has(.plan-time) .panel-beside {
+  bottom: calc(var(--bar-height) + 8px + 9.5rem);
+}
 /* The top of the sheet, which a finger drags: the handle and the heading. */
 .panel-grip {
   flex: none;

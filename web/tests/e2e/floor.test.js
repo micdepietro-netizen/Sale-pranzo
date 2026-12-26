@@ -110,8 +110,13 @@ for (const [device, options] of [
       last = now;
       await page.waitForTimeout(80);
     }
+    // A tablet darkens the plan under the card: it is closed to drag the table.
+    const tablet = options.viewport.width > 600;
+    if (tablet) await page.getByRole('dialog').getByRole('button', { name: 'Chiudi' }).click();
     const finger = await fingers(page);
     const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    // Marked again: a finger drags a marked table, and moves the plan from another.
+    if (tablet) await finger.tap(from);
     await finger.drag(from, { x: from.x + 40, y: from.y }, 8);
     await page.waitForFunction(
       (x) => JSON.parse(localStorage.getItem('simSale2')).tables.find((t) => t.p === 2).x !== x,
@@ -119,6 +124,7 @@ for (const [device, options] of [
     );
     const moved = await records(page, 2);
     assert.deepEqual(moved[0], moved[1]);
+    if (tablet) await openCard(table(page, 'Q2'));
     await page.getByRole('button', { name: 'Fissa', exact: true }).click();
     assert.deepEqual(
       (await records(page, 2)).map((r) => r[3]),
