@@ -31,7 +31,7 @@ func checkFormat(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	writeError(w, http.StatusUpgradeRequired, "Questa versione è vecchia e il server non la accetta più. "+
-		"Nell'app: apri "+r.Host+" nel browser e scarica l'app nuova. Nel browser: ricarica la pagina.")
+		"Nell’app: apri "+r.Host+" nel browser e scarica l’app nuova. Nel browser: ricarica la pagina.")
 	return false
 }
 

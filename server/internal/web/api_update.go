@@ -96,7 +96,7 @@ func (a *App) askUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := a.leaveRequest(in.Action); err != nil {
 		log.Printf("update request not written: %v", err)
-		writeError(w, http.StatusInternalServerError, "Non riesco a chiedere l'aggiornamento.")
+		writeError(w, http.StatusInternalServerError, "Non riesco a chiedere l’aggiornamento.")
 		return
 	}
 	if in.Action == update.Check {

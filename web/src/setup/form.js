@@ -47,7 +47,7 @@ export async function verify(fields, fetchFn) {
   try {
     const ping = await api.ping();
     if (ping.app !== 'sale-pranzo')
-      return "A quell'indirizzo risponde un altro programma, non il server del simulatore.";
+      return 'A quell’indirizzo risponde un altro programma, non il server del simulatore.';
     if (!(ping.format >= DATA_FORMAT)) return SERVER_OLD;
     await api.auth();
     return '';
