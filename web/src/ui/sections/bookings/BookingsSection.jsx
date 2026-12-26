@@ -71,7 +71,7 @@ const openBooking = (id, select) => (panel.value = { kind: 'booking', id, select
 
 const askReplace = async (title, action) =>
   !ctx.S.res.length ||
-  ask({ title, text: `L'elenco di ora, ${count(ctx.S.res.length, 'gruppo', 'gruppi')}, viene sostituito.`, action });
+  ask({ title, text: `L’elenco di ora, ${count(ctx.S.res.length, 'gruppo', 'gruppi')}, viene sostituito.`, action });
 
 async function fromPlan() {
   if (await askReplace('Ricavare l’elenco dai tavoli?', 'Sostituisci')) listFromPlan();

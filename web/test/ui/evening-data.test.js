@@ -98,11 +98,11 @@ test('the numbers of the evening', () => {
 test('the lost groups, when none or many', () => {
   const none = { ...sim, out: [sim.out[0], sim.out[2], sim.out[2]] };
   assert.deepEqual(numbers(none, res, 10)[2], { label: 'Gruppi persi', value: 'nessuno' });
-  const two = { ...sim, out: [{ lost: "oltre l'ultimo ingresso" }, sim.out[1], sim.out[2]] };
+  const two = { ...sim, out: [{ lost: 'oltre l’ultimo ingresso' }, sim.out[1], sim.out[2]] };
   const lost = numbers(two, res, 10)[2];
   assert.equal(lost.label, 'Gruppi persi');
   assert.equal(lost.value, '17 persone');
-  assert.equal(lost.note, "Rossi alle 20:00, oltre l'ultimo ingresso\nRicci alle 20:30, attesa oltre 20 min");
+  assert.equal(lost.note, 'Rossi alle 20:00, oltre l’ultimo ingresso\nRicci alle 20:30, attesa oltre 20 min');
 });
 
 test('without seats or served people nothing is divided by zero', () => {
@@ -164,6 +164,6 @@ test('a free table of one module has its seats under its name, not while being r
 
 test('a group lost after midnight is named with its own time', () => {
   const late = [{ id: 1, n: 'Neri', p: 2, t: '01:30' }];
-  const one = { ...sim, out: [{ lost: "oltre l'ultimo ingresso" }] };
-  assert.equal(numbers(one, late, 10)[2].note, "Neri alle 01:30, oltre l'ultimo ingresso");
+  const one = { ...sim, out: [{ lost: 'oltre l’ultimo ingresso' }] };
+  assert.equal(numbers(one, late, 10)[2].note, 'Neri alle 01:30, oltre l’ultimo ingresso');
 });

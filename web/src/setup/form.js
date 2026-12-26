@@ -10,8 +10,8 @@ export const FIELDS = ['server', 'name', 'device', 'pin'];
 export function checkFields(f) {
   const errors = {};
   const server = String(f.server || '').trim();
-  if (!server) errors.server = "Scrivi l'IP Tailscale del server, ad esempio 100.64.0.5.";
-  else if (/\s/.test(server)) errors.server = "L'indirizzo non può contenere spazi.";
+  if (!server) errors.server = 'Scrivi l’IP Tailscale del server, ad esempio 100.64.0.5.';
+  else if (/\s/.test(server)) errors.server = 'L’indirizzo non può contenere spazi.';
   if (!String(f.name || '').trim()) errors.name = 'Scrivi il tuo nome: lo vedono gli altri quando modificate insieme.';
   if (!String(f.device || '').trim())
     errors.device = 'Scrivi un nome per questo dispositivo, ad esempio «Tablet sala».';
@@ -32,9 +32,9 @@ export function cleanFields(f) {
 /** Spiegazione di un errore del server per chi sta configurando. */
 export function explain(e) {
   if (!e || e.status === 0) {
-    return "Il server non risponde. Controlla l'IP e che Tailscale sia attivo su questo dispositivo.";
+    return 'Il server non risponde. Controlla l’IP e che Tailscale sia attivo su questo dispositivo.';
   }
-  if (e.status === 401) return "Codice sbagliato: è quello scelto durante l'installazione del server.";
+  if (e.status === 401) return 'Codice sbagliato: è quello scelto durante l’installazione del server.';
   return e.message;
 }
 

@@ -256,7 +256,7 @@ function preparation(service, sim, now) {
     kind: 'setup',
     at: service,
     title: done ? 'Sala preparata' : 'Prepara la sala',
-    detail: `Prima dell'apertura, ${hhmm(toMinutes(sim.open))}`,
+    detail: `Prima dell’apertura, ${hhmm(toMinutes(sim.open))}`,
     groups: [],
     tables: [],
     moves: [],

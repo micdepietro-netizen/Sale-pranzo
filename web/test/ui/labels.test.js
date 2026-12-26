@@ -207,7 +207,7 @@ test('a divided group is information, a group without room is a problem, and pro
       [true, 'Rossi: diviso in 2 tavoli', [0, 1]],
     ],
   );
-  assert.match(list[0].text, /^Non c'è posto per Bianchi \(50 persone\)\. I tavoli/);
+  assert.match(list[0].text, /^Non c’è posto per Bianchi \(50 persone\)\. I tavoli/);
 });
 
 test('every kind of message has a short form under 28 characters', () => {
@@ -248,8 +248,8 @@ test('every kind of message has a short form under 28 characters', () => {
   const general = [
     'Ingresso Rettangolare: meno di 90 cm liberi',
     'Ingresso Quadrata: meno di 90 cm liberi',
-    "La corsia da 90 cm dall'ingresso Quadrata non arriva in Rettangolare",
-    "La corsia da 90 cm dall'ingresso Quadrata non arriva in Saletta",
+    'La corsia da 90 cm dall’ingresso Quadrata non arriva in Rettangolare',
+    'La corsia da 90 cm dall’ingresso Quadrata non arriva in Saletta',
     'Qualcosa di nuovo',
   ].map((m) => check({ msgs: [m] })[0].short);
   assert.deepEqual(general, [

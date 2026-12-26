@@ -12,7 +12,7 @@ function place(entry, entries) {
   const n = todo.indexOf(entry) + 1;
   const which = n === 1 ? `Il primo di ${todo.length}` : `${n} di ${todo.length}`;
   const late = entry.late ? ', ancora da fare' : '';
-  return todo.length === 1 ? `L'unico da fare${late}` : `${which} da fare${late}`;
+  return todo.length === 1 ? `L’unico da fare${late}` : `${which} da fare${late}`;
 }
 
 export function MoveCard({ entry, entries, onShow, cardRef }) {

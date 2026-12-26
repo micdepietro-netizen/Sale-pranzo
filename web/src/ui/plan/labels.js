@@ -283,7 +283,7 @@ export function fitted(before, name, after = '') {
 
 /** The entrances and the lane from them, as analyze() says them. */
 const ENTRANCE = /^Ingresso (.+): meno di \d+ cm liberi$/;
-const LANE = /^La corsia da \d+ cm dall'ingresso .+ non arriva in (.+)$/;
+const LANE = /^La corsia da \d+ cm dall’ingresso .+ non arriva in (.+)$/;
 const UNREACHABLE = 'Non raggiungibile';
 
 function general(message) {
@@ -335,7 +335,7 @@ export function problems({ S, A, unplaced, autoSplit }) {
     const hint = big
       ? '. I tavoli di un gruppo stanno in una sola sala: per un gruppo così grande attiva «Porte tra Rettangolare e Quadrata aperte» e/o «Saletta e Rettangolare come sala unica».'
       : '';
-    add(false, `Non c'è posto per ${r.n} (${r.p} persone)${hint}`, fitted('Senza posto: ', r.n));
+    add(false, `Non c’è posto per ${r.n} (${r.p} persone)${hint}`, fitted('Senza posto: ', r.n));
   }
   // An arrangement divided these; how many tables they have is what counts now.
   for (const [id] of autoSplit) {

@@ -158,7 +158,7 @@ export function TableAnswer({ booking: r, onTime }) {
 
   /** What there is to say, or null. */
   function line() {
-    if (failed === sig) return <p class="quiet">Non sono riuscito a controllare se c'è posto.</p>;
+    if (failed === sig) return <p class="quiet">Non sono riuscito a controllare se c’è posto.</p>;
     if (blank) return null;
     if (found) {
       return (
@@ -199,8 +199,8 @@ export function TableAnswer({ booking: r, onTime }) {
         {others?.times?.length === 0 && (
           <p class="answer-hint">
             {others.complete
-              ? "In tutta la serata non c'è un'altra ora libera."
-              : "Non ho trovato un'altra ora libera."}
+              ? 'In tutta la serata non c’è un’altra ora libera.'
+              : 'Non ho trovato un’altra ora libera.'}
           </p>
         )}
         {answer.wall && (
