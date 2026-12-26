@@ -64,3 +64,21 @@ for (const [device, options] of [
     await context.close();
   });
 }
+
+test('who waits for a table still taken is named with it, and a touch goes there', async () => {
+  const state = await timedState(browser);
+  // Gallo, after Colombo at R5, booked at 21:00; at 21:10 Colombo is still there.
+  state.res.find((r) => r.n === 'Gallo').t = '21:00';
+  const { page, context, errors } = await openTimed(browser, { ...PHONE, state });
+  await says(page, '2 problemi');
+  await capsule(page).click();
+  const rows = await listed(page);
+  assert.ok(rows.includes('R5: Gallo attende, prenotazione 21:00'), rows.join('\n'));
+  assert.ok(rows.includes('R5: Colombo doveva liberare alle 20:45'), rows.join('\n'));
+  assert.equal(rows.filter((r) => r.includes('non è pronto')).length, 0, rows.join('\n'));
+  await page.locator('.checks .row', { hasText: 'Gallo attende' }).click();
+  await page.locator('.checks').waitFor({ state: 'detached' });
+  assert.match(await planOf(page).locator('[data-table="R5"]').getAttribute('aria-label'), /in ritardo/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

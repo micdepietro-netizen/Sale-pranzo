@@ -416,7 +416,8 @@ export function said(plan) {
   const key = JSON.stringify([ctx.S.p, ctx.S.zones]);
   if (analysed.key !== key) analysed = { key, layouts: new Map() };
   const at = { ...sim, now: presentMinute() };
-  const { warnings } = checkEvening(plan.tables, res, env(), at, limits, analysed.layouts);
+  const names = tableNames(plan.tables, env());
+  const { warnings } = checkEvening(plan.tables, res, env(), at, limits, analysed.layouts, { names });
   let over = '';
   const others = warnings.filter((w) => {
     const found = /servono (\d+) spostamenti per (.*), il limite è (\d+)$/.exec(w);

@@ -12,6 +12,7 @@ import {
   passagesOf,
   pickDistances,
   problems,
+  tableProblems,
   tableText,
   withGrid,
   zoomStep,
@@ -382,4 +383,19 @@ test('the mark of a problem takes a corner that no number touches', () => {
   // The lock of a single module is in its top right corner.
   const single = markCorner([[1000, 800]], [on(990, 790)], 0.5, { locked: true });
   assert.deepEqual([single.x, single.y], [1000, 880]);
+});
+
+test('who waits for a table still taken leads to it without marking it', () => {
+  const m = 'R5: Gallo attende, prenotazione 21:00';
+  const list = problems({
+    S: { tables: [{ p: 1 }], res: [], p: {} },
+    A: { g: [{ id: 'R5' }], V: [[]], msgs: [m], waits: new Map([[m, 0]]) },
+    unplaced: [],
+    autoSplit: [],
+  });
+  assert.deepEqual(
+    list.map((p) => [p.text, p.short, p.tables]),
+    [[m, 'Gallo: tavolo non pronto', [0]]],
+  );
+  assert.deepEqual(tableProblems(list, 1), ['']);
 });

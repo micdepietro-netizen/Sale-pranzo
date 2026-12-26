@@ -88,11 +88,13 @@ function heldIn(t, span, groups) {
  *   here: the same one may be passed again as long as env does not change, apart
  *   from resById
  * @param {{names?:string[]}} [options] names: the name of each record for the
- *   whole evening, by index, in place of its place among those of a moment
- * @returns {{warnings:string[],general:string[],byTable:string[][],moves:{at:number,from:number[],to:number[]}[],moments:{from:number,to:number,idx:number[]}[]}}
+ *   whole evening, by index, in place of its place among those of a moment; with
+ *   them a group waiting for a table still taken is told by that table
+ * @returns {{warnings:string[],general:string[],byTable:string[][],waits?:{text:string,i:number}[],moves:{at:number,from:number[],to:number[]}[],moments:{from:number,to:number,idx:number[]}[]}}
  *   general holds the warnings that name no table: analyze's general messages and
  *   the stock, time and move texts. byTable holds, for each record by index, only the texts analyze gives it, without
- *   the table name.
+ *   the table name. waits, only with names and when there are any: the texts of the groups waiting,
+ *   each with the index of the record still taken.
  */
 export function checkEvening(tables, reservations, env, sim, limits, layouts = new Map(), { names } = {}) {
   const warnings = new Set();
@@ -111,7 +113,7 @@ export function checkEvening(tables, reservations, env, sim, limits, layouts = n
     return { ...time, booked: time.from, from: late ? Math.min(sim.now, time.to) : time.from };
   };
   const groups = new Map(
-    reservations.map((r) => [r.id, { name: r.n, time: sitting(r), sat: r.arr != null || r.left != null }]),
+    reservations.map((r) => [r.id, { id: r.id, name: r.n, time: sitting(r), sat: r.arr != null || r.left != null }]),
   );
   const spans = moments(tables);
   const standing = spans.map((span) => span.idx.map((i) => tables[i]));
@@ -142,7 +144,10 @@ export function checkEvening(tables, reservations, env, sim, limits, layouts = n
 
   // A group that stays past its estimate keeps the table: the one not ready is the next.
   const late = overruns(tables, reservations, env, sim);
-  const notReady = ({ name, time }) => say(`${name}: il suo tavolo non è pronto alle ${hhmm(time.booked)}`);
+  const waits = [];
+  const notReady = ({ name, time, id }) =>
+    // With names, who waits for a table still taken is told below.
+    !(names && late.waits.has(id)) && say(`${name}: il suo tavolo non è pronto alle ${hhmm(time.booked)}`);
   for (const t of tables) {
     const group = groups.get(t.p);
     if (!group?.time) continue;
@@ -161,7 +166,18 @@ export function checkEvening(tables, reservations, env, sim, limits, layouts = n
       }
     }
   }
-  for (const { next } of late.cases) notReady(groups.get(next));
+  for (const [id, t] of late.waits) {
+    const r = byId.get(id);
+    if (!names) {
+      notReady(groups.get(id));
+      continue;
+    }
+    // Shown to people: who waits, and at which table somebody is still sitting.
+    const booked = hhmm(interval({ ...r, arr: undefined }, sim).from);
+    const text = `${names[tables.indexOf(t)]}: ${r.n} attende, prenotazione ${booked}`;
+    say(text);
+    waits.push({ text, i: tables.indexOf(t) });
+  }
 
   // The room is being set up until it opens or the first group sits down: nothing
   // limits what is carried where.
@@ -201,6 +217,7 @@ export function checkEvening(tables, reservations, env, sim, limits, layouts = n
     warnings: [...warnings],
     general: [...general],
     byTable: byTable.map((texts) => [...texts]),
+    ...(waits.length && { waits }),
     moves,
     moments: spans,
   };

@@ -25,7 +25,7 @@ const whole = (S) => isTimed(S) || S.sim.stock != null || S.sim.maxMoves != null
  * checkEvening of the evening on screen, for the version it was made from. The
  * last one stays until the next is ready.
  */
-function useEveningCheck() {
+function useEveningCheck(now) {
   const { S, A, version } = ctx;
   const due = whole(S) && press.value !== 'drag';
   const [made, setMade] = useState(null);
@@ -42,14 +42,16 @@ function useEveningCheck() {
         return;
       }
       const limits = { stock: S.sim.stock ?? null, maxMoves: S.sim.maxMoves ?? null };
-      const found = checkEvening(S.tables, S.res, around, S.sim, limits, layouts, { names });
+      // At the present minute, or a table given to a group already late reads as not ready.
+      const found = checkEvening(S.tables, S.res, around, { ...S.sim, now }, limits, layouts, { names });
       // By record, as a later change may move them in the list.
       const byRecord = new Map(S.tables.map((t, i) => [t, found.byTable[i]]));
-      setMade({ version, general: found.general, byRecord });
+      const waits = (found.waits ?? []).map(({ text, i }) => [text, S.tables[i]]);
+      setMade({ version, general: found.general, byRecord, waits });
     };
     timer = setTimeout(run);
     return () => clearTimeout(timer);
-  }, [due, version, S]);
+  }, [due, version, S, now]);
   return made;
 }
 
@@ -61,7 +63,8 @@ function useEveningCheck() {
 function eveningAnalysis(made, floor) {
   const { S, A, version } = ctx;
   const stored = S.tables.map((t) => made?.byRecord.get(t) ?? []);
-  if (made?.version === version) return { g: A.g, V: stored, msgs: made.general };
+  const waits = new Map(made?.waits.map(([text, t]) => [text, S.tables.indexOf(t)]));
+  if (made?.version === version) return { g: A.g, V: stored, msgs: made.general, waits };
   const tables = floor.indexes.map((i) => S.tables[i]);
   const light = analyze(tables, env(), true);
   const names = floor.indexes.map((i) => A.g[i].id);
@@ -70,7 +73,7 @@ function eveningAnalysis(made, floor) {
   const { V, msgs } = withGrid(live, grid);
   const all = [...stored];
   floor.indexes.forEach((i, k) => (all[i] = V[k]));
-  return { g: A.g, V: all, msgs };
+  return { g: A.g, V: all, msgs, waits };
 }
 
 /** The groups past their time now, each at its table. */
@@ -106,9 +109,9 @@ function once(list) {
  */
 export function useProblems(checked, floor) {
   const { S, version } = ctx;
-  const made = useEveningCheck();
   const timed = whole(S);
   const now = timed ? presentMinute() : null;
+  const made = useEveningCheck(now);
   const dragged = press.value === 'drag';
   const lastLate = useRef([]);
   return useMemo(() => {

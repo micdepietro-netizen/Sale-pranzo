@@ -68,13 +68,16 @@ export function after(tables, t, byId, env, sim, waiting = false) {
 /**
  * The records of groups that stay past their estimate although their table was
  * to change hands, and the groups that find it not ready.
- * @returns {{handed:Set<object>,cases:{late:number,next:number,minutes:number}[]}}
- *   handed: records whose table has a later user; cases: in order of the records
+ * @returns {{handed:Set<object>,cases:{late:number,next:number,minutes:number}[],
+ *   waits:Map<number,object>}}
+ *   handed: records whose table has a later user; cases: in order of the records;
+ *   waits: each group of cases with the first record it waits for
  */
 export function overruns(tables, reservations, env, sim) {
   const handed = new Set();
   const cases = [];
-  if (sim.now == null) return { handed, cases };
+  const waits = new Map();
+  if (sim.now == null) return { handed, cases, waits };
   const byId = new Map(reservations.map((r) => [r.id, r]));
   for (const t of tables) {
     const r = byId.get(t.p);
@@ -86,12 +89,13 @@ export function overruns(tables, reservations, env, sim) {
     if (!used) continue;
     handed.add(t);
     for (const { id, from } of next) {
+      if (from < span.ready && !waits.has(id)) waits.set(id, t);
       if (from < span.ready && !cases.some((c) => c.late === t.p && c.next === id)) {
         cases.push({ late: t.p, next: id, minutes: span.ready - from });
       }
     }
   }
-  return { handed, cases };
+  return { handed, cases, waits };
 }
 
 /**

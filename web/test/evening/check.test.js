@@ -494,3 +494,45 @@ test('a table ready now serves a group late and not marked arrived, or gone afte
   assert.deepEqual(said({}, 1180), notReady);
   assert.deepEqual(said({}, null), notReady);
 });
+
+test('who waits for a table still taken is told with the table and the time booked', () => {
+  // G1, booked at 19:30 for 60 minutes, is still there at 21:00; G2 and G3 are due.
+  const tables = [
+    at(1600, 800, { p: 1, e: 1240 }),
+    at(1600, 800, { p: 2, s: 1240, e: 1330 }),
+    at(1600, 800, { p: 3, s: 1330 }),
+  ];
+  const res = [
+    { id: 1, n: 'G1', t: '19:30', d: 60, p: 2, arr: 1170 },
+    { id: 2, n: 'Gallo', t: '20:55', d: 60, p: 2 },
+    { id: 3, n: 'Neri', t: '22:10', d: 60, p: 2 },
+  ];
+  const said = (marks, options) =>
+    checkEvening(
+      tables,
+      [res[0], { ...res[1], ...marks }, res[2]],
+      makeEnv(),
+      { ...SIM, now: 1260 },
+      NONE,
+      new Map(),
+      options,
+    );
+  const names = ['R5', 'R5', 'R5'];
+  const out = said({}, { names });
+  assert.deepEqual(out.general, ['R5: Gallo attende, prenotazione 20:55']);
+  assert.deepEqual(out.waits, [{ text: 'R5: Gallo attende, prenotazione 20:55', i: 0 }]);
+  // Arrived, it still waits, with the time it booked.
+  assert.deepEqual(said({ arr: 1250 }, { names }).general, ['R5: Gallo attende, prenotazione 20:55']);
+  // Without names, as the engine reads it, the words are those of every table not ready.
+  assert.deepEqual(said({}).general, ['Gallo: il suo tavolo non è pronto alle 20:55']);
+  assert.equal(said({}).waits, undefined);
+});
+
+test('a table not ready with nobody still sitting at it keeps its words', () => {
+  const tables = [at(1600, 800, { p: 1, s: 1180 })];
+  const out = checkEvening(tables, [{ id: 1, n: 'G1', t: '19:30', d: 60, p: 2 }], makeEnv(), SIM, NONE, new Map(), {
+    names: ['R5'],
+  });
+  assert.ok(out.general.includes('G1: il suo tavolo non è pronto alle 19:30'));
+  assert.equal(out.waits, undefined);
+});

@@ -77,8 +77,10 @@ export function newWarnings(tables) {
   const limits = { stock: S.sim.stock ?? null, maxMoves: S.sim.maxMoves ?? null };
   const warnings = (list) =>
     checkEvening(list, S.res, env(), sim, limits, new Map(), { names: tableNames(list, env()) }).warnings;
-  const now = new Set(warnings(S.tables));
-  return warnings(tables).filter((w) => !now.has(w));
+  // A wait already told stays the same one when its table changes name.
+  const same = (w) => w.replace(/^[^:]+: (?=.* attende, prenotazione )/, '');
+  const now = new Set(warnings(S.tables).map(same));
+  return warnings(tables).filter((w) => !now.has(same(w)));
 }
 
 /** Puts these tables on the plan, in one step, unless somebody would be left without. */

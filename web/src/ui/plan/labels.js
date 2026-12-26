@@ -301,6 +301,7 @@ const EVENING = [
   [/^Alle (\S+): un tavolo non può/, (at) => `${at}: tavolo bloccato`],
   [/^Alle \S+: servono \d+ spostamenti per (.+), il limite/, (name) => fitted('', name, ': troppi spostamenti')],
   [/^(.+): il suo tavolo non è pronto/, (name) => fitted('', name, ': tavolo non pronto')],
+  [/^[^:]+: (.+) attende, prenotazione \S+$/, (name) => fitted('', name, ': tavolo non pronto')],
 ];
 
 const TABLE_SHORTS = [
@@ -360,7 +361,12 @@ export function problems({ S, A, unplaced, autoSplit }) {
     const short = without.length > 1 ? `${without.length} gruppi senza tavolo` : fitted('Senza tavolo: ', without[0].n);
     add(false, `Senza tavolo assegnato: ${without.map((r) => r.n).join(', ')}`, short);
   }
-  for (const m of A.msgs) add(false, m, general(m));
+  for (const m of A.msgs) {
+    const i = A.waits?.get(m) ?? -1;
+    add(false, m, general(m), i < 0 ? [] : [i]);
+    // A touch leads to the table, which is not marked for it: as for a late group.
+    if (i >= 0) list.at(-1).unmarked = true;
+  }
 
   // One problem for both lines about a passage, and for all tables of a group.
   const seen = new Map();
@@ -405,7 +411,7 @@ export function problems({ S, A, unplaced, autoSplit }) {
 
 /** What is wrong with each of count tables, of the list of problems(). */
 export function tableProblems(list, count) {
-  const wrong = list.filter((p) => !p.ok);
+  const wrong = list.filter((p) => !p.ok && !p.unmarked);
   return Array.from({ length: count }, (_, i) => {
     const about = wrong.filter((p) => p.tables.includes(i)).map((p) => p.short.replace(/^.*?: /, ''));
     return [...new Set(about)].join(', ');
