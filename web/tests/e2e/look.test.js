@@ -413,3 +413,22 @@ test('the pressed dot darkens where it is seen, not in the ring around it', asyn
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('with large text "Spostamenti" stays clear of the minus beside it, on a tablet', async () => {
+  for (const viewport of [SMALL.viewport, TABLET.viewport]) {
+    const { page, context, errors } = await open({ ...TABLET, viewport });
+    await large(page);
+    const name = page.locator('.limit > span', { hasText: 'Spostamenti' });
+    await name.waitFor();
+    // The words themselves, which may spill out of their box.
+    const over = await name.evaluate((e) => {
+      const words = document.createRange();
+      words.selectNodeContents(e);
+      const minus = e.parentElement.querySelector('.round').getBoundingClientRect();
+      return words.getBoundingClientRect().right - minus.left;
+    });
+    assert.ok(over <= 0, `${viewport.width}: ${over}`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});

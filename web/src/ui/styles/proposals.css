@@ -208,6 +208,20 @@
   flex: 1;
   min-width: 0;
 }
+/* On the side panel of a tablet "Spostamenti" never goes under the minus: with
+   large text its letters stop at 17 and the buttons are narrower. */
+.wide .panel .limit > span {
+  font-size: min(0.9375rem, 17px);
+}
+.wide .panel .card .limit .stepper .round {
+  width: 34px;
+}
+.wide .panel .card .limit .stepper .round::after {
+  inset: -5px;
+}
+.wide .panel .card .limit .stepper .round:last-child::after {
+  inset: -5px -2px -5px -8px;
+}
 .limit input {
   width: 44px;
   min-height: 44px;
