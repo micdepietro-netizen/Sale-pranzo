@@ -28,8 +28,12 @@
   flex: none;
   max-width: 72%;
 }
-.live-section .evening-state span {
+.live-section .evening-state.bad span {
   white-space: nowrap;
+}
+/* With no room, as for a lost connection, it is written whole on two lines. */
+.wide .live-section .top-row .capsule {
+  max-width: 100%;
 }
 .live-groups {
   margin: 0;
