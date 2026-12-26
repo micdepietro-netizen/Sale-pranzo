@@ -12,6 +12,7 @@ const {
   back,
   button,
   choose,
+  mark,
   connect,
   connected,
   evenings,
@@ -93,7 +94,7 @@ test('the code is checked, two devices edit together, the server restarts', asyn
   await people(b.page).filter({ hasText: 'Marco · Telefono' }).filter({ hasText: 'tu' }).waitFor();
 
   // Anna touches a table: Marco sees her name on it and in Altro.
-  await choose(a.page, 'Q2');
+  await mark(a.page, 'Q2');
   await people(b.page).filter({ hasText: 'Anna · Tablet' }).filter({ hasText: 'sta spostando Q2' }).waitFor();
   await tab(b.page, 'Pianta');
   await b.page.locator('svg').getByText('Anna', { exact: true }).waitFor();
@@ -103,7 +104,7 @@ test('the code is checked, two devices edit together, the server restarts', asyn
 
   // Both move different tables at the same time: both moves stay.
   const other = await at(b.page, 'Q5');
-  await choose(b.page, 'Q5');
+  await mark(b.page, 'Q5');
   await Promise.all([a.page.keyboard.press('Shift+ArrowDown'), b.page.keyboard.press('Shift+ArrowDown')]);
   const both = (s, m) =>
     s.tables.find((t) => t.id === m.a.id).y === m.a.y + 25 && s.tables.find((t) => t.id === m.b.id).y === m.b.y + 25;
@@ -125,7 +126,7 @@ test('the code is checked, two devices edit together, the server restarts', asyn
   // The server restarts: Anna's change waits, then goes through.
   await server.stop();
   await a.page.keyboard.press('Escape');
-  await choose(a.page, await labelOf(a.page, moved.id));
+  await mark(a.page, await labelOf(a.page, moved.id));
   await a.page.keyboard.press('Shift+ArrowLeft');
   await tab(a.page, 'Altro');
   await says(a.page, /Server non raggiungibile|interrotto/);
@@ -162,8 +163,8 @@ test('the code is checked, two devices edit together, the server restarts', asyn
 test('the other deletes the table touched here: the panel closes, nothing is touched', async () => {
   const [a, b] = await two('cancellato');
   const gone = await at(a.page, 'Q2');
-  await choose(a.page, 'Q2');
-  await choose(b.page, 'Q2');
+  await mark(a.page, 'Q2');
+  await mark(b.page, 'Q2');
   await b.page.keyboard.press('Delete');
   await until(a.page, (s, t) => !s.tables.some((u) => u.id === t.id), gone);
   await a.page.getByRole('dialog').waitFor({ state: 'detached' });
@@ -184,7 +185,7 @@ test('the other moves the table being dragged here: the drag ends where the fing
   await until(a.page, (s, t) => s.tables.find((u) => u.id === t.id).x !== t.x, start);
   const local = (await saved(a.page)).tables.find((t) => t.id === start.id);
 
-  await choose(b.page, 'Q2');
+  await mark(b.page, 'Q2');
   await b.page.keyboard.press('Shift+ArrowDown');
   await until(b.page, (s, t) => s.tables.find((u) => u.id === t.id).y === t.y + 25, start);
   await a.page.waitForTimeout(500);
@@ -202,10 +203,10 @@ test('undo takes back only what was done here', async () => {
   const [a, b] = await two('annulla');
   const mine = await at(a.page, 'Q2');
   const theirs = await at(a.page, 'Q5');
-  await choose(a.page, 'Q2');
+  await mark(a.page, 'Q2');
   await a.page.keyboard.press('Shift+ArrowRight');
   await until(b.page, (s, t) => s.tables.find((u) => u.id === t.id).x === t.x + 25, mine);
-  await choose(b.page, 'Q5');
+  await mark(b.page, 'Q5');
   await b.page.keyboard.press('Delete');
   await until(a.page, (s, t) => !s.tables.some((u) => u.id === t.id), theirs);
   await a.page.keyboard.press('Escape');
@@ -219,7 +220,7 @@ test('undo takes back only what was done here', async () => {
 async function closeWithUnsent(a, name) {
   const start = await at(a.page, 'Q2');
   await a.page.route('**/api/ops', (r) => r.abort());
-  await choose(a.page, 'Q2');
+  await mark(a.page, 'Q2');
   await a.page.keyboard.press('Shift+ArrowRight');
   await until(a.page, (s, t) => s.tables.find((u) => u.id === t.id).x === t.x + 25, start);
   assert.equal((await onServer(name)).t[start.id].x, start.x);
@@ -239,7 +240,7 @@ test('changes made without connection survive closing the page and are merged', 
   const [a, b] = await two('sospese');
   const mine = await closeWithUnsent(a, 'sospese');
   const theirs = await at(b.page, 'Q5');
-  await choose(b.page, 'Q5');
+  await mark(b.page, 'Q5');
   await b.page.keyboard.press('Shift+ArrowDown');
   const page = await again(a);
   const merged = (s, m) =>
@@ -277,7 +278,7 @@ async function serverX(page, name, id, expected) {
 async function moveUnsent(a, name) {
   const start = await at(a.page, 'Q2');
   await a.page.route('**/api/ops', (r) => r.abort());
-  await choose(a.page, 'Q2');
+  await mark(a.page, 'Q2');
   await a.page.keyboard.press('Shift+ArrowRight');
   await until(a.page, (s, t) => s.tables.find((u) => u.id === t.id).x === t.x + 25, start);
   await a.page.keyboard.press('Escape');
@@ -304,7 +305,7 @@ test('changes waiting for an evening go out although another one is open', async
 test('what the other changed while a change was waiting is not overwritten, and it is said', async () => {
   const [a, b] = await two('contesa');
   const mine = await moveUnsent(a, 'contesa');
-  await choose(b.page, 'Q2');
+  await mark(b.page, 'Q2');
   await b.page.keyboard.press('Shift+ArrowDown');
   await notice(a.page, /^Q\d+ è stato cambiato da Marco: la tua modifica non è stata inviata$/);
   await a.page.unroute('**/api/ops');
@@ -335,7 +336,7 @@ test('deleted while the page was closed, nothing waiting: nothing is recorded fo
   await request('/api/serata?name=rifatta', { method: 'DELETE' });
   const page = await again(a);
   await connected(page);
-  await choose(page, 'Q2');
+  await mark(page, 'Q2');
   await page.keyboard.press('Shift+ArrowRight');
   await until(page, (s, t) => s.tables.find((u) => u.id === t.id).x === t.x + 25, start);
   // Someone else makes an evening with the same name.
@@ -363,7 +364,7 @@ test('leaving or disconnecting with changes not sent asks first', async () => {
   // Also what waits for an evening no longer open is counted.
   await share(a.page, 'seconda');
   await tab(a.page, 'Pianta');
-  await choose(a.page, 'Q2');
+  await mark(a.page, 'Q2');
   await a.page.keyboard.press('Shift+ArrowRight');
   await a.page.keyboard.press('Escape');
   await tab(a.page, 'Altro');
@@ -386,7 +387,7 @@ test('leaving and disconnecting', async () => {
   await connect(a.page, 'Anna', 'Tablet');
   await share(a.page, 'prova');
   // The server has every change: its open evening is always saved.
-  await choose(a.page, 'Q2');
+  await mark(a.page, 'Q2');
   await a.page.keyboard.press('Shift+ArrowRight');
   await evenings(a.page);
   await row(a.page, 'prova').getByText('aperta', { exact: true }).waitFor();
@@ -446,7 +447,7 @@ test('a notice says the changes will be sent later, and the dot keeps the proble
   await share(a.page, 'capsula');
   await tab(a.page, 'Pianta');
   const moves = 3;
-  await choose(a.page, 'Q2');
+  await mark(a.page, 'Q2');
   for (let i = 0; i < moves; i++) await a.page.keyboard.press('Shift+ArrowDown');
   await a.page.keyboard.press('Escape');
   await dot(a.page).and(a.page.locator('.bad')).waitFor();
@@ -488,7 +489,7 @@ test('with the road on, another device arriving leaves the image of the passages
   const b = await open();
   await connect(b.page, 'Marco', 'Telefono');
   await openShared(b.page, 'presenze');
-  await choose(b.page, 'Q2');
+  await mark(b.page, 'Q2');
   await a.page.locator('.plan .other').first().waitFor();
   assert.ok(
     await image.evaluate((e) => window.seen[0] === e && window.seen[1] === e.getAttribute('href')),

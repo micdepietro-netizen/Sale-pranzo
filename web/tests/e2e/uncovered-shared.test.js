@@ -9,7 +9,7 @@ import sharing from './sharing.cjs';
 
 const { launch, openApp } = browserHelpers;
 const { PIN, buildServer, startServer } = serverHelpers;
-const { at, back, button, choose, connect, evenings, openShared, row, saved, share, tab, until } = sharing;
+const { at, back, button, choose, connect, evenings, mark, openShared, row, saved, share, tab, until } = sharing;
 
 let browser;
 let server;
@@ -49,7 +49,7 @@ async function end(...apps) {
 async function move(page, label) {
   await tab(page, 'Pianta');
   const table = await at(page, label);
-  await choose(page, label);
+  await mark(page, label);
   await page.keyboard.press('Shift+ArrowRight');
   await until(page, (s, t) => s.tables.find((u) => u.id === t.id).x === t.x + 25, table);
   await page.keyboard.press('Escape');

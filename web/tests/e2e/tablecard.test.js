@@ -189,3 +189,37 @@ test('minus, plus and the mirrors give 44 to the finger, in rows as high as the 
   }
   await context.close();
 });
+
+test('on a tablet Tab and the keys do not reach the plan under the card; Esc closes it', async () => {
+  const state = await timedState(browser);
+  state.zones = [[100, 100, 200, 200]];
+  const { page, context, errors } = await open(TABLET, 'R5', state);
+  const saved = () => page.evaluate(() => localStorage.getItem('simSale2'));
+  const before = await saved();
+  for (let i = 0; i < 60; i++) {
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => !!document.activeElement.closest('svg.plan')), false, `Tab ${i}`);
+  }
+  // Even with the focus left on them, as a mouse may leave it.
+  for (const target of [
+    table(page, 'R5'),
+    table(page, 'R1'),
+    page.locator('[data-zone="0"]'),
+    page.locator('svg.plan'),
+  ]) {
+    for (const key of ['ArrowDown', 'Shift+ArrowLeft', 'Delete', 'r', 'Enter', ' ']) {
+      await target.focus();
+      await page.keyboard.press(key);
+    }
+  }
+  assert.equal(await saved(), before);
+  assert.equal(await panel(page).getByRole('heading').first().textContent(), 'Colombo');
+  await table(page, 'R1').focus();
+  await page.keyboard.press('Escape');
+  await panel(page).waitFor({ state: 'detached' });
+  // And back within reach.
+  assert.equal(await table(page, 'R1').getAttribute('tabindex'), '0');
+  assert.equal(await page.locator('[data-zone="0"]').getAttribute('tabindex'), '0');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

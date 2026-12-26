@@ -715,7 +715,11 @@ test('undo restores the tables, and is disabled with nothing to undo', async () 
     const { page, context, errors } = await two(options);
     const undo = button(page, 'Annulla');
     assert.ok(await undo.isDisabled());
-    await choose(page, 'Q1');
+    // Under the card of a tablet the keys change nothing: there it is only marked.
+    if (options === TABLET) {
+      await table(page, 'Q1').click();
+      await table(page, 'Q1').focus();
+    } else await choose(page, 'Q1');
     await page.keyboard.press('Delete');
     assert.equal((await tables(page)).length, 1);
     await undo.click();
@@ -835,8 +839,7 @@ test('during a drag the editing keys and Escape do nothing', async () => {
 
 test('editing keys act only from the touched table or the drawing', async () => {
   const { page, context, errors } = await two();
-  await table(page, 'Q2').focus();
-  await page.keyboard.press('Enter');
+  await table(page, 'Q2').click();
   await table(page, 'Q1').focus();
   const start = await places(page);
   for (const key of ['ArrowRight', 'r', 'Delete']) await page.keyboard.press(key);

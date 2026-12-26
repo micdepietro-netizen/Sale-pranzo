@@ -256,6 +256,8 @@ test('the card of a late group has the red of its table, that of the others the 
     assert.equal(await badge.innerText(), id);
     found[id] = await paint(badge, 'backgroundColor');
     assert.equal(found[id], await paint(table(page, id).locator('.top'), 'fill'));
+    // The next table is out of reach under the card.
+    await page.keyboard.press('Escape');
   }
   assert.notEqual(found.R5, found.R6);
   assert.deepEqual(errors, []);
@@ -304,6 +306,7 @@ for (const colorScheme of ['light', 'dark']) {
       await page.keyboard.press('Enter');
       assert.equal(await table(page, id).getAttribute('aria-pressed'), 'true');
       assert.equal(await opacity(chairsOf(table(page, id))), '1', `${id} touched`);
+      await page.keyboard.press('Escape');
     }
     for (const id of ['R5', 'Q1']) assert.equal(await opacity(chairsOf(table(page, id))), '1', id);
     assert.deepEqual(errors, []);

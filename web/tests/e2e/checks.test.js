@@ -52,10 +52,9 @@ const painted = async (page, before = '') => {
 };
 const center = (box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
 
-/** Selects the table and moves it by dx centimeters with the arrow keys. */
+/** Marks the table, with no card, and moves it by dx centimeters with the arrow keys. */
 async function nudge(page, id, dx) {
-  await table(page, id).focus();
-  await page.keyboard.press('Enter');
+  await table(page, id).click({ force: true });
   await table(page, id).focus();
   for (let i = 0; i < Math.abs(dx) / 25; i++) await page.keyboard.press(`Shift+Arrow${dx > 0 ? 'Right' : 'Left'}`);
   await page.keyboard.press('Escape');
@@ -260,9 +259,8 @@ async function problemAndNote(o) {
   const opened = await openApp(browser, { ...o, ...plan([], res, STOCK) });
   const { page } = opened;
   await arrange(page);
-  await page.locator('[data-table][aria-label*="Verdi"]').focus();
-  await page.keyboard.press('Enter');
-  // The panel it opens takes the focus.
+  // Marked by a click: a card would leave the plan out of reach of the keys.
+  await page.locator('[data-table][aria-label*="Verdi"]').click({ force: true });
   await settled(page);
   await page.locator('[data-table][aria-label*="Verdi"]').focus();
   await page.keyboard.press('Delete');
@@ -640,8 +638,7 @@ test('the note of a divided group follows its tables', async () => {
   const note = async () => /diviso in (\d+) tavoli/.exec((await checks(page).textContent()) ?? '')?.[1];
   const remove = async () => {
     const id = await own.first().getAttribute('data-table');
-    await table(page, id).focus();
-    await page.keyboard.press('Enter');
+    await table(page, id).click({ force: true });
     await table(page, id).focus();
     await page.keyboard.press('Delete');
     await settled(page);

@@ -483,6 +483,7 @@ export function PlanSection() {
           fading={press.value === 'drag'}
           doorsOpen={S.p.doors}
           svgRef={svg}
+          under={tablet && !!touched}
         />
       )}
       <div class="top-row">

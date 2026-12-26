@@ -339,13 +339,15 @@ test('opened with the keyboard the panel takes the focus and gives it back', asy
   await frame(page);
   assert.equal(await active(), 'Q1');
 
-  // With the mouse the keys stay on the plan.
+  // With the mouse the focus stays on the plan, where the keys change nothing
+  // under the card of a tablet.
   await openCard(table(page, 'Q2').locator('.top'));
   await panel(page).waitFor();
   await frame(page);
   assert.equal(await active(), 'Q2');
-  await page.keyboard.press('r');
-  assert.equal((await state(page)).tables[1].rot, 1);
+  const before = (await state(page)).tables;
+  for (const key of ['r', 'ArrowDown', 'Delete']) await page.keyboard.press(key);
+  assert.deepEqual((await state(page)).tables, before);
   // The plan is darkened under the card: another table is opened once it is closed.
   await page.keyboard.press('Escape');
   await panel(page).waitFor({ state: 'detached' });
@@ -353,7 +355,7 @@ test('opened with the keyboard the panel takes the focus and gives it back', asy
   await panel(page).waitFor();
   await frame(page);
   assert.equal(await active(), 'Q1');
-  await page.keyboard.press('Delete');
+  await page.keyboard.press('Escape');
   await panel(page).waitFor({ state: 'detached' });
   assert.deepEqual(errors, []);
   await context.close();
