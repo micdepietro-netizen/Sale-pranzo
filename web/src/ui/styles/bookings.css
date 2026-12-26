@@ -352,6 +352,15 @@
 .bookings-empty {
   padding-inline: 0;
 }
+/* Live, without groups: its words in the middle of the free room too. */
+.live-page .bookings-list:has(.empty),
+.live-page .bookings-column:has(> .empty) {
+  display: flex;
+  flex-direction: column;
+}
+.live-page .bookings-column:has(> .empty) {
+  flex: 1 0 auto;
+}
 .bookings-empty .empty-title {
   margin-bottom: 8px;
 }
