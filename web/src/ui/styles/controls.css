@@ -151,6 +151,10 @@
   letter-spacing: -0.025em;
   overflow-wrap: anywhere;
 }
+.wide .panel-title h2 {
+  /* Large text stops here, so that a name breaks between its words. */
+  font-size: min(1.3125rem, 20px);
+}
 .panel-title p {
   margin: 2px 0 0;
   font-size: 0.875rem;
