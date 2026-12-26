@@ -249,7 +249,7 @@
 }
 /* A group without a table: the triangle with "!" on a pale red square. */
 :is(.booking-mark, .booking-badge):is(.lost, .none) {
-  background: color-mix(in srgb, var(--problem-line) 14%, transparent);
+  background: color-mix(in srgb, var(--problem-line) 14%, var(--card));
 }
 :is(.booking-mark, .booking-badge):is(.lost, .none) svg {
   width: 26px;
@@ -426,7 +426,7 @@
   outline-offset: calc(-1px - var(--beyond));
 }
 .booking-name::selection {
-  background: color-mix(in srgb, var(--action) 24%, transparent);
+  background: color-mix(in srgb, var(--action-text) 28%, transparent);
 }
 .booking-select select,
 .example-page input {
