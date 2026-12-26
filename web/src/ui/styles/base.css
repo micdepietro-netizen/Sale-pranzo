@@ -56,6 +56,46 @@ button[aria-disabled='true'] {
   opacity: 0.4;
   cursor: default;
 }
+/* What a finger can press gets darker while it is pressed, or lighter where
+   darker would not be seen. A button that is off does not change. */
+:is(button, [role='button'], a[href], summary, label.row, .summary-card label, .evening-date):active:not(
+    :disabled,
+    [aria-disabled='true'],
+    .evening-go,
+    .open-edit
+  ),
+/* The buttons that cover a whole row. */
+:is(.evening-go, .open-edit):active::after {
+  background-image: linear-gradient(var(--press), var(--press)) !important;
+}
+/* White and ink grounds, the same in the two themes or turned by them. */
+:is(.segmented [aria-checked='true'], .rooms .all[aria-pressed='true'], .proposal-box[aria-pressed='true']) {
+  --press: rgb(0 0 0 / 14%);
+}
+:is(
+  .play,
+  .flip[aria-pressed='true'],
+  .actions [aria-pressed='true'],
+  .tools button[aria-pressed='true'],
+  .bookings-caps [aria-expanded='true'],
+  .time-pill.dark,
+  .notice-stays button
+) {
+  --press: var(--press-ink);
+}
+/* A row inside a box: up to the edges of the box. */
+.card:not(.more *) .row:active:not(:disabled, [aria-disabled='true']) {
+  box-shadow:
+    -14px 0 var(--press),
+    14px 0 var(--press);
+}
+.card:has(.row:active) {
+  overflow: clip;
+}
+/* Half of the split button, when it draws its own ground over itself. */
+.split:has(> :disabled) > button:active:not(:disabled)::before {
+  box-shadow: inset 0 0 0 100px var(--press);
+}
 :focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 2px;

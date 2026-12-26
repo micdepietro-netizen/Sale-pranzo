@@ -58,6 +58,9 @@
   --switch-on: light-dark(var(--on), #00a878);
   --knob: #ffffff;
   --backdrop: rgb(10 20 25 / 45%);
+  /* Under a finger; the second one on a ground of --text. */
+  --press: light-dark(rgb(0 0 0 / 18%), rgb(255 255 255 / 16%));
+  --press-ink: light-dark(rgb(255 255 255 / 22%), rgb(0 0 0 / 18%));
   --surface: light-dark(#f8fafa, #262f33);
   --resetting: light-dark(#646e73, #59656a);
   --module-mark: rgb(255 255 255 / 45%);
