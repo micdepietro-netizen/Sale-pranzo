@@ -213,14 +213,18 @@
 .wide .panel .limit > span {
   font-size: min(0.9375rem, 17px);
 }
+/* The finger still has 44 around each button, and none of it on the number. */
+.wide .panel .card .limit .stepper {
+  gap: 6px;
+}
 .wide .panel .card .limit .stepper .round {
   width: 34px;
 }
 .wide .panel .card .limit .stepper .round::after {
   inset: -5px;
 }
-.wide .panel .card .limit .stepper .round:last-child::after {
-  inset: -5px -2px -5px -8px;
+.wide .panel .card .limit .stepper .round:last-child {
+  margin-right: 5px;
 }
 .limit input {
   width: 44px;
