@@ -9,7 +9,7 @@ import sharing from './sharing.cjs';
 
 const { launch, openApp } = browserHelpers;
 const { PIN, buildServer, startServer } = serverHelpers;
-const { at, back, button, choose, connect, evenings, mark, openShared, row, saved, share, tab, until } = sharing;
+const { at, back, button, connect, evenings, mark, openShared, row, saved, share, tab, until } = sharing;
 
 let browser;
 let server;
