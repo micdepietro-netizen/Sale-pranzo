@@ -29,17 +29,19 @@ export function liveSummary() {
   return `${hhmm(now)}, ${seated} ${seated === 1 ? 'seduto' : 'seduti'}`;
 }
 
+/** The second line in its phrases, the only places where it may break: who, then when. */
 function said(part, r, row) {
   const people = peopleText(r.p);
-  if (part === 'due') return `${people} alle ${r.t}`;
-  if (row.until === null) return people;
-  if (part === 'gone') return `${people}, andato via alle ${hhmm(row.at)}`;
-  return `${people}, fino alle ${hhmm(row.until)}`;
+  if (part === 'due') return [people, ' ', `alle ${r.t}`];
+  if (row.until === null) return [people];
+  if (part === 'gone') return [people, ', ', `andato via alle ${hhmm(row.at)}`];
+  return [people, ', ', `fino alle ${hhmm(row.until)}`];
 }
 
 function LiveRow({ part, booking: r, state, states }) {
   const id = 'live-group-' + r.id;
   const { button, note } = states ? rowPresence(r.id, states, id, wide.value) : {};
+  const [who, between, when] = said(part, r, states?.get(r.id));
   return (
     <li>
       <div class="booking-row">
@@ -48,7 +50,15 @@ function LiveRow({ part, booking: r, state, states }) {
           <b id={id} class={String(r.n ?? '').trim() ? undefined : 'unnamed'}>
             {groupName(r.n)}
           </b>
-          <small class={part === 'late' ? 'lost' : undefined}>{said(part, r, states?.get(r.id))}</small>
+          <small class={part === 'late' ? 'lost' : undefined}>
+            <span>{who}</span>
+            {when && (
+              <>
+                <i>{between}</i>
+                <span>{when}</span>
+              </>
+            )}
+          </small>
         </span>
         {button}
       </div>

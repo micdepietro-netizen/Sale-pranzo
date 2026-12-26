@@ -79,6 +79,13 @@
   flex: 1;
   min-width: 0;
 }
+.live-groups .booking-text small i {
+  font-style: normal;
+}
+/* Beside the arrow the second line breaks between who and when, not inside. */
+.wide .live-groups .booking-row:has(> .sign) small span {
+  white-space: nowrap;
+}
 /* In the panel of a tablet: as the other boxes there, and in line with its title. */
 .wide .live-groups .bookings-card {
   background: var(--fill);

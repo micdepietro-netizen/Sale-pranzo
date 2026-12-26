@@ -512,7 +512,13 @@ for (const [name, size, large] of [
           const b = row.querySelector('b');
           const small = row.querySelector('small');
           const lines = small.getBoundingClientRect().height / parseFloat(getComputedStyle(small).lineHeight);
-          return b.scrollWidth > b.clientWidth || lines > 1.5 ? [b.textContent] : [];
+          // Beside the round arrow of a tablet the line takes two, broken between who and when.
+          const cut = row.querySelector('.sign')
+            ? [...small.querySelectorAll('span')].some(
+                (s) => s.getClientRects().length > 1 || s.getBoundingClientRect().right > row.getBoundingClientRect().right,
+              )
+            : lines > 1.5;
+          return b.scrollWidth > b.clientWidth || cut ? [b.textContent] : [];
         }),
       );
     assert.deepEqual(bad, []);
