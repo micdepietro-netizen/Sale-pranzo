@@ -159,7 +159,7 @@
   justify-content: space-between;
   align-items: baseline;
   flex-wrap: wrap;
-  padding: 14px 6px 7px;
+  padding: 14px 8px 7px;
 }
 .bookings-time h2 {
   margin: 0;
@@ -185,7 +185,8 @@
   gap: 12px;
   width: 100%;
   min-height: 54px;
-  padding: 6px 16px 6px 9px;
+  /* The mark starts where the title and the time of its group do. */
+  padding: 6px 16px 6px 8px;
   text-align: left;
   position: relative;
   scroll-margin: 60px 0;
@@ -194,7 +195,7 @@
   content: '';
   position: absolute;
   top: 0;
-  left: 61px;
+  left: 60px;
   right: 0;
   height: 1px;
   background: var(--fill);
