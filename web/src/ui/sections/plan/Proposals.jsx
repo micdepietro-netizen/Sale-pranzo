@@ -1,5 +1,6 @@
 // The proposals of "Disponi i tavoli": a card at the bottom of a phone, the
 // right panel of a tablet, or the list of who changes table.
+import { Glued } from '../../controls/Glued.jsx';
 import { confirmMoves, keep, proposals, said, showProposal, stop } from '../../actions/proposals.js';
 import { useGlass } from '../../controls/glass.js';
 import { Icon } from '../../controls/Icon.jsx';
@@ -65,7 +66,7 @@ function Numbers({ plan, searching }) {
       </span>
       {[outOf(plan), over].filter(Boolean).map((line) => (
         <span key={line} class="proposal-line">
-          {line}
+          <Glued text={line} />
         </span>
       ))}
       {others.length > 0 && (
@@ -169,7 +170,7 @@ function Side({ state }) {
           >
             <span class="proposal-name">
               {searching || none ? title(state) : update ? 'Tavoli assegnati' : `Proposta ${i + 1}`}
-              {i === shown && <Icon name="check" />}
+              {i === shown && !none && <Icon name="check" />}
             </span>
             <Numbers plan={plan} searching={searching} />
           </button>

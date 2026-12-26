@@ -69,8 +69,8 @@ test('doors open: Rettangolare and Quadrata count as one room', () => {
 test('a table in front of the Rettangolare entrance cuts the aisle', () => {
   const a = analyze([table({ x: 1260, y: 495, k: 1 })], makeEnv());
   assert.deepEqual(a.msgs, [
-    "La corsia da 90 cm dall'ingresso Rettangolare non arriva in Saletta",
-    "La corsia da 90 cm dall'ingresso Rettangolare non arriva in Rettangolare",
+    'La corsia da 90 cm dall’ingresso Rettangolare non arriva in Saletta',
+    'La corsia da 90 cm dall’ingresso Rettangolare non arriva in Rettangolare',
   ]);
 });
 

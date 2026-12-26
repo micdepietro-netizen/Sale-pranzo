@@ -226,7 +226,7 @@ async function snapshot(p) {
         own.length > 1
           ? `${own.map((t) => t.id).join(' + ')} · ${own.length} tavoli · ${seats(own)} posti`
           : `${own[0].id} · ${SHAPES[own[0].sh]} · ${own[0].modules} mod. · ${own[0].seats} posti`;
-    } else if (said.some((m) => m.startsWith(`! Non c'è posto per ${row.name} (`))) {
+    } else if (said.some((m) => m.startsWith(`! Non c’è posto per ${row.name} (`))) {
       table = "non c'è posto";
     } else if (row.note.startsWith('senza tavolo, ')) {
       table = 'perso: ' + row.note.slice('senza tavolo, '.length);

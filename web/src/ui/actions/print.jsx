@@ -279,7 +279,7 @@ async function save(downloads, title) {
     notice.value =
       e?.code === 'declined'
         ? 'Salvataggio annullato.'
-        : "Qui non posso salvare il file: usa l'app Android per stampare.";
+        : 'Qui non posso salvare il file: usa l’app Android per stampare.';
   }
 }
 
@@ -304,6 +304,6 @@ export async function printLayout() {
     } catch {
       // No printing here: the notice says what to do.
     }
-    notice.value = "Se non si apre la finestra di stampa, usa l'app Android per stampare.";
+    notice.value = 'Se non si apre la finestra di stampa, usa l’app Android per stampare.';
   }
 }

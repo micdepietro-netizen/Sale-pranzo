@@ -75,7 +75,7 @@ export function simulate(tables, analysis, reservations, sim) {
     while (next < arrivals.length && arrivals[next].arr <= t) queue.push(arrivals[next++]);
     queue = queue.filter((q) => {
       if (t > last) {
-        out[q.k] = { lost: "oltre l'ultimo ingresso" };
+        out[q.k] = { lost: 'oltre l’ultimo ingresso' };
         return false;
       }
       const x = allocate(q, t);
@@ -110,7 +110,7 @@ export function simulate(tables, analysis, reservations, sim) {
     );
   }
   // Arrivals later than the timeline itself never joined the queue.
-  arrivals.slice(next).forEach((q) => (out[q.k] = { lost: "oltre l'ultimo ingresso" }));
+  arrivals.slice(next).forEach((q) => (out[q.k] = { lost: 'oltre l’ultimo ingresso' }));
   let end = close0;
   use.forEach((us) => us.forEach((u) => (end = Math.max(end, u.e))));
   const length = end - open + 1;

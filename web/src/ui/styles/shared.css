@@ -9,7 +9,7 @@
 .shared-head > span,
 .shared-state {
   margin: 0;
-  padding: 0 6px 7px;
+  padding: 0 8px 7px;
   font-size: 0.875rem;
   color: var(--text-2);
 }
@@ -88,6 +88,10 @@
   font: inherit;
   font-size: 1rem;
 }
+/* The examples in the fields, as on the page of the first opening. */
+.server-form input::placeholder {
+  color: var(--text-2);
+}
 .server-form .more-problem {
   padding: 0;
 }
@@ -157,6 +161,8 @@
   max-height: calc(100% - var(--top) - 16rem);
 }
 .wide .notice {
+  /* Never up to the left edge. */
+  max-width: calc(100% - var(--left) - var(--right) - var(--panel-width) - 12px);
   top: calc(var(--top) + 62px);
   right: calc(var(--right) + var(--panel-width) + 12px);
   bottom: auto;
@@ -222,6 +228,7 @@
   color: inherit;
 }
 .notice p span {
+  text-wrap: balance;
   font-size: 0.875rem;
   font-weight: 600;
   text-align: center;

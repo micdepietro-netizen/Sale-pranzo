@@ -279,7 +279,8 @@ const buttonLooks = (page) =>
         shadows: getComputedStyle(e).boxShadow.split(/,(?![^(]*\))/).length,
         floats: !!e.closest('.dock'),
       })),
-      quiet: seen('.second').map(look),
+      // Beside a main button in one row it is as tall as that.
+      quiet: seen('.second').map((e) => ({ ...look(e), row: !!e.closest('.evening-card-actions, .text-actions') })),
       small: seen('.mini').map(look),
     };
   });
@@ -298,8 +299,8 @@ for (const size of [PHONE, TABLET])
         assert.deepEqual(look, main, name);
         assert.equal(shadows, floats ? 3 : 2, `${name}: only over the plan it casts a shadow`);
       }
-      for (const { height, letters, radius } of found.quiet)
-        assert.deepEqual([height, letters, radius], [48, main.letters, main.radius], name);
+      for (const { height, letters, radius, row } of found.quiet)
+        assert.deepEqual([height, letters, radius], [row ? 52 : 48, main.letters, main.radius], name);
       for (const { height, letters } of found.small) assert.deepEqual([height, letters], [34, main.letters], name);
       quiet.push(...found.quiet);
     }

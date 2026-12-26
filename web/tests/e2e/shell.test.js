@@ -208,7 +208,9 @@ test('every empty screen has one look, in the middle of its free room', async ()
         assert.deepEqual(look, looks.evening.look, where);
         assert.ok(Math.abs(x - middle[name]) <= 1, `${where}: ${x}`);
         // The lists keep a few points more under them, where they fade.
-        assert.ok(Math.abs(y - (top + bottom) / 2) <= 16, `${where}: ${y} between ${top} and ${bottom}`);
+        // The panel of a tablet ends its margin above its own edge.
+        const end = side && name === 'moves' ? side.y + side.height - 18 : bottom;
+        assert.ok(Math.abs(y - (top + end) / 2) <= 16, `${where}: ${y} between ${top} and ${end}`);
         assert.equal(scrolls, false, where);
       }
       assert.equal(looks.evening.look.fontSize, '17px');

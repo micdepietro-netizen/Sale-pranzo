@@ -1,11 +1,12 @@
 // "Spostamenti": the moves of the evening in order of time.
+import { Glued } from '../../controls/Glued.jsx';
 import { hhmm } from '../../../core/format.js';
 import { BRING } from '../../../evening/movelist.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { peopleText } from '../../plan/labels.js';
 import { keyOf, markDone, takeBack } from './movesData.js';
 
-/** "8 persone alle 21:45 · 1 tavolo da spostare" */
+/** "8 persone alle 21:45", "1 tavolo da spostare" */
 function about({ kind, groups, modules }) {
   const people = groups.reduce((sum, g) => sum + g.people, 0);
   return [
@@ -16,9 +17,7 @@ function about({ kind, groups, modules }) {
         : modules === 1
           ? '1 tavolo da spostare'
           : `${modules} tavoli da spostare`),
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  ].filter(Boolean);
 }
 
 /** What a waiter has to know before pressing "Fatto". */
@@ -117,7 +116,14 @@ export function MovesList({ entries, shown, onShow }) {
                 <When entry={entry} next={entry === next} />
                 <span class="move-what">
                   <b>{entry.title}</b>
-                  <small>{about(entry)}</small>
+                  <small>
+                    {/* One line each. */}
+                    {about(entry).map((part) => (
+                      <span key={part} class="move-part">
+                        <Glued text={part} />
+                      </span>
+                    ))}
+                  </small>
                 </span>
                 <Icon name="chevron-right" />
               </button>

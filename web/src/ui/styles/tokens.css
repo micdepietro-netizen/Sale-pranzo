@@ -65,6 +65,13 @@
   --on-film: #ffffff;
   /* The bottom bar over the film: its names must still be read. */
   --glass-on-film: light-dark(rgb(255 255 255 / 76%), rgb(58 70 75 / 52%));
+  /* A confirmation and a menu: lighter than what is behind them on the dark
+     theme, with a thin edge. */
+  --raised: light-dark(#ffffff, #3a464b);
+  --raised-edge: light-dark(transparent, rgb(255 255 255 / 30%));
+  /* Under a finger; the second one on a ground of --text. */
+  --press: light-dark(rgb(0 0 0 / 18%), rgb(255 255 255 / 16%));
+  --press-ink: light-dark(rgb(255 255 255 / 22%), rgb(0 0 0 / 18%));
   --surface: light-dark(#f8fafa, #262f33);
   --resetting: light-dark(#646e73, #59656a);
   --module-mark: rgb(255 255 255 / 45%);

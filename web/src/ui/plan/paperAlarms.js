@@ -20,7 +20,8 @@ function written({ modules, text, fit }, unit) {
   // Under 9 px the second line is not drawn.
   const second = fit.group && fit.second >= 9 * unit ? Math.min(10.5 * unit, fit.second) : 0;
   const first = textWidth(text.id, 700) + (single ? 0 : textWidth(' ' + text.count, 500));
-  const width = Math.max(first * name, second && textWidth(fit.group, 500) * second);
+  // Small letters are drawn a few percent wider than measured.
+  const width = 1.1 * Math.max(first * name, second && textWidth(fit.group, 500) * second);
   const top = second ? 1.2 * name : 0.65 * name;
   const shift = text.locked && !single ? LOCK / 2 : 0;
   const rects = [[cx - shift - width / 2, cy - top, width, top + (second ? 1.25 * second : 0.65 * name)]];

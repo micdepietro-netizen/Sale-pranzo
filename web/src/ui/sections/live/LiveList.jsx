@@ -55,7 +55,7 @@ function LiveRow({ part, booking: r, state, states }) {
             {when && (
               <>
                 <i>{between}</i>
-                <span>{when}</span>
+                <span class={between === ' ' ? undefined : 'until'}>{when}</span>
               </>
             )}
           </small>

@@ -72,7 +72,7 @@ function lost(sim, res) {
     // A long value breaks after the groups, never between a number and its word.
     value:
       rest > 0
-        ? `${groups.length} gruppi, ${peopleText(people(groups)).replace(' ', '\u00a0')}`
+        ? `${groups.length}\u00a0gruppi, ${peopleText(people(groups)).replace(' ', '\u00a0')}`
         : peopleText(people(groups)),
     note: lines.join('\n'),
     problem: true,

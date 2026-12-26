@@ -50,8 +50,8 @@ test('the list has the preparation and the moves in order, the next one in evide
   await view(section, 'Spostamenti');
   const lines = await list(section).allInnerTexts();
   assert.equal(lines.length, 3);
-  assert.match(lines[0], /fatto\s+Sala preparata\s+Prima dell'apertura, 19:30/);
-  assert.match(lines[1], /21:40\s+tra 30 min\s+Unisci .* per Rossi\s+8 persone alle 21:45 · 1 tavolo da spostare/);
+  assert.match(lines[0], /fatto\s+Sala preparata\s+Prima dell’apertura, 19:30/);
+  assert.match(lines[1], /21:40\s+tra 30 min\s+Unisci .* per Rossi\s+8 persone alle 21:45\s+1 tavolo da spostare/);
   assert.match(lines[1], /ATTENZIONE: R2 risulta occupato da Colombo/);
   assert.match(lines[2], /22:05\s+Unisci .* per Marchetti/);
   assert.match(await list(section).nth(1).getAttribute('class'), /next/);
@@ -196,7 +196,7 @@ test('a table brought from storage is a row with "Fatto" and "Non fatto"', async
   const brought = list(section).filter({ hasText: 'per Bianchi' });
   assert.match(
     await brought.innerText(),
-    /22:00[\s\S]*Aggiungi .* per Bianchi\s+4 persone alle 22:00 · 1 tavolo da aggiungere/,
+    /22:00[\s\S]*Aggiungi .* per Bianchi\s+4 persone alle 22:00\s+1 tavolo da aggiungere/,
   );
   await section.getByRole('button', { name: /^Fatto: Aggiungi .* per Bianchi/ }).click();
   assert.equal((await saved(page)).tables[6].carried, true);

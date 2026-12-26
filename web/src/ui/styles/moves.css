@@ -193,6 +193,7 @@
 }
 .move-card h3 {
   margin: 0;
+  text-align: center;
   font-size: 1.0625rem;
 }
 .move-card ol {
@@ -219,6 +220,9 @@
   background: var(--text);
   color: var(--ground);
   font-weight: 750;
+}
+.move-part {
+  display: block;
 }
 .move-card .move-note {
   flex: none;

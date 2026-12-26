@@ -10,7 +10,7 @@ const WHERE = ['in fondo', 'davanti', 'accanto'];
 const WITHIN = [
   ['in fondo', 'in fondo'],
   ['davanti agli altri', 'davanti agli altri'],
-  ["accanto all'altro", 'accanto agli altri'],
+  ['accanto all’altro', 'accanto agli altri'],
 ];
 
 const has = (placed, x, y) => placed.some(([a, b]) => a === x && b === y);

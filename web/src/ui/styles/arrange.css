@@ -79,14 +79,17 @@
   max-width: 300px;
   container-type: inline-size;
 }
-/* A narrow button keeps its words. */
-@container (max-width: 200px) {
+/* A narrow button keeps its words on one line, also with large text. */
+@container (max-width: 200px) or (max-width: 11em) {
   .split-main {
     padding: 0 4px;
+    /* Larger letters stop where the words fill the button. */
+    font-size: min(1rem, max(16px, 9cqw));
+    white-space: nowrap;
   }
   /* "Dispongo… 45%" is longer. */
   .split-main[aria-disabled='true'] {
-    font-size: 0.9375rem;
+    font-size: min(0.9375rem, max(15px, 9cqw));
   }
   .split-main .icon {
     display: none;
@@ -107,6 +110,16 @@
   gap: 2px;
   font-size: 0.90625rem;
   color: var(--text);
+}
+/* In the narrow panel of a tablet large text stops before it fills the buttons. */
+.wide .heads .segmented button {
+  font-size: min(0.90625rem, 15.5px);
+}
+.wide .heads small {
+  font-size: min(0.75rem, 14px);
+}
+.wide .arrange .others button {
+  font-size: min(0.8125rem, 14px);
 }
 .heads small {
   font-size: 0.75rem;

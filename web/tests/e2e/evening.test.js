@@ -543,7 +543,7 @@ test('a group after midnight is at the end of the evening, with its own time', a
   assert.ok(Math.abs(parseFloat(await bar.evaluate((e) => e.style.left)) - 83.33) < 0.1);
   await view(section, 'Riepilogo');
   assert.ok(await section.getByText('2 su 3').isVisible());
-  assert.ok(await section.getByText("Tardi alle 01:30, oltre l'ultimo ingresso").isVisible());
+  assert.ok(await section.getByText('Tardi alle 01:30, oltre l’ultimo ingresso').isVisible());
   assert.doesNotMatch(await section.innerText(), /\b2[4-9]:\d\d\b/);
   assert.deepEqual(errors, []);
   await context.close();

@@ -217,6 +217,10 @@
   letter-spacing: -0.025em;
   overflow-wrap: anywhere;
 }
+.wide .panel-title h2 {
+  /* Large text stops here, so that a name breaks between its words. */
+  font-size: min(1.3125rem, 20px);
+}
 .panel-title p {
   margin: 2px 0 0;
   font-size: 0.875rem;
@@ -529,9 +533,11 @@
   padding: 22px 18px 18px;
   border: 0;
   border-radius: var(--radius-card);
-  background: var(--card);
+  background: var(--raised);
   color: var(--text);
-  box-shadow: 0 10px 28px var(--glass-shadow);
+  box-shadow:
+    inset 0 0 0 1px var(--raised-edge),
+    0 10px 28px var(--glass-shadow);
 }
 .confirm::backdrop {
   background: var(--backdrop);
@@ -559,6 +565,9 @@
 }
 .confirm button {
   flex: 1;
+  /* One under the other when their words do not fit side by side, and never
+     wider than the popup. */
+  min-width: fit-content;
   min-height: 48px;
   padding: 0 14px;
   border-radius: 24px;

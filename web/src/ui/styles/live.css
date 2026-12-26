@@ -85,6 +85,13 @@
 .wide .live-groups .booking-row:has(> .sign) small span {
   white-space: nowrap;
 }
+/* A stay goes on a line of its own there, with no comma before it. */
+.wide .live-groups .booking-row:has(> .sign) small .until {
+  display: block;
+}
+.wide .live-groups .booking-row:has(> .sign) small i:has(+ .until) {
+  display: none;
+}
 /* In the panel of a tablet: as the other boxes there, and in line with its title. */
 .wide .live-groups .bookings-card {
   background: var(--fill);

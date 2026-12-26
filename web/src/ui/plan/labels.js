@@ -63,6 +63,8 @@ const GROUP = 33;
 const CUT = 29;
 /** Room taken by the lock at the end of a table. */
 export const LOCK = 24;
+/** Room left free around a name such as "Q10" on one module. */
+const TWO_DIGITS = 14;
 
 /**
  * Fits the text of a table of two modules or more on a side of length
@@ -92,8 +94,10 @@ export function fitLabel({ id, count, group, part }, length, locked, measure) {
 export function fitSingle({ id, count, locked }, measure) {
   const space = MODULE - 8;
   const people = count.split(' ')[0];
+  // From the tenth table on a name of three letters would touch the edges.
+  const margin = /\d\d/.test(id) ? TWO_DIGITS : 0;
   return {
-    name: Math.min(NAME, (locked ? space - LOCK : space) / measure(id, 700)),
+    name: Math.min(NAME, (space - Math.max(margin, locked ? LOCK : 0)) / measure(id, 700)),
     group: people,
     second: Math.min(GROUP, space / measure(people, 500)),
   };
@@ -283,7 +287,7 @@ export function fitted(before, name, after = '') {
 
 /** The entrances and the lane from them, as analyze() says them. */
 const ENTRANCE = /^Ingresso (.+): meno di \d+ cm liberi$/;
-const LANE = /^La corsia da \d+ cm dall'ingresso .+ non arriva in (.+)$/;
+const LANE = /^La corsia da \d+ cm dall’ingresso .+ non arriva in (.+)$/;
 const UNREACHABLE = 'Non raggiungibile';
 
 function general(message) {
@@ -335,7 +339,7 @@ export function problems({ S, A, unplaced, autoSplit }) {
     const hint = big
       ? '. I tavoli di un gruppo stanno in una sola sala: per un gruppo così grande attiva «Porte tra Rettangolare e Quadrata aperte» e/o «Saletta e Rettangolare come sala unica».'
       : '';
-    add(false, `Non c'è posto per ${r.n} (${r.p} persone)${hint}`, fitted('Senza posto: ', r.n));
+    add(false, `Non c’è posto per ${r.n} (${r.p} persone)${hint}`, fitted('Senza posto: ', r.n));
   }
   // An arrangement divided these; how many tables they have is what counts now.
   for (const [id] of autoSplit) {

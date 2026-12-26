@@ -49,7 +49,7 @@ test('the preparation of the room is one entry, done once service starts', () =>
     kind: 'setup',
     at: 1170,
     title: 'Sala preparata',
-    detail: "Prima dell'apertura, 19:30",
+    detail: 'Prima dell’apertura, 19:30',
     groups: [],
     tables: [],
     moves: [],
@@ -197,7 +197,7 @@ test('within one table the sentence says where without its name', () => {
   const reshaped = (shape, y = 200) => texts(listOf([row, at(1100, { ...shape, y, s: 1300 })], [], 1270)[0]);
   assert.deepEqual(reshaped({ sh: 'L', k: 2, a: 1 }), ['Porta un tavolo di R1 davanti agli altri.']);
   const pair = [at(1100, { k: 2, e: 1300 }), at(1100, { k: 2, rot: 1, s: 1300 })];
-  assert.deepEqual(texts(listOf(pair, [], 1270)[0]), ["Porta un tavolo di R1 accanto all'altro."]);
+  assert.deepEqual(texts(listOf(pair, [], 1270)[0]), ['Porta un tavolo di R1 accanto all’altro.']);
 });
 
 test('a table that crosses into another room takes a name of that room', () => {
