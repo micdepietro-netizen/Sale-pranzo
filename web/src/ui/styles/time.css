@@ -107,25 +107,25 @@
   }
 }
 
-/* With the way back beside the time, and on a narrow phone or tablet, the name
+/* With the way back beside the time, and on a narrow phone or a small tablet, the name
    keeps its room. */
 .plan-section .top-row:has(.time-back) {
   gap: 6px;
 }
 .name-capsule:has(.time-back),
-.narrow .name-capsule {
+.small .name-capsule {
   gap: 2px;
   padding-right: 2px;
 }
 .name-capsule:has(.time-back) .evening-name,
-.narrow .name-capsule .evening-name {
+.small .name-capsule .evening-name {
   padding: 7px 0 7px 8px;
 }
-.narrow .plan-section .top-row:has(.name-capsule) {
+.small .plan-section .top-row:has(.name-capsule) {
   gap: 6px;
 }
 /* The time, when it ends the capsule, keeps off its edge. */
-.narrow .name-capsule:not(:has(.time-back)) {
+.small .name-capsule:not(:has(.time-back)) {
   padding-right: 4px;
 }
 /* Three blocks on one line have no more room for larger letters, as the five
@@ -156,7 +156,7 @@
     width: 44px;
   }
 }
-/* The narrowest rows: a phone of 360 and a tablet of 960 with a chosen time. */
+/* The narrowest rows: a phone of 360 and a small tablet with a chosen time. */
 @media (max-width: 389px) {
   .plan-section .top-row:has(.time-back) {
     gap: 4px;
@@ -165,13 +165,13 @@
     gap: 0;
   }
 }
-.narrow .plan-section .top-row:has(.time-back) {
+.small .plan-section .top-row:has(.time-back) {
   gap: 4px;
 }
-.narrow .name-capsule:has(.time-back) .evening-title {
+.small .name-capsule:has(.time-back) .evening-title {
   gap: 0;
 }
-.narrow .name-capsule .time-pill {
+.small .name-capsule .time-pill {
   min-width: 50px;
   padding-inline: 6px;
 }

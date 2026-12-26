@@ -308,3 +308,48 @@ test('the title of a move is in the middle of its card', () =>
     });
     assert.equal(align, 'center');
   }));
+
+test('on a small tablet with a card open the date is whole, also with a chosen time and large text', async () => {
+  for (const [width, height] of [
+    [960, 600],
+    [1000, 700],
+    [1024, 768],
+    [1280, 800],
+  ]) {
+    const { page, context, errors } = await open({ ...TABLET, viewport: { width, height } });
+    for (const size of ['100%', '130%']) {
+      await page.addStyleTag({ content: `html { font-size: ${size} }` });
+      for (const chosen of [false, true]) {
+        const plan = page.locator('#section-plan');
+        if (chosen) {
+          await plan.locator('.time-pill').click();
+          await plan.locator('.time-slider').press('ArrowRight');
+          await plan.locator('.time-pill').click();
+        }
+        await page.locator('[data-table="R5"]').dblclick({ force: true });
+        await page.getByRole('dialog').waitFor();
+        const where = `${width}, ${size}, ${chosen ? 'chosen' : 'now'}`;
+        const room = () =>
+          plan.evaluate((section) => {
+            const date = section.querySelector('.evening-title b');
+            const row = [...section.querySelectorAll('.top-row > :not(.sr-only)')];
+            const tools = [...section.querySelectorAll('.dock > .glass, .dock > .split')];
+            return {
+              cut: date.scrollWidth - date.clientWidth,
+              free:
+                Math.min(...tools.map((e) => e.getBoundingClientRect().left)) -
+                Math.max(...row.map((e) => e.getBoundingClientRect().right)),
+            };
+          });
+        const { cut, free } = await room();
+        assert.equal(cut, 0, where);
+        assert.ok(free >= 0, `${where}: ${free}`);
+        await page.keyboard.press('Escape');
+        await page.getByRole('dialog').waitFor({ state: 'detached' });
+        if (chosen) await plan.getByRole('button', { name: /^Torna ad adesso/ }).click();
+      }
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});

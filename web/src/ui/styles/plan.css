@@ -564,32 +564,61 @@
   min-width: 0;
 }
 .small {
-  --dock-width: calc(306px + var(--dock-grows));
-}
-/* The button of the dock is wider with large text. */
-.small {
-  --dock-grows: calc((1rem - 16px) * 6);
+  --dock-width: 306px;
 }
 /* A narrow tablet: the top row takes less. */
 .narrow {
-  --dock-width: calc(292px + var(--dock-grows));
+  --dock-width: 292px;
 }
 /* The arrow of the options takes its place too. */
 .small .plan-section:has(.split-arrow) {
-  --dock-width: calc(356px + var(--dock-grows));
+  --dock-width: 356px;
 }
 .narrow .plan-section:has(.split-arrow) {
-  --dock-width: calc(340px + var(--dock-grows));
+  --dock-width: 340px;
 }
 .narrow .tools button {
   width: 44px;
 }
-/* Larger letters would push the tools under the undo. */
-.narrow .dock .split-main {
+/* Larger letters would take the room of the date. */
+.small .dock .split-main {
   font-size: min(1rem, 16px);
 }
 .narrow .dock {
   right: calc(var(--right) + var(--panel-width) + 10px);
+}
+/* With the arrow of the options, as under a card, the row has no room to spare:
+   the free gaps give way, so that the date is never cut. */
+@media (max-width: 1099px) {
+  .small .plan-section:has(.split-arrow) {
+    --dock-width: 314px;
+  }
+  .small .plan-section:has(.split-arrow) .top-row {
+    gap: 2px;
+  }
+  .small .plan-section:has(.split-arrow) .problem-dot {
+    margin-inline: -2px;
+  }
+  .small .plan-section:has(.split-arrow) .tools {
+    padding-inline: 2px;
+  }
+  .small .plan-section:has(.split-arrow) .tools button {
+    width: 44px;
+  }
+  .small .plan-section:has(.split-arrow) .dock {
+    right: calc(var(--right) + var(--panel-width) + 8px);
+    gap: 4px;
+  }
+  .small .plan-section:has(.split-arrow) .split-main {
+    padding: 0 8px;
+  }
+  /* A tablet of 960 with a chosen time too. */
+  .narrow .plan-section:has(.split-arrow) .name-capsule:has(.time-back) .evening-name {
+    padding-left: 4px;
+  }
+  .narrow .plan-section:has(.split-arrow) .name-capsule:has(.time-back) .time-pill {
+    padding-inline: 4px;
+  }
 }
 /* The capsule of name and time has its own padding. */
 .narrow .top-row .capsule:not(.tools, .name-capsule) {
