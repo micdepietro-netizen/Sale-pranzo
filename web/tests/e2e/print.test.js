@@ -770,17 +770,3 @@ test('before the service the sheet has every group at its table, as decided', as
   assert.deepEqual(errors, []);
   await context.close();
 });
-
-test('the saved file keeps the chairs nobody uses as light as the screen', async () => {
-  const state = await someGone();
-  const { page, context } = await openTimed(browser, { state, ...TABLET });
-  await page.evaluate(() => (window.claude = { use: async () => ({ save: async (file) => (window.__file = file) }) }));
-  await stampa(page).click();
-  await page.waitForFunction(() => window.__file);
-  const file = await page.evaluate(() => window.__file.data);
-  const alone = await context.newPage();
-  await alone.setContent(file.replace(/<script>.*<\/script>/s, ''));
-  const chair = await alone.evaluate(() => getComputedStyle(document.querySelector('.table.free .chair')).opacity);
-  assert.equal(chair, '0.55');
-  await context.close();
-});

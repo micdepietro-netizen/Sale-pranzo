@@ -23,7 +23,9 @@ const panel = (page) => page.getByRole('dialog');
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const table = (page, id) => page.locator(`[data-table="${id}"]`);
 const box = (locator) => locator.evaluate((e) => e.getBoundingClientRect().toJSON());
-const still = (page) => page.waitForFunction(() => document.getAnimations().length === 0);
+/** The dot of the problems pulses without an end. */
+const still = (page) =>
+  page.waitForFunction(() => document.getAnimations().every((a) => a.effect.getComputedTiming().endTime === Infinity));
 const rising = (page) =>
   page.evaluate(() => document.getAnimations().filter((a) => a.animationName?.startsWith('sheet-')).length);
 

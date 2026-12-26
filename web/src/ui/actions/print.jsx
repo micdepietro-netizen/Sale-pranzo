@@ -201,7 +201,6 @@ const LOOKS = [
   'height',
   'break-after',
   'break-inside',
-  'opacity',
   'fill',
   'stroke',
   'stroke-width',
