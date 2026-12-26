@@ -78,6 +78,10 @@
   font-weight: 500;
   color: var(--text-2);
 }
+/* Live: its line stays whole, and the selector beside it gives way. */
+.live-page .bookings-title p {
+  white-space: nowrap;
+}
 .bookings-title p b {
   font-weight: 650;
   color: var(--problem-text);
