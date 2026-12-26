@@ -559,18 +559,22 @@
   max-width: none;
 }
 .small {
-  --dock-width: 306px;
+  --dock-width: calc(306px + var(--dock-grows));
+}
+/* The button of the dock is wider with large text. */
+.small {
+  --dock-grows: calc((1rem - 16px) * 6);
 }
 /* A narrow tablet: the top row takes less. */
 .narrow {
-  --dock-width: 292px;
+  --dock-width: calc(292px + var(--dock-grows));
 }
 /* The arrow of the options takes its place too. */
 .small .plan-section:has(.split-arrow) {
-  --dock-width: 356px;
+  --dock-width: calc(356px + var(--dock-grows));
 }
 .narrow .plan-section:has(.split-arrow) {
-  --dock-width: 340px;
+  --dock-width: calc(340px + var(--dock-grows));
 }
 .narrow .tools button {
   width: 44px;

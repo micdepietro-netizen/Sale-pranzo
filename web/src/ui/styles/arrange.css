@@ -109,6 +109,16 @@
 .wide .evening-name {
   max-width: max(110px, calc(100vw - 870px));
 }
+/* On Pianta the whole row ends where the tools begin, whatever it holds. */
+.wide:not(.small) .plan-section {
+  --dock-width: 404px;
+}
+.wide:not(.small) .plan-section .top-row {
+  right: calc(var(--right) + var(--panel-width) + 12px + var(--dock-width));
+}
+.wide .plan-section .evening-name {
+  max-width: none;
+}
 
 .heads .segmented button {
   gap: 2px;
