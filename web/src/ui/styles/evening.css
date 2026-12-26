@@ -481,10 +481,10 @@
    place. 6.75em holds "10:30 PM" and the arrow, 6.5em just so in the narrow panel. */
 /* The time ends as far from the edge as the number of the other pills. */
 .pill:has(input[type='time']) {
-  padding: 0 12px 0 6px;
+  padding: 0 12px 0 0;
 }
 .pill input[type='time'] {
-  width: calc(6.75em - 6px);
+  width: 6.75em;
   outline: 0;
 }
 /* The focus ring goes around the pill, not around the narrower field. */
@@ -500,10 +500,10 @@
   padding: 4px 8px 4px 12px;
 }
 .narrow .pill:has(input[type='time']) {
-  padding: 0 12px 0 4px;
+  padding: 0 12px 0 0;
 }
 .narrow .pill input[type='time'] {
-  width: calc(6.5em - 8px);
+  width: 6.5em;
 }
 .narrow .summary-card label {
   gap: 6px;
