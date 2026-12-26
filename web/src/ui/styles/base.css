@@ -84,12 +84,13 @@ button[aria-disabled='true'] {
   --press: var(--press-ink);
 }
 /* A row inside a box: up to the edges of the box. */
-.card:not(.more *) .row:active:not(:disabled, [aria-disabled='true']) {
+.card:not(.more *) > :is(button, label).row:active:not(:disabled, [aria-disabled='true']) {
   box-shadow:
     -14px 0 var(--press),
     14px 0 var(--press);
 }
-.card:has(.row:active) {
+/* The popup of the seats scrolls its box, which must not be changed. */
+.card:not(.seats-rows):has(> :is(button, label).row:active) {
   overflow: clip;
 }
 /* Half of the split button, when it draws its own ground over itself. */
@@ -128,6 +129,9 @@ button[aria-disabled='true'] {
   position: absolute;
   inset: 0;
   overflow: auto;
+}
+.unbroken {
+  white-space: nowrap;
 }
 .turn {
   position: fixed;

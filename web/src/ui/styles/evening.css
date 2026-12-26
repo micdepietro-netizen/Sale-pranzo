@@ -219,7 +219,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: var(--panel-padding);
+  padding: 14px;
   border-radius: var(--radius-panel);
 }
 .evening-side .segmented {
@@ -494,7 +494,13 @@
   outline: 2px solid var(--text);
   outline-offset: 2px;
 }
-/* The narrow panel has no room to spare beside its words. */
+/* A small tablet has no room to spare beside its words. */
+.wide:not(.small) .evening-side {
+  padding: var(--panel-padding);
+}
+.wide:not(.small) .evening-side .summary-card li {
+  padding-inline: 12px 10px;
+}
 .narrow .evening-side {
   padding: 10px;
 }

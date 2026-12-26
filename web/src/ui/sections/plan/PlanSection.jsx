@@ -33,11 +33,17 @@ import { Tools, Undo } from './Tools.jsx';
  * first and last control start at the safe area, never closer than MARGIN.
  */
 const MARGIN = 12;
-const PHONE = { top: 132, right: 0, bottom: 140, left: 0 };
+const PHONE = { top: 124, right: 0, bottom: 140, left: 0 };
 /** The bottom when the chart of the time stands where the tools are. */
 const PHONE_CHART = 282;
 /** And when the card of the proposals does. */
 const PHONE_CARD = 318;
+/**
+ * A phone this short has a room taller than what the controls leave: it comes
+ * lower, so that its wall keeps clear of the room buttons.
+ */
+const SHORT = 780;
+const LOWER = 8;
 /** What a touched table must not lie under on a phone, besides the sheet. */
 const CONTROLS = '.top-row > *, .rooms:not(.away), .dock .tools, .dock .split, .hint span';
 
@@ -67,7 +73,7 @@ export function useSize() {
 /** The screen and the space the controls take on it. */
 function areaOf({ w, h, safeTop, safeBottom }, under, drop) {
   const clear = (controls, safe) => controls + Math.max(MARGIN, safe);
-  const bottom = under ?? PHONE.bottom;
+  const bottom = under ?? PHONE.bottom - (h < SHORT ? LOWER : 0);
   return { w, h, ...PHONE, top: clear(PHONE.top + drop, safeTop), bottom: clear(bottom, safeBottom) };
 }
 

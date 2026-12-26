@@ -37,9 +37,12 @@ export function decimal(n, digits) {
 }
 
 const COUNTED = 'persone|persona|gruppi|gruppo|tavoli|tavolo|posti|cm|min';
-const GLUE = new RegExp(`(?<![\\p{L}])(alle|dalle|in) (?=\\d)|(\\d) (?=(${COUNTED})(?!\\p{L}))`, 'gu');
+const PAIR = new RegExp(`((?<!\\p{L})(?:alle|dalle|in) \\d[\\d:]*|\\d+ (?:${COUNTED})(?!\\p{L}))`, 'u');
 
-/** A sentence that breaks with no number or time left alone on its line. */
-export function glued(text) {
-  return String(text).replace(GLUE, (_, word, digit) => (word ?? digit) + '\u00a0');
+/**
+ * A sentence in pieces, at the odd places those that must not break: a number
+ * or a time is not left alone on its line.
+ */
+export function unbroken(text) {
+  return String(text).split(PAIR);
 }

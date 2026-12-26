@@ -317,13 +317,14 @@ test('the group line is left out rather than drawn under 9 px', async () => {
   await context.close();
 });
 
-test('the room names follow the text size, and the strip scrolls', async () => {
+test('the room names follow the text size up to where they fill the strip', async () => {
   const { page, context } = await openApp(browser, PHONE);
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
   const button = page.getByRole('button', { name: 'Tutte' });
-  assert.equal(await button.evaluate((e) => getComputedStyle(e).fontSize), '27px');
+  // 3.75% of the 412 of the screen, where the four rooms fill the strip.
+  assert.equal(await button.evaluate((e) => getComputedStyle(e).fontSize), '15.45px');
   const strip = page.getByRole('group', { name: 'Sale', exact: true });
-  assert.ok(await strip.evaluate((e) => e.scrollWidth > e.clientWidth && getComputedStyle(e).overflowX === 'auto'));
+  assert.ok(await strip.evaluate((e) => e.scrollWidth <= e.clientWidth && getComputedStyle(e).overflowX === 'auto'));
   await context.close();
 });
 
