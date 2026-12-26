@@ -305,7 +305,12 @@ export function BookingsSection() {
   });
 
   useLayoutEffect(() => {
-    if (tablet && touched) rows.current.get(touched.id)?.scrollIntoView({ block: 'nearest' });
+    const row = tablet && touched && rows.current.get(touched.id);
+    if (!row) return;
+    // Only up, for a row the bar covers: any other opens where it is.
+    const margin = parseFloat(getComputedStyle(row).scrollMarginBottom) || 0;
+    const over = row.getBoundingClientRect().bottom - (list.current.getBoundingClientRect().bottom - margin);
+    if (over > 0) list.current.scrollTop += over;
   }, [touched?.id, tablet]);
 
   const onAdd = () => {
