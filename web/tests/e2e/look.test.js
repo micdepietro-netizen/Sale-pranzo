@@ -241,3 +241,70 @@ test('on a short phone the wall keeps clear of the room buttons', () =>
       return wall.top - strip.bottom >= 6;
     });
   }));
+
+/** Opens on the sample with no table yet, so that "Disponi i tavoli" searches. */
+async function unseated(options, change = () => {}) {
+  const state = await timed.timedState(browser, { date: '' });
+  state.tables = [];
+  state.sim.stock = 70;
+  change(state);
+  return openTimed(browser, { ...options, state });
+}
+
+test('the title of the proposals stays still when the search ends', async () => {
+  const { page, context } = await unseated(PHONE);
+  await button(page, 'Disponi i tavoli').click();
+  const title = page.locator('.proposal-head h2');
+  await page.getByText('Cerco altre proposte').waitFor();
+  const { y } = await box(title);
+  await page.getByText('Cerco altre proposte').waitFor({ state: 'detached', timeout: 120000 });
+  assert.equal((await box(title)).y, y);
+  const card = await box(page.getByRole('region', { name: 'Proposte' }));
+  assert.deepEqual([card.x, card.x + card.width], [12, 400], 'as far from the edges as the other sheets');
+  await context.close();
+});
+
+test('"Nessun posto" has no mark of a chosen proposal', async () => {
+  const { page, context } = await unseated(TABLET, (state) => {
+    state.res = [{ ...state.res[0], p: 200 }];
+    state.sim.stock = 2;
+  });
+  await button(page, 'Disponi i tavoli').click();
+  const name = page.locator('.proposal-name', { hasText: 'Nessun posto' });
+  await name.waitFor({ timeout: 120000 });
+  await button(page, 'OK').waitFor();
+  assert.equal(await name.locator('svg').count(), 0);
+  await context.close();
+});
+
+test('on a tablet large text stops in "Come disporli" and in the title of a sheet', () =>
+  on(TABLET, async (page) => {
+    await large(page);
+    assert.equal(await css(page.locator('.heads .segmented button').first(), 'fontSize'), '15.5px');
+    assert.equal(await css(page.locator('.arrange .others button').first(), 'fontSize'), '14px');
+    await page.locator('[data-table="R5"]').press('Enter');
+    assert.equal(await css(page.locator('.panel-title h2'), 'fontSize'), '20px');
+  }));
+
+test('the notice that stays keeps off the left edge of a small tablet', async () => {
+  const notice = [{ kind: 'deleted', id: '9', name: 'Natale', onScreen: true }];
+  const { page, context } = await open(SMALL);
+  await page.evaluate((v) => localStorage.setItem('simSaleServer:notice', v), JSON.stringify(notice));
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const pill = page.locator('.notice-stays');
+  await pill.waitFor();
+  assert.ok((await box(pill)).x >= 16);
+  await context.close();
+});
+
+test('the title of a move is in the middle of its card', () =>
+  on(PHONE, async (page) => {
+    await tab(page, 'Serata');
+    const align = await page.evaluate(() => {
+      const card = document.body.appendChild(document.createElement('div'));
+      card.className = 'move-card';
+      card.innerHTML = '<h3>x</h3>';
+      return getComputedStyle(card.firstChild).textAlign;
+    });
+    assert.equal(align, 'center');
+  }));
