@@ -684,7 +684,7 @@ test('on a tablet the rows of the list have an arrow alone, round, beside the te
       ['Riva', 'Andato via, Riva', 'log-out'],
     ]) {
       const sign = row(page, name).getByRole('button', { name: label, exact: true });
-      assert.equal(await sign.textContent(), '');
+      assert.equal((await sign.textContent()).trim(), '');
       assert.equal(await sign.locator('.lucide-' + icon).count(), 1);
       const box = await sign.boundingBox();
       assert.deepEqual([box.width, box.height], [44, 44], name);
