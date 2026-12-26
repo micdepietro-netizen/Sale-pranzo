@@ -435,9 +435,11 @@
   padding: 22px 18px 18px;
   border: 0;
   border-radius: var(--radius-card);
-  background: var(--card);
+  background: var(--raised);
   color: var(--text);
-  box-shadow: 0 10px 28px var(--glass-shadow);
+  box-shadow:
+    inset 0 0 0 1px var(--raised-edge),
+    0 10px 28px var(--glass-shadow);
 }
 .confirm::backdrop {
   background: var(--backdrop);

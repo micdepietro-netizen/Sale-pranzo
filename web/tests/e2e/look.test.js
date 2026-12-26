@@ -56,3 +56,14 @@ test('a pressed button gets darker, or lighter on the dark theme, and one that i
     await context.close();
   }
 });
+
+test('on the dark theme a confirmation is lighter than the sheets, with a thin edge', async () => {
+  const { page, context, errors } = await open(themed(PHONE, 'dark'));
+  await button(page, 'Opzioni per disporre').click();
+  await button(page, 'Svuota la pianta').click();
+  const popup = page.locator('dialog.confirm');
+  assert.equal(await css(popup, 'backgroundColor'), 'rgb(58, 70, 75)');
+  assert.match(await css(popup, 'boxShadow'), /rgba\(255, 255, 255, 0\.3\)/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
