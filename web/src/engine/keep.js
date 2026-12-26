@@ -1,7 +1,7 @@
 // Planning again with tables already in the room: keeping the table of everyone
 // who has one (updateEvening), or from nothing but never worse (redoEvening).
 import { clone } from '../core/clone.js';
-import { opening, presence } from '../evening/now.js';
+import { inService, presence } from '../evening/now.js';
 import { roomOfTable } from '../tables/place.js';
 import { modulesOf, placeKey } from '../tables/shape.js';
 import { groupOf } from './chains.js';
@@ -88,8 +88,8 @@ function* oneRoom(evening, tables, input, least) {
   const { sim, env, reservations } = evening;
   let work = 0;
   let proposal = null;
-  // During service the tables are those in the room: nothing is planned again.
-  if (input.now != null && input.now >= opening(sim)) return { proposal, work };
+  // During service nothing is planned again.
+  if (inService(input.held, reservations, sim, input.now)) return { proposal, work };
   const room = (t) => roomOfTable(t, env.p.merge);
   const had = new Set(tables.map((t) => t.p).filter((p) => p != null));
   const wanted = new Set(outside(evening, tables).map(({ group }) => group.room));
@@ -123,7 +123,8 @@ function* oneRoom(evening, tables, input, least) {
  * "Disponi i tavoli" with tables already there. Every group with a table keeps
  * it; the others enter as with fitGroup, by arrival. It yields the plan as soon
  * as it has one, after each group seated, on a table of its own first and then
- * against the wall, and only then looks for a change of tables for those still
+ * against the wall; during service, with someone out, the largest first are
+ * tried too. Only then it looks for a change of tables for those still
  * out (swap.js): the page shows the result and nobody waits for the rest.
  * When someone is still out after that, unless input.fromNothing is false, it
  * plans one room at a time again and then, if need be, from nothing as
@@ -170,10 +171,35 @@ function* update(given) {
       yield clone(answer());
     }
   }
+  // Before service a table left alone goes back to storage.
+  const carried = !inService(input.held, input.reservations, sim, now);
+  // During service each group gets its table alone: by arrival the room may fill
+  // up badly, so those arrived and then the largest are tried too. Who sits now
+  // and has a table by arrival never loses it that way.
+  if (!carried && outside(evening, tables).length) {
+    let other = input.tables;
+    const atWall = [];
+    for (const way of ['plain', 'wall']) {
+      const list = outside(evening, other).sort(
+        (a, b) => (b.r.arr != null) - (a.r.arr != null) || b.group.p - a.group.p,
+      );
+      const run = yield* enter(other, list, input, layouts, way);
+      work += run.work;
+      other = run.tables;
+      atWall.push(...run.wall);
+    }
+    const holds = (list, r) => list.some((t) => t.p === r.id);
+    const drops = evening.reservations.some(
+      (r) => holds(tables, r) && !holds(other, r) && presence(r, evening.sim, now) === 'here',
+    );
+    if (!drops && evening.plan(other).plan.people > evening.plan(tables).plan.people) {
+      tables = other;
+      wall.splice(0, wall.length, ...atWall);
+      yield clone(answer());
+    }
+  }
   const kept = answer();
 
-  // Before the opening a table left alone goes back to storage.
-  const carried = now == null || now < opening(sim);
   const limit = Number.isFinite(input.work) ? input.work : DEFAULT_WORK;
   const changed = yield* changeTables(evening, tables, input, { carried, limit });
   work += changed.work;
@@ -237,8 +263,8 @@ function* redo(given) {
   const input = { ...given, held: given.held ?? given.tables };
   const evening = eveningOf(input);
   const now = input.now ?? null;
-  // Before the opening a table left alone goes back to storage.
-  const carried = now == null || now < opening(evening.sim);
+  // Before service a table left alone goes back to storage.
+  const carried = !inService(input.held, input.reservations, evening.sim, now);
   const had = new Set(input.tables.map((t) => t.p).filter((p) => p != null));
   let best = evening.plan(input.tables.map(clone)).plan;
   yield clone(best);

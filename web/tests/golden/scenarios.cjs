@@ -105,21 +105,15 @@ async function planTables(p) {
     });
 }
 
-/** The messages: the capsule of the plan and the list it opens. */
+/** The messages: the dot of the problems and the list it opens. */
 async function messages(p) {
-  const { name } = await saved(p);
-  const capsule = section(p, 'Pianta')
-    .getByRole('button')
-    .filter({ has: p.getByText(name, { exact: true }) });
-  const state = clean(await capsule.innerText())
-    .slice(name.length)
-    .replace(/^ ?!? ?/, '');
-  // With nothing to say the capsule opens the saved evenings instead.
+  const dot = section(p, 'Pianta').locator('.problem-dot');
+  const state = clean(await dot.getAttribute('aria-label'));
+  // With nothing to say the list would hold the totals alone.
   if (state === 'Passaggi rispettati') return ['✓ Passaggi rispettati'];
-  await capsule.click();
+  await dot.click();
   const list = p.getByRole('dialog', { name: 'Controlli', exact: true });
-  // A single problem with its tables only moves the view: the capsule says it.
-  if (!(await list.count())) return ['! ' + state];
+  await list.waitFor();
   const out = await list.evaluate((panel) =>
     [...panel.querySelectorAll('h3')].flatMap((h) =>
       [...h.nextElementSibling.children].map(
@@ -232,7 +226,7 @@ async function snapshot(p) {
         own.length > 1
           ? `${own.map((t) => t.id).join(' + ')} · ${own.length} tavoli · ${seats(own)} posti`
           : `${own[0].id} · ${SHAPES[own[0].sh]} · ${own[0].modules} mod. · ${own[0].seats} posti`;
-    } else if (said.some((m) => m.startsWith(`! Non c'è posto per ${row.name} (`))) {
+    } else if (said.some((m) => m.startsWith(`! Non c’è posto per ${row.name} (`))) {
       table = "non c'è posto";
     } else if (row.note.startsWith('senza tavolo, ')) {
       table = 'perso: ' + row.note.slice('senza tavolo, '.length);

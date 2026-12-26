@@ -51,16 +51,27 @@ export function pendingStore({ storage, channel, tab, later = setTimeout, now = 
       if (usable(r)) found.push({ ...r, key });
       else storage.removeItem(key);
     }
-    return found;
+    // Taken over by a page closed before it could remove them.
+    const taken = new Set(found.flatMap((r) => r.took ?? []));
+    return found.filter((r) => {
+      const old = taken.has(`${r.at} ${r.key}`);
+      if (old) storage.removeItem(r.key);
+      return !old;
+    });
   }
 
-  /** write(record) keeps it; write(null, server, name) drops what was kept. */
+  /**
+   * write(record) keeps it; write(null, server, name) drops what was kept.
+   * False when it could not be kept.
+   */
   function write(record, server = record?.server, name = record?.name) {
     const key = mine(server, name);
+    let done = true;
     try {
       if (record) storage.setItem(key, JSON.stringify({ v: VERSION, at: now(), ...record }));
       else storage.removeItem(key);
     } catch {
+      done = false;
       // Full: an older record would send again what has been accepted since.
       try {
         storage.removeItem(key);
@@ -69,6 +80,7 @@ export function pendingStore({ storage, channel, tab, later = setTimeout, now = 
       }
     }
     changed();
+    return done;
   }
 
   async function openTabs() {
@@ -122,15 +134,27 @@ export function pendingStore({ storage, channel, tab, later = setTimeout, now = 
       const taken = found.filter((r) => r.name === name && r.server === server);
       try {
         // A closed tab with nothing waiting leaves only a base behind.
-        for (const r of found) if (taken.includes(r) || (!own(r.key) && !r.ops.length)) storage.removeItem(r.key);
-        if (!taken.length) return null;
+        const drop = () => {
+          for (const r of found) if (!own(r.key) && (taken.includes(r) || !r.ops.length)) storage.removeItem(r.key);
+        };
+        if (!taken.length) {
+          drop();
+          return null;
+        }
         const { base } = taken[taken.length - 1];
         const ops = taken.flatMap((r) => r.ops);
         const n = taken.reduce((total, r) => total + (r.ops.length ? (r.n ?? 1) : 0), 0);
         // When the newest of them was recorded.
         const at = Math.max(...taken.map((r) => r.at));
         const kept = { server, name, base, ops, n, at };
-        write(kept);
+        // Written before the others go, naming them: a page closed in between
+        // loses nothing and leaves nothing twice.
+        const took = taken.filter((r) => !own(r.key)).map((r) => `${r.at} ${r.key}`);
+        // Later than what it names: two records can never name each other.
+        const written = write({ ...kept, at: at + 1, took });
+        drop();
+        // No room until they are gone.
+        if (!written) write(kept);
         return kept;
       } catch {
         return null;

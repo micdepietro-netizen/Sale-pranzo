@@ -50,8 +50,8 @@ test('the list has the preparation and the moves in order, the next one in evide
   await view(section, 'Spostamenti');
   const lines = await list(section).allInnerTexts();
   assert.equal(lines.length, 3);
-  assert.match(lines[0], /fatto\s+Sala preparata\s+Prima dell'apertura, 19:30/);
-  assert.match(lines[1], /21:40\s+tra 30 min\s+Unisci .* per Rossi\s+8 persone alle 21:45 · 1 tavolo da spostare/);
+  assert.match(lines[0], /fatto\s+Sala preparata\s+Prima dell’apertura, 19:30/);
+  assert.match(lines[1], /21:40\s+tra 30 min\s+Unisci .* per Rossi\s+8 persone alle 21:45\s+1 tavolo da spostare/);
   assert.match(lines[1], /ATTENZIONE: R2 risulta occupato da Colombo/);
   assert.match(lines[2], /22:05\s+Unisci .* per Marchetti/);
   assert.match(await list(section).nth(1).getAttribute('class'), /next/);
@@ -81,6 +81,132 @@ test('Fatto writes the move and the departure, in one step, and is taken back', 
   state = await saved(page);
   assert.equal(state.tables[2].done, undefined);
   assert.equal(state.res[2].left, undefined);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+/** Serata on the list, on a state that a reload does not write again. */
+async function kept(state = moving(example)) {
+  const opened = await openApp(browser, {
+    ...PHONE,
+    web: true,
+    init: [(s) => localStorage.getItem('simSale2') || localStorage.setItem('simSale2', s), JSON.stringify(state)],
+    routes: (page) => page.clock.setFixedTime(new Date('2026-12-24T21:10:00+01:00')),
+  });
+  const section = opened.page.getByRole('tabpanel', { name: 'Serata' });
+  await view(section, 'Spostamenti');
+  return { ...opened, section };
+}
+
+const done = (section) => section.getByRole('button', { name: /^Fatto: .* per Rossi/ }).click();
+const undone = (section) => section.getByRole('button', { name: /^Non fatto: .* per Rossi/ }).click();
+
+async function reload(page, section, change) {
+  if (change) {
+    const state = await saved(page);
+    change(state);
+    await page.evaluate((s) => localStorage.setItem('simSale2', s), JSON.stringify(state));
+  }
+  await page.reload();
+  await view(section, 'Spostamenti');
+}
+
+test('bug 27: "Non fatto" after a reload brings back who "Fatto" sent away', async () => {
+  const { page, context, errors, section } = await kept();
+  await done(section);
+  // As on another device, where the records are in another order, and with the
+  // new table dragged since.
+  await reload(page, section, (s) => {
+    s.tables[2].x += 40;
+    s.tables.reverse();
+  });
+  await undone(section);
+  const state = await saved(page);
+  assert.equal(state.res[2].left, undefined);
+  assert.equal(state.res[2].sentBy, undefined);
+  assert.equal(state.res[2].arr, 1185);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('bug 27: a departure written again since "Fatto" stays', async () => {
+  const { page, context, errors, section } = await kept();
+  await done(section);
+  // Written by a page that does not note who sent the group away: another minute.
+  await reload(page, section, (s) => (s.res[2].left = 1275));
+  await undone(section);
+  assert.equal((await saved(page)).res[2].left, 1275);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('bug 27: "Annulla" of a "Non fatto" leaves it able to be pressed again', async () => {
+  const { page, context, errors, section } = await kept();
+  await done(section);
+  await undone(section);
+  await page.getByRole('tab', { name: 'Pianta', exact: true }).click();
+  await page.getByRole('button', { name: 'Annulla' }).click();
+  await page.getByRole('tab', { name: 'Serata', exact: true }).click();
+  await view(section, 'Spostamenti');
+  await undone(section);
+  assert.equal((await saved(page)).res[2].left, undefined);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('bug 27: "Non fatto" of one of two set-ups for the same group leaves who the other sent away', async () => {
+  const state = moving(example);
+  state.res[0].p = 16;
+  state.res.push({ ...state.res[2], id: 4, n: 'Gallo' });
+  // The second set-up at the minute of the first, for Rossi too, where Gallo sits.
+  Object.assign(state.tables[3], { e: 1300 });
+  Object.assign(state.tables[4], { e: 1300, p: 4 });
+  Object.assign(state.tables[5], { s: 1300, p: 1 });
+  const { page, context, errors, section } = await kept(state);
+  await section.getByRole('button', { name: 'Fatto: Unisci R1 e R2 per Rossi', exact: true }).click();
+  await section.getByRole('button', { name: 'Fatto: Unisci R3 e R4 per Rossi', exact: true }).click();
+  await reload(page, section);
+  await section.getByRole('button', { name: 'Non fatto: Unisci R1 e R2 per Rossi', exact: true }).click();
+  const { res } = await saved(page);
+  assert.deepEqual([res[2].left, res[3].left], [undefined, 1270]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('bug 27: "Non fatto" of a table from storage brings back nobody', async () => {
+  const state = moving(example);
+  // Joined at 21:40 where it stands: the row and the set-up have the same minute and place.
+  state.tables[0].brought = 1200;
+  const { page, context, errors, section } = await kept(state);
+  await section.getByRole('button', { name: /^Fatto: Aggiungi .* per Rossi/ }).click();
+  await section.getByRole('button', { name: /^Fatto: Unisci .* per Rossi/ }).click();
+  await section.getByRole('button', { name: /^Non fatto: Aggiungi .* per Rossi/ }).click();
+  assert.equal((await saved(page)).res[2].left, 1270);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a table brought from storage is a row with "Fatto" and "Non fatto"', async () => {
+  const state = moving(example);
+  // Asked for at 21:00 for Bianchi, due at 22:00.
+  state.res.push({ id: 4, n: 'Bianchi', t: '22:00', d: 90, p: 4, r: '', sh: 'A' });
+  state.tables.push(table({ id: 'g', x: 1800, y: 800, k: 1, p: 4, brought: 1260 }));
+  const { page, context, errors, section } = await open(state);
+  await view(section, 'Spostamenti');
+  const brought = list(section).filter({ hasText: 'per Bianchi' });
+  assert.match(
+    await brought.innerText(),
+    /22:00[\s\S]*Aggiungi .* per Bianchi\s+4 persone alle 22:00\s+1 tavolo da aggiungere/,
+  );
+  await section.getByRole('button', { name: /^Fatto: Aggiungi .* per Bianchi/ }).click();
+  assert.equal((await saved(page)).tables[6].carried, true);
+  assert.match(await brought.innerText(), /fatto/);
+  await section.getByRole('button', { name: /^Non fatto: Aggiungi .* per Bianchi/ }).click();
+  assert.equal((await saved(page)).tables[6].carried, undefined);
+  await brought.getByRole('button', { name: /22:00/ }).click();
+  const card = section.getByRole('group', { name: 'Spostamento' });
+  assert.match(await card.innerText(), /Aggiungi 1 tavolo/);
+  assert.equal(await section.locator('.move-made').count(), 1);
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -306,7 +432,16 @@ test('bug 49: a chosen time says so, and one touch goes back to now', async () =
   assert.equal(await back.count(), 0);
   await section.getByRole('slider', { name: 'Ora della serata' }).focus();
   await page.keyboard.press('ArrowRight');
-  assert.match(await capsule(section), /21:15\s+scelta/);
+  assert.match(await capsule(section), /21:15\s*, scelta/);
+  // The way back stands under play, in the card of the chart.
+  assert.equal(
+    await section
+      .locator('.evening-chart')
+      .getByRole('button', { name: /^Torna/ })
+      .count(),
+    1,
+  );
+  assert.equal(await section.locator('.evening-capsule button').count(), 0);
   await back.click();
   assert.match(await capsule(section), /21:10\s+4 seduti/);
   assert.equal(await back.count(), 0);
@@ -468,4 +603,56 @@ test('on another day no bar is late', async () => {
   await section.locator('.times .bar').first().waitFor();
   assert.equal(await section.locator('.times .bar.late').count(), 0);
   await context.close();
+});
+
+test('point 8: in Spostamenti the chosen time stays at the top, with the way back', async () => {
+  for (const options of [PHONE, TABLET]) {
+    const { page, context, errors, section } = await open(undefined, options);
+    await section.getByRole('slider', { name: 'Ora della serata' }).focus();
+    await page.keyboard.press('ArrowRight');
+    await view(section, 'Spostamenti');
+    assert.match(await capsule(section), /21:15\s*, scelta\s+\d+ sedut/);
+    const back = section.locator('.evening-capsule').getByRole('button', { name: 'Torna ad adesso, 21:10' });
+    const box = await back.boundingBox();
+    assert.ok(box.width >= 44 && box.height >= 44);
+    await back.click();
+    assert.match(await capsule(section), /21:10\s+2 spostamenti da fare/);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('Pianta and Serata have the same card: play does not move, the way back is its size', async () => {
+  for (const options of [PHONE, TABLET, SMALL_TABLET]) {
+    const { page, context, errors, section } = await open(undefined, options);
+    const measure = (card) =>
+      card.evaluate((e) => {
+        const top = e.getBoundingClientRect().top;
+        const keys = [...e.querySelectorAll('.chart-keys button')].map((b) => {
+          const r = b.getBoundingClientRect();
+          // 44 for the finger, a clear pixel around the circle.
+          const clear = getComputedStyle(b).borderTopWidth;
+          return [r.width, r.height, r.y - top, clear];
+        });
+        return { height: e.getBoundingClientRect().height, keys };
+      });
+    const one = await measure(section.locator('.evening-chart'));
+    assert.equal(one.keys.length, 1);
+    await section.getByRole('slider', { name: 'Ora della serata' }).focus();
+    await page.keyboard.press('ArrowRight');
+    const two = await measure(section.locator('.evening-chart'));
+    const [play, back] = two.keys;
+    assert.deepEqual(play, one.keys[0]);
+    assert.deepEqual([play[0], play[1], back[0], back[1], play[3], back[3]], [44, 44, 44, 44, '1px', '1px']);
+    assert.equal(back[2] - play[2], 52, 'circles of 42, 10 apart');
+    await page.getByRole('tab', { name: 'Pianta' }).click();
+    const plan = page.getByRole('tabpanel', { name: 'Pianta' });
+    await plan.locator('.time-pill').click();
+    assert.deepEqual(await measure(plan.locator('.evening-chart')), two);
+    // Its own way back is in the card alone, and there is no title nor X.
+    assert.equal(await plan.getByRole('button', { name: /^Torna/ }).count(), 1);
+    assert.equal(await plan.getByRole('button', { name: 'Chiudi', exact: true }).count(), 0);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
 });

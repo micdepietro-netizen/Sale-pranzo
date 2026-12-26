@@ -1448,17 +1448,6 @@ test('a space is saved as soon as the button is pressed', async () => {
 const ASKS = 'Le modifiche alle prenotazioni fatte dopo si perdono.';
 const booked = { id: 1, n: 'Verdi', t: '20:30', p: 4, d: 120, r: '', sh: 'A' };
 
-/** One more person in the only group, from its panel. */
-async function onePerson(page) {
-  await tab(page, 'Prenotazioni').click();
-  const list = page.getByRole('tabpanel', { name: 'Prenotazioni', exact: true });
-  await list.getByRole('listitem').getByRole('button').first().click();
-  await button(dialog(page).getByRole('group', { name: 'Persone', exact: true }), 'Una persona in più').click();
-  await button(dialog(page), 'Chiudi').click();
-  await dialog(page).waitFor({ state: 'detached' });
-  await tab(page, 'Pianta').click();
-}
-
 test('"Annulla" asks before it drops changes made after an opening', async () => {
   const scen = { Vigilia: { ...evening(1e12, [at(700, 700)]), res: [booked] } };
   const { page, context, errors } = await openMore(
@@ -1470,14 +1459,19 @@ test('"Annulla" asks before it drops changes made after an opening', async () =>
   await button(rowOf(page, 'Vigilia'), 'Apri').click();
   await button(dialog(page), 'Apri').click();
   await rowOf(page, 'Vigilia').getByText('aperta').waitFor();
-  await onePerson(page);
+  // A change that is no step of its own: a group added.
+  await tab(page, 'Prenotazioni').click();
+  await button(page.getByRole('tabpanel', { name: 'Prenotazioni' }), 'Aggiungi').click();
+  await button(dialog(page), 'Chiudi').click();
+  await dialog(page).waitFor({ state: 'detached' });
+  await tab(page, 'Pianta').click();
   await button(page, 'Annulla').click();
   assert.equal(await question.getByRole('heading').textContent(), 'Torni alla serata «31/12»?');
   assert.ok(await question.getByText(ASKS, { exact: true }).isVisible());
   assert.equal(await button(question, 'Torna indietro').getAttribute('class'), 'primary');
   await button(question, 'Annulla').click();
   await question.waitFor({ state: 'detached' });
-  assert.equal((await state(page)).res[0].p, 5);
+  assert.equal((await state(page)).res.length, 2);
   await button(page, 'Annulla').click();
   await button(question, 'Torna indietro').click();
   await question.waitFor({ state: 'detached' });

@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import browserHelpers from '../browser.cjs';
 import timed from './timed.cjs';
+import liveHelpers from './live.cjs';
 
 const { APP, launch, openApp } = browserHelpers;
 const { PHONE, TABLET, timedState } = timed;
+const { mark } = liveHelpers;
 
 let browser;
 before(async () => {
@@ -152,8 +154,15 @@ test('bug 37: the panel does not move while the answer is asked again', async ()
 });
 
 test('bug 39: in the evening a new booking starts from the next half hour, and a past time says so', async () => {
+  // Verdi holds the only table there is: the room is in service and has no other.
   const app = await open(
-    (s) => ({ ...s, tables: [], res: [booking(1, 'Verdi', '22:00', 2)], nid: 9, sim: { ...s.sim, stock: 60 } }),
+    (s) => ({
+      ...s,
+      tables: [table(150, 2, 1)],
+      res: [booking(1, 'Verdi', '22:00', 2)],
+      nid: 9,
+      sim: { ...s.sim, stock: 2 },
+    }),
     { now: timed.NOW },
   );
   const { page } = app;
@@ -162,6 +171,37 @@ test('bug 39: in the evening a new booking starts from the next half hour, and a
   await panel(page).getByLabel('Ora di arrivo').fill('20:30');
   await seen(panel(page).getByText('Le 20:30 sono già passate'));
   assert.equal(await panel(page).getByText('tutto pieno').count(), 0);
+  await finish(app);
+});
+
+test('in the evening, with no group at a table, a place at a past time is still found', async () => {
+  const app = await open(
+    (s) => ({ ...s, tables: [], res: [booking(1, 'Verdi', '22:00', 2)], nid: 9, sim: { ...s.sim, stock: 60 } }),
+    { now: timed.NOW },
+  );
+  const { page } = app;
+  await button(page, 'Aggiungi').click();
+  await panel(page).getByLabel('Ora di arrivo').fill('20:30');
+  await seen(panel(page).getByText("C'è posto alle 20:30"));
+  await finish(app);
+});
+
+test('in service a group added with the tables taken has a table from storage', async () => {
+  const sim = { date: '2026-12-24', stock: 60 };
+  const app = await open(
+    (s) => ({
+      ...s,
+      tables: [table(150, 2, 1)],
+      res: [booking(1, 'Verdi', '21:00', 4)],
+      nid: 9,
+      sim: { ...s.sim, ...sim },
+    }),
+    { now: timed.NOW },
+  );
+  const { page } = app;
+  await button(page, 'Aggiungi').click();
+  await panel(page).getByLabel('Ora di arrivo').fill('22:00');
+  await seen(panel(page).getByText("C'è posto alle 22:00"));
   await finish(app);
 });
 
@@ -345,5 +385,77 @@ test('the sheet of a booking without a table opens with room for the answer: not
     assert.equal(await hidden(), 0);
     await close(page);
   }
+  await finish(app);
+});
+
+test('opening a group that never came, its time over, brings no table from storage', async () => {
+  const res = [booking(1, 'Verdi', '20:30', 2), booking(2, 'Bassi', '19:30', 4, { d: 90 })];
+  const app = await open(small([table(150, 1, 1)], res, { date: '2026-12-24', stock: 60 }), { now: timed.NOW });
+  const { page } = app;
+  const before = (await state(page)).tables;
+  await row(page, 'Bassi').click();
+  await seen(panel(page).getByText('Le 19:30 sono già passate'));
+  await close(page);
+  await page.waitForTimeout(1500);
+  assert.deepEqual((await state(page)).tables, before);
+  await finish(app);
+});
+
+/** A couple at its table and six still without one, who asked to be divided on two. */
+const divided = () =>
+  small([table(150, 1, 1)], [booking(1, 'Verdi', '21:00', 2), booking(2, 'Bassi', '22:00', 6, { tv: 2 })], {
+    date: '2026-12-24',
+    stock: 60,
+  });
+const tablesOf = async (page, id) => (await state(page)).tables.filter((t) => t.p === id).length;
+
+test('in service a group that asked to be divided has both tables from storage, in Prenotazioni', async () => {
+  const app = await open(divided(), { now: timed.NOW });
+  const { page } = app;
+  await row(page, 'Bassi').click();
+  await seen(panel(page).getByText("C'è posto alle 22:00"));
+  await close(page);
+  await waitTables(page, 2);
+  assert.equal(await tablesOf(page, 2), 2);
+  await finish(app);
+});
+
+test('in service "Disponi" gives a group that asked to be divided both its tables', async () => {
+  const app = await open(divided(), { now: timed.NOW, size: TABLET });
+  const { page } = app;
+  await button(page, 'Disponi i tavoli').click();
+  await waitTables(page, 2);
+  assert.equal(await tablesOf(page, 2), 2);
+  await finish(app);
+});
+
+test('in service a group late takes at once the table another group has left, also once arrived', async () => {
+  const res = [
+    booking(1, 'Verdi', '21:00', 4),
+    booking(2, 'Gialli', '19:30', 4, { arr: 1170, left: 1245 }),
+    booking(3, 'Bassi', '21:00', 4),
+  ];
+  const app = await open(small([table(150, 2, 1), table(600, 2, 2)], res, { date: '2026-12-24', stock: 60 }), {
+    now: timed.NOW,
+  });
+  const { page } = app;
+  await row(page, 'Bassi').click();
+  await seen(panel(page).getByText("C'è posto alle 21:00"));
+  await close(page);
+  await waitTables(page, 3);
+  const given = async () => (await state(page)).tables.filter((t) => t.p === 3).map((t) => [t.x, t.y, t.s]);
+  const before = await given();
+  // From when the table is ready again, 21:05.
+  assert.deepEqual(before, [[600, 200, 1265]]);
+  await page.getByRole('tab', { name: 'Pianta', exact: true }).click();
+  // Time for the check of the whole evening, which runs off the drawing.
+  await page.waitForTimeout(1500);
+  assert.doesNotMatch(
+    await page.locator('#section-plan .problem-dot').getAttribute('aria-label'),
+    /non pronto|problemi/,
+  );
+  await mark(page, 'Bassi', 'Arrivato');
+  assert.deepEqual(await given(), before);
+  assert.equal(await page.getByText('non è pronto').count(), 0);
   await finish(app);
 });

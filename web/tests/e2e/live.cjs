@@ -18,11 +18,15 @@ async function openList(page) {
 /** Longer than the moment a press does nothing for after a mark or a new sheet. */
 const settle = (page) => page.waitForTimeout(600);
 
-/** Presses the button of the row of a group: "Arrivato", "Andato via" or "È ancora qui". */
+/**
+ * Presses the button of the row of a group: "Arrivato", "Andato via" or "È ancora qui".
+ * On a tablet the first two are arrows, named with the group too.
+ */
 async function mark(page, name, button) {
   await openList(page);
   await settle(page);
-  await row(page, name).getByRole('button', { name: button, exact: true }).click();
+  const called = new RegExp(`^${button}(, ${name})?$`);
+  await row(page, name).getByRole('button', { name: called }).click();
 }
 
 /**

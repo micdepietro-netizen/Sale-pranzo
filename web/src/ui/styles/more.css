@@ -16,15 +16,16 @@
   bottom: 0;
   overflow: hidden auto;
 }
+/* Its boxes end where the bar under them does. */
 .more.two .more-list {
   left: 0;
-  width: calc(var(--bar-width) + 8px);
+  width: calc(var(--left) + var(--bar-width) + 8px);
   padding: var(--top) 8px var(--under-bar) var(--left);
 }
 .more.two .more-page {
-  left: calc(var(--bar-width) + 8px);
+  left: calc(var(--left) + var(--bar-width) + 8px);
   right: 0;
-  padding: var(--top) 24px var(--top) 28px;
+  padding: var(--top) 24px var(--top) 12px;
 }
 .more h1 {
   /* As high as the title of Prenotazioni. */
@@ -69,7 +70,7 @@
   pointer-events: none;
 }
 .more.two .more-fade {
-  width: calc(var(--bar-width) + 8px);
+  width: calc(var(--left) + var(--bar-width) + 8px);
 }
 /* Over the fade and over a text page. Only here: elsewhere a sheet covers the bar. */
 .shell:has(.more, .text-page) .tabbar {
@@ -107,7 +108,7 @@
 }
 .more-group {
   margin: 0;
-  padding: 16px 6px 7px;
+  padding: 16px 8px 7px;
   font-size: 1.0625rem;
   letter-spacing: -0.02em;
 }

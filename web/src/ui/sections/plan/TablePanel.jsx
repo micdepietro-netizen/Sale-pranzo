@@ -20,8 +20,8 @@ import { LateNotice } from '../bookings/Presence.jsx';
 const ROOM_CLASSES = ['saletta', 'rettangolare', 'quadrata'];
 const LONGEST = 14;
 const LONGEST_ARM = 10;
-/** The tallest table drawn in the card, in pixels, so that the whole card fits: phone, tablet. */
-const DRAWN = [78, 102];
+/** The tallest table drawn in the card of a phone, in pixels, so that the whole card fits. */
+const DRAWN = 78;
 
 const count = (n, one, many) => `${n} ${+n === 1 ? one : many}`;
 
@@ -138,14 +138,42 @@ function Groups({ table, onDone }) {
   );
 }
 
-function Controls({ table: t, seats, room, free, onGroup, groupButton, onDelete, onSeats }) {
+/** What is done with the whole table: at the bottom of the card. */
+function Actions({ table: t, onGroup, groupButton, onDelete }) {
+  return (
+    <div class="actions">
+      <button type="button" onClick={rotate}>
+        <Icon name="rotate-cw" />
+        Ruota
+      </button>
+      <button
+        type="button"
+        aria-pressed={t.lock ? 'true' : 'false'}
+        onClick={() => change((u) => (u.lock = u.lock ? 0 : 1), false)}
+      >
+        <Icon name="lock" />
+        {t.lock ? 'Fissato' : 'Fissa'}
+      </button>
+      <button type="button" onClick={onGroup} ref={groupButton}>
+        <Icon name="users" />
+        Gruppo
+      </button>
+      <button type="button" class="delete" onClick={onDelete}>
+        <Icon name="trash-2" />
+        Elimina
+      </button>
+    </div>
+  );
+}
+
+function Controls({ table: t, drawing, onSeats, actions }) {
   const s = shape(t);
   const sh = t.sh || 'I';
   const manual = !!t.manual;
   const mirrored = mirrorsOf(t);
   return (
     <>
-      <TableDrawing table={t} seats={seats} room={room} free={free} onHead={toggleHead} tallest={DRAWN[+wide.value]} />
+      {drawing}
       <Segmented label="Forma" options={SHAPES} value={sh} onChange={reshape} />
       <div class="card sizes">
         <div class="sizes-line">
@@ -200,33 +228,12 @@ function Controls({ table: t, seats, room, free, onGroup, groupButton, onDelete,
           onClick={onSeats}
         />
       </div>
-      <div class="actions">
-        <button type="button" onClick={rotate}>
-          <Icon name="rotate-cw" />
-          Ruota
-        </button>
-        <button
-          type="button"
-          aria-pressed={t.lock ? 'true' : 'false'}
-          onClick={() => change((u) => (u.lock = u.lock ? 0 : 1), false)}
-        >
-          <Icon name="lock" />
-          {t.lock ? 'Fissato' : 'Fissa'}
-        </button>
-        <button type="button" onClick={onGroup} ref={groupButton}>
-          <Icon name="users" />
-          Gruppo
-        </button>
-        <button type="button" class="delete" onClick={onDelete}>
-          <Icon name="trash-2" />
-          Elimina
-        </button>
-      </div>
+      {actions}
     </>
   );
 }
 
-export function TablePanel({ lowered, onCover, svgRef }) {
+export function TablePanel({ lowered, onCover, svgRef, problem }) {
   // Redraw when ctx changes.
   void rev.value;
   const { S, sel } = ctx;
@@ -254,7 +261,7 @@ export function TablePanel({ lowered, onCover, svgRef }) {
     if (seating && !seatsOpen) setSeating(null);
   }, [seating, seatsOpen]);
   const show = (table) => (event) => {
-    refocus.current = event?.detail === 0 || !!body.current.contains(document.activeElement);
+    refocus.current = event?.detail === 0 || !!body.current.closest('.panel').contains(document.activeElement);
     setChoosing(table);
   };
 
@@ -277,7 +284,12 @@ export function TablePanel({ lowered, onCover, svgRef }) {
   const subtitle = res ? (
     <>
       {whole(people, 'persona', 'persone')}
-      {res.t && ' alle ' + res.t}
+      {res.t && (
+        <>
+          {' '}
+          <span class="unbroken">alle {res.t}</span>
+        </>
+      )}
       {+people !== g.n && <>, {places}</>}
     </>
   ) : (
@@ -285,7 +297,23 @@ export function TablePanel({ lowered, onCover, svgRef }) {
   );
 
   const title = res ? groupName(res.n) : 'Tavolo libero';
-  const badge = <span class={'badge ' + (late ? 'late' : room)}>{g.id}</span>;
+  // Red as on the plan.
+  const bad = late || problem;
+  const badge = <span class={'badge ' + (bad ? 'late' : room)}>{g.id}</span>;
+  const tablet = wide.value;
+  const drawing = (
+    <TableDrawing
+      table={t}
+      seats={g.ch}
+      room={room}
+      free={!res}
+      bad={bad}
+      onHead={toggleHead}
+      tallest={DRAWN}
+      big={tablet}
+    />
+  );
+  const actions = <Actions table={t} onGroup={show(t)} groupButton={groupButton} onDelete={remove} />;
 
   const panelOfTable = (
     <Panel
@@ -298,6 +326,9 @@ export function TablePanel({ lowered, onCover, svgRef }) {
       lowered={lowered}
       onCover={onCover}
       disabled={!!busy.value}
+      full={tablet}
+      beside={tablet && drawing}
+      foot={tablet && !chooser && actions}
     >
       <div class="panel-content" ref={body}>
         {chooser ? (
@@ -307,12 +338,8 @@ export function TablePanel({ lowered, onCover, svgRef }) {
             {res && <LateNotice id={res.id} />}
             <Controls
               table={t}
-              seats={g.ch}
-              room={room}
-              free={!res}
-              onGroup={show(t)}
-              groupButton={groupButton}
-              onDelete={remove}
+              drawing={!tablet && drawing}
+              actions={!tablet && actions}
               onSeats={() => setSeating({ table: t, sides: sideCount(t) })}
             />
           </>
@@ -330,6 +357,7 @@ export function TablePanel({ lowered, onCover, svgRef }) {
           name={res && groupName(res.n)}
           room={room}
           free={!res}
+          bad={bad}
           onClose={() => setSeating(null)}
         />
       )}

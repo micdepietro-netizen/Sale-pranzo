@@ -235,6 +235,14 @@ function gone(name, onScreen = ctx.S.name === name) {
   live.render();
 }
 
+/** The plan on screen is that evening, with these changes in it. */
+function onPlan(name, ops) {
+  // With "opened", it is a copy of this device that has the same name.
+  if (ctx.S.name !== name || ctx.S.opened) return false;
+  const doc = toDoc(ctx.S, newTableId);
+  return !diff(doc, applyOps(doc, ops)).length;
+}
+
 /** The evening this tab records or would open again, if any. */
 const toReopen = () => live.offline?.name ?? lastOpen.get(live.session.server);
 
@@ -324,7 +332,9 @@ async function sendWaiting() {
           store: store(),
           listening: () => false,
           onChange: () => {},
-          onStatus: (status) => status === 'gone' && gone(name, false),
+          // A page closed while it was being told may have forgotten only which
+          // evening was open: the plan it left still has the changes.
+          onStatus: (status) => status === 'gone' && gone(name, onPlan(name, kept.ops)),
           onConflicts,
           onUnsure,
           later: () => {},

@@ -886,11 +886,13 @@ test('80: "Ferma" in the last half second stops all the same', async () => {
 
 test('81: "Annulla" also takes back what the arrangement said of the groups left out', async () => {
   const check = async (page) => {
-    const said = () => page.locator('.evening-state').innerText();
+    const said = () => page.locator('#section-plan .problem-dot').getAttribute('aria-label');
     await arrange(page).click();
     await searched(page);
     await button(region(page), 'Tieni questa').click();
-    await page.waitForFunction(() => /Senza posto|problemi/.test(document.querySelector('.evening-state').textContent));
+    await page.waitForFunction(() =>
+      /Senza posto|problemi/.test(document.querySelector('#section-plan .problem-dot').ariaLabel),
+    );
     await button(page, 'Annulla').click();
     assert.deepEqual(await places(page), []);
     await page.waitForTimeout(500);
@@ -927,6 +929,43 @@ test('"Disponi i tavoli" proposes who changes table to seat the one left out', a
   await idle(page);
   const after = await state(page);
   assert.equal(new Set(after.tables.map((t) => t.p).filter((p) => p != null)).size, 18);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('when nobody gets a table the card says so and "OK" only closes it', async () => {
+  const tables = [table(1600, 2, 1)];
+  const res = [group(1, 'Rossi', 4), group(2, 'Bianchi', 8)];
+  for (const size of [PHONE, TABLET]) {
+    const { page, context, errors } = await openApp(browser, { ...size, ...saved(tables, res, { stock: 2 }) });
+    await arrange(page).click();
+    await searched(page);
+    await page.getByText('Nessun posto', { exact: true }).first().waitFor();
+    const text = await page.locator('body').innerText();
+    assert.doesNotMatch(text, /Tavoli assegnati|Chi aveva un tavolo|Tieni|sulla pianta/);
+    const before = await places(page);
+    await button(page, 'OK').click();
+    await page.getByText('Nessun posto', { exact: true }).first().waitFor({ state: 'detached' });
+    assert.deepEqual(await places(page), before);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('who is at the door keeps the table "Disponi" gave, whatever larger group is still to come', async () => {
+  const state = await timedState(browser);
+  state.tables = [table(1600, 1, 1, { id: 'T1', h: [1, 1] })];
+  state.res = [
+    group(1, 'Rossi', 2, { d: 180 }),
+    group(2, 'Bianchi', 2, { t: '20:15', arr: 1214 }),
+    group(3, 'Neri', 8, { t: '22:00' }),
+  ];
+  state.nid = 9;
+  state.sim.stock = 4;
+  const { page, context, errors } = await openTimed(browser, { ...PHONE, state, now: at('20:15') });
+  await arrange(page).click();
+  await searched(page);
+  assert.ok((await page.evaluate(() => JSON.parse(localStorage.getItem('simSale2')))).tables.some((t) => t.p === 2));
   assert.deepEqual(errors, []);
   await context.close();
 });

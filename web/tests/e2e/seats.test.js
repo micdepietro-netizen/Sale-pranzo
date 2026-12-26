@@ -83,7 +83,11 @@ test('the card: drawing, shape, the measures on two lines, the switches, the act
     const parts = await card(page)
       .locator('.panel-content > *')
       .evaluateAll((all) => all.map((e) => e.className));
-    assert.deepEqual(parts, ['art-box', 'segmented', 'card sizes', 'card', 'actions']);
+    const column = ['art-box', 'segmented', 'card sizes', 'card', 'actions'];
+    // A tablet draws the table beside the column, and keeps the actions at its bottom.
+    assert.deepEqual(parts, options === TABLET ? column.slice(1, -1) : column);
+    assert.equal(await card(page).locator('.art').count(), 1);
+    assert.equal(await card(page).locator('.actions button').count(), 4);
     assert.equal(await card(page).locator('.sizes-line').count(), 2);
     assert.match(await card(page).getByRole('group', { name: 'Moduli' }).locator('b').textContent(), /^6 Moduli/);
     assert.equal(await card(page).getByRole('group', { name: 'Braccio' }).locator('b').textContent(), '2 Braccio');
@@ -419,13 +423,30 @@ test('the minus and plus of the card and of the popup are wide enough for a fing
   for (const options of [SMALL, PHONE, TABLET, screen(960, 600)]) {
     const app = await open(options, [{ ...U, manual: 1, sides: Array(8).fill(null) }]);
     const { page } = app;
-    const sizes = (scope) =>
+    const sizes = (scope, least) =>
       scope
         .locator('.stepper .round')
-        .evaluateAll((all) => all.map((e) => [e.offsetWidth, e.offsetHeight]).filter(([w, h]) => w < 40 || h < 34));
-    assert.deepEqual(await sizes(card(page)), []);
+        .evaluateAll(
+          (all, least) => all.map((e) => [e.offsetWidth, e.offsetHeight]).filter(([w, h]) => w < least || h < 34),
+          least,
+        );
+    // The narrow panel of a small tablet draws them narrower, for Moduli and Braccio to
+    // stand side by side; what the finger gets stays 44.
+    assert.deepEqual(await sizes(card(page), options.viewport.width === 960 ? 36 : 40), []);
+    const finger = await card(page)
+      .locator('.stepper .round')
+      .evaluateAll((all) =>
+        all.map((e) => {
+          const after = getComputedStyle(e, '::after');
+          return e.offsetWidth - parseFloat(after.left) - parseFloat(after.right);
+        }),
+      );
+    assert.ok(
+      finger.every((w) => w >= 44),
+      `${finger}`,
+    );
     await byside(page).click();
-    assert.deepEqual(await sizes(popup(page)), []);
+    assert.deepEqual(await sizes(popup(page), 40), []);
     await end(app);
   }
 });

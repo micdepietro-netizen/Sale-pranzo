@@ -245,6 +245,57 @@ test('found deleted at opening: nothing done from then on is recorded, however s
   assert.equal(xOf('31/12', 'a'), 1500);
 });
 
+test('deleted, and forgotten which evening was open before it was said: the plan left has the changes', async () => {
+  lose();
+  move('a', 1525);
+  await wait();
+  // The page dies while it handles "deleted", after the first thing it writes.
+  closePage();
+  live.offline = null;
+  items.delete('simSaleServer:open');
+  items.delete('simSaleServer:shared');
+  server.delete('31/12');
+  down = false;
+  await startServer(later);
+  await wait(500);
+  assert.match(lastingText(lasting.value), /: le modifiche ora restano su questo\.$/);
+  assert.equal(ctx.S.tables.find((t) => t.id === 'a').x, 1525);
+  assert.equal(await waitingCount(), 0);
+});
+
+test('deleted with changes that the plan on screen does not have: they were not sent', async () => {
+  lose();
+  move('a', 1525);
+  await wait();
+  closePage();
+  live.offline = null;
+  items.delete('simSaleServer:open');
+  items.delete('simSaleServer:shared');
+  ctx.S.tables.find((t) => t.id === 'a').x = 1500;
+  server.delete('31/12');
+  down = false;
+  await startServer(later);
+  await wait(500);
+  assert.match(lastingText(lasting.value), /: le tue modifiche non sono state inviate\.$/);
+});
+
+test('deleted with an older copy of the same name on screen: the changes were not sent', async () => {
+  // The copy does not have the table either, but it is another evening.
+  ctx.S.scen['31/12'] = { tables: [table('z', 2000)], res: [], zones: [], savedAt: 1 };
+  lose();
+  ctx.S.tables.splice(1, 1);
+  ctx.refresh();
+  await wait();
+  await reopenPage();
+  await actions.open('31/12');
+  server.delete('31/12');
+  down = false;
+  await retry();
+  await hello();
+  await wait(500);
+  assert.match(lastingText(lasting.value), /: le tue modifiche non sono state inviate\.$/);
+});
+
 test('a change made while the evening is being opened again is not lost', async () => {
   const read = api.get;
   let release;

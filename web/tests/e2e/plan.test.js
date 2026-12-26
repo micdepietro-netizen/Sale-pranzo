@@ -23,7 +23,8 @@ after(async () => {
 const plan = (page) => page.getByRole('group', { name: 'Pianta delle tre sale con i tavoli' });
 const table = (page, id) => page.locator(`[data-table="${id}"]`);
 /** Waits for the view to stop moving. */
-const settled = (page) => page.waitForFunction(() => document.getAnimations().length === 0);
+const settled = (page) =>
+  page.waitForFunction(() => document.getAnimations().every((a) => a.animationName === 'problem-pulse'));
 const saved = (state) => ({
   init: [(s) => localStorage.setItem('simSale2', s), JSON.stringify(state)],
 });
@@ -317,13 +318,14 @@ test('the group line is left out rather than drawn under 9 px', async () => {
   await context.close();
 });
 
-test('the room names follow the text size, and the strip scrolls', async () => {
+test('the room names follow the text size up to where they fill the strip', async () => {
   const { page, context } = await openApp(browser, PHONE);
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
   const button = page.getByRole('button', { name: 'Tutte' });
-  assert.equal(await button.evaluate((e) => getComputedStyle(e).fontSize), '27px');
+  // 3.75% of the 412 of the screen, where the four rooms fill the strip.
+  assert.equal(await button.evaluate((e) => getComputedStyle(e).fontSize), '15.45px');
   const strip = page.getByRole('group', { name: 'Sale', exact: true });
-  assert.ok(await strip.evaluate((e) => e.scrollWidth > e.clientWidth && getComputedStyle(e).overflowX === 'auto'));
+  assert.ok(await strip.evaluate((e) => e.scrollWidth <= e.clientWidth && getComputedStyle(e).overflowX === 'auto'));
   await context.close();
 });
 
@@ -713,7 +715,11 @@ test('undo restores the tables, and is disabled with nothing to undo', async () 
     const { page, context, errors } = await two(options);
     const undo = button(page, 'Annulla');
     assert.ok(await undo.isDisabled());
-    await choose(page, 'Q1');
+    // Under the card of a tablet the keys change nothing: there it is only marked.
+    if (options === TABLET) {
+      await table(page, 'Q1').click();
+      await table(page, 'Q1').focus();
+    } else await choose(page, 'Q1');
     await page.keyboard.press('Delete');
     assert.equal((await tables(page)).length, 1);
     await undo.click();
@@ -833,8 +839,7 @@ test('during a drag the editing keys and Escape do nothing', async () => {
 
 test('editing keys act only from the touched table or the drawing', async () => {
   const { page, context, errors } = await two();
-  await table(page, 'Q2').focus();
-  await page.keyboard.press('Enter');
+  await table(page, 'Q2').click();
   await table(page, 'Q1').focus();
   const start = await places(page);
   for (const key of ['ArrowRight', 'r', 'Delete']) await page.keyboard.press(key);

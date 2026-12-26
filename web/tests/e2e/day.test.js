@@ -17,9 +17,9 @@ after(async () => {
 });
 
 const planOf = (page) => page.getByRole('tabpanel', { name: 'Pianta' });
-const capsule = (page) => planOf(page).locator('.evening-name');
+const dot = (page) => planOf(page).locator('.problem-dot');
 const says = (page, text) =>
-  page.waitForFunction((t) => document.querySelector('.evening-state > span:last-child').textContent === t, text);
+  page.waitForFunction((t) => document.querySelector('#section-plan .problem-dot').ariaLabel === t, text);
 const listed = async (page) => (await page.locator('.checks .row-text').allTextContents()).map((text) => text.trim());
 
 for (const [device, options] of [
@@ -47,9 +47,9 @@ for (const [device, options] of [
     state.sim.stock = 40;
     const { page, context, errors } = await openTimed(browser, { ...options, state });
     await page.waitForFunction(() =>
-      /^\d+ problemi$/.test(document.querySelector('.evening-state').textContent.slice(1)),
+      /^\d+ problemi$/.test(document.querySelector('#section-plan .problem-dot').ariaLabel),
     );
-    await capsule(page).click();
+    await dot(page).click();
     const rows = await listed(page);
     assert.ok(rows.includes('Servono 51 tavoli da 80 × 80, ne avete 40'), rows.join('\n'));
     assert.ok(rows.includes('R5: Colombo doveva liberare alle 20:45'), rows.join('\n'));
@@ -64,3 +64,21 @@ for (const [device, options] of [
     await context.close();
   });
 }
+
+test('who waits for a table still taken is named with it, and a touch goes there', async () => {
+  const state = await timedState(browser);
+  // Gallo, after Colombo at R5, booked at 21:00; at 21:10 Colombo is still there.
+  state.res.find((r) => r.n === 'Gallo').t = '21:00';
+  const { page, context, errors } = await openTimed(browser, { ...PHONE, state });
+  await says(page, '2 problemi');
+  await dot(page).click();
+  const rows = await listed(page);
+  assert.ok(rows.includes('R5: Gallo attende, prenotazione 21:00'), rows.join('\n'));
+  assert.ok(rows.includes('R5: Colombo doveva liberare alle 20:45'), rows.join('\n'));
+  assert.equal(rows.filter((r) => r.includes('non è pronto')).length, 0, rows.join('\n'));
+  await page.locator('.checks .row', { hasText: 'Gallo attende' }).click();
+  await page.locator('.checks').waitFor({ state: 'detached' });
+  assert.match(await planOf(page).locator('[data-table="R5"]').getAttribute('aria-label'), /in ritardo/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

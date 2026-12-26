@@ -62,6 +62,12 @@ async function pick(page, id) {
   await table(page, id).focus();
 }
 
+/** Marks a table with no card, whose film leaves the plan out of reach of the keys. */
+async function mark(page, id) {
+  await table(page, id).click({ force: true });
+  await table(page, id).focus();
+}
+
 /** Anna drags Q2 while Marco does `other`; then she lets go and takes it back. */
 async function dragWhile(name, other, arrived) {
   const a = await open(true);
@@ -109,7 +115,7 @@ test('another table moved elsewhere during the drag', async () => {
   await dragWhile(
     'altro',
     async (page) => {
-      await pick(page, 'Q5');
+      await mark(page, 'Q5');
       await page.keyboard.press('Shift+ArrowUp');
     },
     () => JSON.parse(localStorage.getItem('simSale2')).tables.some((t) => t.p === 13 && t.y === 1160),

@@ -59,7 +59,7 @@ func (u *Updater) Run(ctx context.Context, mode Mode) error {
 	u.report(Checking, current, latest, "")
 	rel, err := u.Releases.Latest(ctx)
 	if err != nil {
-		return fail("Non riesco a leggere l'ultima versione da GitHub.", err)
+		return fail("Non riesco a leggere l’ultima versione da GitHub.", err)
 	}
 	latest = rel.Tag
 	have, err := release.ParseVersion(current)

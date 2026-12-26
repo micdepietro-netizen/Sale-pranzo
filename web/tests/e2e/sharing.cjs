@@ -8,7 +8,7 @@ const people = (page) => page.getByRole('list', { name: 'Persone collegate' }).g
 const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('simSale2')));
 
 /** Waits for a text to be on screen. */
-const says = (page, text, timeout = 60000) => page.getByText(text).first().waitFor({ state: 'visible', timeout });
+const says = (page, text, timeout = 20000) => page.getByText(text).first().waitFor({ state: 'visible', timeout });
 /** The state of shared editing is "collegato". */
 const connected = (page) =>
   page
@@ -74,6 +74,17 @@ async function choose(page, id) {
   await table(page, id).focus();
 }
 
+/**
+ * Marks a table with a click, which opens no card, and gives it the focus: there
+ * the keys act, on a tablet too, whose card leaves the plan out of their reach.
+ */
+async function mark(page, id) {
+  await tab(page, 'Pianta');
+  await table(page, id).waitFor();
+  await table(page, id).click({ force: true });
+  await table(page, id).focus();
+}
+
 /** Waits until the saved state of the page passes check(state, args). */
 async function until(page, check, args) {
   await page.waitForFunction(
@@ -98,6 +109,7 @@ async function labelOf(page, id) {
 
 module.exports = {
   labelOf,
+  mark,
   at,
   back,
   button,

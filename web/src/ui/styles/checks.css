@@ -1,103 +1,23 @@
 /* The capsule with the checks, the distances, the road view and the list. */
 
-/* Over walls and tables the red words need the ground of a sheet. */
-button.evening-name:has(.bad) {
-  background: var(--glass-sheet-top);
-}
-@media (prefers-reduced-transparency: reduce) {
-  button.evening-name:has(.bad) {
-    background: var(--glass-solid);
-  }
-}
 button.evening-name {
   align-items: flex-start;
   text-align: left;
   padding-block: 7px;
 }
-.evening-title,
-.evening-state {
+.evening-title {
   display: flex;
   align-items: center;
+  gap: 4px;
   max-width: 100%;
 }
-.evening-title {
-  gap: 4px;
+/* A long name is cut with dots, beside its sign. */
+.evening-title b {
+  min-width: 0;
 }
 .evening-title .icon svg {
   width: 16px;
   height: 16px;
-}
-.evening-state {
-  gap: 5px;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--text-2);
-  line-height: 1.25;
-}
-/* A narrow capsule gives the line a second one rather than cutting it. */
-.evening-state > span:last-child {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-.evening-state .icon {
-  color: var(--on-text);
-}
-.evening-state .icon svg {
-  width: 14px;
-  height: 14px;
-  stroke-width: 3;
-}
-.evening-state.bad {
-  color: var(--problem-text);
-  font-weight: 650;
-}
-.evening-state .mark {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--problem);
-  color: var(--on-room);
-  font-size: 0.65625rem;
-  font-style: normal;
-  font-weight: 800;
-}
-
-/* The narrowest tablet, where "Passaggi rispettati, 1 nota" just fits on two lines. */
-@media (max-width: 1039px) {
-  .wide button.evening-name {
-    padding-inline: 10px;
-  }
-  .wide .evening-state {
-    gap: 4px;
-    font-size: 0.75rem;
-  }
-  .wide .evening-state .icon svg {
-    width: 12px;
-    height: 12px;
-  }
-}
-
-/* Only the name and the mark, when a sheet leaves the plan no room. */
-button.evening-name.compact {
-  flex-direction: row;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 5px;
-}
-.compact .evening-state.ok,
-.compact .evening-state.note,
-.compact .evening-state > span:last-child {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 /* Red fill and a soft halo, over reserved and free tables alike. */

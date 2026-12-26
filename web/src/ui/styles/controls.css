@@ -102,6 +102,72 @@
   max-height: calc(100% - var(--top) - var(--bottom));
   border-radius: var(--radius-panel);
 }
+/* Nothing shows through the sheet of a phone. */
+.shell:not(.wide) .glass.sheet.panel {
+  background: var(--popup);
+}
+/* A sheet of a phone rises when it opens and falls when it closes. */
+.shell:not(.wide) :is(.panel, .seats).rising {
+  animation: sheet-rise 200ms ease-out;
+}
+.sheet-leaving {
+  animation: sheet-fall 200ms ease-in forwards;
+  pointer-events: none;
+}
+/* A dialog that leaves is no longer in the top layer. */
+.seats.sheet-leaving {
+  z-index: 2;
+}
+@keyframes sheet-rise {
+  from {
+    translate: 0 calc(100% + 24px);
+  }
+}
+@keyframes sheet-fall {
+  to {
+    translate: 0 calc(100% + 24px);
+  }
+}
+/* The card of a table on a tablet: the whole height, its actions at the bottom,
+   and its drawing large on the darkened plan beside it. */
+.wide .panel.full {
+  bottom: var(--bottom);
+}
+.panel-foot {
+  flex: none;
+  min-width: 0;
+  margin: 10px 0 0;
+  padding: 0;
+  border: 0;
+}
+.plan-film {
+  position: absolute;
+  inset: 0;
+  background: var(--film);
+}
+@media (prefers-reduced-transparency: no-preference) {
+  .shell:has(section:not([hidden]) .plan-film) > .tabbar {
+    background: var(--glass-on-film);
+  }
+}
+/* The bars stay over it. */
+.plan-section:has(.plan-film) :is(.top-row, .dock, .plan-time) {
+  z-index: 1;
+}
+.panel-beside {
+  position: absolute;
+  top: 4.25rem;
+  right: 100%;
+  bottom: calc(var(--bar-height) + 8px);
+  width: calc(100vw - var(--panel-width) - var(--right));
+}
+/* The chart of the time takes its room too. */
+.plan-section:has(.plan-time) .panel-beside {
+  bottom: calc(var(--bar-height) + 10px + 12.125rem);
+}
+.small .plan-section:has(.plan-time) .panel-beside {
+  bottom: calc(var(--bar-height) + 8px + 9.5rem);
+}
 /* The top of the sheet, which a finger drags: the handle and the heading. */
 .panel-grip {
   flex: none;
@@ -150,6 +216,10 @@
   line-height: 1.15;
   letter-spacing: -0.025em;
   overflow-wrap: anywhere;
+}
+.wide .panel-title h2 {
+  /* Large text stops here, so that a name breaks between its words. */
+  font-size: min(1.3125rem, 20px);
 }
 .panel-title p {
   margin: 2px 0 0;
@@ -258,6 +328,16 @@
 .card .row .stepper {
   gap: 4px;
 }
+/* The label is never run over: with no room the stepper goes under it. */
+.card .row:has(> .stepper) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: 8px;
+}
+.card .row:has(> .stepper) > .stepper-name {
+  flex: 1 0 auto;
+  max-width: 100%;
+}
 .card > * + * {
   border-top: 1px solid var(--fill);
 }
@@ -329,13 +409,43 @@
   font-weight: 550;
 }
 .card .stepper .round {
+  position: relative;
   width: 40px;
   height: 34px;
   border-radius: 17px;
 }
+/* 44 for the finger, the same drawing. */
+.card .stepper .round::after {
+  content: '';
+  position: absolute;
+  inset: -5px -2px;
+}
+/* Room for the last one to grow, or its row could be scrolled sideways. */
+.card .stepper .round:last-child {
+  margin-right: 2px;
+}
+/* The narrow panel: narrower buttons, so that a label and its stepper keep one
+   line and Moduli and Braccio stay side by side. The finger still has 44. */
+.narrow .panel .card .stepper .round {
+  width: 36px;
+}
+.narrow .panel .card .stepper .round::after {
+  inset: -5px -4px;
+}
+/* The last one of a line takes the rest from its left: nothing to scroll. */
+.narrow .panel .card .stepper .round:last-child::after {
+  inset: -5px -2px -5px -6px;
+}
+/* A row with them is as high as the others: they reach into its padding. */
+.card .row .stepper {
+  min-height: 46px;
+  margin-block: -7px;
+}
 .card .stepper b {
-  min-width: 4.5em;
+  /* As wide as the longest duration, so the minus does not move, but no wider with large text. */
+  min-width: min(5.5em, 82px);
   font-size: 0.9375rem;
+  font-weight: 700;
 }
 .stepper-name {
   flex: 1;
@@ -435,9 +545,11 @@
   padding: 22px 18px 18px;
   border: 0;
   border-radius: var(--radius-card);
-  background: var(--card);
+  background: var(--raised);
   color: var(--text);
-  box-shadow: 0 10px 28px var(--glass-shadow);
+  box-shadow:
+    inset 0 0 0 1px var(--raised-edge),
+    0 10px 28px var(--glass-shadow);
 }
 .confirm::backdrop {
   background: var(--backdrop);
@@ -465,6 +577,9 @@
 }
 .confirm button {
   flex: 1;
+  /* One under the other when their words do not fit side by side, and never
+     wider than the popup. */
+  min-width: fit-content;
   min-height: 48px;
   padding: 0 14px;
   border-radius: 24px;

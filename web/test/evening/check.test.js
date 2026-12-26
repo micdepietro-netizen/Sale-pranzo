@@ -56,6 +56,83 @@ test('a table taken apart too early or set up too late is not ready', () => {
   ]);
 });
 
+test('a group arrived late keeps its own table: the next one is not ready', () => {
+  // G1 sits down at 19:45 and the table is ready again at 21:05, after G2 is due.
+  const tables = [at(1600, 800, { p: 1, e: 1260 }), at(1600, 800, { p: 2, s: 1260 })];
+  const said = (marks) => check(tables, NONE, [{ ...RES[0], ...marks }, RES[1]]).warnings;
+  const next = ['G2: il suo tavolo non è pronto alle 21:00'];
+  assert.deepEqual(said({ arr: 1185 }), next);
+  // Gone, but too late all the same.
+  assert.deepEqual(said({ arr: 1185, left: 1245 }), next);
+  // Ready just in time for G2.
+  assert.deepEqual(said({ arr: 1180 }), []);
+});
+
+test('a next group already seated or gone is not named: the one after it is', () => {
+  const reservations = [{ ...RES[0], arr: 1185 }, RES[1], { id: 3, n: 'G3', t: '21:30', d: 60, p: 4 }];
+  const tables = [
+    at(1600, 800, { p: 1, e: 1260 }),
+    at(1600, 800, { p: 2, s: 1260, e: 1270 }),
+    at(1600, 800, { p: 3, s: 1270 }),
+  ];
+  const notReady = (marks, records = tables) =>
+    check(records, NONE, [reservations[0], { ...RES[1], ...marks }, reservations[2]]).warnings.filter((w) =>
+      w.includes('non è pronto'),
+    );
+  for (const marks of [{ arr: 1262 }, { left: 1200 }]) {
+    assert.deepEqual(notReady(marks, tables.slice(0, 2)), []);
+  }
+  // G3 is due at 21:30, when the table is ready: move it a little earlier.
+  const early = { ...reservations[2], t: '21:04' };
+  for (const marks of [{ arr: 1262 }, { left: 1200 }]) {
+    assert.deepEqual(
+      check(tables, NONE, [reservations[0], { ...RES[1], ...marks }, early]).warnings.filter((w) =>
+        w.includes('non è pronto'),
+      ),
+      ['G3: il suo tavolo non è pronto alle 21:04'],
+    );
+  }
+});
+
+test('a next group arrived while the one before is still at the table waits for it', () => {
+  const tables = [at(1600, 800, { p: 1, e: 1260 }), at(1600, 800, { p: 2, s: 1260 })];
+  const reservations = [
+    { ...RES[0], arr: 1200, d: 90 },
+    { ...RES[1], arr: 1262 },
+  ];
+  const sim = { ...SIM, now: 1264 };
+  const { warnings } = checkEvening(tables, reservations, makeEnv({}, reservations), sim, NONE);
+  assert.deepEqual(warnings, ['G2: il suo tavolo non è pronto alle 21:02']);
+});
+
+test('a table divided between two groups at the same time: both are named', () => {
+  const reservations = [{ ...RES[0], arr: 1185 }, RES[1], { ...RES[1], id: 3, n: 'G3' }];
+  const tables = [
+    at(1600, 800, { k: 2, p: 1, e: 1260 }),
+    at(1600, 800, { p: 2, s: 1260 }),
+    at(1680, 800, { p: 3, s: 1260 }),
+  ];
+  assert.deepEqual(
+    check(tables, NONE, reservations).warnings.filter((w) => w.includes('non è pronto')),
+    ['G2: il suo tavolo non è pronto alle 21:00', 'G3: il suo tavolo non è pronto alle 21:00'],
+  );
+});
+
+test('nobody is named when no group follows the one at the table', () => {
+  const reservations = [{ ...RES[0], arr: 1185 }];
+  const { warnings } = check([at(1600, 800, { p: 1, e: 1260 })], NONE, reservations);
+  assert.deepEqual(
+    warnings.filter((w) => w.includes('non è pronto')),
+    [],
+  );
+});
+
+test('a group arrived before its table was set up still is not ready for it', () => {
+  const tables = [at(1600, 800, { p: 1, s: 1170 })];
+  const { warnings } = check(tables, NONE, [{ ...RES[0], arr: 1160 }]);
+  assert.ok(warnings.includes('G1: il suo tavolo non è pronto alle 19:20'));
+});
+
 test('a group without a readable time gets no time warning', () => {
   const res = [{ ...RES[0], t: '' }, RES[1]];
   const tables = [at(1600, 800, { p: 1, e: 1240 }), at(1600, 800, { p: 1, s: 1240 })];
@@ -400,4 +477,177 @@ test('the layouts analysed for one evening serve another and change no result', 
   assert.deepEqual(shared, checkEvening(evenings[1], larger, other, SIM, NONE));
   assert.ok(shared.warnings.length);
   assert.equal(layouts.size, size);
+});
+
+test('a table ready now serves a group late and not marked arrived, or gone after it', () => {
+  // Booked at 19:30 for 60 minutes; the table is free from 19:45.
+  const tables = [at(1600, 800, { e: 1185 }), at(1600, 800, { p: 1, s: 1185 })];
+  const said = (marks, now) =>
+    checkEvening(tables, [{ id: 1, n: 'G1', t: '19:30', d: 60, p: 2, ...marks }], makeEnv(), { ...SIM, now }, NONE)
+      .general;
+  const notReady = ['G1: il suo tavolo non è pronto alle 19:30'];
+  assert.deepEqual(said({}, 1185), []);
+  assert.deepEqual(said({}, 1300), []);
+  assert.deepEqual(said({ arr: 1186 }, 1190), []);
+  assert.deepEqual(said({ left: 1200 }, 1200), []);
+  // Not there yet, and without the present minute.
+  assert.deepEqual(said({}, 1180), notReady);
+  assert.deepEqual(said({}, null), notReady);
+});
+
+test('who waits for a table still taken is told with the table and the time booked', () => {
+  // G1, booked at 19:30 for 60 minutes, is still there at 21:00; G2 and G3 are due.
+  const tables = [
+    at(1600, 800, { p: 1, e: 1240 }),
+    at(1600, 800, { p: 2, s: 1240, e: 1330 }),
+    at(1600, 800, { p: 3, s: 1330 }),
+  ];
+  const res = [
+    { id: 1, n: 'G1', t: '19:30', d: 60, p: 2, arr: 1170 },
+    { id: 2, n: 'Gallo', t: '20:55', d: 60, p: 2 },
+    { id: 3, n: 'Neri', t: '22:10', d: 60, p: 2 },
+  ];
+  const said = (marks, options) =>
+    checkEvening(
+      tables,
+      [res[0], { ...res[1], ...marks }, res[2]],
+      makeEnv(),
+      { ...SIM, now: 1260 },
+      NONE,
+      new Map(),
+      options,
+    );
+  const names = ['R5', 'R5', 'R5'];
+  const out = said({}, { names });
+  assert.deepEqual(out.general, ['R5: Gallo attende, prenotazione 20:55']);
+  assert.deepEqual(out.waits, [{ text: 'R5: Gallo attende, prenotazione 20:55', i: 0 }]);
+  // Arrived, it still waits, with the time it booked.
+  assert.deepEqual(said({ arr: 1250 }, { names }).general, ['R5: Gallo attende, prenotazione 20:55']);
+  // Without names, as the engine reads it, the words are those of every table not ready.
+  assert.deepEqual(said({}).general, ['Gallo: il suo tavolo non è pronto alle 20:55']);
+  assert.equal(said({}).waits, undefined);
+});
+
+test('a table not ready with nobody still sitting at it keeps its words', () => {
+  const tables = [at(1600, 800, { p: 1, s: 1180 })];
+  const out = checkEvening(tables, [{ id: 1, n: 'G1', t: '19:30', d: 60, p: 2 }], makeEnv(), SIM, NONE, new Map(), {
+    names: ['R5'],
+  });
+  assert.ok(out.general.includes('G1: il suo tavolo non è pronto alle 19:30'));
+  assert.equal(out.waits, undefined);
+});
+
+test('a group waiting for a table still taken is told so only once it is due or there', () => {
+  // G1, booked at 19:30 for 60 minutes, is still there; G2 is booked at 21:00.
+  const tables = [at(1600, 800, { p: 1, e: 1240 }), at(1600, 800, { p: 2, s: 1240 })];
+  const g1 = { id: 1, n: 'G1', t: '19:30', d: 60, p: 2, arr: 1170 };
+  const said = (now, options, marks) =>
+    checkEvening(
+      tables,
+      [g1, { id: 2, n: 'Gallo', t: '21:00', d: 60, p: 2, ...marks }],
+      makeEnv(),
+      { ...SIM, now },
+      NONE,
+      new Map(),
+      { names: ['R5', 'R5'], ...options },
+    ).general;
+  const waits = ['R5: Gallo attende, prenotazione 21:00'];
+  const notReady = ['Gallo: il suo tavolo non è pronto alle 21:00'];
+  // The minute before: Pianta says nothing, the card keeps its words.
+  assert.deepEqual(said(1259, { dueOnly: true }), []);
+  assert.deepEqual(said(1259), notReady);
+  for (const options of [{ dueOnly: true }, {}]) {
+    assert.deepEqual(said(1260, options), waits);
+    assert.deepEqual(said(1250, options, { arr: 1250 }), waits);
+  }
+});
+
+test('a wait the estimate alone already tells is said before its time too', () => {
+  // G1 is to leave the table at 20:50, after G2 is due.
+  const tables = [at(1600, 800, { p: 1, e: 1240 }), at(1600, 800, { p: 2, s: 1240 })];
+  const res = [
+    { id: 1, n: 'G1', t: '19:30', d: 60, p: 2, arr: 1170 },
+    { id: 2, n: 'G2', t: '20:45', d: 60, p: 2 },
+  ];
+  const options = { names: ['R5', 'R5'], dueOnly: true };
+  assert.deepEqual(checkEvening(tables, res, makeEnv(), { ...SIM, now: 1235 }, NONE, new Map(), options).general, [
+    'G2: il suo tavolo non è pronto alle 20:45',
+  ]);
+});
+
+// The late group of R5 left at 21:10: the table is ready again at 21:30.
+const LEFT = { ...RES[0], arr: 1170, left: 1270 };
+const named = (tables, reservations, now, names = tables.map(() => 'R5')) =>
+  checkEvening(tables, reservations, makeEnv({}, reservations), { ...SIM, now }, NONE, new Map(), { names }).general;
+const turns = () => [at(1600, 800, { p: 1, e: 1260 }), at(1600, 800, { p: 2, s: 1260 })];
+const notReadyG2 = ['G2: il suo tavolo non è pronto alle 21:00'];
+
+test('the next group is told nothing once the table left late is ready again', () => {
+  const res = [LEFT, RES[1]];
+  assert.deepEqual(named(turns(), res, 1289), notReadyG2);
+  assert.deepEqual(named(turns(), res, 1290), []);
+  assert.deepEqual(named(turns(), res, 1300), []);
+  // Without the present minute, and for the engine, the words stay.
+  assert.deepEqual(named(turns(), res, null), notReadyG2);
+  assert.deepEqual(checkEvening(turns(), res, makeEnv({}, res), { ...SIM, now: 1300 }, NONE).general, notReadyG2);
+});
+
+test('a group arrived before its table was set up is told nothing once it is', () => {
+  const tables = [at(1600, 800, { p: 1, s: 1170 })];
+  const res = [{ ...RES[0], arr: 1160 }];
+  // The one record makes a move of its own to 19:30: only these words are asked about.
+  const said = (now) => named(tables, res, now).filter((w) => w.includes('non è pronto'));
+  assert.deepEqual(said(1165), ['G1: il suo tavolo non è pronto alle 19:20']);
+  assert.deepEqual(said(1170), []);
+  // Set up for it, but the group before is still there: that is still told.
+  const both = [at(1600, 800, { p: 1, e: 1260 }), at(1600, 800, { p: 2, s: 1260 })];
+  const early = [
+    { ...RES[0], arr: 1200, d: 90 },
+    { ...RES[1], arr: 1255 },
+  ];
+  assert.deepEqual(named(both, early, 1265), ['G2: il suo tavolo non è pronto alle 20:55']);
+});
+
+test('a group that never came does not wait once its whole time is over', () => {
+  // G1 is still there; G2, booked from 21:00 to 22:00, was never marked.
+  const res = [{ ...RES[0], arr: 1170 }, RES[1]];
+  assert.deepEqual(named(turns(), res, 1319), ['R5: G2 attende, prenotazione 21:00']);
+  assert.deepEqual(named(turns(), res, 1320), []);
+  // Arrived, it waits whatever the hour.
+  assert.deepEqual(named(turns(), [res[0], { ...RES[1], arr: 1262 }], 1330), ['R5: G2 attende, prenotazione 21:00']);
+});
+
+test('a group that never came is not told either once the late one leaves, or while that is within its estimate', () => {
+  const away = [{ ...RES[0], arr: 1170, left: 1325 }, RES[1]];
+  for (const now of [1325, 1344, 1345]) assert.deepEqual(named(turns(), away, now), []);
+  // G1 sat down at 20:45, and may stay until 22:15; G2 had from 21:00 to 22:00.
+  const within = [{ ...RES[0], arr: 1245, d: 90 }, RES[1]];
+  assert.deepEqual(named(turns(), within, 1319), notReadyG2);
+  assert.deepEqual(named(turns(), within, 1320), []);
+});
+
+test('with no time to lay the table again, a group still there at the last minute is told', () => {
+  const tables = turns();
+  const res = [{ ...RES[0], arr: 1200, d: 90 }, RES[1]];
+  const env = makeEnv({}, res);
+  const said = (now) =>
+    checkEvening(tables, res, env, { ...SIM, reset: 0, now }, NONE, new Map(), { names: ['R5', 'R5'] }).general;
+  for (const now of [1289, 1290]) assert.deepEqual(said(now), notReadyG2);
+});
+
+test('a group arrived early sits at its table when that stands there empty, not when it is still to be joined', () => {
+  const left = { ...RES[0], arr: 1170, left: 1210 };
+  const early = { ...RES[1], arr: 1230 };
+  assert.deepEqual(named(turns(), [left, early], 1230), []);
+  // Somebody is still there.
+  assert.deepEqual(named(turns(), [{ ...left, left: undefined, d: 90 }, early], 1230), [
+    'G2: il suo tavolo non è pronto alle 20:30',
+  ]);
+  const said = named(joined(), [left, early], 1230, ['R5', 'R6', 'R5']);
+  assert.ok(said.includes('G2: il suo tavolo non è pronto alle 20:30'), said.join());
+  // The engine reads the words as before, whatever the minute.
+  const tables = [at(1600, 800, { p: 1, s: 1170 })];
+  const res = [{ ...RES[0], arr: 1160 }];
+  const words = checkEvening(tables, res, makeEnv({}, res), { ...SIM, now: 1200 }, NONE).general;
+  assert.ok(words.includes('G1: il suo tavolo non è pronto alle 19:20'), words.join());
 });

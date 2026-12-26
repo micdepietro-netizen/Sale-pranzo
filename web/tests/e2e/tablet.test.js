@@ -155,7 +155,8 @@ test('a small tablet says the seats on one line, and the chart stays a strip for
     assert.equal(await page.locator('.legend').evaluate((e) => e.scrollWidth <= e.clientWidth), true, name(s));
     await page.getByRole('tab', { name: 'Serata' }).click();
     const card = await page.locator('.evening-chart').boundingBox();
-    assert.ok(card.height <= 100, `${name(s)}: ${card.height}`);
+    // Two keys of 42, one above the other.
+    assert.ok(card.height <= 106, `${name(s)}: ${card.height}`);
     const slider = await page.getByRole('slider').boundingBox();
     assert.ok(slider.height >= 56 && slider.width >= 180, `${name(s)}: ${slider.width} x ${slider.height}`);
     const before = await page.getByRole('slider').getAttribute('aria-valuenow');
@@ -294,7 +295,7 @@ test('the top of each section keeps to one line on a tablet', async () => {
       .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().toJSON()));
     assert.ok(words.right <= caps.left && caps.top < words.bottom, `${name(s)}: the title is beside the controls`);
     await page.getByRole('tab', { name: 'Pianta' }).click();
-    assert.deepEqual(await lines(page.locator('.evening-state > span:last-child')), [1], name(s));
+    assert.deepEqual(await lines(page.locator('#section-plan .evening-name b')), [1], name(s));
     await page.locator('[data-table="R1"]').press('Enter');
     await page.locator('.panel').waitFor();
     assert.deepEqual(await crossing(page), [], name(s));

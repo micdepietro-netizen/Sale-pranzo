@@ -120,13 +120,16 @@ function cleanPair(object, first, second, valid = () => true) {
 
 /**
  * A table's set up (s) and take down (e) minutes, and done: true when the
- * setting up at s has been carried out. Whoever changes s must drop done. Bad
- * values are dropped, and done without s. The seats chosen by hand too, see
- * cleanSeats.
+ * setting up at s has been carried out. Whoever changes s must drop done. A
+ * table from storage has the minute it was asked for (brought), and carried:
+ * true once it is in the room. Bad values are dropped, and done without s. The
+ * seats chosen by hand too, see cleanSeats.
  */
 export function cleanTable(t) {
   cleanPair(t, 's', 'e', (s, e) => s < e);
   if ('done' in t && !(t.done === true && 's' in t)) delete t.done;
+  if ('brought' in t && minute(t.brought) !== t.brought) delete t.brought;
+  if ('carried' in t && !(t.carried === true && 'brought' in t)) delete t.carried;
   return cleanSeats(t);
 }
 

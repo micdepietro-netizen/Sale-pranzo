@@ -62,9 +62,9 @@
 .proposal-card {
   position: absolute;
   z-index: 1;
-  left: 8px;
-  right: 8px;
-  bottom: calc(var(--bottom) + var(--bar-height) + 8px);
+  left: var(--left);
+  right: var(--right);
+  bottom: calc(var(--bottom) + var(--bar-height) + 10px);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -85,7 +85,6 @@
   /* As high as with the search, so that the card stays still when it ends. */
   display: flex;
   flex-direction: column;
-  justify-content: center;
   min-height: calc(1.25rem + 52px);
 }
 .proposal-head h2 {
@@ -194,6 +193,11 @@
 }
 
 /* "Tavoli disponibili" and "Spostamenti per gruppo". */
+/* During the search their words fade as their buttons do. */
+:disabled .limit > span,
+:disabled .limit-field {
+  opacity: 0.4;
+}
 .limit {
   display: flex;
   align-items: center;
@@ -203,6 +207,24 @@
 .limit > span {
   flex: 1;
   min-width: 0;
+}
+/* On the side panel of a tablet "Spostamenti" never goes under the minus: with
+   large text its letters stop at 17 and the buttons are narrower. */
+.wide .panel .limit > span {
+  font-size: min(0.9375rem, 17px);
+}
+/* The finger still has 44 around each button, and none of it on the number. */
+.wide .panel .card .limit .stepper {
+  gap: 6px;
+}
+.wide .panel .card .limit .stepper .round {
+  width: 34px;
+}
+.wide .panel .card .limit .stepper .round::after {
+  inset: -5px;
+}
+.wide .panel .card .limit .stepper .round:last-child {
+  margin-right: 5px;
 }
 .limit input {
   width: 44px;
@@ -273,11 +295,12 @@
 .confirm .who-list:has(> li + li) {
   min-height: 116px;
 }
-/* The last row on screen fades while others are below it. */
+/* The last row on screen fades while others are below it, here and in every
+   sheet that scrolls. It moves nothing, so it stays with reduced motion. */
 @supports (animation-timeline: scroll()) {
-  .confirm .who-list {
-    animation: rows-below linear both;
-    animation-timeline: scroll(self);
+  :is(.confirm .who-list, .panel-body, .seats-body, .seats-rows) {
+    animation: rows-below linear both !important;
+    animation-timeline: scroll(self) !important;
   }
 }
 @keyframes rows-below {

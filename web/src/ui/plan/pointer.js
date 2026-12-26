@@ -399,6 +399,14 @@ export function bindPlan(svg, current, { still = false, view = camera, onTap } =
       e.preventDefault();
       return;
     }
+    // Under the card of a tablet the plan is only looked at: Esc alone, which closes it.
+    if (wide.peek() && panel.peek()?.kind === 'table') {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        select(-1);
+      }
+      return;
+    }
     // Nothing changes under a drag; Tab still moves the focus.
     if (gesture?.kind === 'drag') {
       if (e.key !== 'Tab') e.preventDefault();

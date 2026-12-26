@@ -113,7 +113,7 @@ export function analyze(tables, env, light = false) {
         cells([R.x, R.y, R.w, R.h], (c) => {
           if (reached[c]) ok = true;
         });
-        if (!ok) msgs.push(`La corsia da ${p.main} cm dall'ingresso ${D.name} non arriva in ${R.name}`);
+        if (!ok) msgs.push(`La corsia da ${p.main} cm dall’ingresso ${D.name} non arriva in ${R.name}`);
       }
     });
   }

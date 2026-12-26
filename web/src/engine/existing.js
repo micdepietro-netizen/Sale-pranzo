@@ -113,6 +113,8 @@ function seatAt(tables, place, { before, after }, group, fixed, dress = plain) {
   if (Number.isFinite(start)) record.s = start;
   if (Number.isFinite(end)) record.e = end;
   if (record.s !== here[0].s) delete record.done;
+  // A table brought from storage stays brought, whichever record of the place is taken.
+  if (record.brought !== undefined && here.some((t) => t.carried)) record.carried = true;
   return [...out, record];
 }
 

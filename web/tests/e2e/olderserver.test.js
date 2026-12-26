@@ -13,7 +13,7 @@ import sharing from './sharing.cjs';
 
 const { APP, launch } = browserHelpers;
 const { PIN, buildServer, startServer } = serverHelpers;
-const { at, button, choose, connected, share, tab } = sharing;
+const { at, button, connected, mark, share, tab } = sharing;
 const CONFIG = join(APP, '..', 'config.html');
 const SENTENCE = /Il server è da aggiornare/;
 
@@ -69,7 +69,7 @@ async function open(file, init) {
   return { page, context, errors };
 }
 
-test('the copy says that the server is to be updated, in the capsule and in Altro', async () => {
+test('the copy says that the server is to be updated, over the plan and in Altro', async () => {
   const bridge = (server) => {
     const stored = { device: 'Telefono', name: 'Marco', server, pin: '123456', client: 'old' };
     window.AndroidApp = { config: () => JSON.stringify(stored), canUpdate: () => true, updateApp: () => {} };
@@ -138,7 +138,7 @@ test('the server put back to the older one: nothing is sent when the channel reo
   asked.length = 0;
   await new Promise((done) => older.listen(Number(current.addr.split(':')[1]), '127.0.0.1', done));
   await page.getByRole('status').filter({ hasText: SENTENCE }).first().waitFor({ timeout: 30000 });
-  await choose(page, 'Q2');
+  await mark(page, 'Q2');
   await page.keyboard.press('Shift+ArrowRight');
   await page.waitForTimeout(4000);
   assert.ok(asked.some((r) => r.startsWith('GET /api/ping')));

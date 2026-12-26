@@ -102,20 +102,24 @@ async function confirmRemove(id, onRemove) {
 }
 
 /**
+ * visit is the same object until the panel is closed or shows another booking:
+ * what is written meanwhile goes back with one "Annulla".
  * open is the panel signal's value; row() is the row of this reservation in the
  * list. A new open.select puts the cursor in the name.
  */
-export function BookingPanel({ booking: r, state, open, row, onClose, onRemove, onCover }) {
+export function BookingPanel({ booking: r, visit, state, open, row, onClose, onRemove, onCover }) {
   const name = useRef(null);
   // What changes the table it needs is noted: the booking is then saved on leaving.
   const note = (key, value) => key !== 'n' && resById(r.id)?.[key] !== value && written.add(r.id);
+  // A booking just added is not a change of one: it stays out of "Annulla".
+  const step = open.select ? undefined : visit;
   const set = (key) => (value) => {
     note(key, value);
-    setField(r.id, key, value);
+    setField(r.id, key, value, step);
   };
   const count = (key) => (value) => {
     note(key, value);
-    setCount(r.id, key, value);
+    setCount(r.id, key, value, step);
   };
   // A booking just added is saved too, with what it starts with.
   useLayoutEffect(() => {
@@ -180,7 +184,7 @@ export function BookingPanel({ booking: r, state, open, row, onClose, onRemove, 
       subtitle={`${people} ${people === 1 ? 'persona' : 'persone'} alle ${r.t}`}
       badge={
         <span class={'badge booking-badge ' + markClass(state)} aria-hidden="true">
-          {state.mark}
+          {state.state === 'table' ? state.mark : <Icon name="triangle-alert" />}
         </span>
       }
       onClose={onClose}
@@ -208,7 +212,7 @@ export function BookingPanel({ booking: r, state, open, row, onClose, onRemove, 
               <Field type="time" aria-label="Ora di arrivo" value={r.t} read={saved('t')} onSave={set('t')} />
             </span>
           </label>
-          <TableAnswer booking={r} onTime={set('t')} />
+          <TableAnswer booking={r} visit={visit} onTime={set('t')} />
           <Counter
             name="Durata"
             text={duration(+r.d)}

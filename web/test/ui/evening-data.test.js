@@ -98,11 +98,11 @@ test('the numbers of the evening', () => {
 test('the lost groups, when none or many', () => {
   const none = { ...sim, out: [sim.out[0], sim.out[2], sim.out[2]] };
   assert.deepEqual(numbers(none, res, 10)[2], { label: 'Gruppi persi', value: 'nessuno' });
-  const two = { ...sim, out: [{ lost: "oltre l'ultimo ingresso" }, sim.out[1], sim.out[2]] };
+  const two = { ...sim, out: [{ lost: 'oltre l’ultimo ingresso' }, sim.out[1], sim.out[2]] };
   const lost = numbers(two, res, 10)[2];
   assert.equal(lost.label, 'Gruppi persi');
   assert.equal(lost.value, '17 persone');
-  assert.equal(lost.note, "Rossi alle 20:00, oltre l'ultimo ingresso\nRicci alle 20:30, attesa oltre 20 min");
+  assert.equal(lost.note, 'Rossi alle 20:00, oltre l’ultimo ingresso\nRicci alle 20:30, attesa oltre 20 min');
 });
 
 test('without seats or served people nothing is divided by zero', () => {
@@ -143,7 +143,7 @@ test('more than three lost groups are counted, and only three are named', () => 
   const all = { ...sim, out: many.map(() => ({ lost: 'attesa oltre 20 min' })) };
   const line = (n) => `${n} alle 20:30, attesa oltre 20 min`;
   const found = numbers(all, many, 10)[2];
-  assert.equal(found.value, '5 gruppi, 25\u00a0persone');
+  assert.equal(found.value, '5\u00a0gruppi, 25\u00a0persone');
   assert.equal(found.note, [...names.slice(0, 3).map(line), 'e altri 2'].join('\n'));
   const four = numbers({ ...all, out: all.out.slice(0, 4) }, many.slice(0, 4), 10)[2];
   assert.equal(four.note.split('\n').at(-1), 'e un altro');
@@ -164,6 +164,6 @@ test('a free table of one module has its seats under its name, not while being r
 
 test('a group lost after midnight is named with its own time', () => {
   const late = [{ id: 1, n: 'Neri', p: 2, t: '01:30' }];
-  const one = { ...sim, out: [{ lost: "oltre l'ultimo ingresso" }] };
-  assert.equal(numbers(one, late, 10)[2].note, "Neri alle 01:30, oltre l'ultimo ingresso");
+  const one = { ...sim, out: [{ lost: 'oltre l’ultimo ingresso' }] };
+  assert.equal(numbers(one, late, 10)[2].note, 'Neri alle 01:30, oltre l’ultimo ingresso');
 });

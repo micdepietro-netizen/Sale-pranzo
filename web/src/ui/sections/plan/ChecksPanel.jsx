@@ -1,4 +1,5 @@
 // The list of the problems of the plan, and what is only good to know.
+import { Glued } from '../../controls/Glued.jsx';
 import { ROOMS } from '../../../plan/rooms.js';
 import { shape } from '../../../tables/shape.js';
 import { Panel } from '../../controls/Panel.jsx';
@@ -46,7 +47,12 @@ export function ChecksPanel({ list, floor, onShow }) {
         <h3>{title}</h3>
         <div class="card">
           {items.map((p, i) => (
-            <Row key={i} icon={icon} text={p.text} onClick={p.tables.length ? show(p.tables) : undefined} />
+            <Row
+              key={i}
+              icon={icon}
+              text={<Glued text={p.text} />}
+              onClick={p.tables.length ? show(p.tables) : undefined}
+            />
           ))}
         </div>
       </>

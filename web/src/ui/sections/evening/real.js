@@ -26,7 +26,10 @@ function rowsOf({ tables, res }, geometry, evening, sim) {
     if (!time) return;
     // A group that changes table during its stay has a part of it on each.
     const others = evening.own(t.p);
-    const from = others.some((o) => (o.e ?? Infinity) <= (t.s ?? -Infinity)) ? Math.max(time.from, t.s) : time.from;
+    const moved = others.some((o) => (o.e ?? Infinity) <= (t.s ?? -Infinity));
+    // Also a table given to a group already late starts after its time; one
+    // marked arrived sits from then.
+    const from = moved || r.arr == null ? Math.max(time.from, t.s ?? time.from) : time.from;
     const to = others.some((o) => (o.s ?? -Infinity) >= (t.e ?? Infinity)) ? Math.min(time.to, t.e) : time.to;
     if (to <= from) return;
     const groups = rows.get(name).groups;
@@ -115,7 +118,7 @@ function without(res, seated, sim) {
     label: 'Senza tavolo',
     value:
       rest > 0
-        ? `${groups.length} gruppi, ${peopleText(total(groups)).replace(' ', '\u00a0')}`
+        ? `${groups.length}\u00a0gruppi, ${peopleText(total(groups)).replace(' ', '\u00a0')}`
         : peopleText(total(groups)),
     note: lines.join('\n'),
     problem: true,

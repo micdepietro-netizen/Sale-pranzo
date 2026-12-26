@@ -4,7 +4,7 @@ import { fitGroup } from '../../src/engine/insert.js';
 import { solve } from '../../src/engine/plan.js';
 import { ROOMS } from '../../src/plan/rooms.js';
 import { chairZones } from '../../src/tables/shape.js';
-import { makeEnv } from '../helpers.js';
+import { makeEnv, table } from '../helpers.js';
 import { assertClean, group, inputFor, seatsOfGroup } from './insert.kit.js';
 
 // Everything is kept free but a band under the top wall of the Quadrata, too low
@@ -34,7 +34,12 @@ test('a plan seats the group it would leave out against the wall, and names it',
   assertClean(best.tables, [asked], input);
 });
 
-test('no table comes from storage for the wall during service or beyond the stock', () => {
-  assert.equal(fitGroup([], asked, inputs({ now: 1200 })).tables, null);
+test('during service one table comes from storage for the wall, never beyond the stock', () => {
+  const there = group(2, 4, '20:00');
+  const tables = [table({ x: 1600, y: 800, p: 2 })];
+  const input = inputFor([there], { env: narrow([asked, there]), tables, now: 1200 });
+  const out = fitGroup(tables, asked, input);
+  assert.deepEqual([out.wall, out.tables.length], [true, 2]);
+  assert.equal(fitGroup(tables, asked, { ...input, limits: { stock: 1, maxMoves: 4 } }).tables, null);
   assert.equal(fitGroup([], asked, inputs({ limits: { stock: 0, maxMoves: 4 } })).tables, null);
 });

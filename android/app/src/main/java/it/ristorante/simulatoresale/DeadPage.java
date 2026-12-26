@@ -24,7 +24,7 @@ final class DeadPage {
 
     TextView text = new TextView(context);
     text.setText(R.string.page_keeps_closing);
-    text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+    text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
     text.setTextColor(context.getColor(R.color.ink));
     text.setGravity(Gravity.CENTER);
     box.addView(text);

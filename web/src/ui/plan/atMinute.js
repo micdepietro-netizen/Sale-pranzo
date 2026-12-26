@@ -3,6 +3,7 @@
 import { hhmm } from '../../core/format.js';
 import { tableStates } from '../../evening/states.js';
 import { geometry } from '../../tables/geom.js';
+import { placeKey } from '../../tables/shape.js';
 import { ctx, env } from '../context.js';
 import { eveningNow, isTimed, presentMinute, shownMinute } from '../moment.js';
 import { groupName, peopleText, seatsText } from './labels.js';
@@ -68,9 +69,10 @@ export function floorTables() {
 
 /**
  * The text and the look of one table, as Plan draws it. divided: the records
- * its group has on the floor.
+ * its group has on the floor. With full, people and seats are both written also
+ * when they are equal, as on paper.
  */
-function drawn(state, g, table, divided) {
+function drawn(state, g, table, divided, full) {
   const { name: id, state: doing, who, next } = state;
   const seats = seatsText(g.n);
   const text = { id, count: seats, group: '', part: '', locked: !!table.lock };
@@ -97,20 +99,14 @@ function drawn(state, g, table, divided) {
     };
   }
   const late = doing === 'late';
-  const count = +who.people === g.n ? String(g.n) : `${who.people}/${g.n}`;
+  const count = !full && +who.people === g.n ? String(g.n) : `${who.people}/${g.n}`;
   const size = +who.people === g.n ? [people] : [people, seats];
   const say = [id, name, ...size, part, late && 'in ritardo', table.lock && 'fisso'].filter(Boolean).join(', ');
   return { late, text: { ...text, count, group: name, part, say } };
 }
 
-/**
- * One entry for each record of the evening: null when it is not on the floor at
- * the minute, else what Plan draws. null when the evening is not timed.
- * Serata, which keeps its time within the evening, says which minute.
- */
-export function drawnNow(at) {
-  const states = statesAt(at);
-  if (!states) return null;
+/** What Plan draws for these states, one entry for each record: null for those not on the floor. */
+function drawAll(states, full) {
   const { S } = ctx;
   const live = new Array(S.tables.length).fill(null);
   const groups = new Map();
@@ -120,6 +116,33 @@ export function drawnNow(at) {
     groups.get(s.who.id).push(S.tables[s.i]);
   }
   const g = floorGeometry(states.map((s) => s.i));
-  for (const s of states) live[s.i] = drawn(s, g[s.i], S.tables[s.i], groups.get(s.who?.id) ?? []);
+  for (const s of states) live[s.i] = drawn(s, g[s.i], S.tables[s.i], groups.get(s.who?.id) ?? [], full);
   return live;
+}
+
+/**
+ * One entry for each record of the evening: null when it is not on the floor at
+ * the minute, else what Plan draws. null when the evening is not timed.
+ * Serata, which keeps its time within the evening, says which minute.
+ */
+export function drawnNow(at) {
+  const states = statesAt(at);
+  return states && drawAll(states);
+}
+
+/**
+ * The same for the sheet, which is read later too: a group still to come is
+ * drawn at its table when nobody is there before it. A group gone, or that never
+ * came, is not. who: the id of the group drawn on each record, for the list.
+ */
+export function drawnOnPaper() {
+  const found = statesAt();
+  if (!found) return null;
+  const { tables } = ctx.S;
+  const own = ({ i, next }) => tables.some((t) => t.p === next.id && placeKey(t) === placeKey(tables[i]));
+  const states = found.map((s) => {
+    if (s.state === 'expected') return { ...s, state: 'seated' };
+    return s.state === 'free' && s.next && own(s) ? { ...s, state: 'seated', who: s.next } : s;
+  });
+  return { indexes: states.map((s) => s.i), live: drawAll(states, true), who: states.map((s) => s.who?.id ?? null) };
 }

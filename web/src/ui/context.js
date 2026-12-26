@@ -8,7 +8,8 @@ import { buildFloor } from '../plan/floor.js';
 import { simulate } from '../sim/evening.js';
 import { ENTRY_KEYS, readEntries, writeEntries } from '../state/entries.js';
 import { History } from '../state/history.js';
-import { diff } from '../sync/doc.js';
+import { canonical, diff } from '../sync/doc.js';
+import { fieldGroups } from '../sync/merge.js';
 import { geometry } from '../tables/geom.js';
 import { roomOfTable } from '../tables/place.js';
 import { live } from './live/state.js';
@@ -98,12 +99,33 @@ export function amend() {
   if (steps.length) waiting = true;
 }
 
+const same = (a, b) => canonical(a) === canonical(b);
+
+/**
+ * What a step found, once it writes the same thing again: what someone else
+ * changed between the two writings is not of the step, and stays.
+ */
+function found(first, later) {
+  const { before, after } = first;
+  if (!before || !after || !later.before || same(after, later.before)) return before;
+  if (first.k !== 't' && first.k !== 'r') return later.before;
+  const out = { ...before };
+  for (const group of fieldGroups(before, after, later.before)) {
+    if (group.every((k) => same(after[k], later.before[k]))) continue;
+    for (const k of group) {
+      if (later.before[k] === undefined) delete out[k];
+      else out[k] = later.before[k];
+    }
+  }
+  return out;
+}
+
 /** The changes of a step followed by later ones of the same step. */
 function joined(first, later) {
   const out = new Map(first.map((c) => [`${c.k} ${c.id}`, c]));
   for (const c of later) {
     const key = `${c.k} ${c.id}`;
-    const before = out.has(key) ? out.get(key).before : c.before;
+    const before = out.has(key) ? found(out.get(key), c) : c.before;
     // Made and unmade within the step: nothing to take back.
     if (before === null && c.after === null) out.delete(key);
     else out.set(key, { ...c, before });
@@ -169,7 +191,9 @@ function settle() {
   unsettled = null;
   const a = asDoc(before);
   // Copied: what is written later must not change what the step is known to have done.
-  entry.fields = structuredClone(changesOf(a, diff(a, asDoc(ctx.S))));
+  const made = structuredClone(changesOf(a, diff(a, asDoc(ctx.S))));
+  // A step written in more than once keeps what it found the first time.
+  entry.fields = entry.fields ? joined(entry.fields, made) : made;
 }
 
 /**
@@ -182,6 +206,31 @@ export function rememberList(whole) {
   const done = listStep({ tables, res, notes: [ctx.unplaced, ctx.autoSplit] });
   if (!whole) unsettled = { entry: steps.at(-1), before: structuredClone({ tables, res }) };
   return done;
+}
+
+/**
+ * rememberList for the panel of a booking, before a field or its table is
+ * written: all that one visit writes is one step of "Annulla", as long as
+ * nothing else was done in between.
+ */
+export function rememberBooking(visit) {
+  const top = steps.at(-1);
+  if (top?.visit === visit) {
+    settle();
+    amend();
+    unsettled = { entry: top, before: structuredClone({ tables: ctx.S.tables, res: ctx.S.res }) };
+  } else {
+    rememberList();
+    steps.at(-1).visit = visit;
+  }
+  // Noted at once: a held button writes again before the next recalculation.
+  return () => {
+    settle();
+    // Back to where it was: there is nothing to take back, and no step.
+    if (!steps.at(-1).fields.every((c) => same(c.before, c.after))) return;
+    forget();
+    waiting = false;
+  };
 }
 
 /**
@@ -280,6 +329,21 @@ function goBack(step) {
   if (rules) rebuildFloor();
 }
 
+/**
+ * What was said of the groups the step wrote goes back with them; of the others
+ * it stays what is said now.
+ */
+function sayAgain([unplaced, autoSplit], changes) {
+  const ids = new Set();
+  for (const { k, id, before, after } of changes) {
+    if (k === 'r') ids.add(id);
+    if (k === 't') for (const t of [before, after]) if (t?.p != null) ids.add(String(t.p));
+  }
+  const own = (id) => ids.has(String(id));
+  ctx.unplaced = [...ctx.unplaced.filter((id) => !own(id)), ...unplaced.filter(own)];
+  ctx.autoSplit = [...ctx.autoSplit.filter(([id]) => !own(id)), ...autoSplit.filter(([id]) => own(id))];
+}
+
 /** Takes back what a step changed in a shared evening; false when nothing is left of it. */
 function takeBack(step, { changes, settings }) {
   const { tables, res, zones, p } = ctx.S;
@@ -293,7 +357,7 @@ function takeBack(step, { changes, settings }) {
   Object.assign(ctx.S, { tables: next.tables, res: next.res, zones: next.zones });
   Object.assign(ctx.S.p, next.m);
   if (settings.length) rebuildFloor();
-  if (step.notes) [ctx.unplaced, ctx.autoSplit] = step.notes;
+  if (step.notes) sayAgain(step.notes, changes);
   return true;
 }
 
@@ -305,7 +369,7 @@ function takeBackFields(step, fields) {
   if (JSON.stringify(next) === JSON.stringify(now)) return false;
   ctx.S.tables = next.tables.map(unnamed);
   ctx.S.res = next.res;
-  if (step.notes) [ctx.unplaced, ctx.autoSplit] = step.notes;
+  if (step.notes) sayAgain(step.notes, fields);
   return true;
 }
 

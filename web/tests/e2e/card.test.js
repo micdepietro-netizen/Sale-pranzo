@@ -14,6 +14,8 @@ const TABLET = { viewport: { width: 1280, height: 800 }, device: { hasTouch: tru
 const MOUSE = { viewport: { width: 1300, height: 1000 } };
 const TOUCH = [PHONE, TABLET];
 const ALL = [PHONE, TABLET, MOUSE];
+/** On a wide screen the card darkens the plan, which then takes no touch: tablecard.test.js. */
+const darkens = (options) => options !== PHONE;
 
 let browser;
 before(async () => {
@@ -35,7 +37,7 @@ const view = (page) => page.locator('.plan > g').getAttribute('style');
 const frame = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 30))));
 const settled = async (page) => {
   await frame(page);
-  await page.waitForFunction(() => document.getAnimations().length === 0);
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.animationName === 'problem-pulse'));
 };
 const middle = async (page, id) => {
   const b = await table(page, id).locator('.top').boundingBox();
@@ -145,6 +147,13 @@ test('a tap on another table marks it and closes the card, leaving the view', as
     const before = await view(page);
     const spot = await middle(page, 'Q2');
     await tap(spot);
+    if (darkens(options)) {
+      assert.deepEqual(await marked(page), ['Q1'], where);
+      assert.equal(await card(page).count(), 1, where);
+      assert.equal(await view(page), before, where);
+      await done(a);
+      continue;
+    }
     assert.deepEqual(await marked(page), ['Q2'], where);
     assert.equal(await card(page).count(), 0, where);
     assert.equal(await view(page), before, where);
@@ -198,8 +207,8 @@ test('a drag right after a tap is a drag, and a cancelled press keeps two taps a
 
 test('with a mouse a table not marked is dragged and left marked, without card', async () => {
   const a = await app(MOUSE);
-  const { page, double, drag } = a;
-  await double(await middle(page, 'Q1'));
+  const { page, tap, drag } = a;
+  await tap(await middle(page, 'Q1'));
   const before = (await saved(page))[1];
   await drag(await middle(page, 'Q2'), -60, 0);
   assert.notEqual((await saved(page))[1].x, before.x);
@@ -209,7 +218,7 @@ test('with a mouse a table not marked is dragged and left marked, without card',
 });
 
 test('the card of a table stays open while the table is dragged', async () => {
-  for (const options of ALL) {
+  for (const options of [PHONE]) {
     const a = await app(options);
     const { page, double, drag, where } = a;
     await double(await middle(page, 'Q1'));
@@ -231,15 +240,11 @@ test('moving the plan takes the mark away and closes the card, without a jump', 
       ['table', TABLES],
       ['empty', [long]],
     ]) {
+      if (darkens(options)) continue;
       const a = await app(options, tables);
       const { page, double, drag } = a;
       const where = `${a.where} ${from} ${tables.length}`;
       await double(tables === TABLES ? await middle(page, 'Q1') : await moduleOf(page, long));
-      // A finger on a table not marked moves the plan; a mouse would drag it.
-      if (from === 'table' && options === MOUSE) {
-        await done(a);
-        continue;
-      }
       const start = from === 'empty' ? empty(options) : await middle(page, 'Q2');
       const under = await planAt(page, start);
       const scale = await page.locator('.plan > g').evaluate((g) => g.getScreenCTM().a);
@@ -265,7 +270,7 @@ function moduleOf(page, t) {
 
 test('two fingers, on the plan or ending a drag, take the mark away', async () => {
   for (const options of TOUCH) {
-    for (const dragging of [false, true]) {
+    for (const dragging of darkens(options) ? [true] : [false, true]) {
       const a = await app(options);
       const { page, touch, tap, double, where } = a;
       if (dragging) await tap(await middle(page, 'Q1'));
@@ -313,7 +318,7 @@ test('the wheel, a trackpad pinch, a room button and a double tap on the plan ta
   };
   for (const [what, [sizes, act]] of Object.entries(actions)) {
     for (const options of sizes) {
-      for (const open of [false, true]) {
+      for (const open of darkens(options) ? [false] : [false, true]) {
         // With its card a phone has no room buttons over a table drawn smaller.
         const a = await app(options);
         const { page, tap, double } = a;

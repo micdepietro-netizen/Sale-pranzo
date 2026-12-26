@@ -1,6 +1,6 @@
 // The list of reservations, with the panel of the touched one.
 import { signal } from '@preact/signals';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { formatReservations, parseReservations } from '../../../reservations/model.js';
 import {
   add,
@@ -71,7 +71,7 @@ const openBooking = (id, select) => (panel.value = { kind: 'booking', id, select
 
 const askReplace = async (title, action) =>
   !ctx.S.res.length ||
-  ask({ title, text: `L'elenco di ora, ${count(ctx.S.res.length, 'gruppo', 'gruppi')}, viene sostituito.`, action });
+  ask({ title, text: `L’elenco di ora, ${count(ctx.S.res.length, 'gruppo', 'gruppi')}, viene sostituito.`, action });
 
 async function fromPlan() {
   if (await askReplace('Ricavare l’elenco dai tavoli?', 'Sostituisci')) listFromPlan();
@@ -155,8 +155,18 @@ function toPlan() {
 
 function Actions({ onAdd, empty, under }) {
   const glass = useGlass();
+  const box = useRef(null);
+  // How high the two buttons are: the list of a phone ends over them.
+  useLayoutEffect(() => {
+    const actions = box.current;
+    const note = () => actions.parentElement.style.setProperty('--actions', `${actions.offsetHeight}px`);
+    note();
+    const observer = new ResizeObserver(note);
+    observer.observe(actions);
+    return () => observer.disconnect();
+  }, []);
   return (
-    <div class="bookings-actions">
+    <div class="bookings-actions" ref={box}>
       <button type="button" class="glass bookings-add" ref={glass} disabled={!!busy.value} onClick={onAdd}>
         <Icon name="plus" />
         Aggiungi
@@ -209,6 +219,8 @@ export function BookingsSection() {
   const tablet = wide.value;
   const open = panel.value;
   const chosen = bookingOf(open);
+  // Kept while who changes table is shown over the booking.
+  const visit = useMemo(() => ({}), [chosen?.id]);
   const touched = chosen ? res.find((r) => r.id === chosen.id) : null;
   const states = listStates();
   const lost = [...states.values()].filter((s) => s.state === 'lost').length;
@@ -293,6 +305,15 @@ export function BookingsSection() {
     const above = Math.max(0, Math.min(60, box.clientHeight - covered - row.offsetHeight));
     box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - above;
   });
+
+  useLayoutEffect(() => {
+    const row = tablet && touched && rows.current.get(touched.id);
+    if (!row) return;
+    // Only up, for a row the bar covers: any other opens where it is.
+    const margin = parseFloat(getComputedStyle(row).scrollMarginBottom) || 0;
+    const over = row.getBoundingClientRect().bottom - (list.current.getBoundingClientRect().bottom - margin);
+    if (over > 0) list.current.scrollTop += over;
+  }, [touched?.id, tablet]);
 
   const onAdd = () => {
     const id = add();
@@ -393,7 +414,7 @@ export function BookingsSection() {
   const confirmMoves = () => {
     moving.value = null;
     const why = refusal(change);
-    if (!why) return write(change.proposal.tables);
+    if (!why) return write(change.proposal.tables, change.visit);
     // The booking is opened again, and asks again.
     notice.value = why;
     openBooking(change.id);
@@ -426,6 +447,7 @@ export function BookingsSection() {
       {touched && !arranging && !change && (
         <BookingPanel
           booking={touched}
+          visit={visit}
           state={states.get(touched)}
           open={chosen}
           row={() => rows.current.get(touched.id)}

@@ -62,3 +62,27 @@ test('bug 78: "Fatto" pressed late does not name a group that came after the min
   assert.deepEqual(entry.occupied, []);
   assert.deepEqual(entry.occupied, []);
 });
+
+test('a group late given its table after its time is still awaited there', () => {
+  const reservations = [booking(2, 'Neri', '21:00', 90, 4)];
+  const tables = [
+    at(1100, { k: 2, e: 1300 }),
+    at(1360, { e: 1265 }),
+    at(1360, { p: 2, s: 1265, e: 1300 }),
+    at(1100, { k: 3, s: 1300 }),
+  ];
+  const entry = listOf(tables, reservations, 1270).find((e) => e.at === 1300);
+  assert.equal(entry.coming, 'Al tavolo R2 è atteso Neri alle 21:00.');
+});
+
+test('a group whose table begins after a move is not awaited at the tables of that move', () => {
+  const reservations = [booking(2, 'Neri', '21:00', 90, 4)];
+  const tables = [
+    at(1100, { k: 2, e: 1300 }),
+    at(1360, { e: 1300 }),
+    at(1100, { k: 3, s: 1300, e: 1320 }),
+    at(1100, { k: 3, p: 2, s: 1320 }),
+  ];
+  const entry = listOf(tables, reservations, 1270).find((e) => e.at === 1300);
+  assert.equal(entry.coming, undefined);
+});

@@ -85,14 +85,18 @@ function zoneWord([x, y, w, h]) {
   return [x + w / 2 - (width * size) / 2, y + h / 2 - size * 0.65, width * size, size * 1.3];
 }
 
-/** still: on paper, in Serata and in Live a zone is only drawn. */
-function Zones({ zones, paper, still }) {
+/** still: on paper, in Serata and in Live a zone is only drawn. under: Tab passes it. */
+function Zones({ zones, paper, still, under }) {
   return zones.map((z, i) => (
     <g
       key={i}
       class="zone"
       data-zone={paper ? undefined : i}
-      {...(!still && { tabindex: '0', role: 'button', 'aria-label': `Zona libera ${i + 1}, Canc per eliminarla` })}
+      {...(!still && {
+        tabindex: under ? '-1' : '0',
+        role: 'button',
+        'aria-label': `Zona libera ${i + 1}, Canc per eliminarla`,
+      })}
     >
       <rect class="casing" {...box(z)} rx="14" />
       <rect {...box(z)} rx="14" />
@@ -294,11 +298,11 @@ function nameOf({ id, group, part, count, locked }, problem) {
 }
 
 /** What makes a drawn table a thing of the screen. A still one cannot be touched. */
-const attributes = (index, { id, text, on, still, problem }) => ({
+const attributes = (index, { id, text, on, still, under, problem }) => ({
   'data-table': id,
   'data-index': index,
   role: still ? 'img' : 'button',
-  tabindex: still ? undefined : '0',
+  tabindex: still ? undefined : under ? '-1' : '0',
   'aria-pressed': still ? undefined : on ? 'true' : 'false',
   'aria-label': text.say ?? nameOf(text, problem),
 });
@@ -402,7 +406,8 @@ function useKeptFocus() {
  * for paper, with its distances, names and scale, and nothing to touch; camera
  * and distances are then not used. With live, of atMinute.js, only the tables
  * with an entry are drawn, each as its entry says. look: nothing on it can be
- * changed, so a free zone is only drawn.
+ * changed, so a free zone is only drawn. under: it lies under the card of a
+ * table, where Tab does not go.
  */
 export function Plan({
   tables,
@@ -427,6 +432,7 @@ export function Plan({
   live = null,
   print,
   look = false,
+  under = false,
 }) {
   const paper = !!print;
   const { x, y, k } = paper ? { x: 0, y: 0, k: 1 / PAPER.unit } : camera;
@@ -439,17 +445,19 @@ export function Plan({
   const views = tables.map((t, i) => {
     if (live && !live[i]) return null;
     const drawing = { moment: moment?.[i], live: live?.[i], problem: problems[i], paper };
-    return viewOf(t, geometry[i], tables, resById, i === selected, drawing);
+    const view = viewOf(t, geometry[i], tables, resById, i === selected, drawing);
+    // In the view, so that the table is drawn again when the card opens or closes.
+    return under ? { ...view, under } : view;
   });
   const chairs = paper ? geometry.flatMap((g) => g.ch.map(chair)) : [];
   const words = paper ? [...zones.map(zoneWord), ...wordBoxes()] : [];
   const marks = paper ? paperAlarms(views, [...chairs, ...words], PAPER.unit) : [];
   return (
     <svg
-      class={`plan${far ? ' far' : ''}${moment ? ' still' : ''}${moment || live ? ' timed' : ''}${road ? ' road' : ''}`}
+      class={`plan${far ? ' far' : ''}${moment ? ' still' : ''}${(moment || live) && !paper ? ' timed' : ''}${road ? ' road' : ''}`}
       role="group"
       aria-label="Pianta delle tre sale con i tavoli"
-      tabindex={moment || paper ? undefined : '0'}
+      tabindex={moment || paper ? undefined : under ? '-1' : '0'}
       viewBox={paper ? PAPER.viewBox : undefined}
       ref={(e) => {
         kept.current = e;
@@ -471,7 +479,7 @@ export function Plan({
             />
           )}
         </Building>
-        <Zones zones={zones} paper={paper} still={paper || !!moment || look} />
+        <Zones zones={zones} paper={paper} still={paper || !!moment || look} under={under} />
         {order.map((i) => (
           <Table key={i} index={i} view={views[i]} paper={paper} signature={JSON.stringify(views[i])} />
         ))}

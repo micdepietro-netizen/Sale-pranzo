@@ -1,5 +1,6 @@
 // "Arrivato", "Andato via" and "È ancora qui" of Live, and the warning on a
 // group past its time.
+import { Glued } from '../../controls/Glued.jsx';
 import { hhmm } from '../../../core/format.js';
 import { mayArrive } from '../../../evening/livelist.js';
 import { arrive, leave, notArrived, sittingBefore, sittingNow, statesNow, stillHere } from '../../actions/presence.js';
@@ -17,17 +18,27 @@ const QUIET_MS = 500;
 let quietUntil = 0;
 export const hush = () => (quietUntil = performance.now() + QUIET_MS);
 
-/** about: the id of what names the group, where several buttons say the same. */
-function Button({ icon, text, main, about, onClick }) {
+/**
+ * about: the id of what names the group, where several buttons say the same.
+ * label: the button shows its icon alone, and this is what it is called.
+ */
+function Button({ icon, text, main, about, label, onClick }) {
   const press = () => {
     if (performance.now() < quietUntil) return;
     hush();
     onClick();
   };
   return (
-    <button type="button" class={main ? 'pri' : 'second'} aria-describedby={about} onClick={press}>
+    <button
+      type="button"
+      class={(main ? 'pri' : 'second') + (label ? ' sign' : '')}
+      aria-describedby={about}
+      aria-label={label}
+      title={label}
+      onClick={press}
+    >
       {icon && <Icon name={icon} />}
-      {text}
+      {!label && text}
     </button>
   );
 }
@@ -75,10 +86,12 @@ export function LateNotice({ id, states }) {
         !
       </span>
       <div>
-        <b>Doveva liberare alle {hhmm(row.until)}</b>
+        <b>
+          <Glued text={`Doveva liberare alle ${hhmm(row.until)}`} />
+        </b>
         {row.next && (
           <p>
-            Qui alle {hhmm(row.next.at)} arriva {groupName(row.next.name)}, in {row.next.people}.
+            <Glued text={`Qui alle ${hhmm(row.next.at)} arriva ${groupName(row.next.name)}, in ${row.next.people}.`} />
           </p>
         )}
       </div>
@@ -122,19 +135,35 @@ export function Presence({ id }) {
 /**
  * The one button of a row of the list, and what is said under the row. Who sits,
  * marked or by the clock alone, can only leave: "Arrivato" would move the end of
- * its time. It is in the sheet, with what else it does.
+ * its time. It is in the sheet, with what else it does. With sign, as on a
+ * tablet, an arrow stands for the words of who comes in and of who goes out.
  */
-export function rowPresence(id, states, about) {
+export function rowPresence(id, states, about, sign) {
   const found = markable(id, states);
   if (!found) return {};
   const { r, row } = found;
-  const button = (text, act, main) => <Button main={main} text={text} about={about} onClick={() => act(id)} />;
+  const button = (text, act, main, icon) => {
+    // Its name says the group, so nothing else has to.
+    const label = sign && icon ? `${text}, ${groupName(r.n)}` : undefined;
+    return (
+      <Button
+        main={main}
+        text={text}
+        icon={label && icon}
+        label={label}
+        about={label ? undefined : about}
+        onClick={() => act(id)}
+      />
+    );
+  };
   if (!row) {
     return sittingNow(id, states).length
       ? { note: <Gone id={id} states={states} /> }
       : { button: button('È ancora qui', stillHere) };
   }
-  if (r.arr != null || row.state === 'seated' || row.state === 'late') return { button: button('Andato via', leave) };
+  if (r.arr != null || row.state === 'seated' || row.state === 'late') {
+    return { button: button('Andato via', leave, false, 'log-out') };
+  }
   if (!mayArrive(r, presentMinute(), ctx.S.sim)) return {};
-  return { button: button('Arrivato', arrive, true) };
+  return { button: button('Arrivato', arrive, true, 'log-in') };
 }

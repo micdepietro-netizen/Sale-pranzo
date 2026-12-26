@@ -69,6 +69,9 @@ test('times of tables and reservations are checked', () => {
   assert.deepEqual(cleanTable({ s: 1200, done: true }), { s: 1200, done: true });
   for (const bad of [{ done: true }, { s: 'x', done: true }]) assert.deepEqual(cleanTable(bad), {});
   assert.deepEqual(cleanTable({ s: 1200, done: 'yes' }), { s: 1200 });
+  assert.deepEqual(cleanTable({ brought: 1200, carried: true }), { brought: 1200, carried: true });
+  for (const bad of [{ carried: true }, { brought: 'x', carried: true }]) assert.deepEqual(cleanTable(bad), {});
+  assert.deepEqual(cleanTable({ brought: 1200, carried: 'yes' }), { brought: 1200 });
   assert.deepEqual(cleanReservation({ arr: -1, left: 3000 }), {});
   assert.deepEqual(cleanReservation({ arr: 1500, left: 1550 }), { arr: 1500, left: 1550 });
 });

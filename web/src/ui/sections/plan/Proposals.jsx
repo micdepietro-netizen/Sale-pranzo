@@ -1,5 +1,6 @@
 // The proposals of "Disponi i tavoli": a card at the bottom of a phone, the
 // right panel of a tablet, or the list of who changes table.
+import { Glued } from '../../controls/Glued.jsx';
 import { confirmMoves, keep, proposals, said, showProposal, stop } from '../../actions/proposals.js';
 import { useGlass } from '../../controls/glass.js';
 import { Icon } from '../../controls/Icon.jsx';
@@ -65,7 +66,7 @@ function Numbers({ plan, searching }) {
       </span>
       {[outOf(plan), over].filter(Boolean).map((line) => (
         <span key={line} class="proposal-line">
-          {line}
+          <Glued text={line} />
         </span>
       ))}
       {others.length > 0 && (
@@ -92,8 +93,15 @@ function Searching() {
   );
 }
 
-function title({ list, shown, searching, update }) {
+/** Whether the search is over and no group without a table got one. */
+function nobody({ list, shown, searching, had }) {
+  return !searching && !list[shown].tables.some((t) => t.p != null && !had.has(t.p) && resById(t.p));
+}
+
+function title(state) {
+  const { list, shown, searching, update } = state;
   if (searching) return 'Prima proposta';
+  if (nobody(state)) return 'Nessun posto';
   return update ? 'Tavoli assegnati' : `Proposta ${shown + 1} di ${list.length}`;
 }
 
@@ -106,12 +114,13 @@ function subtitle({ list, shown, update, stopped }) {
 function Card({ state }) {
   const glass = useGlass();
   const { list, shown, searching } = state;
+  const none = nobody(state);
   const arrow = (step, icon, label) => (
     <button
       type="button"
       class="round"
       // An update has no other plan to go to.
-      style={state.update && !searching ? { visibility: 'hidden' } : undefined}
+      style={(state.update || none) && !searching ? { visibility: 'hidden' } : undefined}
       aria-label={label}
       disabled={!list[shown + step]}
       onClick={() => showProposal(shown + step)}
@@ -125,7 +134,7 @@ function Card({ state }) {
         {arrow(-1, 'chevron-left', 'Proposta precedente')}
         <div>
           <h2 role="status">{title(state)}</h2>
-          {searching ? <Searching /> : <p>{subtitle(state)}</p>}
+          {searching ? <Searching /> : !none && <p>{subtitle(state)}</p>}
         </div>
         {arrow(1, 'chevron-right', 'Proposta successiva')}
       </div>
@@ -133,7 +142,7 @@ function Card({ state }) {
         <Numbers plan={list[shown]} searching={searching} />
       </p>
       <button type="button" class="pri" onClick={keep}>
-        Tieni questa
+        {none ? 'OK' : 'Tieni questa'}
       </button>
     </div>
   );
@@ -141,11 +150,13 @@ function Card({ state }) {
 
 function Side({ state }) {
   const { list, shown, searching, update, stopped } = state;
+  const none = nobody(state);
+  const after = stopped ? 'Ricerca fermata' : `La ${shown + 1} è sulla pianta`;
   return (
     <Panel
       title="Proposte"
       // An empty line while searching: the words that come later push nothing down.
-      subtitle={searching ? '\u00a0' : stopped ? 'Ricerca fermata' : `La ${shown + 1} è sulla pianta`}
+      subtitle={searching ? '\u00a0' : none ? undefined : after}
       docked
     >
       <div class="panel-content proposal-list">
@@ -158,8 +169,8 @@ function Side({ state }) {
             onClick={() => showProposal(i)}
           >
             <span class="proposal-name">
-              {searching ? 'Prima proposta' : update ? 'Tavoli assegnati' : `Proposta ${i + 1}`}
-              {i === shown && <Icon name="check" />}
+              {searching || none ? title(state) : update ? 'Tavoli assegnati' : `Proposta ${i + 1}`}
+              {i === shown && !none && <Icon name="check" />}
             </span>
             <Numbers plan={plan} searching={searching} />
           </button>
@@ -171,7 +182,7 @@ function Side({ state }) {
           </div>
         )}
         <button type="button" class="pri" onClick={keep}>
-          {searching || update ? 'Tieni questa' : `Tieni la proposta ${shown + 1}`}
+          {none ? 'OK' : searching || update ? 'Tieni questa' : `Tieni la proposta ${shown + 1}`}
         </button>
       </div>
     </Panel>

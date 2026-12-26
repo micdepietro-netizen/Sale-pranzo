@@ -37,7 +37,7 @@ test('the next group waits for the table to be reset, or is lost after the maxim
 
 test('arrivals after the last entry are lost; arrivals before opening wait for it', () => {
   const { out } = run(two, [res(1, '23:00', 2, 60), res(2, '18:00', 2, 60)]);
-  assert.deepEqual(out.out[0], { lost: "oltre l'ultimo ingresso" });
+  assert.deepEqual(out.out[0], { lost: 'oltre l’ultimo ingresso' });
   assert.equal(out.out[1].s, 1170);
 });
 
@@ -108,7 +108,7 @@ test('a last entry after midnight keeps the groups of the evening', () => {
 
 test('after midnight, too, a group is lost past the last entry, however late', () => {
   const { out } = run(two, [res(1, '01:30', 2, 60), res(2, '05:59', 2, 60)], LATE);
-  assert.deepEqual(out.out, [{ lost: "oltre l'ultimo ingresso" }, { lost: "oltre l'ultimo ingresso" }]);
+  assert.deepEqual(out.out, [{ lost: 'oltre l’ultimo ingresso' }, { lost: 'oltre l’ultimo ingresso' }]);
 });
 
 test('from six in the morning a time is before the opening', () => {
@@ -122,7 +122,7 @@ test('with an opening before six, times are those of one day', () => {
   assert.equal(out.open, 30);
   assert.equal(out.out[0].s, 30);
   assert.equal(out.out[1].s, 60);
-  assert.deepEqual(out.out[2], { lost: "oltre l'ultimo ingresso" });
+  assert.deepEqual(out.out[2], { lost: 'oltre l’ultimo ingresso' });
 });
 
 test('the default evening is calculated as before midnight was told apart', () => {

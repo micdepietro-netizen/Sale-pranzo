@@ -119,8 +119,10 @@ test('at the top the evening, the present minute, the two views and the rooms', 
   const app = await open({ size: NARROW });
   const { page } = app;
   const top = live(page).locator('.top-row');
-  assert.match(await top.textContent(), /24\/12.*R5: in ritardo.*21:10adesso/);
-  assert.equal(await top.locator('.capsule').first().getByRole('button').count(), 1, 'the late table');
+  // Only the date and the time, then the dot with the number of who is late.
+  assert.match(await top.locator('.capsule').first().textContent(), /^24\/1221:10, adesso$/);
+  const late = top.getByRole('button', { name: 'R5: in ritardo' });
+  assert.equal(await late.textContent(), '1');
   const views = live(page).getByRole('radiogroup', { name: 'Live' });
   assert.equal(await views.getByRole('radio', { name: 'Pianta' }).getAttribute('aria-checked'), 'true');
   const box = await views.boundingBox();
@@ -346,7 +348,7 @@ test('an evening of another day has no buttons, and everybody is to arrive', asy
   const app = await open({ state });
   const { page } = app;
   // The minute the plan shows, written as Pianta writes a chosen one.
-  assert.match(await live(page).locator('.time-pill').innerText(), /^\d\d:\d\d\s+scelta$/);
+  assert.match(await live(page).locator('.time-pill').innerText(), /^\d\d:\d\d\s*, scelta$/);
   await live(page).locator('.plan [data-table]').first().focus();
   await page.keyboard.press('Enter');
   assert.equal(await sheet(page).getByRole('button').count(), 1, 'only X');
@@ -512,7 +514,14 @@ for (const [name, size, large] of [
           const b = row.querySelector('b');
           const small = row.querySelector('small');
           const lines = small.getBoundingClientRect().height / parseFloat(getComputedStyle(small).lineHeight);
-          return b.scrollWidth > b.clientWidth || lines > 1.5 ? [b.textContent] : [];
+          // Beside the round arrow of a tablet the line takes two, broken between who and when.
+          const cut = row.querySelector('.sign')
+            ? [...small.querySelectorAll('span')].some(
+                (s) =>
+                  s.getClientRects().length > 1 || s.getBoundingClientRect().right > row.getBoundingClientRect().right,
+              )
+            : lines > 1.5;
+          return b.scrollWidth > b.clientWidth || cut ? [b.textContent] : [];
         }),
       );
     assert.deepEqual(bad, []);
@@ -529,14 +538,18 @@ for (const [name, size, large] of [
   });
 }
 
-test('the second line of the capsule stays on one, 360 x 740 with large text', async () => {
+test('the date, the dot and the views stay whole, 360 x 740 with large text', async () => {
   const app = await open({ size: NARROW });
   const { page } = app;
   await page.addStyleTag({ content: 'html { font-size: 130% }' });
-  const line = await live(page).locator('.evening-state span').boundingBox();
-  assert.ok(line.height < 30, `${line.height}`);
+  const name = await live(page)
+    .locator('.evening-name b')
+    .evaluate((e) => e.scrollWidth - e.clientWidth);
+  assert.equal(name, 0);
+  const capsule = await live(page).locator('.name-capsule').boundingBox();
+  const dot = await live(page).locator('.problem-dot').boundingBox();
   const views = await live(page).getByRole('radiogroup').boundingBox();
-  assert.ok(views.x + views.width <= 360);
+  assert.ok(capsule.x + capsule.width <= dot.x && dot.x + dot.width <= views.x && views.x + views.width <= 360);
   const cut = await live(page)
     .getByRole('radio')
     .evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent));
@@ -647,5 +660,81 @@ test('more than an hour before, the table is free, says who comes next and marks
   // The hour begins: the list and the sheet take it up by themselves.
   await page.clock.fastForward('01:00');
   await row(page, 'Bruno').getByRole('button', { name: 'Arrivato' }).waitFor();
+  await end(app);
+});
+
+test('"Disponi i tavoli" in an evening begun with nobody at a table seats all, and Live has its buttons', async () => {
+  const state = await timedState(browser);
+  state.tables = [];
+  state.sim.stock = 81;
+  state.res = ['Riva', 'Ferri', 'Giordano'].map((n) => ({ ...state.res.find((r) => r.n === n), arr: undefined }));
+  const app = await openTimed(browser, { ...PHONE, state, now: '2026-12-24T20:15:00+01:00' });
+  const { page } = app;
+  await button(page, 'Disponi i tavoli').click();
+  await page.waitForFunction(() => {
+    const { tables, res } = JSON.parse(localStorage.getItem('simSale2'));
+    return res.every((r) => tables.some((t) => t.p === r.id));
+  });
+  await openList(page);
+  // Those due by now sit by the clock, the one still to come is waited for.
+  for (const name of ['Riva', 'Ferri']) await row(page, name).getByRole('button', { name: 'Andato via' }).waitFor();
+  await row(page, 'Giordano').getByRole('button', { name: 'Arrivato', exact: true }).waitFor();
+  await end(app);
+});
+
+test('with nobody late the dot is green, and only a sign', async () => {
+  const state = await timedState(browser);
+  state.res.find((r) => r.n === 'Colombo').left = 1250;
+  const app = await open({ state });
+  const dot = live(app.page).locator('.problem-dot');
+  assert.equal(await dot.textContent(), '');
+  assert.equal(
+    await dot.evaluate((e) => [e.tagName, e.ariaHidden, e.classList.contains('bad')].join()),
+    'SPAN,true,false',
+  );
+  await end(app);
+});
+
+test('on a tablet the rows of the list have an arrow alone, round, beside the text', async () => {
+  for (const size of [TABLET, { viewport: { width: 960, height: 600 }, device: TABLET.device }]) {
+    const app = await open({ size });
+    const { page } = app;
+    for (const [name, label, icon] of [
+      ['Gallo', 'Arrivato, Gallo', 'log-in'],
+      ['Riva', 'Andato via, Riva', 'log-out'],
+    ]) {
+      const sign = row(page, name).getByRole('button', { name: label, exact: true });
+      assert.equal((await sign.textContent()).trim(), '');
+      assert.equal(await sign.locator('.lucide-' + icon).count(), 1);
+      const box = await sign.boundingBox();
+      assert.deepEqual([box.width, box.height], [44, 44], name);
+      const line = await row(page, name).locator('.booking-row').boundingBox();
+      assert.ok(line.height <= 62, `${name}: a row of ${line.height}`);
+    }
+    await settle(page);
+    await row(page, 'Riva').getByRole('button', { name: 'Andato via, Riva' }).click();
+    assert.notEqual((await group(page, 'Riva')).left, undefined);
+    await end(app);
+  }
+});
+
+test('without groups the list says so in the middle of the free room', async () => {
+  const app = await open({ state: { ...(await timedState(browser)), res: [], tables: [] } });
+  const { page } = app;
+  await openList(page);
+  const words = await live(page).getByText('Nessuna prenotazione').boundingBox();
+  assert.ok(Math.abs(words.y + words.height / 2 - PHONE.viewport.height / 2) < 60, `${words.y}`);
+  await end(app);
+});
+
+test('with large text the time and the seated stay on one line, beside the selector', async () => {
+  const app = await open({ size: NARROW });
+  const { page } = app;
+  await page.addStyleTag({ content: 'html { font-size: 130% }' });
+  await openList(page);
+  const line = await live(page).locator('.bookings-title p').boundingBox();
+  const views = await live(page).getByRole('radiogroup').boundingBox();
+  assert.ok(line.height < 30, `${line.height}`);
+  assert.ok(views.x >= line.x + line.width && views.x + views.width <= 360, `${views.x}`);
   await end(app);
 });

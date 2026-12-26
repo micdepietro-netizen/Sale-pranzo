@@ -8,7 +8,7 @@ const BAR_HEIGHT = 66;
 const GAP = 8;
 /** The bar and the chart over it, as wide as the bar: in full, and as the strip of a small tablet. */
 const FULL = { width: 440, height: 214 };
-const COMPACT = { width: 344, height: 92 };
+const COMPACT = { width: 344, height: 106 };
 /** The legend of a small tablet takes the room there is under Saletta, up to this. */
 const WIDEST = 440;
 

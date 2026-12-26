@@ -269,7 +269,10 @@ export async function show(app, [, go, options]) {
 
 export async function settled(page) {
   await page.waitForTimeout(120);
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
+  // The pulse of the dot never ends.
+  await page.waitForFunction(() =>
+    document.getAnimations().every((a) => a.playState !== 'running' || a.animationName === 'problem-pulse'),
+  );
 }
 
 export async function open(size, device = {}, url) {

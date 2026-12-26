@@ -35,3 +35,14 @@ export function shortDateTime(ms) {
 export function decimal(n, digits) {
   return n.toFixed(digits).replace('.', ',');
 }
+
+const COUNTED = 'persone|persona|gruppi|gruppo|tavoli|tavolo|posti|cm|min';
+const PAIR = new RegExp(`((?<!\\p{L})(?:alle|dalle|in) \\d[\\d:]*|\\d+ (?:${COUNTED})(?!\\p{L}))`, 'u');
+
+/**
+ * A sentence in pieces, at the odd places those that must not break: a number
+ * or a time is not left alone on its line.
+ */
+export function unbroken(text) {
+  return String(text).split(PAIR);
+}

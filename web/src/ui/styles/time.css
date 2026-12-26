@@ -20,14 +20,6 @@
   border-radius: var(--radius-capsule);
   text-align: left;
 }
-.name-capsule:has(.bad) {
-  background: var(--glass-sheet-top);
-}
-@media (prefers-reduced-transparency: reduce) {
-  .name-capsule:has(.bad) {
-    background: var(--glass-solid);
-  }
-}
 .time-pill,
 .time-back {
   flex: none;
@@ -49,17 +41,9 @@
   font-weight: 750;
   letter-spacing: -0.025em;
 }
-.time-pill small {
-  font-size: 0.6875rem;
-  font-weight: 500;
-  color: var(--text-2);
-}
 .time-pill.dark {
   background: var(--text);
   color: var(--ground);
-}
-.time-pill.dark small {
-  color: inherit;
 }
 .time-back {
   min-width: 44px;
@@ -69,99 +53,97 @@
   font-size: 0.6875rem;
   font-weight: 700;
 }
-/* The capsule has the ground of a sheet already: the button inside adds none. */
-.name-capsule button.evening-name:has(.bad) {
-  background: transparent;
-}
 /* After a touch the chart has the focus, with no frame; the keys show it. */
 :root:not([data-keys]) .plan-time .time-slider:focus-visible {
   outline: none;
 }
-/* The button of the pill is inside the capsule, which has the mark of a narrow sheet. */
-.name-capsule.compact .evening-name {
-  flex-direction: row;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 5px;
+/* A notice of a phone stands over the chart, not on it. */
+.shell:not(.wide):has(#section-plan:not([hidden]) .plan-time) .notice:not(.over-sheet) {
+  bottom: calc(var(--bottom) + var(--bar-height) + 7.25rem + 18px);
 }
-
-.plan-time {
-  left: var(--left);
-  right: var(--right);
-  bottom: calc(var(--bottom) + var(--bar-height) + 10px);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  height: 12.125rem;
-  padding: 10px 12px 8px 10px;
-  border-radius: 28px;
-}
-/* As wide as the bar under it. */
-.wide .plan-time {
-  right: auto;
-  width: var(--bar-width);
-  padding: 12px 16px 10px 12px;
-  border-radius: 32px;
-}
-.small .plan-time {
-  bottom: calc(var(--bottom) + var(--bar-height) + 8px);
-  height: 9.5rem;
-}
-.plan-time header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.plan-time header p {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  margin: 0;
-  padding-left: 6px;
-  line-height: 1.15;
-}
-.plan-time header b {
-  font-size: 1.375rem;
-  letter-spacing: -0.025em;
-}
-.plan-time header span {
-  font-size: 0.78125rem;
-  font-weight: 500;
-  color: var(--text-2);
-}
-.plan-time header button {
-  min-height: 44px;
-  border-radius: 22px;
-  background: var(--fill);
-}
-.plan-time .now {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 14px;
-  font-size: 0.875rem;
-  font-weight: 650;
-}
-.plan-time .close {
+/* The dot of the problems, between the capsule and the tools: 38 to see, 44 for
+   the finger, without taking more of the row. */
+.problem-dot {
+  position: relative;
+  flex: none;
+  align-self: flex-start;
   display: grid;
   place-items: center;
   width: 44px;
+  height: 44px;
+  margin: 4px -3px 0;
+  border-radius: 50%;
+  pointer-events: auto;
 }
-.plan-time-chart {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.problem-dot i {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 2px solid var(--card);
+  border-radius: 50%;
+  background: var(--quadrata);
+  box-shadow: 0 2px 8px var(--glass-shadow);
+  color: var(--on-problem);
+  /* The circle does not grow with the letters. */
+  font-size: 18px;
+  font-style: normal;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
-.small .plan-time .time-legend {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+/* Pressed, the circle that is seen darkens, not the ring the finger has around it. */
+button.problem-dot:active:not(:disabled, [aria-disabled='true']) {
+  background-image: none !important;
 }
-/* A narrow phone: the name keeps its room beside the time. */
+button.problem-dot:active i {
+  background-image: linear-gradient(var(--press), var(--press));
+}
+.problem-dot.bad i {
+  background: var(--problem);
+  animation: problem-pulse 1.5s ease-in-out infinite;
+}
+/* A calm pulse to a darker red: the number never fades. */
+@keyframes problem-pulse {
+  50% {
+    background-color: var(--problem-deep);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .problem-dot.bad i {
+    animation: none;
+  }
+}
+
+/* With the way back beside the time, and on a narrow phone or a small tablet, the name
+   keeps its room. */
+.plan-section .top-row:has(.time-back) {
+  gap: 6px;
+}
+.name-capsule:has(.time-back),
+.small .name-capsule {
+  gap: 2px;
+  padding-right: 2px;
+}
+.name-capsule:has(.time-back) .evening-name,
+.small .name-capsule .evening-name {
+  padding: 7px 0 7px 8px;
+}
+.small .plan-section .top-row:has(.name-capsule) {
+  gap: 6px;
+}
+/* The time, when it ends the capsule, keeps off its edge. */
+.small .name-capsule:not(:has(.time-back)) {
+  padding-right: 4px;
+}
+/* Three blocks on one line have no more room for larger letters, as the five
+   names of the bar under them. */
+.name-capsule .evening-name b,
+.name-capsule .time-pill b {
+  font-size: min(1.125rem, 18px);
+}
+.name-capsule .time-back small {
+  font-size: min(0.6875rem, 12px);
+}
 @media (max-width: 389px) {
   .plan-section .top-row:has(.name-capsule) {
     gap: 6px;
@@ -171,8 +153,7 @@
     padding-right: 2px;
   }
   .name-capsule .evening-name {
-    padding-left: 11px;
-    padding-right: 0;
+    padding: 7px 0 7px 8px;
   }
   .name-capsule .time-pill {
     min-width: 50px;
@@ -181,4 +162,23 @@
   .top-row:has(.name-capsule) .undo button {
     width: 44px;
   }
+}
+/* The narrowest rows: a phone of 360 and a small tablet with a chosen time. */
+@media (max-width: 389px) {
+  .plan-section .top-row:has(.time-back) {
+    gap: 4px;
+  }
+  .name-capsule:has(.time-back) .evening-title {
+    gap: 0;
+  }
+}
+.small .plan-section .top-row:has(.time-back) {
+  gap: 4px;
+}
+.small .name-capsule:has(.time-back) .evening-title {
+  gap: 0;
+}
+.small .name-capsule .time-pill {
+  min-width: 50px;
+  padding-inline: 6px;
 }

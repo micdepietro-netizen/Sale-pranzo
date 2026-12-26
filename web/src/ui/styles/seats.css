@@ -4,6 +4,7 @@
   /* With large text the second one goes under the first. */
   flex-wrap: wrap;
   column-gap: 20px;
+  row-gap: 8px;
   /* Cuts the dividing line when there is nothing beside it, not the focus. */
   clip-path: inset(-4px -5px);
 }
@@ -38,6 +39,7 @@
   font-weight: 550;
 }
 .flip {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -49,6 +51,12 @@
   background: var(--fill);
   font-size: 0.8125rem;
   font-weight: 650;
+}
+/* 44 for the finger, the same drawing. */
+.flip::after {
+  content: '';
+  position: absolute;
+  inset: -3px 0;
 }
 .flip .icon svg {
   width: 20px;
@@ -75,7 +83,7 @@
   font-size: 0.6875rem;
 }
 .narrow .panel .card.sizes {
-  padding: 0 2px;
+  padding: 0 8px;
 }
 .narrow .sizes-line {
   column-gap: 2px;
@@ -142,6 +150,39 @@
   fill: var(--on-manual);
 }
 
+/* The large drawing of a tablet, in the middle of its room. */
+.art-box.big {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.big .art {
+  flex: none;
+}
+.big .art .chair:not(.on, .off) {
+  fill: var(--on-film);
+}
+.big .art-measure {
+  color: var(--on-film);
+}
+.big :focus-visible {
+  outline-color: var(--on-film);
+}
+/* Red as on the plan. */
+.art.bad {
+  --room: var(--problem);
+}
+.art.bad .top {
+  fill: var(--problem);
+}
+.art.bad.free text {
+  fill: var(--on-problem);
+}
+.art.bad.free .joints {
+  stroke: var(--module-mark);
+}
 /* The popup: a sheet on a phone, over the panel on a tablet. */
 .seats[open] {
   display: flex;

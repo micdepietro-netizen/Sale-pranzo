@@ -34,7 +34,7 @@ function wallPlace(tables, id) {
   return `${ROOMS[roomOf(tables[i])]?.name ?? 'Fuori sala'}, ${seats} posti`;
 }
 
-export function TableAnswer({ booking: r, onTime }) {
+export function TableAnswer({ booking: r, visit, onTime }) {
   // The evening may change while the props stay the same.
   void rev.value;
   const id = r.id;
@@ -50,7 +50,7 @@ export function TableAnswer({ booking: r, onTime }) {
   // Leaving the booking saves it.
   useEffect(
     () => () => {
-      if (written.delete(id)) save(id).catch((error) => console.warn(error));
+      if (written.delete(id)) save(id, visit).catch((error) => console.warn(error));
     },
     [id],
   );
@@ -158,7 +158,7 @@ export function TableAnswer({ booking: r, onTime }) {
 
   /** What there is to say, or null. */
   function line() {
-    if (failed === sig) return <p class="quiet">Non sono riuscito a controllare se c'è posto.</p>;
+    if (failed === sig) return <p class="quiet">Non sono riuscito a controllare se c’è posto.</p>;
     if (blank) return null;
     if (found) {
       return (
@@ -199,8 +199,8 @@ export function TableAnswer({ booking: r, onTime }) {
         {others?.times?.length === 0 && (
           <p class="answer-hint">
             {others.complete
-              ? "In tutta la serata non c'è un'altra ora libera."
-              : "Non ho trovato un'altra ora libera."}
+              ? 'In tutta la serata non c’è un’altra ora libera.'
+              : 'Non ho trovato un’altra ora libera.'}
           </p>
         )}
         {answer.wall && (
@@ -214,7 +214,7 @@ export function TableAnswer({ booking: r, onTime }) {
                 // The evening changed since the answer: it is asked again.
                 if (signature(id) !== got.sig) return setGot(null);
                 written.delete(id);
-                write(answer.tables);
+                write(answer.tables, visit);
               }}
             >
               Usa il tavolo al muro
@@ -224,7 +224,7 @@ export function TableAnswer({ booking: r, onTime }) {
         {proposed && (
           <>
             {said(newWarnings(proposed.proposal.tables))}
-            <button type="button" class="answer-moves" onClick={() => (moving.value = proposed)}>
+            <button type="button" class="answer-moves" onClick={() => (moving.value = { ...proposed, visit })}>
               Vedi chi cambia tavolo
             </button>
           </>

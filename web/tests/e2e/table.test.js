@@ -41,7 +41,7 @@ const touched = (page) =>
 const frame = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 30))));
 const settled = async (page) => {
   await frame(page);
-  await page.waitForFunction(() => document.getAnimations().length === 0);
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.animationName === 'problem-pulse'));
 };
 const middle = async (locator) => {
   const box = await locator.locator('.top').boundingBox();
@@ -76,8 +76,8 @@ test('touching a table opens its panel and leaves the table in sight', async () 
       assert.match(await panel(page).textContent(), new RegExp(`${id}.*${group}.*${count} persone alle \\d\\d:\\d\\d`));
       assert.deepEqual(await touched(page), [id]);
       await uncovered(page, id);
-      // The sheet may lie over the next one.
-      if (id === 'Q2' && options === PHONE) {
+      // The sheet may lie over the next one, and a tablet darkens the plan.
+      if (id === 'Q2') {
         await button(panel(page), 'Chiudi').click();
         // The plan slides back under the tall sheet that left: only then is Q6 where it is tapped.
         await settled(page);
@@ -339,18 +339,23 @@ test('opened with the keyboard the panel takes the focus and gives it back', asy
   await frame(page);
   assert.equal(await active(), 'Q1');
 
-  // With the mouse the keys stay on the plan.
+  // With the mouse the focus stays on the plan, where the keys change nothing
+  // under the card of a tablet.
   await openCard(table(page, 'Q2').locator('.top'));
   await panel(page).waitFor();
   await frame(page);
   assert.equal(await active(), 'Q2');
-  await page.keyboard.press('r');
-  assert.equal((await state(page)).tables[1].rot, 1);
+  const before = (await state(page)).tables;
+  for (const key of ['r', 'ArrowDown', 'Delete']) await page.keyboard.press(key);
+  assert.deepEqual((await state(page)).tables, before);
+  // The plan is darkened under the card: another table is opened once it is closed.
+  await page.keyboard.press('Escape');
+  await panel(page).waitFor({ state: 'detached' });
   await openCard(table(page, 'Q1').locator('.top'));
-  assert.equal(await panel(page).count(), 1, 'another table changes the content');
+  await panel(page).waitFor();
   await frame(page);
   assert.equal(await active(), 'Q1');
-  await page.keyboard.press('Delete');
+  await page.keyboard.press('Escape');
   await panel(page).waitFor({ state: 'detached' });
   assert.deepEqual(errors, []);
   await context.close();
@@ -1071,7 +1076,7 @@ async function gliding(options, tables = [NEAR]) {
   /** A spot of the drawing with nothing on it. */
   const empty = tablet ? { x: 300, y: 600 } : { x: 30, y: height - 200 };
   /** A swipe from the empty spot; the place under the middle stays where the finger left it. */
-  const swipe = async (what) => {
+  const swipe = async (what, dx = 10) => {
     await glideHeld(page);
     const on = await page.evaluate((p) => {
       const e = document.elementFromPoint(p.x, p.y);
@@ -1081,7 +1086,7 @@ async function gliding(options, tables = [NEAR]) {
     await touch.start(empty);
     await frame(page);
     const stopped = await scale(page);
-    for (let i = 1; i <= 4; i++) await touch.move({ x: empty.x + 10 * i, y: empty.y + 5 * i });
+    for (let i = 1; i <= 4; i++) await touch.move({ x: empty.x + dx * i, y: empty.y + 5 * i });
     await frame(page);
     near(await scale(page), stopped, `${what}: nothing changes under the finger`);
     const left = await planAt(page, center);
@@ -1153,7 +1158,9 @@ test('a swipe during the glide back from a table ends at the scale of before', a
     assert.ok((await scale(page)) < home * 0.98, `${where}: drawn smaller`);
     await holdGlides(page);
     await button(panel(page), 'Chiudi').click();
-    await swipe(where);
+    // To the left: the dot of the problems moves where the table is placed, and a
+    // swipe to the right would end against the edge of the plan.
+    await swipe(where, -6);
     near(await scale(page), home, where);
     assert.deepEqual(errors, []);
     await context.close();

@@ -36,7 +36,7 @@ const view = (page) =>
 const pause = (page, ms) => page.waitForTimeout(ms);
 const settled = async (page) => {
   await pause(page, 50);
-  await page.waitForFunction(() => document.getAnimations().length === 0);
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.animationName === 'problem-pulse'));
 };
 
 /** The phone with the sheet of a touched table. */

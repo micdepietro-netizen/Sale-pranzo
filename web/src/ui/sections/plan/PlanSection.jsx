@@ -8,7 +8,7 @@ import { select } from '../../actions/tables.js';
 import { ArrangeButton } from '../../controls/ArrangeButton.jsx';
 import { useGlass } from '../../controls/glass.js';
 import { ctx, resById, rev } from '../../context.js';
-import { connectionNote, othersOnEvening } from '../../live/state.js';
+import { othersOnEvening } from '../../live/state.js';
 import { bringIn, center, limit, reveal, roomCamera, uncover } from '../../plan/camera.js';
 import { atHome, chosen, shownAt, START, viewOf } from '../../plan/home.js';
 import { passagesOf, pickDistances, pillSize, withGrid, zoomStep } from '../../plan/labels.js';
@@ -18,7 +18,7 @@ import { bindPlan, draft, press } from '../../plan/pointer.js';
 import { tabletSpace } from '../../plan/tablet.js';
 import { useProblems } from '../../plan/useProblems.js';
 import { goToTime } from './goToTime.js';
-import { camera, compact, narrow, panel, road, room, section, timeOpen, upright, wide } from '../../view.js';
+import { camera, compact, mode, narrow, panel, road, room, section, timeOpen, upright, wide } from '../../view.js';
 import { ArrangePanel } from './ArrangePanel.jsx';
 import { ChecksPanel } from './ChecksPanel.jsx';
 import { EveningCapsule } from './EveningCapsule.jsx';
@@ -35,9 +35,15 @@ import { Tools, Undo } from './Tools.jsx';
 const MARGIN = 12;
 const PHONE = { top: 124, right: 0, bottom: 140, left: 0 };
 /** The bottom when the chart of the time stands where the tools are. */
-const PHONE_CHART = 282;
+const PHONE_CHART = 208;
 /** And when the card of the proposals does. */
 const PHONE_CARD = 318;
+/**
+ * A phone this short has a room taller than what the controls leave: it comes
+ * lower, so that its wall keeps clear of the room buttons.
+ */
+const SHORT = 780;
+const LOWER = 8;
 /** What a touched table must not lie under on a phone, besides the sheet. */
 const CONTROLS = '.top-row > *, .rooms:not(.away), .dock .tools, .dock .split, .hint span';
 
@@ -65,10 +71,10 @@ export function useSize() {
 }
 
 /** The screen and the space the controls take on it. */
-function areaOf({ w, h, safeTop, safeBottom }, under) {
+function areaOf({ w, h, safeTop, safeBottom }, under, drop) {
   const clear = (controls, safe) => controls + Math.max(MARGIN, safe);
-  const bottom = under ?? PHONE.bottom;
-  return { w, h, ...PHONE, top: clear(PHONE.top, safeTop), bottom: clear(bottom, safeBottom) };
+  const bottom = under ?? PHONE.bottom - (h < SHORT ? LOWER : 0);
+  return { w, h, ...PHONE, top: clear(PHONE.top + drop, safeTop), bottom: clear(bottom, safeBottom) };
 }
 
 /** The space reveal leaves above and below the table. */
@@ -151,14 +157,19 @@ function usePassages(A, on) {
 
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-/** value is the room shown; onChoose gets the one touched. */
-export function Rooms({ seats, away, value, onChoose }) {
+/**
+ * value is the room shown; onChoose gets the one touched. onDrop gets how much
+ * lower than usual the buttons stand, under a capsule made taller by large text.
+ */
+export function Rooms({ seats, away, value, onChoose, onDrop }) {
   const glass = useGlass();
   // Under the capsule, which large text makes taller.
   useLayoutEffect(() => {
     const row = glass.current.parentElement.querySelector('.top-row');
     const observer = new ResizeObserver(() => {
       glass.current.style.top = `calc(var(--top) + ${Math.max(60, row.offsetHeight + 8)}px)`;
+      // A hidden row has no height.
+      if (row.offsetHeight) onDrop?.(Math.max(0, row.offsetHeight + 8 - 60));
     });
     observer.observe(row);
     return () => observer.disconnect();
@@ -230,6 +241,7 @@ export function PlanSection() {
   const tablet = wide.value;
   // What the card of a table takes from the bottom of a phone.
   const [measured, setCovered] = useState(0);
+  const [drop, setDrop] = useState(0);
   // Held during a drag, so that the free area does not jump under the finger.
   const cover = useRef(0);
   if (press.value !== 'drag') cover.current = measured;
@@ -252,6 +264,10 @@ export function PlanSection() {
   useLayoutEffect(() => {
     if (touched && !tablet) timeOpen.value = false;
   }, [touched && !tablet]);
+  // On a tablet the plan is darkened under the card: a tool that works on the plan closes it.
+  useLayoutEffect(() => {
+    if (tablet && mode.value && panel.peek()?.kind === 'table') select(-1);
+  }, [mode.value]);
   // On a tablet the options are there whenever no table is touched.
   const kind = panel.value?.kind;
   const options = section.value === 'plan' && (kind === 'arrange' || (tablet && !kind));
@@ -260,7 +276,7 @@ export function PlanSection() {
   // The proposals stay until another panel is opened.
   const proposing = !kind && !!proposals.value;
   const under = charted ? PHONE_CHART : proposing ? PHONE_CARD : undefined;
-  const base = space ? space.area : size && areaOf(size, under);
+  const base = space ? space.area : size && areaOf(size, under, drop);
   // On a tablet every room is on screen at once. The sheet does not change the
   // scale of the view.
   const roomView = () => (space ? space.view : roomCamera(room.peek(), base));
@@ -467,16 +483,11 @@ export function PlanSection() {
           fading={press.value === 'drag'}
           doorsOpen={S.p.doors}
           svgRef={svg}
+          under={tablet && !!touched}
         />
       )}
       <div class="top-row">
-        <EveningCapsule
-          wrong={wrong}
-          notes={list.length - wrong.length}
-          note={connectionNote()}
-          compact={!!area?.tight}
-          onShow={showTables}
-        />
+        <EveningCapsule wrong={wrong} notes={list.length - wrong.length} />
         <Undo />
       </div>
       {(tablet || (!charted && !proposing)) && (
@@ -494,12 +505,22 @@ export function PlanSection() {
           strip={compact.value ? space?.strip : undefined}
         />
       ) : (
-        <Rooms seats={seats} away={!!area?.crowded} value={room.value} onChoose={chooseRoom} />
+        <Rooms seats={seats} away={!!area?.crowded} value={room.value} onChoose={chooseRoom} onDrop={setDrop} />
       )}
+      {/* A tap on it does nothing, and leaves the focus where it is. */}
+      {tablet && touched && <div class="plan-film" onMouseDown={(e) => e.preventDefault()} />}
       {options && !(proposing && tablet) && <ArrangePanel docked={tablet} />}
       {proposing && <Proposals />}
       {checking && <ChecksPanel list={list} floor={floor} onShow={showTables} />}
-      {touched && <TablePanel lowered={!tablet && press.value === 'drag'} onCover={setCovered} svgRef={svg} />}
+      {touched && (
+        <TablePanel
+          lowered={!tablet && press.value === 'drag'}
+          onCover={setCovered}
+          svgRef={svg}
+          // As the plan marks it: a table free of the minute shown has no mark.
+          problem={!!marked[ctx.sel] && !(floor.live && !floor.live[ctx.sel])}
+        />
+      )}
     </div>
   );
 }

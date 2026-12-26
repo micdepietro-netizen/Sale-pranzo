@@ -1,4 +1,5 @@
 // The saved evenings: save, open, delete.
+import { Glued } from '../../controls/Glued.jsx';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { isChanged, isOpen, isUnsaved } from '../../../state/evenings.js';
 import { open, remove } from '../../actions/evenings.js';
@@ -96,7 +97,11 @@ function Evening({ evening, current, changed, revealed, onReveal, onOpen, onEdit
       >
         <span class="row-text">
           <span class="evening-name-text">{name}</span>
-          {note.some(Boolean) && <small>{note.filter(Boolean).join(' · ')}</small>}
+          {note.some(Boolean) && (
+            <small>
+              <Glued text={note.filter(Boolean).join(' · ')} />
+            </small>
+          )}
         </span>
         <button
           type="button"

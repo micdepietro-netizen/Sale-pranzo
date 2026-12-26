@@ -105,7 +105,7 @@ test('far times are offered beside the wall table, and it says when there are no
   const app = await open(evening(2, 600));
   await row(app.page, 'Bianchi').click();
   await button(panel(app.page), 'Una persona in più').click();
-  await panel(app.page).getByText("In tutta la serata non c'è un'altra ora libera.").waitFor();
+  await panel(app.page).getByText('In tutta la serata non c’è un’altra ora libera.').waitFor();
   await finish(app);
 });
 

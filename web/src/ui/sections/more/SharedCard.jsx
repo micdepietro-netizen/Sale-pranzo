@@ -90,7 +90,7 @@ export function SharedCard({ current }) {
         <>
           {!update?.refused && !live.serverOld && (
             <p class="more-hint">
-              Stai usando la copia del simulatore salvata nell'app, perché il server non rispondeva.
+              Stai usando la copia del simulatore salvata nell’app, perché il server non rispondeva.
             </p>
           )}
           <div class="card shared-copy">

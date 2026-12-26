@@ -5,6 +5,8 @@ const { chromium } = require('playwright');
 const coverage = require('./coverage.cjs');
 
 const APP = path.resolve(__dirname, '..', 'dist', 'index.html');
+/** Where the page is said to be: no server answers there, the tests do. */
+const WEB = 'http://localhost:9/index.html';
 
 /**
  * The app opens on Live, and most tests start elsewhere: at every load goes, as
@@ -68,14 +70,45 @@ function shortSheet() {
   }).observe(document, { childList: true });
 }
 
+/**
+ * A fade that follows the scroll of a sheet is an animation that never ends:
+ * the waits of the tests are for those that take time.
+ */
+function timedAnimations() {
+  const all = Document.prototype.getAnimations;
+  Document.prototype.getAnimations = function () {
+    return all.call(this).filter((a) => a.timeline === this.timeline);
+  };
+}
+
+/**
+ * A sheet of a phone rises and falls in 0.2 s, which the tests do not wait for,
+ * unless they ask for sheetMotion: see tablecard.test.js.
+ */
+function stillSheets() {
+  const add = () => {
+    const style = document.createElement('style');
+    style.textContent = '.shell .rising { animation: none !important } .sheet-leaving { display: none !important }';
+    document.documentElement.append(style);
+  };
+  if (document.documentElement) return add();
+  new MutationObserver((_, watch) => {
+    if (!document.documentElement) return;
+    watch.disconnect();
+    add();
+  }).observe(document, { childList: true });
+}
+
 /** Every context leaves Live, unless stayOnLive asks for the app as it opens. */
 async function launch() {
   const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   const newContext = browser.newContext.bind(browser);
-  browser.newContext = async ({ stayOnLive, ...options } = {}) => {
+  browser.newContext = async ({ stayOnLive, sheetMotion, ...options } = {}) => {
     const context = await newContext(options);
     if (browser.shortSheet) await context.addInitScript(shortSheet);
     if (!stayOnLive) await context.addInitScript(leaveLive);
+    await context.addInitScript(timedAnimations);
+    if (!sheetMotion) await context.addInitScript(stillSheets);
     return context;
   };
   return browser;
@@ -87,12 +120,25 @@ async function launch() {
  * disposizione sia finita. init è uno script da eseguire prima della pagina,
  * anche come [funzione, argomento]. routes adds page routes before the page loads,
  * device adds browser context options such as hasTouch or colorScheme. With
- * live the app stays on Live, as it opens.
+ * live the app stays on Live, as it opens. The file comes from a web
+ * address: this browser finds the storage of a file page empty after one reload
+ * out of six. With allow, or web: false, it is a file, as the copy inside the
+ * Android app is.
  * Restituisce la pagina e gli errori raccolti.
  */
 async function openApp(
   browser,
-  { file = APP, url, allow, viewport = { width: 1300, height: 1000 }, init, routes, device, live } = {},
+  {
+    file = APP,
+    url,
+    allow,
+    viewport = { width: 1300, height: 1000 },
+    init,
+    routes,
+    device,
+    live,
+    web = !url && !allow,
+  } = {},
 ) {
   const context = await browser.newContext({
     viewport,
@@ -107,6 +153,7 @@ async function openApp(
   // Niente rete, salvo il server della prova (quello della pagina, o allow).
   const allowed = url || allow ? new URL(url || allow).origin : null;
   await page.route(/^https?:/, (r) => (allowed && r.request().url().startsWith(allowed) ? r.continue() : r.abort()));
+  if (web) await page.route(WEB, (r) => r.fulfill({ path: file, contentType: 'text/html; charset=utf-8' }));
   if (init) await page.addInitScript(...(Array.isArray(init) ? init : [init]));
   await routes?.(page);
   await coverage.start(page);
@@ -115,7 +162,7 @@ async function openApp(
     await coverage.stop(page);
     return close(...args);
   };
-  await page.goto(url || 'file://' + file, { waitUntil: 'domcontentloaded' });
+  await page.goto(url || (web ? WEB : 'file://' + file), { waitUntil: 'domcontentloaded' });
   await idle(page);
   return { page, context, errors };
 }
