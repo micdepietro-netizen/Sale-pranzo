@@ -459,6 +459,20 @@ test('a notice says the changes will be sent later, and the dot keeps the proble
   assert.equal(await a.page.getByText('Non collegato, invio dopo').count(), 0);
   await tab(a.page, 'Live');
   await noticed(a.page, 'Non collegato, invio dopo');
+  // Never over a card, a sheet or a list: it waits, and comes back.
+  await tab(a.page, 'Pianta');
+  const link = a.page.locator('.notice').getByText('Non collegato, invio dopo');
+  for (const viewport of [null, { width: 360, height: 740 }]) {
+    if (viewport) await a.page.setViewportSize(viewport);
+    await link.waitFor();
+    for (const show of [() => choose(a.page, 'Q2'), () => dot(a.page).click()]) {
+      await show();
+      await a.page.getByRole('dialog').waitFor();
+      await link.waitFor({ state: 'hidden' });
+      await button(a.page.getByRole('dialog'), 'Chiudi').click();
+      await link.waitFor();
+    }
+  }
   await end(a);
 });
 

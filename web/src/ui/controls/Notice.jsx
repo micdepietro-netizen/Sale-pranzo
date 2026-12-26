@@ -24,7 +24,8 @@ export function Notice() {
   const text = notice.value;
   const stays = lastingText(lasting.value);
   const link = linkNote();
-  const shown = text || progress.value || (sending.value ? 'Invio le modifiche rimaste…' : link);
+  const said = text || progress.value || (sending.value ? 'Invio le modifiche rimaste…' : '');
+  const shown = said || link;
   useEffect(() => {
     if (!text) return undefined;
     const timer = setTimeout(() => (notice.value = ''), shownFor(text));
@@ -50,7 +51,7 @@ export function Notice() {
           <Icon name="x" />
         </button>
       </div>
-      <p role="status">{shown && <span>{shown}</span>}</p>
+      <p role="status">{shown && <span class={said ? undefined : 'link'}>{shown}</span>}</p>
     </div>
   );
 }

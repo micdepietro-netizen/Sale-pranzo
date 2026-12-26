@@ -143,6 +143,11 @@
   display: flex;
   margin: 0;
 }
+/* The lost connection waits while a card, a sheet, a menu or a question is open. */
+body:has(dialog[open]) .notice .link,
+.shell:has(.section:not([hidden]) :is(.panel[role='dialog'], .proposal-card, .menu)) .notice .link {
+  display: none;
+}
 /*
  * A phone sheet has its buttons down there: the notice goes under the evening,
  * the tools and the rooms bar. The one that stays takes at most six lines and
