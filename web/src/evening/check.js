@@ -4,8 +4,8 @@ import { analyze } from '../checks/analyze.js';
 import { hhmm, toMinutes } from '../core/format.js';
 import { formKey, modulesOf } from '../tables/shape.js';
 import { movesBetween, seatedAt } from './moves.js';
-import { after, overruns } from './now.js';
-import { interval, moments } from './timeline.js';
+import { after, overruns, presence } from './now.js';
+import { interval, moments, standsAt } from './timeline.js';
 
 /** The checks that depend only on where the tables are, kept in layouts. */
 function layoutOf(list, env, layouts) {
@@ -147,33 +147,45 @@ export function checkEvening(tables, reservations, env, sim, limits, layouts = n
   // A group that stays past its estimate keeps the table: the one not ready is the next.
   const late = overruns(tables, reservations, env, sim);
   const waits = [];
+  // The minute the page tells at: a table ready by then is not one to wait for.
+  // The engine passes no names, and reads these words as without it.
+  const now = names ? (sim.now ?? -Infinity) : -Infinity;
   // With names, who waits for a table still taken and is due or there is told so below.
   const booked = (id) => interval({ ...byId.get(id), arr: undefined }, sim).from;
   const waiting = new Set(
     [...late.waits.keys()].filter((id) => names && (byId.get(id).arr != null || sim.now >= booked(id))),
   );
+  // Gone, by its mark or by the clock: it waits for nothing.
+  const gone = (id) => now > -Infinity && presence(byId.get(id), sim, now) === 'gone';
+  // Marked arrived it sits at its table: only its record starts later, the same table already stands there empty.
+  const already = (t, { id }) =>
+    byId.get(id).arr != null &&
+    tables.some((u) => u !== t && formKey(u) === formKey(t) && standsAt(u, now) && (!byId.has(u.p) || gone(u.p)));
   const notReady = ({ name, time, id }) =>
-    !waiting.has(id) && say(`${name}: il suo tavolo non è pronto alle ${hhmm(time.booked)}`);
+    !waiting.has(id) && !gone(id) && say(`${name}: il suo tavolo non è pronto alle ${hhmm(time.booked)}`);
   for (const t of tables) {
     const group = groups.get(t.p);
     if (!group?.time) continue;
     const { from, ready } = group.time;
     // Stated as what must hold, so that a time that is not a number fails it.
-    if (!((t.s ?? -Infinity) <= from)) notReady(group);
-    else if (!late.handed.has(t) && !((t.e ?? Infinity) >= ready)) {
+    if (!((t.s ?? -Infinity) <= Math.max(from, now))) {
+      if (!already(t, group)) notReady(group);
+    } else if (!late.handed.has(t) && !((t.e ?? Infinity) >= ready)) {
       // A group that has sat down has its table: those that may not are the next ones.
       if (!group.sat) notReady(group);
       else {
         // Still at the table now, so a next group marked as arrived is waiting for it.
         const still = sim.now != null && byId.get(t.p).left == null;
         for (const next of after(tables, t, byId, env, sim, still).next) {
-          if (next.from < ready) notReady(groups.get(next.id));
+          // Left, and ready again by now: nothing to wait for.
+          if (next.from < ready && (still || !(now >= ready))) notReady(groups.get(next.id));
         }
       }
     }
   }
   for (const [id, t] of late.waits) {
     if (waiting.has(id)) {
+      if (gone(id)) continue;
       const i = tables.indexOf(t);
       const text = `${names[i]}: ${byId.get(id).n} attende, prenotazione ${hhmm(booked(id))}`;
       say(text);
