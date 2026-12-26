@@ -85,7 +85,6 @@
   /* As high as with the search, so that the card stays still when it ends. */
   display: flex;
   flex-direction: column;
-  justify-content: center;
   min-height: calc(1.25rem + 52px);
 }
 .proposal-head h2 {
