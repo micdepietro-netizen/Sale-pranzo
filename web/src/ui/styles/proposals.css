@@ -193,6 +193,11 @@
 }
 
 /* "Tavoli disponibili" and "Spostamenti per gruppo". */
+/* During the search their words fade as their buttons do. */
+:disabled .limit > span,
+:disabled .limit-field {
+  opacity: 0.4;
+}
 .limit {
   display: flex;
   align-items: center;
