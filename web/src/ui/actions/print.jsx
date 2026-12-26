@@ -7,7 +7,7 @@ import { ROOMS } from '../../plan/rooms.js';
 import { shape } from '../../tables/shape.js';
 import { ctx, env, resById } from '../context.js';
 import { shownMinute } from '../moment.js';
-import { lateTables, standing } from '../plan/atMinute.js';
+import { drawnOnPaper, lateTables } from '../plan/atMinute.js';
 import { problems, tableProblems } from '../plan/labels.js';
 import { Plan } from '../plan/Plan.jsx';
 import { busy, notice } from '../view.js';
@@ -25,18 +25,21 @@ const tablesAndSeats = (list) => {
 
 /**
  * What goes on paper: every table, or for an evening with times those standing
- * at the minute shown, judged among themselves, with that time.
+ * at the minute shown, judged among themselves, with that time. who: the group
+ * the sheet names on each.
  */
 function paperNow() {
   const { S, A } = ctx;
-  const indexes = standing();
-  if (!indexes) return { tables: S.tables, A, time: null };
+  const drawn = drawnOnPaper();
+  if (!drawn) return { tables: S.tables, A, time: null, who: S.tables.map((t) => t.p) };
+  const { indexes, who } = drawn;
   const tables = indexes.map((i) => S.tables[i]);
   const names = indexes.map((i) => A.g[i].id);
   const found = analyze(tables, env());
   const g = found.g.map((x, k) => ({ ...x, id: names[k] }));
   const V = found.V.map((v) => v.map((line) => renamed(line, found.g, names)));
-  return { tables, A: { g, V, msgs: found.msgs }, time: hhmm(shownMinute()) };
+  const live = indexes.map((i) => drawn.live[i]);
+  return { tables, A: { g, V, msgs: found.msgs }, time: hhmm(shownMinute()), live, who };
 }
 
 function Head({ name, paper }) {
@@ -55,12 +58,12 @@ function Head({ name, paper }) {
   );
 }
 
-function Rows({ paper: { tables, A } }) {
+function Rows({ paper: { tables, A, who } }) {
   const g = A.g;
   const order = tables.map((_, i) => i).sort((a, b) => g[a].r - g[b].r || +g[a].id.slice(1) - +g[b].id.slice(1));
   return order.map((i) => {
     const t = tables[i];
-    const res = t.p != null && resById(t.p);
+    const res = who[i] != null && resById(who[i]);
     const modules = shape(t).n;
     return (
       <tr key={i}>
@@ -97,6 +100,7 @@ function PrintPage({ name }) {
           print={S.p}
           tables={tables}
           geometry={A.g}
+          live={paper.live}
           resById={resById}
           zones={S.zones}
           doorsOpen={S.p.doors}
@@ -197,6 +201,7 @@ const LOOKS = [
   'height',
   'break-after',
   'break-inside',
+  'opacity',
   'fill',
   'stroke',
   'stroke-width',

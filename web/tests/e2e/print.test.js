@@ -5,7 +5,7 @@ import browserHelpers from '../browser.cjs';
 import timed from './timed.cjs';
 
 const { giveStock, idle, launch, openApp } = browserHelpers;
-const { TABLET, openTimed } = timed;
+const { TABLET, openTimed, timedState } = timed;
 let browser;
 before(async () => (browser = await launch()));
 after(() => browser.close());
@@ -681,5 +681,106 @@ test('print is off while the tables are being arranged', async () => {
   await page.getByRole('button', { name: 'Disponi i tavoli' }).click();
   await idle(page);
   assert.deepEqual(await page.evaluate(() => window.seen), [true, false]);
+  await context.close();
+});
+
+/** Each table of a plan: what is written on it and how it is drawn. */
+const tablesOf = (page, root) =>
+  page.locator(root + ' .table').evaluateAll((list) =>
+    list
+      .map((g) => ({
+        text: [...g.querySelectorAll('text')].map((t) => t.textContent).join(' | '),
+        look: ['free', 'reset', 'bad'].filter((c) => g.classList.contains(c)).join(' '),
+      }))
+      .sort((a, b) => a.text.localeCompare(b.text)),
+  );
+
+/** Riva gone at 21:05, Greco long before; Rizzo never came. */
+async function someGone() {
+  const state = await timedState(browser);
+  const mark = (n, marks) =>
+    Object.assign(
+      state.res.find((r) => r.n === n),
+      marks,
+    );
+  mark('Riva', { arr: 1170, left: 1265 });
+  mark('Greco', { arr: 1170, left: 1200 });
+  mark('Rizzo', { left: 1230 });
+  return state;
+}
+
+/** The rows of the list: table, group, people, time. */
+const listOf = (page) =>
+  page.locator('#printView tbody tr').evaluateAll((rows) =>
+    rows.map((row) => {
+      const cells = [...row.cells].map((c) => c.textContent);
+      return [cells[0], ...cells.slice(4, 7)].join(' ').trim();
+    }),
+  );
+
+for (const [when, now, shown, gone] of [
+  [
+    'with a second turn still to come',
+    '2026-12-24T21:10:00+01:00',
+    ['Q4 10/10 | Romano', 'R1 8/8 | Marino'],
+    /Riva|Greco|Rizzo/,
+  ],
+  [
+    'with the second turn at its tables',
+    '2026-12-24T21:55:00+01:00',
+    ['Q4 10/10 | Romano', 'R1 8/8 | Marino'],
+    /Riva|Greco|Rizzo/,
+  ],
+])
+  test(`the sheet of an hour has who is there and who is still to come, not who is gone: ${when}`, async () => {
+    const { page, context, errors } = await openTimed(browser, { state: await someGone(), now, ...TABLET });
+    await page.evaluate(() => (window.print = () => {}));
+    const screen = await tablesOf(page, '#app .plan');
+    await stampa(page).click();
+    const paper = await tablesOf(page, '#printView');
+    const texts = paper.map((t) => t.text);
+    for (const text of shown) assert.ok(texts.includes(text), `${text} in ${texts.join('; ')}`);
+    assert.doesNotMatch(texts.join('; '), gone);
+    // Every table that has somebody on screen has the same on paper; people and seats are both written there.
+    const bare = (t) => t.text.replace(/\b(\d+)\/\1\b/, '$1');
+    const onPaper = new Map(paper.map((t) => [t.text.split(' ')[0], t]));
+    for (const t of screen.filter((s) => !/free/.test(s.look))) {
+      const same = paper.find((p) => bare(p) === t.text && p.look === t.look);
+      assert.ok(same, `${t.text} (${t.look}): ${onPaper.get(t.text.split(' ')[0])?.text}`);
+    }
+    assert.equal(paper.length, screen.length);
+    // The list names the group drawn on each table.
+    const list = await listOf(page);
+    assert.doesNotMatch(list.join('; '), gone);
+    assert.ok(list.includes('R1 Marino 8 21:40'), list.join('; '));
+    assert.ok(list.includes('S2'), 'a table nobody has any more is empty');
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+
+test('before the service the sheet has every group at its table, as decided', async () => {
+  const { page, context, errors } = await openTimed(browser, { now: '2026-12-24T16:00:00+01:00', ...TABLET });
+  await page.evaluate(() => (window.print = () => {}));
+  await stampa(page).click();
+  const paper = await tablesOf(page, '#printView');
+  assert.deepEqual(
+    paper.filter((t) => t.look || !/ \d+\/\d+/.test(t.text)),
+    [],
+  );
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the saved file keeps the chairs nobody uses as light as the screen', async () => {
+  const state = await someGone();
+  const { page, context } = await openTimed(browser, { state, ...TABLET });
+  await page.evaluate(() => (window.claude = { use: async () => ({ save: async (file) => (window.__file = file) }) }));
+  await stampa(page).click();
+  await page.waitForFunction(() => window.__file);
+  const file = await page.evaluate(() => window.__file.data);
+  const alone = await context.newPage();
+  await alone.setContent(file.replace(/<script>.*<\/script>/s, ''));
+  const chair = await alone.evaluate(() => getComputedStyle(document.querySelector('.table.free .chair')).opacity);
+  assert.equal(chair, '0.55');
   await context.close();
 });
