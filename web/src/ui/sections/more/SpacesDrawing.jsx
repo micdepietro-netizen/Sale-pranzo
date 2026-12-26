@@ -104,7 +104,7 @@ export function SpacesDrawing({ p, hot, label }) {
       {measure('side', t1 + 2 * MODULE, TOP + 40, t2, TOP + 40, side)}
       {measure('seat', t1 + MODULE, bottom + chair, t1 + MODULE, bottom + chair + seat, seat)}
       {measure('chair', t2 + 72, bottom, t2 + 72, bottom + chair, chair)}
-      {lane && measure('main', after, TOP + 95, t3, TOP + 95, p.main)}
+      {lane && measure('main', after, below - chair, t3, below - chair, p.main)}
     </svg>
   );
 }
