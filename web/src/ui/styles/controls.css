@@ -336,6 +336,7 @@
 .card .stepper b {
   min-width: 4.5em;
   font-size: 0.9375rem;
+  font-weight: 700;
 }
 .stepper-name {
   flex: 1;

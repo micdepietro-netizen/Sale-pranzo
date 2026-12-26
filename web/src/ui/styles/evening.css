@@ -420,6 +420,7 @@
 }
 .summary-card strong {
   font-size: 1.0625rem;
+  font-weight: 700;
   white-space: nowrap;
 }
 .summary-card .problem strong {
