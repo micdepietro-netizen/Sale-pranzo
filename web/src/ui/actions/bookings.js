@@ -1,5 +1,5 @@
 // The list of reservations: how it reads, and what can be done to it.
-import { eveningMinutes, glued, hhmm, toMinutes } from '../../core/format.js';
+import { eveningMinutes, hhmm, toMinutes } from '../../core/format.js';
 import { ROOMS } from '../../plan/rooms.js';
 import { reservationsFromPlan } from '../../reservations/fromplan.js';
 import { generateReservations } from '../../reservations/generate.js';
@@ -78,7 +78,7 @@ function tableMark(own, A) {
  */
 export function timedState(r, row, { S, A, unplaced }) {
   const note = [
-    glued(stateNote(row, unplaced.includes(r.id))),
+    stateNote(row, unplaced.includes(r.id)),
     ROOMS.find((R) => R.k === r.r)?.name,
     SHAPE_NAMES[r.sh],
     r.tv > 1 && `su ${r.tv} tavoli`,

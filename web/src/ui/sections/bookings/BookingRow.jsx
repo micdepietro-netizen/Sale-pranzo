@@ -1,4 +1,5 @@
 // A reservation in the list: its table, name, times and people.
+import { glued } from '../../../core/format.js';
 import { groupName } from '../../plan/labels.js';
 
 const ROOM_CLASSES = ['saletta', 'rettangolare', 'quadrata'];
@@ -25,7 +26,7 @@ export function BookingRow({ booking: r, state, selected, onOpen, rowRef }) {
         </span>
         <span class="booking-text">
           <b class={String(r.n ?? '').trim() ? undefined : 'unnamed'}>{groupName(r.n)}</b>
-          <small class={state.state === 'lost' || state.unfit || state.late ? 'lost' : undefined}>{state.note}</small>
+          <small class={state.state === 'lost' || state.unfit || state.late ? 'lost' : undefined}>{glued(state.note)}</small>
         </span>
         <strong>
           {r.p}
