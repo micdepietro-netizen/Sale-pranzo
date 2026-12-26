@@ -438,6 +438,10 @@ label.row:has(.pill, .booking-select) .stepper-name {
   flex: 1 0 auto;
   max-width: 100%;
 }
+/* The drawn shapes are higher than the icon of "Auto": one height, one line of names. */
+.booking-content .segmented .icon {
+  height: 26px;
+}
 .booking-select {
   display: flex;
   align-items: center;
