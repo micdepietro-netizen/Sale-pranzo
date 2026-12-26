@@ -198,7 +198,7 @@ test('the errors of the server and the notices that stay can be copied', async (
   await app.context.close();
 });
 
-test('light: a control under the sheet leaves no color in it, the plan shows at its top edge', async () => {
+test('light: nothing under the sheet of a phone leaves a color in it', async () => {
   const app = await open(PHONE, { colorScheme: 'light' });
   await show(app, ['sheet of a table', touchTable]);
   await settled(app.page);
@@ -232,6 +232,6 @@ test('light: a control under the sheet leaves no color in it, the plan shows at 
   assert.ok(button_ <= 8, `the button under the sheet shifts a color by ${button_}`);
   const edge = { x: sheet.x + 40, y: sheet.y + 2, width: sheet.width - 80, height: 6 };
   const plan = await worst(whole, await shot('.plan { visibility: hidden !important; }'), edge);
-  assert.ok(plan >= 4, `the plan is not seen at the top edge: ${plan}`);
+  assert.ok(plan <= 2, `the plan is seen at the top edge: ${plan}`);
   await app.context.close();
 });

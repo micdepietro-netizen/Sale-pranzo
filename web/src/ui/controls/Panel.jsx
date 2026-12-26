@@ -4,6 +4,7 @@ import { wide } from '../view.js';
 import { useGlass } from './glass.js';
 import { Icon } from './Icon.jsx';
 import { useSheetDrag } from './sheetDrag.js';
+import { useSheetMotion } from './sheetMotion.js';
 
 /**
  * focus: a new truthy value moves the focus into the panel, which gives it back
@@ -78,6 +79,8 @@ export function Panel({
       last.current.onCover?.(0);
     };
   }, []);
+
+  useSheetMotion(glass, '.sheet.panel');
 
   const drag = useSheetDrag(
     glass,

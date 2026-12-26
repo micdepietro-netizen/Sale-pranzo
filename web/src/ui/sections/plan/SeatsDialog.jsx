@@ -7,6 +7,7 @@ import { MOST_SEATS } from '../../../tables/sides.js';
 import { change, chooseSeats } from '../../actions/tables.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { useSheetDrag } from '../../controls/sheetDrag.js';
+import { useSheetMotion } from '../../controls/sheetMotion.js';
 import { Stepper } from '../../controls/Stepper.jsx';
 import { ctx, env } from '../../context.js';
 import { standing } from '../../plan/atMinute.js';
@@ -22,6 +23,7 @@ export function SeatsDialog({ badge, name, room, free, onClose }) {
   const dialog = useRef(null);
   useLayoutEffect(() => dialog.current.showModal(), []);
   const close = () => dialog.current.close();
+  useSheetMotion(dialog, '.seats');
   const drag = useSheetDrag(dialog, () => wide.peek(), close);
   /** The numbers pressed here, by side; the others follow the table. */
   const [edits, setEdits] = useState({});
