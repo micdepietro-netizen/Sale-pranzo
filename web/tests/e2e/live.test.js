@@ -515,7 +515,8 @@ for (const [name, size, large] of [
           // Beside the round arrow of a tablet the line takes two, broken between who and when.
           const cut = row.querySelector('.sign')
             ? [...small.querySelectorAll('span')].some(
-                (s) => s.getClientRects().length > 1 || s.getBoundingClientRect().right > row.getBoundingClientRect().right,
+                (s) =>
+                  s.getClientRects().length > 1 || s.getBoundingClientRect().right > row.getBoundingClientRect().right,
               )
             : lines > 1.5;
           return b.scrollWidth > b.clientWidth || cut ? [b.textContent] : [];
