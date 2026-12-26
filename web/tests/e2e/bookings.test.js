@@ -36,7 +36,7 @@ async function open(size = PHONE, data, init) {
     (s) => localStorage.getItem('simSale2') ?? localStorage.setItem('simSale2', s),
     JSON.stringify(data),
   ];
-  const app = await openApp(browser, { ...size, web: true, init: init ?? scripts });
+  const app = await openApp(browser, { ...size, init: init ?? scripts });
   await app.page.getByRole('tab', { name: 'Prenotazioni', exact: true }).click();
   return app;
 }
