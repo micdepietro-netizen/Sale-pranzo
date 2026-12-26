@@ -72,6 +72,7 @@ async function openTimed(browser, { state, now = NOW, ...options } = PHONE) {
   return openApp(browser, {
     ...options,
     // Once only: a reload keeps what the page saved.
+    web: true,
     init: [(s) => localStorage.getItem('simSale2') || localStorage.setItem('simSale2', s), saved],
     routes: (page) => page.clock.install({ time: new Date(now) }),
   });

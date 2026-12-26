@@ -54,6 +54,7 @@ const nameOf = (scope) => scope.getByRole('textbox', { name: 'Nome' });
 async function start(options = PHONE, data = DATA) {
   const app = await openApp(browser, {
     ...options,
+    web: true,
     init: [(s) => localStorage.getItem('simSale2') ?? localStorage.setItem('simSale2', s), JSON.stringify(data)],
   });
   await app.page.clock.setFixedTime(new Date('2026-12-24T21:10:00+01:00'));

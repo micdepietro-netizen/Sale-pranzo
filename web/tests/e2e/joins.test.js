@@ -23,6 +23,7 @@ const lonely = () => ({ tables: [table(1600, { p: 1 }), table(1950)], res: [book
 async function open(tab, state = lonely()) {
   const app = await openApp(browser, {
     ...PHONE,
+    web: true,
     init: [(s) => localStorage.getItem('simSale2') ?? localStorage.setItem('simSale2', s), JSON.stringify(state)],
   });
   if (tab) await app.page.getByRole('tab', { name: tab, exact: true }).click();

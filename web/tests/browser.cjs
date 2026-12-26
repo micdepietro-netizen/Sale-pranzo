@@ -5,6 +5,8 @@ const { chromium } = require('playwright');
 const coverage = require('./coverage.cjs');
 
 const APP = path.resolve(__dirname, '..', 'dist', 'index.html');
+/** Where the page is with `web`: no server answers there, the tests do. */
+const WEB = 'http://localhost:9/index.html';
 
 /**
  * The app opens on Live, and most tests start elsewhere: at every load goes, as
@@ -87,12 +89,14 @@ async function launch() {
  * disposizione sia finita. init è uno script da eseguire prima della pagina,
  * anche come [funzione, argomento]. routes adds page routes before the page loads,
  * device adds browser context options such as hasTouch or colorScheme. With
- * live the app stays on Live, as it opens.
+ * live the app stays on Live, as it opens. With web the file comes from a web
+ * address: this browser finds the storage of a file page empty after one reload
+ * out of six, so a test that reloads and needs what was saved asks for it.
  * Restituisce la pagina e gli errori raccolti.
  */
 async function openApp(
   browser,
-  { file = APP, url, allow, viewport = { width: 1300, height: 1000 }, init, routes, device, live } = {},
+  { file = APP, url, allow, viewport = { width: 1300, height: 1000 }, init, routes, device, live, web } = {},
 ) {
   const context = await browser.newContext({
     viewport,
@@ -107,6 +111,7 @@ async function openApp(
   // Niente rete, salvo il server della prova (quello della pagina, o allow).
   const allowed = url || allow ? new URL(url || allow).origin : null;
   await page.route(/^https?:/, (r) => (allowed && r.request().url().startsWith(allowed) ? r.continue() : r.abort()));
+  if (web) await page.route(WEB, (r) => r.fulfill({ path: file, contentType: 'text/html; charset=utf-8' }));
   if (init) await page.addInitScript(...(Array.isArray(init) ? init : [init]));
   await routes?.(page);
   await coverage.start(page);
@@ -115,7 +120,7 @@ async function openApp(
     await coverage.stop(page);
     return close(...args);
   };
-  await page.goto(url || 'file://' + file, { waitUntil: 'domcontentloaded' });
+  await page.goto(url || (web ? WEB : 'file://' + file), { waitUntil: 'domcontentloaded' });
   await idle(page);
   return { page, context, errors };
 }

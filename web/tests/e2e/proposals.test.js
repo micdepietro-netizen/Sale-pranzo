@@ -29,6 +29,7 @@ after(async () => {
 const table = (x, k, p, more) => ({ x, y: 800, sh: 'I', k, a: 0, rot: 0, mir: 0, h: [0, 0], in: 1, p, ...more });
 const group = (id, n, p, more) => ({ id, n, t: '20:30', d: 120, p, r: '', sh: 'A', ...more });
 const saved = (tables, res, sim) => ({
+  web: true,
   init: [
     (s) => localStorage.getItem('simSale2') ?? localStorage.setItem('simSale2', s),
     JSON.stringify({

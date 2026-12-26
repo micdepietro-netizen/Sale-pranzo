@@ -45,6 +45,7 @@ async function open(change, { size = PHONE, now, init } = {}) {
   const saved = JSON.stringify(change(sample) ?? sample);
   const app = await openApp(browser, {
     ...size,
+    web: true,
     init: [(s) => localStorage.getItem('simSale2') || localStorage.setItem('simSale2', s), saved],
     routes: async (page) => {
       if (init) await page.addInitScript(init);
@@ -322,6 +323,7 @@ test('bug 70: the mark of a table that no longer serves is back after a reload',
   const app = await openApp(browser, {
     ...PHONE,
     url: 'http://tavoli.test/app',
+    web: true,
     init: [(v) => localStorage.getItem('simSale2') || localStorage.setItem('simSale2', v), JSON.stringify(saved)],
     routes: (page) => page.route('http://tavoli.test/app', (r) => r.fulfill({ path: APP, contentType: 'text/html' })),
   });

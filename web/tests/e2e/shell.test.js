@@ -66,6 +66,7 @@ test("a state of today's page opens on Live, with every table and the evening 31
   const old = { ver: 6, p: {}, tables: [{ id: 'a', x: 700, y: 700, k: 2 }], res: [], tab: 'sim' };
   const { page, context, errors } = await openApp(browser, {
     live: true,
+    web: true,
     init: [(s) => localStorage.getItem('simSale2') ?? localStorage.setItem('simSale2', s), JSON.stringify(old)],
   });
   await assertOpen(page, 'Live');
