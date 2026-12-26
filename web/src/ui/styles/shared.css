@@ -9,7 +9,7 @@
 .shared-head > span,
 .shared-state {
   margin: 0;
-  padding: 0 6px 7px;
+  padding: 0 8px 7px;
   font-size: 0.875rem;
   color: var(--text-2);
 }
