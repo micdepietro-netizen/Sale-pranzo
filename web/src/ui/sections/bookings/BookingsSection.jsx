@@ -304,6 +304,10 @@ export function BookingsSection() {
     box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - above;
   });
 
+  useLayoutEffect(() => {
+    if (tablet && touched) rows.current.get(touched.id)?.scrollIntoView({ block: 'nearest' });
+  }, [touched?.id, tablet]);
+
   const onAdd = () => {
     const id = add();
     if (id === null) return;

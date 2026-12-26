@@ -145,6 +145,10 @@
   --fade: calc(var(--bar-space) + 50px);
   --gone: 40px;
 }
+/* The chosen row is brought whole over the bar. */
+.wide .booking-row[aria-current='true'] {
+  scroll-margin-bottom: calc(var(--bar-space) + 40px);
+}
 /* Room to scroll the last row clear of the floating controls. */
 .bookings-list::after {
   content: '';
