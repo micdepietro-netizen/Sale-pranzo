@@ -8,7 +8,7 @@ import timed from './timed.cjs';
 
 const { launch, openApp, idle, fingers } = browserHelpers;
 const { live, row, openList, settle, mark } = liveHelpers;
-const { PHONE, TABLET, timedState, openTimed } = timed;
+const { NOW, PHONE, TABLET, timedState, openTimed } = timed;
 
 const NARROW = { viewport: { width: 360, height: 740 }, device: { hasTouch: true, isMobile: true } };
 const ANDROID = { viewport: { width: 412, height: 839 }, device: { hasTouch: true, isMobile: true } };
@@ -618,6 +618,66 @@ for (const [name, size] of [
     await end(app);
   });
 }
+
+test('a second press while the phone is stuck is still the second of two', async () => {
+  // Only the date is another one: page.clock would give the presses the time they are handled at.
+  const { page, context, errors } = await openApp(browser, {
+    ...PHONE,
+    live: true,
+    init: [
+      ([state, now]) => {
+        localStorage.setItem('simSale2', state);
+        const Real = Date;
+        const ahead = now - Real.now();
+        window.Date = class extends Real {
+          constructor(...given) {
+            super(...(given.length ? given : [Real.now() + ahead]));
+          }
+          static now() {
+            return Real.now() + ahead;
+          }
+        };
+      },
+      [JSON.stringify(await timedState(browser)), new Date(NOW).getTime()],
+    ],
+  });
+  await table(page, 'Q7').focus();
+  await page.keyboard.press('Enter');
+  const box = await button(sheet(page), 'Arrivato').boundingBox();
+  await page.waitForTimeout(700);
+  // Once the first press is drawn, with "Andato via" under the finger, the page stops.
+  await page.evaluate(() => {
+    window.pressed = [];
+    addEventListener('pointerup', (e) => window.pressed.push(e.timeStamp), true);
+    const watch = new MutationObserver(() => {
+      if (!document.querySelector('[role=dialog]')?.textContent.includes('Non ancora arrivato')) return;
+      watch.disconnect();
+      setTimeout(() => {
+        const from = performance.now();
+        while (performance.now() - from < 900);
+      }, 100);
+    });
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  const cdp = await context.newCDPSession(page);
+  const press = (type) =>
+    cdp.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: type === 'touchStart' ? [{ x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 }] : [],
+    });
+  const first = [press('touchStart'), press('touchEnd')];
+  await new Promise((done) => setTimeout(done, 250));
+  await Promise.all([...first, press('touchStart'), press('touchEnd')]);
+  await page.waitForFunction(() => window.pressed.length === 2);
+  await page.waitForTimeout(300);
+  const [one, two] = await page.evaluate(() => window.pressed);
+  // Under 500 ms apart for the finger; a computer that made it more has tried nothing.
+  const { arr, left } = await group(page, 'Giordano');
+  if (two - one < 480) assert.deepEqual([arr, left], [1270, undefined], `${two - one}`);
+  assert.ok(two - one < 480 || process.env.CI, `the presses were ${two - one} ms apart: nothing was tried`);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
 
 test('two presses on "Arrivato" do not take it back with the second', async () => {
   const app = await open();
