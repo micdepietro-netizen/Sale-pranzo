@@ -4,6 +4,7 @@ import { wide } from '../view.js';
 import { useGlass } from './glass.js';
 import { Icon } from './Icon.jsx';
 import { useSheetDrag } from './sheetDrag.js';
+import { useSheetMotion } from './sheetMotion.js';
 
 /**
  * focus: a new truthy value moves the focus into the panel, which gives it back
@@ -13,6 +14,8 @@ import { useSheetDrag } from './sheetDrag.js';
  * the bottom of the parent, 0 when the panel goes. docked is a part of the
  * screen rather than a dialog, and cannot be closed. On a phone a drag down of
  * the handle or the heading closes it too.
+ * On a tablet full takes the whole height, foot stays at its bottom and beside
+ * stands in the middle of the screen at its left.
  */
 export function Panel({
   title,
@@ -26,6 +29,9 @@ export function Panel({
   onCover,
   disabled,
   docked,
+  full,
+  foot,
+  beside,
   children,
 }) {
   const glass = useGlass();
@@ -79,6 +85,8 @@ export function Panel({
     };
   }, []);
 
+  useSheetMotion(glass, '.sheet.panel');
+
   const drag = useSheetDrag(
     glass,
     () => docked || lowered || wide.peek(),
@@ -97,12 +105,18 @@ export function Panel({
 
   return (
     <div
-      class={lowered ? 'glass sheet panel lowered' : 'glass sheet panel'}
+      class={`glass sheet panel${lowered ? ' lowered' : ''}${full ? ' full' : ''}`}
       role={docked ? 'region' : 'dialog'}
       aria-label={title}
       ref={glass}
       onKeyDown={onKeyDown}
     >
+      {beside && (
+        // A tap around the drawing does nothing, and leaves the focus where it is.
+        <div class="panel-beside" inert={disabled} onMouseDown={(e) => e.preventDefault()}>
+          {beside}
+        </div>
+      )}
       <div class="panel-grip" {...drag}>
         <div class="panel-handle" aria-hidden="true" />
         <header class="panel-head" ref={head}>
@@ -122,6 +136,11 @@ export function Panel({
       <div class="panel-body">
         <fieldset disabled={disabled}>{children}</fieldset>
       </div>
+      {foot && (
+        <fieldset class="panel-foot" disabled={disabled}>
+          {foot}
+        </fieldset>
+      )}
     </div>
   );
 }

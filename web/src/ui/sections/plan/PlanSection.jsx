@@ -18,7 +18,7 @@ import { bindPlan, draft, press } from '../../plan/pointer.js';
 import { tabletSpace } from '../../plan/tablet.js';
 import { useProblems } from '../../plan/useProblems.js';
 import { goToTime } from './goToTime.js';
-import { camera, compact, narrow, panel, road, room, section, timeOpen, upright, wide } from '../../view.js';
+import { camera, compact, mode, narrow, panel, road, room, section, timeOpen, upright, wide } from '../../view.js';
 import { ArrangePanel } from './ArrangePanel.jsx';
 import { ChecksPanel } from './ChecksPanel.jsx';
 import { EveningCapsule } from './EveningCapsule.jsx';
@@ -252,6 +252,10 @@ export function PlanSection() {
   useLayoutEffect(() => {
     if (touched && !tablet) timeOpen.value = false;
   }, [touched && !tablet]);
+  // On a tablet the plan is darkened under the card: a tool that works on the plan closes it.
+  useLayoutEffect(() => {
+    if (tablet && mode.value && panel.peek()?.kind === 'table') select(-1);
+  }, [mode.value]);
   // On a tablet the options are there whenever no table is touched.
   const kind = panel.value?.kind;
   const options = section.value === 'plan' && (kind === 'arrange' || (tablet && !kind));
@@ -490,10 +494,20 @@ export function PlanSection() {
       ) : (
         <Rooms seats={seats} away={!!area?.crowded} value={room.value} onChoose={chooseRoom} />
       )}
+      {/* A tap on it does nothing, and leaves the focus where it is. */}
+      {tablet && touched && <div class="plan-film" onMouseDown={(e) => e.preventDefault()} />}
       {options && !(proposing && tablet) && <ArrangePanel docked={tablet} />}
       {proposing && <Proposals />}
       {checking && <ChecksPanel list={list} floor={floor} onShow={showTables} />}
-      {touched && <TablePanel lowered={!tablet && press.value === 'drag'} onCover={setCovered} svgRef={svg} />}
+      {touched && (
+        <TablePanel
+          lowered={!tablet && press.value === 'drag'}
+          onCover={setCovered}
+          svgRef={svg}
+          // As the plan marks it: a table free of the minute shown has no mark.
+          problem={!!marked[ctx.sel] && !(floor.live && !floor.live[ctx.sel])}
+        />
+      )}
     </div>
   );
 }

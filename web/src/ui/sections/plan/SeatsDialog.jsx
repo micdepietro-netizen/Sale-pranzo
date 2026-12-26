@@ -7,6 +7,7 @@ import { MOST_SEATS } from '../../../tables/sides.js';
 import { change, chooseSeats } from '../../actions/tables.js';
 import { Icon } from '../../controls/Icon.jsx';
 import { useSheetDrag } from '../../controls/sheetDrag.js';
+import { useSheetMotion } from '../../controls/sheetMotion.js';
 import { Stepper } from '../../controls/Stepper.jsx';
 import { ctx, env } from '../../context.js';
 import { standing } from '../../plan/atMinute.js';
@@ -17,11 +18,12 @@ import { TableDrawing } from './TableDrawing.jsx';
 /** In the order of the sides: the colours are --side-1 and on. */
 const COLOURS = ['giallo', 'viola', 'arancio', 'rosa', 'celeste', 'lime', 'blu', 'marrone'];
 
-export function SeatsDialog({ badge, name, room, free, onClose }) {
+export function SeatsDialog({ badge, name, room, free, bad, onClose }) {
   const t = ctx.S.tables[ctx.sel];
   const dialog = useRef(null);
   useLayoutEffect(() => dialog.current.showModal(), []);
   const close = () => dialog.current.close();
+  useSheetMotion(dialog, '.seats');
   const drag = useSheetDrag(dialog, () => wide.peek(), close);
   /** The numbers pressed here, by side; the others follow the table. */
   const [edits, setEdits] = useState({});
@@ -70,7 +72,7 @@ export function SeatsDialog({ badge, name, room, free, onClose }) {
         </header>
       </div>
       <div class="seats-body">
-        <TableDrawing table={draft} seats={found.ch} room={room} free={free} tallest={240} share={0.22} />
+        <TableDrawing table={draft} seats={found.ch} room={room} free={free} bad={bad} tallest={240} share={0.22} />
         <div class="card seats-rows">
           {shown.map((side, i) => (
             <div key={i} class={side.blocked ? 'row blocked' : 'row'}>

@@ -70,14 +70,45 @@ function shortSheet() {
   }).observe(document, { childList: true });
 }
 
+/**
+ * A fade that follows the scroll of a sheet is an animation that never ends:
+ * the waits of the tests are for those that take time.
+ */
+function timedAnimations() {
+  const all = Document.prototype.getAnimations;
+  Document.prototype.getAnimations = function () {
+    return all.call(this).filter((a) => a.timeline === this.timeline);
+  };
+}
+
+/**
+ * A sheet of a phone rises and falls in 0.2 s, which the tests do not wait for,
+ * unless they ask for sheetMotion: see tablecard.test.js.
+ */
+function stillSheets() {
+  const add = () => {
+    const style = document.createElement('style');
+    style.textContent = '.shell .rising { animation: none !important } .sheet-leaving { display: none !important }';
+    document.documentElement.append(style);
+  };
+  if (document.documentElement) return add();
+  new MutationObserver((_, watch) => {
+    if (!document.documentElement) return;
+    watch.disconnect();
+    add();
+  }).observe(document, { childList: true });
+}
+
 /** Every context leaves Live, unless stayOnLive asks for the app as it opens. */
 async function launch() {
   const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   const newContext = browser.newContext.bind(browser);
-  browser.newContext = async ({ stayOnLive, ...options } = {}) => {
+  browser.newContext = async ({ stayOnLive, sheetMotion, ...options } = {}) => {
     const context = await newContext(options);
     if (browser.shortSheet) await context.addInitScript(shortSheet);
     if (!stayOnLive) await context.addInitScript(leaveLive);
+    await context.addInitScript(timedAnimations);
+    if (!sheetMotion) await context.addInitScript(stillSheets);
     return context;
   };
   return browser;

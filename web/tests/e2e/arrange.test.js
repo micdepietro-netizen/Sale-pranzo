@@ -485,21 +485,27 @@ test('opening the options switches off the add and free zone modes', async () =>
       const start = tablet ? {} : bare({ zones: [[2000, 80, 200, 100]] });
       const { page, context, errors } = await openApp(browser, { ...o, ...start });
       const touch = await fingers(page);
-      // On a tablet the arrow is there only while a table is touched.
-      if (tablet) await openCard(page.locator('[data-table="Q2"]'));
+      // On a tablet the arrow is there only while a table is touched, and a tool
+      // that works on the plan closes its card, which darkens it.
+      if (tablet) {
+        await openCard(page.locator('[data-table="Q2"]'));
+        await button(page, mode).click();
+        await arrow(page).waitFor({ state: 'detached' });
+        assert.deepEqual(await pressed(page), mode === 'Zona libera' ? ['false', 'true'] : ['true', 'false'], mode);
+        await context.close();
+        continue;
+      }
       await button(page, mode).click();
       const before = await state(page);
       await arrow(page).click();
       assert.deepEqual(await pressed(page), ['false', 'false'], mode);
-      if (!tablet) {
-        // The tap that closes the sheet changes nothing.
-        const spot = await screenOf(page, 2100, 130);
-        assert.ok(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y).closest('[data-zone]'), spot));
-        await touch.tap(spot);
-        await options(page).waitFor({ state: 'detached' });
-        await frame(page);
-        assert.deepEqual(await state(page), before, mode);
-      }
+      // The tap that closes the sheet changes nothing.
+      const spot = await screenOf(page, 2100, 130);
+      assert.ok(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y).closest('[data-zone]'), spot));
+      await touch.tap(spot);
+      await options(page).waitFor({ state: 'detached' });
+      await frame(page);
+      assert.deepEqual(await state(page), before, mode);
       assert.deepEqual(errors, []);
       await context.close();
     }
