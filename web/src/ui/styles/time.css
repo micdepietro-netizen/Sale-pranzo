@@ -124,6 +124,10 @@
 .narrow .plan-section .top-row:has(.name-capsule) {
   gap: 6px;
 }
+/* The time, when it ends the capsule, keeps off its edge. */
+.narrow .name-capsule:not(:has(.time-back)) {
+  padding-right: 4px;
+}
 /* Three blocks on one line have no more room for larger letters, as the five
    names of the bar under them. */
 .name-capsule .evening-name b,
