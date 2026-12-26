@@ -43,7 +43,9 @@ function useEveningCheck(now) {
       }
       const limits = { stock: S.sim.stock ?? null, maxMoves: S.sim.maxMoves ?? null };
       // At the present minute, or a table given to a group already late reads as not ready.
-      const found = checkEvening(S.tables, S.res, around, { ...S.sim, now }, limits, layouts, { names });
+      // Who waits behind a group past its time is named only once due or there.
+      const shown = { names, dueOnly: true };
+      const found = checkEvening(S.tables, S.res, around, { ...S.sim, now }, limits, layouts, shown);
       // By record, as a later change may move them in the list.
       const byRecord = new Map(S.tables.map((t, i) => [t, found.byTable[i]]));
       const waits = (found.waits ?? []).map(({ text, i }) => [text, S.tables[i]]);
