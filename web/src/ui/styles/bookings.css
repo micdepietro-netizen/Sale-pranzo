@@ -437,6 +437,7 @@
 label.row:has(.pill, .booking-select) {
   flex-wrap: wrap;
   justify-content: flex-end;
+  column-gap: 8px;
 }
 label.row:has(.pill, .booking-select) .stepper-name {
   flex: 1 0 auto;

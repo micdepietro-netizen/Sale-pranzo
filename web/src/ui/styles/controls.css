@@ -258,6 +258,16 @@
 .card .row .stepper {
   gap: 4px;
 }
+/* The label is never run over: with no room the stepper goes under it. */
+.card .row:has(> .stepper) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: 8px;
+}
+.card .row:has(> .stepper) > .stepper-name {
+  flex: 1 0 auto;
+  max-width: 100%;
+}
 .card > * + * {
   border-top: 1px solid var(--fill);
 }
@@ -334,7 +344,7 @@
   border-radius: 17px;
 }
 .card .stepper b {
-  min-width: 4.5em;
+  min-width: 4em;
   font-size: 0.9375rem;
   font-weight: 700;
 }
