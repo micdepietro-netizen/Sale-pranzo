@@ -7,7 +7,7 @@ import { statesNow } from '../../actions/presence.js';
 import { ctx, env, rev } from '../../context.js';
 import { eveningNow, presentMinute } from '../../moment.js';
 import { groupName, peopleText } from '../../plan/labels.js';
-import { busy } from '../../view.js';
+import { busy, wide } from '../../view.js';
 import { Mark } from '../bookings/BookingRow.jsx';
 import { listStates } from '../bookings/listStates.js';
 import { rowPresence } from '../bookings/Presence.jsx';
@@ -39,7 +39,7 @@ function said(part, r, row) {
 
 function LiveRow({ part, booking: r, state, states }) {
   const id = 'live-group-' + r.id;
-  const { button, note } = states ? rowPresence(r.id, states, id) : {};
+  const { button, note } = states ? rowPresence(r.id, states, id, wide.value) : {};
   return (
     <li>
       <div class="booking-row">

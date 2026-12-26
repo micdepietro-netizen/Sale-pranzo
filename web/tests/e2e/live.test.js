@@ -668,3 +668,26 @@ test('"Disponi i tavoli" in an evening begun with nobody at a table seats all, a
   await row(page, 'Giordano').getByRole('button', { name: 'Arrivato', exact: true }).waitFor();
   await end(app);
 });
+
+test('on a tablet the rows of the list have an arrow alone, round, beside the text', async () => {
+  for (const size of [TABLET, { viewport: { width: 960, height: 600 }, device: TABLET.device }]) {
+    const app = await open({ size });
+    const { page } = app;
+    for (const [name, label, icon] of [
+      ['Gallo', 'Arrivato, Gallo', 'log-in'],
+      ['Riva', 'Andato via, Riva', 'log-out'],
+    ]) {
+      const sign = row(page, name).getByRole('button', { name: label, exact: true });
+      assert.equal(await sign.textContent(), '');
+      assert.equal(await sign.locator('.lucide-' + icon).count(), 1);
+      const box = await sign.boundingBox();
+      assert.deepEqual([box.width, box.height], [44, 44], name);
+      const line = await row(page, name).locator('.booking-row').boundingBox();
+      assert.ok(line.height <= 62, `${name}: a row of ${line.height}`);
+    }
+    await settle(page);
+    await row(page, 'Riva').getByRole('button', { name: 'Andato via, Riva' }).click();
+    assert.notEqual((await group(page, 'Riva')).left, undefined);
+    await end(app);
+  }
+});
