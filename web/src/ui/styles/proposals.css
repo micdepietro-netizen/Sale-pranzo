@@ -62,9 +62,9 @@
 .proposal-card {
   position: absolute;
   z-index: 1;
-  left: 8px;
-  right: 8px;
-  bottom: calc(var(--bottom) + var(--bar-height) + 8px);
+  left: var(--left);
+  right: var(--right);
+  bottom: calc(var(--bottom) + var(--bar-height) + 10px);
   display: flex;
   flex-direction: column;
   gap: 8px;
