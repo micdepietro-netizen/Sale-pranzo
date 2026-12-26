@@ -9,12 +9,12 @@
   flex: 1 0 auto;
 }
 
-/* A chosen time: it, who sits then, and the way back to now, side by side. */
+/* A chosen time and who sits then, side by side: the words keep off the edge. */
 .evening-capsule.chosen {
   flex-direction: row;
   align-items: center;
   gap: 10px;
-  padding: 4px;
+  padding: 4px 18px 4px 4px;
 }
 .evening-capsule.chosen .time-pill b {
   font-size: 1.125rem;

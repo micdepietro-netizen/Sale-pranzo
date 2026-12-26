@@ -348,7 +348,12 @@ test('on a small tablet with a card open the date is whole, also with a chosen t
         assert.ok(free >= 0, `${where}: ${free}`);
         await page.keyboard.press('Escape');
         await page.getByRole('dialog').waitFor({ state: 'detached' });
-        if (chosen) await plan.getByRole('button', { name: /^Torna ad adesso/ }).click();
+        // Back to the present, 21:10, where the line catches it.
+        if (chosen) {
+          await plan.locator('.time-pill').click();
+          await plan.locator('.time-slider').press('ArrowLeft');
+          await plan.locator('.time-pill').click();
+        }
       }
     }
     assert.deepEqual(errors, []);

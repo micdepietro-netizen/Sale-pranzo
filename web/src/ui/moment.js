@@ -51,10 +51,6 @@ export function choose(at) {
   picked.value = at === presentMinute() ? null : { at, of: evening() };
 }
 
-export function followPresent() {
-  picked.value = null;
-}
-
 /** Once a minute, and when the page comes back to the front. */
 export function watchClock() {
   const tick = () => (clock.value = clock.peek() + 1);

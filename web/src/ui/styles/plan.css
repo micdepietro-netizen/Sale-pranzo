@@ -612,13 +612,6 @@
   .small .plan-section:has(.split-arrow) .split-main {
     padding: 0 8px;
   }
-  /* A tablet of 960 with a chosen time too. */
-  .narrow .plan-section:has(.split-arrow) .name-capsule:has(.time-back) .evening-name {
-    padding-left: 4px;
-  }
-  .narrow .plan-section:has(.split-arrow) .name-capsule:has(.time-back) .time-pill {
-    padding-inline: 4px;
-  }
 }
 /* The capsule of name and time has its own padding. */
 .narrow .top-row .capsule:not(.tools, .name-capsule) {
