@@ -115,6 +115,16 @@
   font-size: 0.90625rem;
   color: var(--text);
 }
+/* In the narrow panel of a tablet large text stops before it fills the buttons. */
+.wide .heads .segmented button {
+  font-size: min(0.90625rem, 15.5px);
+}
+.wide .heads small {
+  font-size: min(0.75rem, 14px);
+}
+.wide .arrange .others button {
+  font-size: min(0.8125rem, 14px);
+}
 .heads small {
   font-size: 0.75rem;
   font-weight: 500;
