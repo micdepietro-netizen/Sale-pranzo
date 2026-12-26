@@ -132,6 +132,15 @@
   --fade: calc(var(--bar-space) + 110px);
   --gone: calc(var(--bar-space) + 10px);
 }
+/* Over the buttons of Prenotazioni, which are higher on two lines: the list is
+   gone before they begin, and the last row still comes clear of the fade. */
+.shell:not(.wide) .bookings:not(.live-page) .bookings-list {
+  --gone: calc(var(--bar-space) + 10px + var(--actions, 52px));
+  --fade: calc(var(--gone) + 40px);
+}
+.shell:not(.wide) .bookings:not(.live-page) .bookings-list::after {
+  height: var(--fade);
+}
 .wide .bookings-list {
   --fade: calc(var(--bar-space) + 50px);
   --gone: 40px;

@@ -155,8 +155,18 @@ function toPlan() {
 
 function Actions({ onAdd, empty, under }) {
   const glass = useGlass();
+  const box = useRef(null);
+  // How high the two buttons are: the list of a phone ends over them.
+  useLayoutEffect(() => {
+    const actions = box.current;
+    const note = () => actions.parentElement.style.setProperty('--actions', `${actions.offsetHeight}px`);
+    note();
+    const observer = new ResizeObserver(note);
+    observer.observe(actions);
+    return () => observer.disconnect();
+  }, []);
   return (
-    <div class="bookings-actions">
+    <div class="bookings-actions" ref={box}>
       <button type="button" class="glass bookings-add" ref={glass} disabled={!!busy.value} onClick={onAdd}>
         <Icon name="plus" />
         Aggiungi
