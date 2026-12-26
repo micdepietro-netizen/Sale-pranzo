@@ -302,7 +302,8 @@
   min-height: 44px;
   border-radius: 22px;
   padding: 0 min(1.5vw, 10px);
-  font-size: 0.84375rem;
+  /* Large text stops where the four rooms fill the strip. */
+  font-size: min(0.84375rem, 3.75vw);
   font-weight: 550;
   white-space: pre;
 }
