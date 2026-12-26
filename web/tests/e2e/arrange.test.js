@@ -98,7 +98,8 @@ test('on a tablet the options are in the right panel while no table is touched',
   assert.equal(await region.count(), 1);
   assert.equal(await page.locator('[data-table][aria-pressed="true"]').count(), 0);
   assert.equal(await arrow(page).count(), 0);
-  assert.ok(await region.evaluate((e) => e.contains(document.activeElement)), 'the keys follow');
+  // The keys follow: the focus goes in once the panel is painted.
+  await region.locator(':focus').waitFor({ timeout: 5000 });
   await nothingToClose(page);
   assert.deepEqual(errors, []);
   await context.close();
