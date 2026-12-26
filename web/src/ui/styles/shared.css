@@ -88,6 +88,10 @@
   font: inherit;
   font-size: 1rem;
 }
+/* The examples in the fields, as on the page of the first opening. */
+.server-form input::placeholder {
+  color: var(--text-2);
+}
 .server-form .more-problem {
   padding: 0;
 }
