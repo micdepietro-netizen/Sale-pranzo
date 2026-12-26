@@ -389,19 +389,26 @@
   --beyond: max(0px, (44px - 1.15em) / 2);
   display: block;
   position: relative;
-  width: calc(100% + 24px);
+  width: calc(100% + 32px);
   min-height: 44px;
-  margin: calc(-1 * var(--beyond)) -12px;
-  padding: 0 12px;
+  margin: calc(-1 * var(--beyond)) -16px;
+  padding: 0 16px;
   border: 0;
-  border-radius: 16px;
+  border-radius: 22px;
   background: transparent;
   color: inherit;
   font: inherit;
   letter-spacing: inherit;
   text-overflow: ellipsis;
-  /* The frame is around the line, clear of the one under it. */
-  outline-offset: calc(-1px - var(--beyond));
+  /* The frame is around the line, with some room between it and the letters. */
+  outline-offset: calc(2px - var(--beyond));
+}
+.booking-name::selection {
+  background: color-mix(in srgb, var(--action) 24%, transparent);
+}
+/* Clear of the frame of the name. */
+.panel-title h2:has(.booking-name) + p {
+  margin-top: 5px;
 }
 .booking-select select,
 .example-page input {
