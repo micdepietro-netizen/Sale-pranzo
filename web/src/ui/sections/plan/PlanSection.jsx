@@ -33,7 +33,7 @@ import { Tools, Undo } from './Tools.jsx';
  * first and last control start at the safe area, never closer than MARGIN.
  */
 const MARGIN = 12;
-const PHONE = { top: 124, right: 0, bottom: 140, left: 0 };
+const PHONE = { top: 132, right: 0, bottom: 140, left: 0 };
 /** The bottom when the chart of the time stands where the tools are. */
 const PHONE_CHART = 282;
 /** And when the card of the proposals does. */
@@ -65,10 +65,10 @@ export function useSize() {
 }
 
 /** The screen and the space the controls take on it. */
-function areaOf({ w, h, safeTop, safeBottom }, under) {
+function areaOf({ w, h, safeTop, safeBottom }, under, drop) {
   const clear = (controls, safe) => controls + Math.max(MARGIN, safe);
   const bottom = under ?? PHONE.bottom;
-  return { w, h, ...PHONE, top: clear(PHONE.top, safeTop), bottom: clear(bottom, safeBottom) };
+  return { w, h, ...PHONE, top: clear(PHONE.top + drop, safeTop), bottom: clear(bottom, safeBottom) };
 }
 
 /** The space reveal leaves above and below the table. */
@@ -151,14 +151,19 @@ function usePassages(A, on) {
 
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-/** value is the room shown; onChoose gets the one touched. */
-export function Rooms({ seats, away, value, onChoose }) {
+/**
+ * value is the room shown; onChoose gets the one touched. onDrop gets how much
+ * lower than usual the buttons stand, under a capsule made taller by large text.
+ */
+export function Rooms({ seats, away, value, onChoose, onDrop }) {
   const glass = useGlass();
   // Under the capsule, which large text makes taller.
   useLayoutEffect(() => {
     const row = glass.current.parentElement.querySelector('.top-row');
     const observer = new ResizeObserver(() => {
       glass.current.style.top = `calc(var(--top) + ${Math.max(60, row.offsetHeight + 8)}px)`;
+      // A hidden row has no height.
+      if (row.offsetHeight) onDrop?.(Math.max(0, row.offsetHeight + 8 - 60));
     });
     observer.observe(row);
     return () => observer.disconnect();
@@ -230,6 +235,7 @@ export function PlanSection() {
   const tablet = wide.value;
   // What the card of a table takes from the bottom of a phone.
   const [measured, setCovered] = useState(0);
+  const [drop, setDrop] = useState(0);
   // Held during a drag, so that the free area does not jump under the finger.
   const cover = useRef(0);
   if (press.value !== 'drag') cover.current = measured;
@@ -260,7 +266,7 @@ export function PlanSection() {
   // The proposals stay until another panel is opened.
   const proposing = !kind && !!proposals.value;
   const under = charted ? PHONE_CHART : proposing ? PHONE_CARD : undefined;
-  const base = space ? space.area : size && areaOf(size, under);
+  const base = space ? space.area : size && areaOf(size, under, drop);
   // On a tablet every room is on screen at once. The sheet does not change the
   // scale of the view.
   const roomView = () => (space ? space.view : roomCamera(room.peek(), base));
@@ -494,7 +500,7 @@ export function PlanSection() {
           strip={compact.value ? space?.strip : undefined}
         />
       ) : (
-        <Rooms seats={seats} away={!!area?.crowded} value={room.value} onChoose={chooseRoom} />
+        <Rooms seats={seats} away={!!area?.crowded} value={room.value} onChoose={chooseRoom} onDrop={setDrop} />
       )}
       {options && !(proposing && tablet) && <ArrangePanel docked={tablet} />}
       {proposing && <Proposals />}
