@@ -170,7 +170,7 @@ function Side({ state }) {
           >
             <span class="proposal-name">
               {searching || none ? title(state) : update ? 'Tavoli assegnati' : `Proposta ${i + 1}`}
-              {i === shown && <Icon name="check" />}
+              {i === shown && !none && <Icon name="check" />}
             </span>
             <Numbers plan={plan} searching={searching} />
           </button>
