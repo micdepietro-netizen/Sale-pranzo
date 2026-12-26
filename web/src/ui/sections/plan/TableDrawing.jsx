@@ -138,7 +138,8 @@ export function TableDrawing({ table: t, seats, room, free, bad, onHead, tallest
   const upright = s.k > 1 && i0 === i1;
   const color = (side) => `var(--side-${side + 1})`;
   const measure = `${s.k * MODULE} cm`;
-  const font = Math.min(14.5, Math.max(10, m * 0.8));
+  // The large drawing is scaled up, so its letters may start smaller.
+  const font = Math.min(14.5, Math.max(big ? 0 : 10, m * 0.8));
   // A digit or a letter is about 0.6 of the font size.
   const fits = font <= m - 2 && measure.length * font * 0.6 <= s.k * m - 4;
 
