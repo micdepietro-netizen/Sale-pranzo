@@ -79,14 +79,16 @@
   max-width: 300px;
   container-type: inline-size;
 }
-/* A narrow button keeps its words. */
-@container (max-width: 200px) {
+/* A narrow button keeps its words on one line, also with large text. */
+@container (max-width: 11em) {
   .split-main {
     padding: 0 4px;
+    font-size: min(1rem, 9.5cqw);
+    white-space: nowrap;
   }
   /* "Dispongo… 45%" is longer. */
   .split-main[aria-disabled='true'] {
-    font-size: 0.9375rem;
+    font-size: min(0.9375rem, 9cqw);
   }
   .split-main .icon {
     display: none;
